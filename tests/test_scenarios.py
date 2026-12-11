@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from propagon.scenarios import LSP_NAMES, get_scenario
+from propagon.scenarios import LSP_NAMES, InF, get_scenario
 from propagon.simulation import psd_sqrt
 
 NAMES = ["UMa", "UMi", "RMa", "InH-Office-Mixed", "InH-Office-Open"]
@@ -49,3 +49,36 @@ def test_nlos_pathloss_not_below_los():
         a, _ = sc.pathloss(d, np.hypot(d, h - 1.5), h, 1.5, 6.0, True)
         b, _ = sc.pathloss(d, np.hypot(d, h - 1.5), h, 1.5, 6.0, False)
         assert np.all(b >= a - 1e-9)
+
+
+@pytest.mark.parametrize("variant", ["SL", "DL", "SH", "DH", "HH"])
+def test_inf_variants(variant):
+    sc = get_scenario(f"InF-{variant}")
+    d = np.linspace(1, 300, 300)
+    p = sc.los_probability(d, 1.5, h_bs=sc.h_bs_default)
+    assert np.all((p >= 0) & (p <= 1)) and p[0] > 0.5
+    if variant == "HH":
+        assert np.all(p == 1)
+    pl_l, _ = sc.pathloss(d, np.hypot(d, 2), sc.h_bs_default, 1.5, 28.0, True)
+    pl_n, sf = sc.pathloss(d, np.hypot(d, 2), sc.h_bs_default, 1.5, 28.0, False)
+    assert np.all(pl_n >= pl_l - 1e-9)
+    for st in ("LOS", "NLOS"):
+        prm = sc.params(st, 28.0, 50.0, 1.5, sc.h_bs_default)
+        assert prm.n_clusters == 25
+
+
+def test_inf_delay_spread_from_hall_size():
+    small = get_scenario("InF-SL").params("NLOS", 3.5, 20, 1.5, 1.5).mu["DS"]
+    big = InF("SL", hall=(300, 150, 10)).params("NLOS", 3.5, 20, 1.5, 1.5).mu["DS"]
+    # V/S = 4 m for the small hall, 4.55 m for the big one (Table 7.5-6 part 3)
+    assert abs(small - (np.log10(30 * 4 + 32) - 9.44)) < 1e-9
+    assert big > small
+
+
+def test_inf_channel_runs():
+    import propagon as pg
+    sim = pg.Simulation("InF-DH", fc=28e9, seed=2)
+    bs = pg.Transmitter([0, 0, 8], pg.AntennaArray(2, 2, "X", "3gpp"), (0, 30, 0))
+    tr = pg.Track.linear([20, 5, 1.5], heading=0, distance=1.0, speed=1.0, spacing=0.01)
+    ch = sim.run(bs, pg.Receiver(tr, pg.AntennaArray(1, 1, "V", "omni")))
+    assert ch.coeff.shape[0] == 101 and np.isfinite(ch.coeff).all()

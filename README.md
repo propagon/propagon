@@ -31,11 +31,11 @@ ch = sim.run(bs, ue)                    # coefficients (time, rx, tx, path) + de
 H = ch.frequency_response(100e6, 273)   # OFDM channel (time, subcarrier, rx, tx)
 ```
 
-## What is in milestone 1
+## What is in the package (v0.2)
 
 | Module | What it does |
 |---|---|
-| `scenarios` | TR 38.901 UMa, UMi-Street Canyon, RMa, InH-Office (mixed/open): LOS probability, path loss, O2I loss, LSP and SSP tables |
+| `scenarios` | TR 38.901 UMa, UMi-Street Canyon, RMa, InH-Office (mixed/open) and InF indoor factory (SL, DL, SH, DH, HH): LOS probability, path loss, O2I loss, LSP and SSP tables |
 | `random_fields` | Sum-of-sinusoids Gaussian fields with exact exponential autocorrelation for spatially consistent LSPs, shadowing and LOS state |
 | `clusters` | Cluster delays, powers, angles, ray offsets, sub-clusters, XPR and phases (Sec. 7.5 steps 5-10) |
 | `antenna` | 38.901 element, dipole and omni patterns; planar arrays with V, H, VH and +/-45 deg polarisation; electrical tilt; full GCS/LCS polarisation rotation |
@@ -44,10 +44,12 @@ H = ch.frequency_response(100e6, 273)   # OFDM channel (time, subcarrier, rx, tx
 
 ## Validation
 
-`pytest` runs 40 tests, including a comparison with the 3GPP calibration campaign.
-Median coupling loss is within 1.7 dB and geometry within 0.7 dB of the 3GPP average for
-UMa, UMi and InH at 6, 30 and 70 GHz. Delay and angle spreads are within 10 % for UMa and UMi.
-Known gap: InH angular spreads are 20-35 % below the 3GPP averages (tracked for milestone 2).
+`pytest` runs 47 tests, including a comparison with the 3GPP calibration campaign.
+Median coupling loss is within 2 dB and geometry within 0.6 dB of the 3GPP average for
+UMa, UMi and InH at 6, 30 and 70 GHz. Angle spreads are within about 10 % for UMa and UMi and
+the InH delay spread within 1 ns. Known differences: InH azimuth spreads stay below the 3GPP
+averages (serving links have high shadowing and therefore high K-factor), and outdoor delay
+spreads are 14 to 25 % low. See the docs for details.
 
 ```bash
 pytest -q
