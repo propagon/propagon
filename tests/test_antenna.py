@@ -34,3 +34,8 @@ def test_polarization_rotation():
 def test_bearing_rotates_pattern():
     a = pg.AntennaArray(1, 1, "V", "3gpp", fc=3e9)
     assert abs(pg.array_gain_db(a, 90.0, 120.0, (120, 0, 0)) - 8.0) < 1e-6
+
+
+def test_gain_broadcasts_scalar_and_vector_angles():
+    a = pg.AntennaArray(1, 1, "V", "3gpp", fc=3e9)
+    assert pg.array_gain_db(a, 90.0, np.linspace(-90, 90, 7)).shape == (7,)

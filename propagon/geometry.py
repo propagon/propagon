@@ -23,16 +23,14 @@ def unit_vector(theta, phi):
 
     Returns an array of shape ``(..., 3)``.
     """
-    theta = np.asarray(theta, dtype=float)
-    phi = np.asarray(phi, dtype=float)
+    theta, phi = np.broadcast_arrays(np.asarray(theta, dtype=float), np.asarray(phi, dtype=float))
     st = np.sin(theta)
     return np.stack([st * np.cos(phi), st * np.sin(phi), np.cos(theta)], axis=-1)
 
 
 def theta_hat(theta, phi):
     """Spherical unit vector in the direction of increasing zenith angle."""
-    theta = np.asarray(theta, dtype=float)
-    phi = np.asarray(phi, dtype=float)
+    theta, phi = np.broadcast_arrays(np.asarray(theta, dtype=float), np.asarray(phi, dtype=float))
     ct = np.cos(theta)
     return np.stack([ct * np.cos(phi), ct * np.sin(phi), -np.sin(theta)], axis=-1)
 
