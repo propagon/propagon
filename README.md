@@ -44,7 +44,7 @@ H = ch.frequency_response(100e6, 273)   # OFDM channel (time, subcarrier, rx, tx
 
 ## Validation
 
-`pytest` runs 48 tests, including a comparison with the 3GPP calibration campaign.
+`pytest` runs 47 tests, including a comparison with the 3GPP calibration campaign.
 Median coupling loss is within 2 dB and geometry within 0.6 dB of the 3GPP average for
 UMa, UMi and InH at 6, 30 and 70 GHz. Angle spreads are within about 10 % for UMa and UMi and
 the InH delay spread within 1 ns. Known differences: InH azimuth spreads stay below the 3GPP
