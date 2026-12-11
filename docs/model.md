@@ -55,3 +55,17 @@ its departure direction, mirroring the last-bounce scatterer at the RX. Departur
 path lengths and phases follow from both scatterers as both ends move, so the Doppler of
 each ray is the sum of the TX and RX contributions. The LOS ray uses the instantaneous
 TX and RX positions and orientations.
+
+## Gaseous absorption and sub-THz (v0.4)
+
+Specific attenuation follows Recommendation ITU-R P.676-12 Annex 1: the sum of 44 oxygen and
+35 water-vapour resonance lines with Van Vleck-Weisskopf line shapes, plus the dry-air
+continuum. The line tables are bundled as data (`propagon/data/p676_lines.json`); the code is
+our own. Each path n is attenuated by gamma * c * tau_n, with tau_n its absolute delay, which is
+the per-path form of TR 38.901 Sec. 7.6.1. The 38.901 calibration does not include
+absorption, so calibration runs do not use it.
+
+TR 38.901 is specified up to 100 GHz. Above that, Propagon holds the delay and angle
+spread tables at their 100 GHz values and keeps the frequency term of the path-loss
+formulas, and warns with `ExtrapolationWarning`. Release 19 (7-24 GHz) table updates are
+tracked separately.
