@@ -31,7 +31,7 @@ ch = sim.run(bs, ue)                    # coefficients (time, rx, tx, path) + de
 H = ch.frequency_response(100e6, 273)   # OFDM channel (time, subcarrier, rx, tx)
 ```
 
-## What is in the package (v0.3)
+## What is in the package (v0.4)
 
 | Module | What it does |
 |---|---|
@@ -43,11 +43,12 @@ H = ch.frequency_response(100e6, 273)   # OFDM channel (time, subcarrier, rx, tx
 | `simulation.run` segments | Long tracks are split into overlapping segments (default 20 m). Each segment has its own LOS state, LSPs and clusters, and neighbours are cross-faded, so a drive can pass smoothly from NLOS to LOS and back |
 | `run_multifrequency` | One link at several carriers with the same LOS state, random fields and random draws (TR 38.901 Sec. 7.6.5) |
 | Dual mobility | A `Transmitter` can move along its own `Track` (vehicle-to-vehicle, drones). Rays use a first-bounce scatterer at the TX side and a last-bounce scatterer at the RX side, so Doppler from both ends follows from geometry |
+| `absorption` | ITU-R P.676 line-by-line oxygen and water-vapour absorption (1-1000 GHz), applied per path; carriers up to 1 THz |
 | `calibration` | Reproduces the TR 38.901 Sec. 7.8.1 calibration and bundles the 3GPP reference curves |
 
 ## Validation
 
-`pytest` runs 54 tests, including a comparison with the 3GPP calibration campaign.
+`pytest` runs 59 tests, including a comparison with the 3GPP calibration campaign.
 Median coupling loss is within 2 dB and geometry within 0.6 dB of the 3GPP average for
 UMa, UMi and InH at 6, 30 and 70 GHz. Angle spreads are within about 10 % for UMa and UMi and
 the InH delay spread within 1 ns. Known differences: InH azimuth spreads stay below the 3GPP

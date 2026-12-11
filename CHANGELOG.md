@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0
+- New: gaseous absorption from Recommendation ITU-R P.676-12 Annex 1 (line-by-line oxygen and
+  water vapour, 1-1000 GHz), in `propagon.absorption` and exported as
+  `specific_attenuation` and `gaseous_loss_db`. Matches an independent implementation to 1e-6.
+- New: `Simulation(..., atmosphere="standard")` absorbs every path over its own length, so
+  long echoes lose more than the direct path. Pass a dict for other weather or `None` to
+  switch it off.
+- Carriers up to 1 THz. Above 100 GHz the spread tables are held at 100 GHz, path loss keeps
+  its frequency term and an `ExtrapolationWarning` is raised.
+
 ## 0.3.0
 - New: segments for long tracks. `Simulation.run` splits tracks longer than 1.5 x
   `segment_length` (default 20 m) into overlapping segments with their own LOS state, LSPs
