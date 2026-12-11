@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "propagon"
+version = "0.1.0"
+description = "Open-source Python channel model simulator for 6G (3GPP TR 38.901 and beyond). Powered by JuliaSpace LLC."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "Apache-2.0"}
+authors = [{name = "JuliaSpace LLC"}]
+dependencies = ["numpy>=1.24"]
+keywords = ["6G", "channel model", "3GPP", "38.901", "MIMO", "wireless", "simulation"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: Apache Software License",
+  "Topic :: Scientific/Engineering",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.urls]
+Homepage = "https://propagon.github.io"
+
+[tool.setuptools.packages.find]
+include = ["propagon*"]
+
+[tool.setuptools.package-data]
+propagon = ["data/*.json"]
