@@ -4,7 +4,7 @@
 - New: segments for long tracks. `Simulation.run` splits tracks longer than 1.5 x
   `segment_length` (default 20 m) into overlapping segments with their own LOS state, LSPs
   and clusters, and cross-fades neighbours with a sin^2/cos^2 power ramp. `Channel.segments`
-  lists each segment's range, state and LSPs. `segment_length=None` turns it off.
+  lists each segment's range, state, LSPs and crossfade power weight. `segment_length=None` turns it off.
 - New: `Simulation.run_multifrequency(tx, rx, frequencies)` gives channels at several
   carriers with shared LOS state, random fields and random draws.
 - New: dual mobility. `Transmitter(track=...)` moves the transmitter; rays get a

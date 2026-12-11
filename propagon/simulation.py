@@ -232,7 +232,7 @@ class Simulation:
         if segment_length is None or s[-1] <= 1.5 * segment_length:
             seg = self._segment(tx, rx, np.arange(T), self._link_rng(tx, rx), max_chunk)
             seg["channel"].segments = [dict(start=0, stop=T, state=seg["ls"]["state"],
-                                            lsp=seg["ls"]["lsp"])]
+                                            lsp=seg["ls"]["lsp"], weight=np.ones(T))]
             return seg["channel"]
 
         ovl = overlap * segment_length
@@ -279,8 +279,8 @@ class Simulation:
                      rx_positions=P, tx_position=tx.position, state=ch0.state, los=ch0.los,
                      loss_db=-10 * np.log10(lin + 1e-300), lsp=ch0.lsp,
                      path_info=ch0.path_info, clusters=ch0.clusters)
-        ch.segments = [dict(start=int(idx[0]), stop=int(idx[-1]) + 1,
-                            state=o["ls"]["state"], lsp=o["ls"]["lsp"]) for idx, _, o in segs]
+        ch.segments = [dict(start=int(idx[0]), stop=int(idx[-1]) + 1, state=o["ls"]["state"],
+                            lsp=o["ls"]["lsp"], weight=w) for idx, w, o in segs]
         return ch
 
     def run_multifrequency(self, tx: Transmitter, rx: Receiver, frequencies, **kw):

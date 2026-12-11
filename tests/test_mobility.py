@@ -27,6 +27,10 @@ def test_long_track_has_overlapping_segments():
     for a, b in zip(ch.segments, ch.segments[1:]):
         assert b["start"] < a["stop"]  # overlap region exists
     assert ch.coeff.shape[0] == ch.rx_positions.shape[0]
+    total = np.zeros(ch.coeff.shape[0])
+    for sg in ch.segments:
+        total[sg["start"]:sg["stop"]] += sg["weight"]
+    np.testing.assert_allclose(total, 1.0, atol=1e-12)  # power weights sum to one
     assert np.all(np.isfinite(ch.coeff)) and np.all(ch.delays >= 0)
 
 
