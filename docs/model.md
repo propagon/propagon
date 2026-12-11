@@ -1,4 +1,4 @@
-# Propagon model reference (milestone 1)
+# Propagon model reference
 
 ## Coordinate system
 TR 38.901 Sec. 7.1 GCS: z up, zenith angle theta (0 = up), azimuth phi counter-clockwise
@@ -26,3 +26,32 @@ from +x. Array orientation is (bearing, downtilt, slant) in degrees, eq. (7.1-1)
 `f(x) = sqrt(2/N) sum cos(k_n . x + phi_n)` with radial wavenumbers drawn from
 `F(k) = 1 - 1/sqrt(1 + (k d)^2)`, the 2-D spectrum of `exp(-r/d)`. The field has unit variance and
 an exactly exponential autocorrelation in expectation and can be evaluated anywhere.
+
+## Segments (v0.3)
+
+A track whose length, measured as distance travelled relative to the transmitter, exceeds
+1.5 x `segment_length` is split into segments that start every `segment_length` metres and
+overlap the next one by `overlap x segment_length` metres. Every segment draws its LOS
+state, link parameters, LSPs and clusters at its first snapshot. The LOS state and LSPs come
+from the same spatially consistent random fields as before, so neighbouring segments agree
+where the fields are correlated; cluster draws use a per-segment seed. In the overlap, the
+outgoing segment's power falls as cos^2 and the incoming one's rises as sin^2, so the total
+power is continuous. Even and odd segments occupy two separate path banks in the output.
+This follows the birth/death approach of QuaDRiGa and the TR 38.901 Sec. 7.6.3 procedure
+in spirit; the implementation is our own.
+
+## Multi-frequency (v0.3)
+
+`run_multifrequency` builds one `Simulation` per carrier sharing the random fields and the
+seed, so the LOS state, the normalised LSP realisations and the random draws behind
+clusters are common to all carriers, while the frequency-dependent means and spreads of
+TR 38.901 Table 7.5-6 scale the result (Sec. 7.6.5 option 1 style).
+
+## Dual mobility (v0.3)
+
+A transmitter with a `track` moves with the receiver's snapshots. Each NLOS ray gets a
+first-bounce scatterer at distance r_tx = (L^2 - d^2) / (2 (L + u_D . d)) from the TX along
+its departure direction, mirroring the last-bounce scatterer at the RX. Departure angles,
+path lengths and phases follow from both scatterers as both ends move, so the Doppler of
+each ray is the sum of the TX and RX contributions. The LOS ray uses the instantaneous
+TX and RX positions and orientations.
