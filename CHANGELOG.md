@@ -27,6 +27,8 @@
   `scatterer_channel` (channels from given scatterer positions, single or double bounce,
   with drifting: semi-deterministic clusters), `channel_lsps` (LSPs from paths) and
   `lsp_map` (large-scale parameter maps). `large_scale(..., force_state=)`.
+- Fix: 3GPP baseline mode with `absolute_delays=False` keeps the delays fixed (they
+  drifted with the LOS distance).
 
 ## 1.3.0 - Parameter tables (QuaDRiGa parity, milestone 1 of 7)
 - New `propagon.params`: `ScenarioParameters`, a flat parameter table for one propagation
@@ -51,7 +53,6 @@
   `set_speed(speed_kmh, sampling_rate_s)`, `checksum()`, `run_many(progress=True)`.
 - `Track.distances`, `Track.length`, `Track.resample(samples_per_meter)`.
 - LOS-only links (K = inf) are handled exactly.
-- Baseline mode with `absolute_delays=False` keeps delays fixed.
 - `docs/quadriga-parity.md`: item-by-item QuaDRiGa v2.8.1 parity checklist.
 
 ## 1.2.0 - Whole-Earth site maps
