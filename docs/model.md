@@ -340,3 +340,24 @@ Known differences:
 - Low-power clusters (Sec. 7.9.5.5), which need 360 single-ray clusters.
 - Blockage by targets (Sec. 7.9.5.6).
 - Power normalisation (Sec. 7.9.5.3).
+
+## Compute backends (v1.0)
+
+The frequency response of a link is
+
+H[t, f, u, s] = sum_p a[t, u, s, p] exp(-j 2 pi f tau[t, p]),
+
+with `a` the path coefficients and `tau` the delays (relative to the first arrival unless
+absolute delays are requested). `propagon.backend` evaluates it as a batched matrix product
+`E[t] @ A[t]`, with `E[t] = exp(-j 2 pi f tau)` of shape (F, P) and `A[t]` the coefficients
+reshaped to (P, U S). The product is chunked over time and, if needed, over frequency so
+that each chunk holds at most `max_elements` complex values. Phases `2 pi f tau` are formed in
+float64 even when `precision="single"` (complex64 products): a phase of a few hundred
+radians in float32 would carry an error of about 1e-5 rad, while the float64 phase keeps the
+single-precision response within about 3e-7 of the double result. Apple MPS has no float64,
+so there the phase is float32.
+
+Backends: NumPy (default), PyTorch (CUDA, MPS or CPU) and CuPy (CUDA). The CuPy path uses
+the same code as NumPy; the PyTorch path is tested in CI on CPU. Large-scale parameters,
+clusters and ray geometry are generated in NumPy for every backend, so results do not
+depend on the backend beyond floating-point rounding.
