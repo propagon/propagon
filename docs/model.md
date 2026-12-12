@@ -414,3 +414,179 @@ Simulation settings: `use_3gpp_baseline=True` (no drifting, fixed delays and
 directions, planar waves, as TR 38.901 7.5), `absolute_delays`, `random_initial_phase`,
 `sample_density` with `Track.resample()`, `Simulation.set_speed()`, `run_many()` with a
 progress bar and `Simulation.checksum()`.
+
+## Spatial consistency and path generation (v1.4)
+
+Random fields come from sum-of-sinusoids generators (`propagon.sos.SoS`): the wave vectors
+sample the power spectrum of the chosen autocorrelation function (exponential, Gaussian,
+or Gaussian up to the decorrelation distance and exponential beyond it) in 2 or 3
+dimensions, at stratified quantiles so that one realisation already matches the ACF. ACFs
+without a closed-form spectrum are fitted with non-negative spectral weights (least
+squares), which gives the closest valid ACF when the target is not positive definite.
+
+With `ssf_consistency=True` every small-scale random variable of TR 38.901 steps 5 to 10
+(cluster delays and shadowing, angle signs and offsets, ray coupling, XPR, initial phases)
+is drawn from its own spatially consistent field (Sec. 7.6.3.1, Table 7.6.3.1-2), evaluated
+at the segment start; variables stay attached to their cluster when the delays are sorted.
+`absolute_toa=True` adds the lognormal NLOS excess delay of Sec. 7.6.9.
+
+Sub-paths: `legacy` (Table 7.5-3 offsets, sub-clusters), `laplacian` (offsets widened by
+sqrt(2), ray powers weighted towards the cluster centre so the power-weighted rms spread
+stays at c), `wideband` (Sec. 7.6.2.2: uniform offsets in (-2c, 2c), one delay per ray in
+[0, 2 c_DS), unequal powers per eq. 7.6-6, ray count per eq. 7.6-8).
+
+Drifting: `single` (last-bounce scatterer from the arrival angles; a first-bounce
+scatterer from the departure angles for moving transmitters) or `multi` (both scatterers on
+their rays, path length conserved, connecting segment as short as possible, at least
+`scatterer_min_distance` from either array; rays without a solution fall back to a single
+bounce and take the departure direction of that scatterer).
+
+## Polarization, ground reflection and multi-frequency (v1.5)
+
+Ground reflection (TR 38.901 Sec. 7.6.8) adds one path per LOS link, computed from the mirror
+image of the receiver in flat ground at z = 0: delay d_GR/c, angles from the geometry, the
+Fresnel coefficients R_par and R_per applied to the theta and phi field components, and an
+amplitude d3D/d_GR relative to the direct path (both inside the K/(K+1) share). The ground is
+a material name (`very-dry-ground`, `medium-dry-ground`, `wet-ground`, ITU-R P.2040 models),
+a `Material`, a complex relative permittivity, or `"random"`: a spatially consistent choice
+among the three grounds (50 m correlation distance). `False` switches it off; `None` follows
+the scenario table (`GR_enabled`, `GR_epsilon`). `TwoRayGR` is free space plus this path.
+
+`polarization="geometric"` replaces the four random phases of Step 10 by a Jones matrix per ray:
+M = [[cos g e^{jk}, sin g e^{-jk}], [sin g e^{jk}, -cos g e^{-jk}]] e^{j phi}, with
+g = arccot(sqrt(XPR_ray)) and k = arccot(sqrt(XPR_cluster)). XPRs scatter around a per-link
+value drawn from N(mu_XPR, sigma_XPR). The matrix preserves power (unit-norm columns), so the
+total received power does not depend on the antenna polarization, unlike the 3GPP form.
+
+Multi-frequency: `run_multifrequency(method="3gpp")` (default) reuses every random draw so the
+clusters scale with the frequency-dependent spreads (Sec. 7.6.5). `method="alternative"`
+applies Sec. 7.6.5.1: delays and angles come from the anchor-frequency spreads with r = 1.5
+and are the same at every carrier; the powers use the scaling factors g_DS, g_ASD, g_ASA,
+g_ZSD, g_ZSA so that the realised spreads follow the spreads at each frequency (on average
+within a few percent; one realisation can differ). LOS links scale the delays by
+sqrt(1 + K/2) and the angles by sqrt(1 + K). All clusters are kept (no -25 dB pruning), so
+cluster indices match across carriers.
+
+## Antenna toolbox (v1.6)
+
+`PatternArray` holds sampled far-field patterns: `e_theta` and `e_phi` of shape
+(K, n_elevation, n_azimuth) in the local spherical basis, with geographic angles (elevation
+from the horizon, azimuth counter-clockwise from boresight +x). Elements map to patterns
+through `element_pattern`, so a 256-element panel with two slants stores two patterns.
+Fields at any direction come from bilinear interpolation (complex, or SLERP: amplitude
+linear, phase on the shortest arc) and are rotated into global coordinates exactly as for
+the analytic arrays (TR 38.901 Sec. 7.1). The coupling matrix maps elements to ports.
+
+Generators follow the published definitions: dipoles from the textbook far fields, the
+TR 38.901 Table 7.3-1 element and polarization model 2 for 3gpp-3d/3gpp-mmw (K = M column
+sub-arrays use the TR 36.873 tilt weights), TR 36.814 Table A.2.1.1-2 for the macro sector
+antenna (theta measured below the horizon, so a positive tilt points down), the circular
+aperture of TR 38.811 Sec. 6.4.1 for the parabolic reflector, and for `custom` the
+parametric beam A sqrt(B + (1 - B) cos(e)^C exp(-D phi^2)) with
+D = -4 ln((0.5 - B)/(1 - B)) / HPBW_az^2 and C = ln((0.5 - B)/(1 - B)) / ln cos(HPBW_el/2),
+normalised to unit radiated power. Circular polarization uses two crossed short dipoles fed
+with [1, +j]/sqrt(2) (LHCP) or [1, -j]/sqrt(2) (RHCP).
+
+QDANT files store the fields as magnitude in dB and phase in degrees, one line per elevation
+from -90 to 90 deg, plus grids, element positions in metres, the coupling matrix (columns
+separated by spaces) and the centre frequency (300 MHz when missing).
+
+## Tracks, layouts and channel tools (v1.7)
+
+Track segments carry a scenario and an optional LOS/NLOS state. `Simulation.run` draws a new
+set of large- and small-scale parameters at every segment start, with the segment's
+scenario (a copy of the simulation with its own random fields, so changing scenario
+decorrelates the parameters) and state, and cross-fades consecutive segments over `overlap`
+times the length of the next segment (sin^2/cos^2 power ramps, LOS path faded in amplitude
+when both segments are LOS). `correct_overlap` moves starts back by half that length so the
+transition is centred on the nominal start.
+
+`Channel.interpolate` interpolates amplitudes and delays linearly and the unwrapped phase
+linearly or with a natural cubic spline, along the distance travelled. Times are first
+mapped to distances with the snapshot times, which is how variable speed is applied after
+the channel was generated at fixed spatial sampling. `quantize_delays` splits each path
+over the two neighbouring taps with amplitudes (1 - f) and f.
+
+`Layout` positions are local east/north/up metres; `reference` ties the origin to WGS84 for
+KML, converted through ECEF (WGS84 ellipsoid, exact to well below a millimetre).
+
+
+## Link-level models and scenario library (v1.8)
+
+`propagon.cdl` implements TR 38.901 Clause 7.7. The CDL and TDL tables (7.7.1-1..5,
+7.7.2-1..5), the scaling examples (7.7.3-1/2) and the reference scale factors (7.7.5.1-1)
+are extracted from the V19.5.0 Word file. Delays are kept normalised (DS = 1) and multiplied
+by `delay_spread`. A K-factor change scales the Laplacian clusters (Rayleigh taps) by
+K_model - K_desired, where K_model is eq. (7.7.6-2) (LOS power over the sum of all other
+clusters, about 9 dB for CDL-D; the first-tap K1 of the TDL notes is 13.3 dB), then divides
+the delays by the new rms delay spread.
+
+Angle scaling follows eqs. (7.7-5a..d): angles are taken relative to the power-weighted
+mean (Annex A.4), wrapped, multiplied by s and translated to the desired mean. The scale
+factor s is the smallest root of AS(s x) = AS_desired (Annex A.5) computed on the cluster
+angles relative to their mean; this reproduces every entry of Table 7.7.5.1-1 to 1e-4
+(CDL-D AOA 30 deg, which sits on the maximum of AS(s), to 0.02).
+
+`CDL.channel` draws the 20 rays per cluster with the Table 7.5-3 offsets, couples them at
+random (Step 2), uses the fixed XPR of the model (Step 3) and computes Steps 10-11 of
+Clause 7.5 with every cluster a "weaker" cluster (Step 4). The LOS row of CDL-D/E has one
+ray and the polarisation matrix diag(1, -1). Doppler follows eq. (7.5-25); with a moving
+transmitter or scatterers, eqs. (7.6-45/46).
+
+`CDL.spatial_filter` applies eq. (7.7-4): each cluster power is weighted by the TX and RX
+filter gains at the cluster angles, after rotating the filters so their boresight points at
+the strongest cluster (or a given direction).
+
+`TDL.channel` sums 32 sinusoids with random angles and phases per tap and antenna pair
+(classical Doppler spectrum). The specular part of a Ricean tap rotates at 0.7 f_D. Antenna
+correlation is applied as `Rrx^(1/2) G Rtx^(1/2)^T`; `correlation_36104` builds the TS
+36.104 Annex B.5.1 matrices (exponent (i - j)^2 / (n - 1)^2).
+
+Scenarios: TR 36.873 V12.7.0 `3D-UMa` / `3D-UMi` (Tables 7.2-1, 7.2-2, 7.3-2, 7.3-4, 7.3-6
+to 7.3-8), TR 37.885 V15.3.0 `V2X-Urban` / `V2X-Highway` (Sec. 6.2, Table 6.2.3-1) and the
+measured industrial halls of Jaeckel et al. (arXiv:1906.12145, combined LOS/NLOS columns of
+Tables II and III, cluster parameters from 38.901 InF). For V2X, a link in the same street has
+a LOS path; with the probability of Table 6.2-1 it is NLOSv instead, uses the NLOSv column and
+adds the blockage loss max(0, N(mu, sigma)) of Sec. 6.2.1. The vehicle antennas of Sec. 6.1.4
+are `arrayant.generate("vehicular", ...)`.
+
+## Satellites, meshes, analysis and calibrations (v1.9)
+
+`propagon.orbit` propagates Keplerian elements with Kepler's equation (Newton iteration) and
+the first-order secular J2 rates of the right ascension of the node, the argument of perigee
+and the mean anomaly (Vallado, *Fundamentals of Astrodynamics*, Sec. 9.6; the same model is
+used for non-GSO systems in ITU-R S.1503). The Earth is a sphere of 6371 km (TR 38.811) turning
+at 7.2921150e-5 rad/s from its Greenwich mean sidereal time at the epoch (IAU 1982). Walker
+delta constellations i: T/P/F put plane p at RAAN p 360/P and satellite s at argument of
+latitude 360 (s/S + p F/T). TLEs are read as mean elements and propagated with the same model
+(not SGP4), which places Vallado's test satellite 00005 within 6 km of the SGP4 result at
+epoch. `Constellation.tracks` turns the satellite positions in the user's east-north-up frame
+into tracks for `Transmitter(track=)`, so delay, Doppler and elevation-dependent parameters
+come from the orbit.
+
+`propagon.ntn_calibration` reproduces the TR 38.821 Sec. 6.1.1 single-satellite calibration:
+beam centres on a hexagonal UV grid with the adjacent beam spacing of Table 6.1.1.1-6, beams
+with the TR 38.811 eq. 6.4.1 aperture pattern and the maximum gain and EIRP density of Tables
+6.1.1.1-1/-2, users uniform in the inner 19 hexagonal cells, attachment to the strongest
+beam, interference from beams of the same colour (reuse 1, 3 or 2 x 2 polarizations) over 2 or
+4 wrap-around tiers, free-space and gaseous loss, noise from the antenna temperature and noise
+figure of Table 6.1.1.1-3. Medians of all 30 cases are within 0.3 dB of Table 6.1.1.2-1; the
+5 % / 95 % coupling-loss points of the Ka-band GEO and set-2 cases are wider in the 3GPP
+average (company spread) than the beam roll-off alone gives.
+
+`propagon.calibration_36873` follows TR 36.873 Tables 8.2-1/8.2-2 with the 3D-UMa/3D-UMi
+scenarios of v1.8. In phase 2 the channel of the strongest four sites is computed ray by ray
+(TR 38.901 eq. 7.5-22 form) for 50 PRBs at t = 0; the other sectors enter the SINR with their
+LOS-direction coupling loss. Eigenvalues are those of H H^H with path loss and shadowing
+removed. Known gap: with the K=M=10 cross-polarized arrays the eigenvalues and coupling loss
+are about 3 dB below the 3GPP median while the co-polarized 2 x 2 case matches.
+
+`propagon.mesh.diffraction_loss` approximates the Fresnel-Kirchhoff integral over the
+obstructed Fresnel zone: rays run along curves of constant Fresnel parameter (nu_x, nu_y)
+(offset nu sqrt(lambda d1 d2 / 2d) from the LOS line), each with the complex weight of its
+cell, the integral of exp(-j pi (x^2 + y^2) / 2) over it divided by (1 - j)^2. Unblocked rays
+add up to the received field, so a single screen in one plane is exact up to the cell size
+(a half plane gives 6.02 dB, the knife-edge curve of ITU-R P.526 follows within about 1 dB
+with the default 32 x 32 rays); obstacles at several distances block each ray wherever they
+hit it.
+

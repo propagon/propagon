@@ -120,6 +120,76 @@ p["DS_mu"] = -6.2; sim = pg.Simulation(p, fc=3.5e9)       # edit any of ~140 par
 sim = pg.Simulation("Freespace", fc=28e9, use_3gpp_baseline=True, absolute_delays=False)
 ```
 
+v1.4 adds spatial consistency of the small-scale parameters and more ways to generate paths:
+
+```python
+sim = pg.Simulation("UMi", fc=28e9, ssf_consistency=True,        # TR 38.901 7.6.3.1
+                    autocorrelation="comb", sos_dims=3,           # smooth 3-D SoS fields
+                    absolute_toa=True, drifting="multi",           # 7.6.9, multi-bounce
+                    subpath_method="wideband", bandwidth=800e6)   # 7.6.2.2 rays
+sdc = pg.scatterer_channel(sim, tx, rx, [[30, 20, 5]])            # deterministic scatterer
+ch = pg.add_paths(sim.run(tx, rx), sdc)                           # mixed channel
+maps = pg.lsp_map(sim, tx, x, y)                                  # LSP maps
+```
+
+v1.5 adds the ground reflection, geometric polarization and the multi-frequency alternative
+generation method:
+
+```python
+sim = pg.Simulation("UMi", fc=28e9, ground_reflection="wet-ground",   # TR 38.901 7.6.8
+                    polarization="geometric")                        # Jones matrices per ray
+two_ray = pg.Simulation("TwoRayGR", fc=28e9).run(tx, rx)             # LOS + ground
+chs = sim.run_multifrequency(tx, rx, [2e9, 6e9, 28e9],
+                             method="alternative")                   # 7.6.5.1: shared delays/angles
+```
+
+v1.6 adds a pattern-based antenna toolbox:
+
+```python
+from propagon import arrayant as aa
+bs = aa.generate("3gpp-mmw", M=4, N=4, Mg=2, Ng=2, fc=28e9, pol=6, tilt_deg=6)
+ue = aa.generate("lhcp-rhcp-dipole")                    # circular polarization, 2 ports
+meas = aa.import_pattern(f_theta, f_phi, az, el)          # measured patterns
+arrays, layout = pg.read_qdant("antenna.qdant")           # QDANT XML files
+tx = pg.Transmitter([0, 0, 25], array=bs.rotate(z_deg=30))
+```
+
+v1.7 adds tracks with scenario changes, network layouts and channel tools:
+
+```python
+tr = pg.Track.street(length=500, rng=1).set_scenario(["UMa", ("UMi", "LOS")])
+lay = pg.Layout.generate("hexagonal", n_sites=19, isd=500).randomize_rx(100)
+lay.set_pairing("power", threshold_db=6); chans = lay.get_channels(seed=1)
+lay.to_kml("net.kml")                                    # view in Google Earth
+ch = chans[("MT1", "BS1-1")].interpolate(times=t).quantize_delays(122.88e6)
+```
+
+v1.8 adds the link-level models and more scenario families:
+
+```python
+cdl = pg.CDL.from_3gpp("C", delay_spread=300e-9, asd=10, asa=45)   # TR 38.901 7.7
+ch = cdl.channel(3.5e9, bs_array, ue_array, speed=30 / 3.6, times=t)
+tdl = cdl.spatial_filter(tx_filter=("rect", 30))                   # 7.7.4
+eva = pg.TDL.from_3gpp("EVA").channel(max_doppler=70, n_rx=2, n_tx=2,
+                                      rx_corr=Ru, tx_corr=Re)      # TS 36.104
+sim = pg.Simulation("V2X-Highway", fc=5.9e9)   # also "3D-UMa", "3D-UMi", "V2X-Urban",
+                                               # "Jaeckel2019_Industrial"
+car = aa.generate("vehicular", option=2, location="front-rooftop", fc=5.9e9)
+```
+
+v1.9 completes the QuaDRiGa-parity track with satellites, meshes and calibrations:
+
+```python
+leo = pg.Constellation.walker_delta(550e3, 53, n_planes=24, sats_per_plane=22, phasing=1,
+                                    epoch="2026-12-12T08:00:00Z")    # or .gso(), .from_tle(text)
+view = leo.ue_perspective(48.14, 11.58, 0, times, min_elevation_deg=25)
+tracks = leo.tracks(48.14, 11.58, times, min_elevation_deg=25)      # -> Transmitter(track=...)
+loss = pg.mesh.diffraction_loss(scene, tx, rx, fc=3.5e9)            # Fresnel-zone ray bundle
+ang = pg.analysis.estimate_angles(ch, rx_array)                     # path angles from coefficients
+pg.ntn_calibration.run_ntn_calibration(case=6)                      # TR 38.821 SLS calibration
+pg.calibration_36873.run_calibration_36873("3D-UMa", phase=2)       # TR 36.873 calibration
+```
+
 ## Site maps (2.0, first module)
 
 ```python

@@ -226,6 +226,10 @@ def test_3gpp_baseline_mode_freezes_geometry():
     ch = sim.run(tx, rx)
     assert np.allclose(ch.delays, ch.delays[:1])                 # delays fixed
     assert np.allclose(ch.loss_db, ch.loss_db[0])                # LSPs frozen
+    rel = pg.Simulation("UMi", fc=3.5e9, seed=2, use_3gpp_baseline=True, atmosphere=None,
+                        absolute_delays=False).run(tx, rx)
+    assert np.allclose(rel.delays, rel.delays[:1])              # still fixed, relative
+    assert np.allclose(rel.delays[0], ch.delays[0] - ch.delays[0].min())
     # a single path: constant amplitude, phase rotating at the LOS Doppler shift
     fs = pg.Simulation("Freespace", fc=3.5e9, use_3gpp_baseline=True, atmosphere=None)
     c = fs.run(tx, rx).coeff[:, 0, 0, 0]

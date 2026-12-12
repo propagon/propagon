@@ -1,5 +1,171 @@
 # Changelog
 
+## 1.9.0 - Satellites, meshes, analysis and calibrations (QuaDRiGa parity, milestone 7 of 7)
+- New `propagon.orbit`: `Constellation` of Keplerian orbits around a rotating spherical
+  Earth with first-order J2 secular drift (node, perigee, mean anomaly; Vallado Sec. 9.6,
+  as in ITU-R S.1503) or station keeping; constructors `custom`, `gso` (equally spaced
+  geostationary), `walker_delta` (i: T/P/F) and `from_tle` (two-line elements, mean elements);
+  UTC epochs and times (GMST, IAU 1982); `eci`, `ecef` (with velocities), `ground_track`,
+  `ue_perspective` (ENU positions, elevation, azimuth, range, radial velocity, visibility),
+  `serving`, `tracks` (one `Track` per satellite in the user's local frame for
+  `Transmitter(track=)`, Earth-fixed or nadir pointing), `orbit_period`, `satellite_from_ue`.
+  Reproduces the Vallado SGP4 test satellite 00005 at epoch to 6 km.
+- New `propagon.ntn_calibration`: TR 38.821 Sec. 6.1.1 single-satellite DL calibration (19-beam
+  UV-plane layout with 2 or 4 wrap-around tiers, Bessel aperture beams of satellite parameter
+  sets 1/2, VSAT and handheld terminals, frequency reuse 1/3 and 2+polarization, gaseous
+  absorption). All 30 cases of Table 6.1.1.1-9; medians of coupling loss, SIR and SINR within
+  0.3 dB of Table 6.1.1.2-1 (set-up and results extracted from V16.2.0 by
+  `tools/extract_38821_calibration.py`).
+- New `propagon.calibration_36873`: TR 36.873 Sec. 8.2 phase-1 (coupling loss, geometry, LOS ZOD;
+  K=M=1 and K=M=10) and phase-2 calibration (wideband SINR from port-0 RSRP with fast fading,
+  ZSD, ZSA, largest/smallest eigenvalue per PRB and their ratio, coupling loss; 2x2 co-polarized
+  and 10-element X-pol arrays) against the R1-143469 company curves
+  (`tools/extract_36873_calibration.py`). Phase 1 matches within about 1 dB; in phase 2 the
+  X-pol (K=M=10) eigenvalues and coupling loss are about 3 dB below the 3GPP median.
+- New `propagon.mesh`: `intersect` (all crossings, first/last points, triangles, fractions),
+  `penetration_loss` (material slabs per crossing or dB per metre inside objects),
+  `diffraction_loss` (Fresnel-zone ray bundle with Huygens-Fresnel weights: reproduces the
+  ITU-R P.526 knife edge, any screen shape; optional transmission), `knife_edge_loss_db`,
+  `icosphere`, `subdivide`, `reduce_to_rays`, `weld`, `split_objects`, `shift`, `read_stl`;
+  `from_mesh` reads STL.
+- Materials: `thickness`, `permeability` and `transmission_loss_db` (ITU-R P.2040 slab).
+- New `propagon.analysis`: `acdf`, `log2dfit`, `regression` (mean and sigma models),
+  `calc_xpr` (linear/circular XPR, CPR), `angular_spreads_sphere` (with bank angle),
+  `pack_sphere`, `estimate_angles` (path angles from coefficients by beam scanning, mirror
+  ambiguity of planar arrays resolved by element gain), `phase_center`, `slerp`,
+  `xcorrcoeff`, `check_los`, `los_channels`.
+- `SoS.save` / `SoS.load`, `SoS.remove_bias`, `SoS.reinit_phases`.
+- Example 19, tests (`tests/test_p7_satellites_meshes.py`), parity checklist: 217 present,
+  42 partial, 20 missing (85.3 %).
+
+## 1.8.0 - Link-level models and scenario library (QuaDRiGa parity, milestone 6 of 7)
+- New `propagon.cdl`: TR 38.901 Clause 7.7 CDL-A..E and TDL-A..E (tables extracted from
+  V19.5.0 by `tools/extract_38901_cdl_tables.py`), delay scaling (7.7.3, Table 7.7.3-1
+  names and the Table 7.7.3-2 scenario values), K-factor change with DS re-normalisation
+  (7.7.6), angle translation and scaling (7.7.5.1 with the Annex A.3-A.5 spread, mean and
+  scale factor; reproduces Table 7.7.5.1-1; LOS-preserving eq. 7.7-6), brick-wall delay
+  windows, ray generation with random coupling and XPR, MIMO coefficients for any
+  `AntennaArray`/`PatternArray` with Doppler, dual mobility and moving scatterers
+  (7.6.10), and spatial filtering of a CDL into a directional TDL (7.7.4; isotropic,
+  rectangular, sector or any callable filter).
+- `TDL.channel`: Jakes fading per tap and antenna pair, Ricean first tap of TDL-D/E with
+  a specular component at 0.7 f_D, Kronecker antenna correlation; the LTE EPA/EVA/ETU
+  profiles of TS 36.104 Annex B.2 and its B.5 correlation matrices
+  (`correlation_36104`, `lte_correlation("low" | "medium" | "high")`).
+- V2X CDLs of TR 37.885 Sec. 6.2.3.1 (`CDL.from_3gpp("V2X-Urban-LOS")` and four more).
+- Scenarios: TR 36.873 `3D-UMa` / `3D-UMi` (LOS/NLOS/O2I, ITU macro NLOS path loss with
+  street width and building height, 36.873 ZSD/ZOD-offset and C_phi/C_theta tables, O2I
+  20 dB + 0.5 d_in with d_in ~ U(0, 25 m)); TR 37.885 `V2X-Urban` / `V2X-Highway`
+  (LOS / NLOS / NLOSv with the vehicle blockage loss, dual mobility); measured industrial
+  halls `Jaeckel2019_Industrial` (2-6 GHz, Jaeckel et al. VTC2019-Fall, arXiv:1906.12145).
+  Tables are extracted from the 3GPP Word files and the paper by
+  `tools/extract_v2x_3d_tables.py` and `tools/build_industrial_tables.py`.
+- Simulation hooks used by these scenarios: per-link LOS sub-states with their own
+  table and extra loss (`los_substate`), scenario-specific O2I loss and indoor distance.
+- Antennas: `arrayant.generate("vehicular", option=1 | 2, location=...)`, the vehicle
+  antennas of TR 37.885 Sec. 6.1.4 (option 1 parametric patterns; option 2 bumper and
+  rooftop patterns with self-blockage from Tables 6.1.4-10/11, combined with the summing
+  method).
+- Example 18, tests (`tests/test_cdl.py`, `tests/test_scenarios_36873_37885.py`).
+
+## 1.7.0 - Tracks, layouts and channel tools (QuaDRiGa parity, milestone 5 of 7)
+- Tracks: `Track.circular` (closed tracks, arcs), `Track.street` (street grid with turns
+  and curve radius), `set_speed`, `set_movement_profile` (variable speed and stops),
+  `at_times`, `at_distances`, `calc_orientation` (heading and slope plus roll/pitch/yaw
+  offsets), `copy`, `checksum`, `par`.
+- Track segments with scenario changes: `add_segment(at, scenario, state)`,
+  `set_scenario` (random scenario sequence), `split_segments`, `correct_overlap`,
+  `get_subtrack`. `Simulation.run` honours them: each segment uses its own scenario
+  (own random fields) and LOS/NLOS state, cross-faded over `overlap` of the next segment;
+  `Channel.segments` lists the scenario of every segment.
+- Channel tools: `interpolate` (positions or times, linear or cubic phase; times are mapped
+  to distances so stops hold the channel), `quantize_delays` (two-tap fractional delays,
+  merged taps, `max_taps`), `split_rx`, `split_tx`, `split_snapshots`, `swap_tx_rx`,
+  `combine_channels`, `copy`, `Channel.load` (partial), `frequency_response(carriers=)`,
+  `Channel.version` and `Channel.name`.
+- New `propagon.network.Layout`: hexagonal/regular/regular6/indoor/random generators with
+  sectors, `randomize_rx`, per-link scenarios, `set_pairing("all" | "power")`,
+  `power_map` (quick, sf, detailed), `get_channels`, WGS84 reference coordinate, KML
+  import/export (`to_kml`, `from_kml`: transmitters, receiver tracks, segment
+  placemarks with scenarios).
+- Example 17, tests (`tests/test_tracks_layouts.py`), parity checklist: 155 present,
+  49 partial, 75 missing (64.3 %).
+
+## 1.6.0 - Antenna toolbox (QuaDRiGa parity, milestone 4 of 7)
+- New `propagon.arrayant` with `PatternArray`: complex theta/phi field patterns on an
+  elevation x azimuth grid (shared or per element), element positions anywhere in 3-D,
+  a complex element-to-port coupling matrix, linear or SLERP interpolation. Works as
+  `Transmitter(array=)` / `Receiver(array=)` like the analytic `AntennaArray`
+  (sampled analytic arrays give the same channel to 1e-5).
+- 19 generators (`arrayant.generate`): omni, short and half-wave dipoles, patch, custom
+  (half-power widths and rear gain), parametric, multi (stacked elements with electrical
+  tilt), 3gpp-macro (TR 36.814 Table A.2.1.1-2), 3gpp-3d (TR 36.873 with the six
+  polarization/K options), 3gpp-mmw (TR 38.901 multi-panel), parabolic (circular aperture,
+  V/H/LHCP/RHCP/dual), xpol, LHCP/RHCP/dual circular crossed dipoles, ula2/4/8.
+- Operations: `rotate` (pattern and polarization, pattern only, polarization only),
+  `combine` (virtual port patterns), `append`, `sub_array`, `copy_element`, `set_grid`,
+  `normalize_gain`, `gain_dbi`, `directivity_dbi`, `beamwidth`, `import_pattern` for
+  measured patterns, `from_array` for analytic arrays.
+- QDANT XML antenna files: `read_qdant` / `write_qdant` (several arrays per file, layout,
+  coupling, namespaces with or without prefix).
+- Example 16, tests (`tests/test_arrayant.py`), parity checklist: 118 present, 57 partial,
+  104 missing (52.5 %).
+
+## 1.5.0 - Polarization, ground reflection and multi-frequency (QuaDRiGa parity, milestone 3 of 7)
+- Explicit ground reflection, TR 38.901 Sec. 7.6.8 (`Simulation(ground_reflection=)`): an
+  extra path from the mirror image of the receiver in flat ground, with the Fresnel
+  coefficients for parallel and perpendicular polarization (eqs. 7.6-38/39), the complex
+  permittivity of eq. 7.6-40 from a material name (ITU-R P.2040 very-dry, medium-dry or wet
+  ground), a `Material` or a complex number, and `"random"` for a spatially consistent
+  choice of ground type. Its power is part of the LOS share (scaled by d3D/dGR) and its
+  index, angles and permittivity are in `path_info`. Tables can switch it on
+  (`GR_enabled`, `GR_epsilon`).
+- New utility scenario `TwoRayGR` (free-space LOS path plus the ground reflection).
+- Geometric polarization (`polarization="geometric"`, after Jaeckel et al., IEEE TAP 2012):
+  every ray gets a complete, power-preserving Jones matrix: a rotation by
+  arccot(sqrt(XPR)) for the linear cross-polarization, a per-cluster elliptic phase
+  arccot(sqrt(XPR_cluster)) and one random phase, with XPRs drawn around a per-link value
+  from the table's mu/sigma_XPR. Exposed as `ClusterSet.jones`. The 3GPP random-phase model
+  stays the default.
+- Multi-frequency simulations with the alternative channel generation method of TR 38.901
+  Sec. 7.6.5.1 (`run_multifrequency(..., method="alternative", anchor_fc=)` or
+  `Simulation(anchor_fc=)`): nominal delays and angles from the spreads at the anchor
+  frequency (Steps 5'-7'), identical at every carrier; cluster powers follow the spreads at
+  each frequency (eqs. 7.6.30a-m); per-cluster shadowing, ray coupling, XPR and phases are
+  drawn per frequency. Equations read from the 3GPP Word file (V19.5.0).
+- Example 15, tests (`tests/test_polarization_gr.py`), parity checklist: 92 present,
+  65 partial, 122 missing (44.6 %).
+
+## 1.4.0 - Spatial consistency and path generation (QuaDRiGa parity, milestone 2 of 7)
+- New `propagon.sos`: sum-of-sinusoids generators `SoS` with exponential, Gaussian and
+  combined Gaussian/exponential ACFs (or any user ACF) in 1, 2 or 3 dimensions, selectable
+  number of sinusoids, stratified spectral sampling (one realisation follows the target ACF
+  within a few percent), normal, uniform and integer variates, `map`, `acf_approx`,
+  `acf_estimate`; `DualSoS` for reciprocal two-position (device-to-device) fields;
+  `rand`, `randn`, `randi`.
+- `Simulation(autocorrelation=, n_sinusoids=, sos_dims=)` selects the generator for all
+  spatially consistent variables (default unchanged: exponential, 512 sinusoids, 2-D).
+- Small-scale spatial consistency, TR 38.901 Sec. 7.6.3.1 (`ssf_consistency=True`): cluster
+  delays, shadowing, angle offsets and signs, ray coupling, XPR and initial phases are drawn
+  from spatially consistent fields with the correlation distances of Table 7.6.3.1-2 (or
+  the table's `SC_lambda`); each variable stays with its cluster when delays are sorted.
+- Absolute time of arrival, TR 38.901 Sec. 7.6.9 (`absolute_toa=True`), Table 7.6.9-1,
+  spatially consistent, bounded by the hall size in InF. Tables extracted from the 3GPP Word
+  file (`tools/extract_38901_sc_tables.py`, `data/tr38901_sc.json`).
+- Sub-path methods (`subpath_method=` or the table's `SubpathMethod`): `legacy`,
+  `laplacian` (widened offsets with centre-weighted ray powers) and `wideband` (TR 38.901
+  Sec. 7.6.2.2: per-ray offsets and delays, unequal ray powers, ray count of eq. 7.6-8 from
+  `bandwidth` and the BS array size). Any `NumSubPaths`, not only 20.
+- Multi-bounce drifting (`drifting="multi"`): first- and last-bounce scatterers that keep
+  both departure and arrival directions, shortest connecting segment, single-bounce
+  fallback; `scatterer_min_distance`.
+- New `propagon.builder`: `add_paths` (combine the paths of several channels of one link),
+  `scatterer_channel` (channels from given scatterer positions, single or double bounce,
+  with drifting: semi-deterministic clusters), `channel_lsps` (LSPs from paths) and
+  `lsp_map` (large-scale parameter maps). `large_scale(..., force_state=)`.
+- Fix: 3GPP baseline mode with `absolute_delays=False` keeps the delays fixed (they
+  drifted with the LOS distance).
+
 ## 1.3.0 - Parameter tables (QuaDRiGa parity, milestone 1 of 7)
 - New `propagon.params`: `ScenarioParameters`, a flat parameter table for one propagation
   condition with the generic LSP model (median and spread of DS, KF, SF, ASD, ASA, ZSD, ZSA,
