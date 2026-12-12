@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.10.0 - Ray tracer (2.0, module 2)
+- New `propagon.raytrace`: `RayTracer(scene, max_depth=, diffraction=, scattering=,
+  penetration=, roughness=)` and `Paths`. Deterministic paths of TR 38.901 Clause 8
+  (map-based hybrid model, Steps 2-3): line of sight; specular reflections on walls, roofs,
+  meshes and the ground up to 3 bounces (exact image method; candidate sequences from all
+  faces for one bounce, a shoot-and-bounce launch plus every wall-ground pair for more);
+  single edge diffraction on building corners and roof edges with the UTD of Kouyoumjian and
+  Pathak, lossy wedges after Luebbers; diffuse scattering from wall tiles (Lambertian
+  effective-roughness model of Degli-Esposti et al. 2007, specular power reduced by 1 - S^2);
+  penetration through walls (ITU-R P.2040 slabs); Rayleigh roughness factor for specular
+  reflections.
+- Full-polarimetric 2 x 2 transfer matrices in the (theta, phi) bases of TR 38.901 (LOS gives
+  diag(1, -1)); `Paths.to_channel` applies any `AntennaArray` (patterns, array phases, port
+  weights) and returns `Channel` objects for frequency and impulse responses.
+- `RayTracer.coverage` path-gain, LOS, path-count and delay-spread maps; `Paths.gain_db`
+  (incoherent or coherent), `delay_spread`, `los`, `summary`.
+- Blockage tests run on the selected backend (NumPy, PyTorch CUDA/MPS/CPU, CuPy).
+- Checks (`tests/test_raytrace.py`): free space exact; two-ray ground within 0.5 dB of the
+  Fresnel formula; wall reflection equal to the TE Fresnel coefficient; UTD half-plane equal to
+  the Fresnel-Kirchhoff knife edge within 0.001 dB for nu from -0.6 to 3 and half the field on
+  the shadow boundary; scattering reciprocal; PyTorch and NumPy blockage identical.
+- Example 20 (ray tracing around 1130 S Michigan Ave, Chicago).
+
 ## 1.9.0 - Satellites, meshes, analysis and calibrations (QuaDRiGa parity, milestone 7 of 7)
 - New `propagon.orbit`: `Constellation` of Keplerian orbits around a rotating spherical
   Earth with first-order J2 secular drift (node, perigee, mean anomaly; Vallado Sec. 9.6,
