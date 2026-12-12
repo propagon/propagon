@@ -248,12 +248,42 @@ class Layout:
             raise ValueError("kind must be 'quick', 'sf' or 'detailed'")
         sc = scenario if scenario is not None else self.link_scenario(0, 0)
         sim = self._sim(sc, sim_kw or {})
-        out = np.zeros((self.n_tx, len(y), len(x)))
+        X, Y = np.meshgrid(np.asarray(x, float), np.asarray(y, float))
+        pts = np.stack([X.ravel(), Y.ravel(), np.full(X.size, float(z))], 1)
+        out = np.zeros((self.n_tx, X.size))
         for j, t in enumerate(self.tx):
-            for a, yy in enumerate(y):
-                for b, xx in enumerate(x):
-                    out[j, a, b] = tx_power_dbm + self._quick_power(t, [xx, yy, z], sim, kind=kind)
-        return out
+            if kind == "detailed":
+                out[j] = [self._quick_power(t, p, sim, kind="detailed") for p in pts]
+            else:
+                out[j] = self._map_power(t, pts, sim, kind)
+        return tx_power_dbm + out.reshape(self.n_tx, len(y), len(x))
+
+    def _map_power(self, t: Transmitter, pts, sim, kind):
+        """Vectorised quick/sf power for many points: per-point LOS state from the
+        scenario's LOS probability and the spatially consistent LOS field, path
+        loss (and shadow fading) from one large-scale call per state."""
+        from .antenna import array_gain_db
+        from .simulation import _norm_cdf
+        sc_obj = sim.scenario
+        d = pts - t.position
+        d2d = np.hypot(d[:, 0], d[:, 1])
+        p_los = np.array([float(sc_obj.los_probability(a, b, h_bs=t.position[2]))
+                          for a, b in zip(d2d, pts[:, 2])])
+        g = np.ravel(sim.fields.get(("los", t.key), sc_obj.los_corr_dist)(pts))
+        los = _norm_cdf(g) < p_los
+        loss = np.zeros(len(pts))
+        key = "pathloss_db" if kind == "quick" else "loss_db"
+        for state, m in (("LOS", los), ("NLOS", ~los)):
+            if not m.any():
+                continue
+            idx = np.flatnonzero(m)
+            r = Receiver(track=Track(pts[idx]))
+            ls = sim.large_scale(t, r, force_state=state)
+            loss[idx] = np.broadcast_to(np.asarray(ls[key], float), idx.shape)
+        th = np.rad2deg(np.arccos(np.clip(d[:, 2] / np.linalg.norm(d, axis=1), -1, 1)))
+        ph = np.rad2deg(np.arctan2(d[:, 1], d[:, 0]))
+        gain = array_gain_db(t.array.with_fc(self.fc), th, ph, t.orientation)
+        return gain - loss
 
     # ----------------------------------------------------------- channels
     def get_channels(self, progress: bool = False, **sim_kw) -> dict:
