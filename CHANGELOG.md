@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.6.0 - Antenna toolbox (QuaDRiGa parity, milestone 4 of 7)
+- New `propagon.arrayant` with `PatternArray`: complex theta/phi field patterns on an
+  elevation x azimuth grid (shared or per element), element positions anywhere in 3-D,
+  a complex element-to-port coupling matrix, linear or SLERP interpolation. Works as
+  `Transmitter(array=)` / `Receiver(array=)` like the analytic `AntennaArray`
+  (sampled analytic arrays give the same channel to 1e-5).
+- 19 generators (`arrayant.generate`): omni, short and half-wave dipoles, patch, custom
+  (half-power widths and rear gain), parametric, multi (stacked elements with electrical
+  tilt), 3gpp-macro (TR 36.814 Table A.2.1.1-2), 3gpp-3d (TR 36.873 with the six
+  polarization/K options), 3gpp-mmw (TR 38.901 multi-panel), parabolic (circular aperture,
+  V/H/LHCP/RHCP/dual), xpol, LHCP/RHCP/dual circular crossed dipoles, ula2/4/8.
+- Operations: `rotate` (pattern and polarization, pattern only, polarization only),
+  `combine` (virtual port patterns), `append`, `sub_array`, `copy_element`, `set_grid`,
+  `normalize_gain`, `gain_dbi`, `directivity_dbi`, `beamwidth`, `import_pattern` for
+  measured patterns, `from_array` for analytic arrays.
+- QDANT XML antenna files: `read_qdant` / `write_qdant` (several arrays per file, layout,
+  coupling, namespaces with or without prefix).
+- Example 16, tests (`tests/test_arrayant.py`), parity checklist: 118 present, 57 partial,
+  104 missing (52.5 %).
+
 ## 1.5.0 - Polarization, ground reflection and multi-frequency (QuaDRiGa parity, milestone 3 of 7)
 - Explicit ground reflection, TR 38.901 Sec. 7.6.8 (`Simulation(ground_reflection=)`): an
   extra path from the mirror image of the receiver in flat ground, with the Fresnel

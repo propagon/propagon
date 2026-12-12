@@ -143,6 +143,17 @@ chs = sim.run_multifrequency(tx, rx, [2e9, 6e9, 28e9],
                              method="alternative")                   # 7.6.5.1: shared delays/angles
 ```
 
+v1.6 adds a pattern-based antenna toolbox:
+
+```python
+from propagon import arrayant as aa
+bs = aa.generate("3gpp-mmw", M=4, N=4, Mg=2, Ng=2, fc=28e9, pol=6, tilt_deg=6)
+ue = aa.generate("lhcp-rhcp-dipole")                    # circular polarization, 2 ports
+meas = aa.import_pattern(f_theta, f_phi, az, el)          # measured patterns
+arrays, layout = pg.read_qdant("antenna.qdant")           # QDANT XML files
+tx = pg.Transmitter([0, 0, 25], array=bs.rotate(z_deg=30))
+```
+
 ## Site maps (2.0, first module)
 
 ```python

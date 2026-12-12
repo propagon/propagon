@@ -23,7 +23,7 @@ is copied or bundled.
 | Area | Items | ✅ | ◐ | ✗ |
 |---|---|---|---|---|
 | 1. Simulation parameters (`qd_simulation_parameters`) | 11 | 10 | 1 | 0 |
-| 2. Antennas (`qd_arrayant`) | 35 | 4 | 10 | 21 |
+| 2. Antennas (`qd_arrayant`) | 35 | 29 | 2 | 4 |
 | 3. Tracks (`qd_track`) | 20 | 4 | 4 | 12 |
 | 4. Layouts (`qd_layout`) | 16 | 0 | 7 | 9 |
 | 5. Meshes and site geometry (`qd_mesh`, `qext`) | 17 | 5 | 2 | 10 |
@@ -35,9 +35,9 @@ is copied or bundled.
 | 11. Parameter table and path-loss models | 15 | 10 | 3 | 2 |
 | 12. Scenario library | 27 | 6 | 3 | 18 |
 | 13. Model physics (manual chapter 3) | 22 | 15 | 5 | 2 |
-| 14. Data exchange formats | 6 | 1 | 2 | 3 |
+| 14. Data exchange formats | 6 | 2 | 2 | 2 |
 | 15. Tutorials and calibration | 19 | 7 | 6 | 6 |
-| **Total** | **279** | **92 (33%)** | **65 (23%)** | **122 (44%)** |
+| **Total** | **279** | **118 (42%)** | **57 (20%)** | **104 (37%)** |
 
 Rows marked "Propagon-only" (features QuaDRiGa does not have) are not counted.
 
@@ -95,11 +95,11 @@ biggest gaps:
 ### 2a. Data model
 | QD feature | Status | Note |
 |---|---|---|
-| Pattern-based elements: complex `Fa`/`Fb` (E-θ/E-φ) on an elevation × azimuth grid, per element | ✗ | Propagon: analytic power-gain functions + polarization slant only |
-| Arbitrary element positions (3-D) | ◐ | uniform rows × cols panel only |
-| Coupling matrix (elements → ports, e.g. circular polarization, fixed beams, crosstalk) | ◐ | only TR 38.901 electrical-tilt port weights |
+| Pattern-based elements: complex `Fa`/`Fb` (E-θ/E-φ) on an elevation × azimuth grid, per element | ✅ | `PatternArray` (v1.6); analytic `AntennaArray` kept |
+| Arbitrary element positions (3-D) | ✅ | `PatternArray.positions` (v1.6) |
+| Coupling matrix (elements → ports, e.g. circular polarization, fixed beams, crosstalk) | ✅ | `PatternArray.coupling` (v1.6) |
 | `center_frequency` on the array | ✅ | `AntennaArray(fc=)`, `with_fc` |
-| `name`, `no_elements`, `no_az`, `no_el`, `is_wrapped` | ◐ | `n_elements`, `n_ports` |
+| `name`, `no_elements`, `no_az`, `no_el`, `is_wrapped` | ✅ | `name`, `n_elements`, `n_ports`, grids (azimuth wraps automatically) (v1.6) |
 | single/double precision | ✅ | backend precision |
 
 ### 2b. Generators (`qd_arrayant.generate`)
@@ -107,38 +107,38 @@ biggest gaps:
 |---|---|
 | omni | ✅ |
 | short dipole | ✅ (`element="dipole"`) |
-| half-wave dipole | ✗ |
-| patch (90° × 90°) | ✗ |
-| custom (3 dB widths + back gain) | ✗ (only a raw gain callable) |
-| parametric (A·sqrt(B + (1−B)cos^C θ · e^{−Dφ²})) | ✗ |
-| multi (stacked elements with electric downtilt from given element patterns) | ✗ |
-| 3gpp-macro (TR 36.814 Table A.2.1.1-2, HPBW/front-back/tilt) | ✗ |
-| 3gpp-3d (TR 36.873, M×N, 6 polarization/K options, tilt) | ◐ (38.901 element on M×N, V/H/VH/X, tilt) |
-| 3gpp-mmw (TR 38.901 multi-panel Mg×Ng, panel spacings) | ✗ (single panel only) |
-| parabolic reflector (radius, sidelobe floor, V/H/LHCP/RHCP/dual, multi-beam per 38.821) | ◐ (`ntn.satellite_antenna` Bessel aperture, single beam, no polarization options) |
-| xpol (two ideal ±90° elements) | ◐ (`polarization="VH"`) |
-| lhcp-dipole, rhcp-dipole, lhcp-rhcp-dipole (circular polarization) | ✗ |
+| half-wave dipole | ✅ (v1.6) |
+| patch (90° × 90°) | ✅ (v1.6) |
+| custom (3 dB widths + back gain) | ✅ (v1.6) |
+| parametric (A·sqrt(B + (1−B)cos^C θ · e^{−Dφ²})) | ✅ (v1.6) |
+| multi (stacked elements with electric downtilt from given element patterns) | ✅ (v1.6) |
+| 3gpp-macro (TR 36.814 Table A.2.1.1-2, HPBW/front-back/tilt) | ✅ (v1.6) |
+| 3gpp-3d (TR 36.873, M×N, 6 polarization/K options, tilt) | ✅ (v1.6, `pol=1..6`) |
+| 3gpp-mmw (TR 38.901 multi-panel Mg×Ng, panel spacings) | ✅ (v1.6) |
+| parabolic reflector (radius, sidelobe floor, V/H/LHCP/RHCP/dual, multi-beam per 38.821) | ◐ (v1.6: aperture, sidelobe floor, all 5 polarizations; multi-beam with the 38.821 calibration in v1.9) |
+| xpol (two ideal ±90° elements) | ✅ (v1.6) |
+| lhcp-dipole, rhcp-dipole, lhcp-rhcp-dipole (circular polarization) | ✅ (v1.6) |
 | testarray (sphere-sampling array for angle/XPR estimation) | ✗ |
-| ula2 / ula4 / ula8 | ◐ (buildable with rows/cols, no presets) |
+| ula2 / ula4 / ula8 | ✅ (v1.6) |
 | vehicular (TR 37.885: bumper/rooftop/truck, <6 / >6 GHz, macro-pattern or simulated) | ✗ |
 | handheld UE element (Rel-19 Table 7.3-2) | ✅ (Propagon-only; not in QD) |
 
 ### 2c. Methods
 | Method | Status |
 |---|---|
-| `append_array`, `sub_array`, `copy_element` | ✗ |
-| `rotate_pattern` (x/y/z/xyz, pattern vs polarization only) | ◐ (array orientation bearing/downtilt/slant at use time; no per-element pattern rotation) |
-| `combine_pattern` (virtual pattern of a coupled array) | ✗ |
-| `interpolate` (linear + spherical (SLERP) complex pattern interpolation, per-element angles, orientation) | ✗ (patterns are analytic) |
-| `set_grid`, `wrap_grid` | ✗ |
-| `normalize_gain`, `calc_gain` (dBi, directivity) | ◐ (`array_gain_db`) |
-| `calc_beamwidth` (az/el HPBW, pointing) | ✗ |
+| `append_array`, `sub_array`, `copy_element` | ✅ (`append`, `sub_array`, `copy_element`, v1.6) |
+| `rotate_pattern` (x/y/z/xyz, pattern vs polarization only) | ✅ (`rotate(x, y, z, usage=both/pattern/polarization)`, v1.6) |
+| `combine_pattern` (virtual pattern of a coupled array) | ✅ (`combine`, v1.6) |
+| `interpolate` (linear + spherical (SLERP) complex pattern interpolation, per-element angles, orientation) | ✅ (`interpolation="linear"/"slerp"`, `field_gcs`, v1.6) |
+| `set_grid`, `wrap_grid` | ✅ (`set_grid`; wrapping automatic, v1.6) |
+| `normalize_gain`, `calc_gain` (dBi, directivity) | ✅ (`normalize_gain`, `gain_dbi`, `directivity_dbi`, v1.6) |
+| `calc_beamwidth` (az/el HPBW, pointing) | ✅ (`beamwidth`, v1.6) |
 | `calc_phase_diff` | ✗ |
 | `calc_element_position` (phase-centre estimation from measured patterns) | ✗ |
-| `import_pattern` (measured fV/fH → array) | ✗ |
-| `xml_read` / `xml_write` (QDANT format) | ✗ |
-| `visualize`, `beam_explorer` (interactive MRT beam plot) | ✗ |
-| `copy`, `single`, `double` | ◐ |
+| `import_pattern` (measured fV/fH → array) | ✅ (v1.6) |
+| `xml_read` / `xml_write` (QDANT format) | ✅ (`read_qdant`, `write_qdant`, v1.6) |
+| `visualize`, `beam_explorer` (interactive MRT beam plot) | ◐ (web antenna demo with pattern cuts and beam steering, v1.6) |
+| `copy`, `single`, `double` | ✅ (`copy`; precision via backend) |
 
 ## 3. Tracks (`qd_track`)
 
@@ -420,7 +420,7 @@ biggest gaps:
 
 | Format | Status |
 |---|---|
-| QDANT XML antenna format (read/write, multiple arrays, namespaces) | ✗ |
+| QDANT XML antenna format (read/write, multiple arrays, namespaces) | ✅ (v1.6) |
 | KML layout format (TX placemarks, RX paths, segment placemarks, embedded antennas, ExtendedData) | ✗ |
 | `.conf` scenario parameter files (read/write) | ✅ |
 | MAT channel files (partial load) | ◐ (`.npz` save only) |

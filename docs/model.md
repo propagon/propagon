@@ -467,3 +467,27 @@ within a few percent; one realisation can differ). LOS links scale the delays by
 sqrt(1 + K/2) and the angles by sqrt(1 + K). All clusters are kept (no -25 dB pruning), so
 cluster indices match across carriers.
 
+## Antenna toolbox (v1.6)
+
+`PatternArray` holds sampled far-field patterns: `e_theta` and `e_phi` of shape
+(K, n_elevation, n_azimuth) in the local spherical basis, with geographic angles (elevation
+from the horizon, azimuth counter-clockwise from boresight +x). Elements map to patterns
+through `element_pattern`, so a 256-element panel with two slants stores two patterns.
+Fields at any direction come from bilinear interpolation (complex, or SLERP: amplitude
+linear, phase on the shortest arc) and are rotated into global coordinates exactly as for
+the analytic arrays (TR 38.901 Sec. 7.1). The coupling matrix maps elements to ports.
+
+Generators follow the published definitions: dipoles from the textbook far fields, the
+TR 38.901 Table 7.3-1 element and polarization model 2 for 3gpp-3d/3gpp-mmw (K = M column
+sub-arrays use the TR 36.873 tilt weights), TR 36.814 Table A.2.1.1-2 for the macro sector
+antenna (theta measured below the horizon, so a positive tilt points down), the circular
+aperture of TR 38.811 Sec. 6.4.1 for the parabolic reflector, and for `custom` the
+parametric beam A sqrt(B + (1 - B) cos(e)^C exp(-D phi^2)) with
+D = -4 ln((0.5 - B)/(1 - B)) / HPBW_az^2 and C = ln((0.5 - B)/(1 - B)) / ln cos(HPBW_el/2),
+normalised to unit radiated power. Circular polarization uses two crossed short dipoles fed
+with [1, +j]/sqrt(2) (LHCP) or [1, -j]/sqrt(2) (RHCP).
+
+QDANT files store the fields as magnitude in dB and phase in degrees, one line per elevation
+from -90 to 90 deg, plus grids, element positions in metres, the coupling matrix (columns
+separated by spaces) and the centre frequency (300 MHz when missing).
+
