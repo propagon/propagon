@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.0 - TR 38.901 Release 19 (FR3, 7-24 GHz)
+- Tables from TR 38.901 V19.5.0. UMa and UMi-Street Canyon use the Rel-19 LSP tables by
+  default (`release=18` keeps the previous ones); IRR-glass loss updated.
+- New scenario `SMa` (suburban macro) with vegetation-dependent LOS probability, low-loss A
+  O2I model, residential/commercial indoor distances and car penetration loss
+  (`Receiver(o2i_model=, building=, in_car=)`).
+- New: number-of-clusters variability (`n_clusters="random"`), polarization power
+  variability (`polarization_variability=True`), 3GPP near-field scatterer distances
+  (`near_field="3gpp"`), stochastic SNS at the BS (`StochasticSNS`), hand-grip SNS at the UT
+  (`grip_attenuation_db`, `Receiver(element_loss_db=)`), handheld element pattern.
+- Frequency-range warnings for RMa (LSPs to 7 GHz, path loss to 30 GHz) and SMa (24 / 37 GHz).
+- Calibration against the Rel-19 campaign (R1-2506406): `run_calibration(..., release=19)`,
+  SMa layouts, bundled reference curves and `tools/extract_r19_calibration.py`.
+
 ## 0.6.0
 - `spherical_waves=True` now also uses exact distances from every TX element to the
   first-bounce scatterer of each ray (before: plane waves at the TX for scattered rays), so
