@@ -22,22 +22,22 @@ is copied or bundled.
 
 | Area | Items | ✅ | ◐ | ✗ |
 |---|---|---|---|---|
-| 1. Simulation parameters (`qd_simulation_parameters`) | 11 | 9 | 1 | 1 |
+| 1. Simulation parameters (`qd_simulation_parameters`) | 11 | 10 | 1 | 0 |
 | 2. Antennas (`qd_arrayant`) | 35 | 4 | 10 | 21 |
 | 3. Tracks (`qd_track`) | 20 | 4 | 4 | 12 |
 | 4. Layouts (`qd_layout`) | 16 | 0 | 7 | 9 |
 | 5. Meshes and site geometry (`qd_mesh`, `qext`) | 17 | 5 | 2 | 10 |
 | 6. Satellites (`qd_satellite`) | 15 | 1 | 3 | 11 |
-| 7. Channel builder (`qd_builder`) | 35 | 8 | 11 | 16 |
-| 8. Random generators (`qd_sos`) | 11 | 1 | 3 | 7 |
+| 7. Channel builder (`qd_builder`) | 35 | 16 | 11 | 8 |
+| 8. Random generators (`qd_sos`) | 11 | 3 | 4 | 4 |
 | 9. Channel output (`qd_channel`) | 17 | 5 | 4 | 8 |
 | 10. Helper functions (`qf`) | 13 | 2 | 2 | 9 |
-| 11. Parameter table and path-loss models | 15 | 7 | 4 | 4 |
+| 11. Parameter table and path-loss models | 15 | 10 | 3 | 2 |
 | 12. Scenario library | 27 | 5 | 3 | 19 |
-| 13. Model physics (manual chapter 3) | 22 | 8 | 8 | 6 |
+| 13. Model physics (manual chapter 3) | 22 | 12 | 7 | 3 |
 | 14. Data exchange formats | 6 | 1 | 2 | 3 |
-| 15. Tutorials and calibration | 19 | 4 | 6 | 9 |
-| **Total** | **279** | **64 (23%)** | **70 (25%)** | **145 (52%)** |
+| 15. Tutorials and calibration | 19 | 5 | 6 | 8 |
+| **Total** | **279** | **83 (30%)** | **69 (25%)** | **127 (46%)** |
 
 Rows marked "Propagon-only" (features QuaDRiGa does not have) are not counted.
 
@@ -84,7 +84,7 @@ biggest gaps:
 | `use_3GPP_baseline` switch (plain 3GPP vs enhanced model) | ✅ | `use_3gpp_baseline=True` (v1.3) |
 | `use_absolute_delays` | ✅ | `absolute_delays=` (v1.3) |
 | `use_random_initial_phase` toggle | ✅ | `random_initial_phase=` (v1.3) |
-| `autocorrelation_function` (Exp/Gauss/Comb × 150-1000 sinusoids, Disable) | ✗ | exponential only, fixed 512 sinusoids |
+| `autocorrelation_function` (Exp/Gauss/Comb × 150-1000 sinusoids, Disable) | ✅ | `Simulation(autocorrelation='exp'|'gauss'|'comb', n_sinusoids=, sos_dims=2|3)`; SSF consistency off = Disable (v1.4) |
 | `show_progress_bars` | ✅ | `run_many(progress=True)` (v1.3) |
 | `checksum` (detect setting changes for caching) | ✅ | `Simulation.checksum()` (v1.3) |
 | `version`, `speed_of_light`, `wavelength` | ✅ | `propagon.__version__`, `SPEED_OF_LIGHT`, `wavelength()` |
@@ -239,15 +239,15 @@ biggest gaps:
 | `gen_parameters(usage 0-5)` (staged LSF/SSF/scatterer generation, reuse) | ✗ | |
 | `gen_lsf_parameters` | ✅ | correlated LSPs (`large_scale`) |
 | `gen_ssf_parameters` | ✅ | `generate_clusters` (38.901 steps 5-10) |
-| `gen_fbs_lbs` (multi-bounce, angle-matched FBS/LBS; single-bounce in baseline) | ◐ | single-bounce LBS + mirrored FBS; no angle-matched multi-bounce |
-| `gen_ssf_from_scatterers` (user-supplied scatterer positions) | ✗ | |
-| `gen_lsf_from_ssf` (recompute LSPs from paths) | ✗ | |
-| `add_paths` (combine several scenarios' paths in one link; 7 LOS/NLOS/GR combination rules) | ✗ | |
-| `add_sdc` (semi-deterministic clusters; 9 position refs, 3 power refs, radius, sub-paths) | ✗ | |
+| `gen_fbs_lbs` (multi-bounce, angle-matched FBS/LBS; single-bounce in baseline) | ✅ | `Simulation(drifting='multi', scatterer_min_distance=)`; single-bounce fallback (v1.4) |
+| `gen_ssf_from_scatterers` (user-supplied scatterer positions) | ✅ | `pg.scatterer_channel(sim, tx, rx, scatterers, first_bounce=)` (v1.4) |
+| `gen_lsf_from_ssf` (recompute LSPs from paths) | ✅ | `pg.channel_lsps(ch)` (v1.4) |
+| `add_paths` (combine several scenarios' paths in one link; 7 LOS/NLOS/GR combination rules) | ◐ | `pg.add_paths(*channels, weights=)`; no GR rules yet (GR in v1.5) |
+| `add_sdc` (semi-deterministic clusters; 9 position refs, 3 power refs, radius, sub-paths) | ◐ | `scatterer_channel` + `add_paths`; no position/power reference modes or SDC sub-paths |
 | `check_los` (LOS/GR detection states −2..3) | ✗ | |
 | `check_dual_mobility` | ◐ | implicit |
 | `get_los_channels` (fast LOS-only preview, 'coeff'/'raw', TX mask) | ✗ | |
-| `get_lsp_map` (8 LSP maps on x/y/z grid) | ✗ | |
+| `get_lsp_map` (8 LSP maps on x/y/z grid) | ✅ | `pg.lsp_map(sim, tx, x, y, z, state=)` (v1.4) |
 | `get_pl` (path loss on any track / alternative plpar) | ✅ | `scenario.pathloss()`, `pathloss.evaluate(table)` (v1.3) |
 | `get_sf_profile` (SF and KF along a track) | ◐ | SF evaluated per snapshot; KF not |
 | `get_angles`, `get_distances` | ◐ | internal |
@@ -260,14 +260,14 @@ biggest gaps:
 | `visualize_clusters` | ✗ | |
 | LSF properties `ds, kf, sf, asD, asA, esD, esA, xpr` per RX position | ✅ | `Channel.lsp` |
 | `gr_epsilon_r` (spatially consistent ground permittivity) | ✗ | |
-| `absTOA_offset` (ATOA) | ✗ | (ISAC has its own) |
+| `absTOA_offset` (ATOA) | ✅ | `Simulation(absolute_toa=True)`, TR 38.901 Table 7.6.9-1, spatially consistent (v1.4) |
 | `NumClusters`, `NumSubPaths`, `taus`, `pow`, `gain`, angles | ✅ | `ClusterSet` |
 | `xprmat` (4-element complex polarization transfer matrix per path) | ◐ | 3GPP random-phase form only |
-| `pin` (initial phases per sub-path, spatially consistent) | ◐ | random, not SC |
-| `subpath_coupling` (SC random coupling of sub-paths per angle) | ✗ | |
+| `pin` (initial phases per sub-path, spatially consistent) | ✅ | `ssf_consistency=True` (v1.4) |
+| `subpath_coupling` (SC random coupling of sub-paths per angle) | ✅ | `ssf_consistency=True`: coupling from ranked SC uniforms (v1.4) |
 | `fbs_pos`, `lbs_pos` exposed | ◐ | internal |
-| per-cluster delay offsets SOS (`clst_dl_sos`) | ✗ | |
-| `dual_mobility` builders (spatially consistent across TX positions) | ◐ | moving TX supported; SC not 6-D |
+| per-cluster delay offsets SOS (`clst_dl_sos`) | ✅ | cluster delays SC with `ssf_consistency=True` (v1.4) |
+| `dual_mobility` builders (spatially consistent across TX positions) | ◐ | SSF draws use reciprocal 6-D fields when the TX moves (v1.4); LSP fields still RX-only |
 | `split_tx` (spatial consistency across TXs of the same scenario) | ✗ | |
 | `call_private_fcn` | n/a | MATLAB internals |
 
@@ -278,11 +278,11 @@ biggest gaps:
 | Sum-of-sinusoids spatially correlated normal variables | ✅ | `GaussianField` (2-D) |
 | 3-D positions (x, y, z) | ✗ | 2-D only (height ignored) |
 | ACF types: Exponential, Gaussian, Combined (Gauss near 0, exp tail) | ✗ | exponential only |
-| Optimized SOS coefficients (`generate`, MSE fit, `acf_approx`, `calc_mse`) | ✗ | analytic spectrum sampling |
-| `rand` (uniform), `randi` (integer), `randn` | ◐ | normal only (uniform via Φ) |
-| 6-D D2D mode (TX and RX positions, reciprocity) | ✗ | |
+| Optimized SOS coefficients (`generate`, MSE fit, `acf_approx`, `calc_mse`) | ◐ | stratified spectral sampling + least-squares spectrum fit for non-closed-form ACFs; `SoS.acf_approx`; no saved coefficient files |
+| `rand` (uniform), `randi` (integer), `randn` | ✅ | `propagon.sos.rand/randi/randn`, `SoS.uniform/integers` (v1.4) |
+| 6-D D2D mode (TX and RX positions, reciprocity) | ✅ | `propagon.sos.DualSoS` (v1.4) |
 | `remove_bias` | ✗ | |
-| `acf_estimate`, `acf_2d`, `acfi` | ✗ | |
+| `acf_estimate`, `acf_2d`, `acfi` | ◐ | `SoS.acf_estimate`, `target_acf`; no 2-D ACF image |
 | `save` / `load` coefficients | ✗ | |
 | `map` (evaluate on grid) | ◐ | field callable on arrays |
 | `init(use_same)` re-randomize phases | ◐ | via seed |
@@ -335,12 +335,12 @@ biggest gaps:
 |---|---|---|
 | Generic LSP model: µ and σ with frequency (γ, ω, δ), 2-D distance (ε, κ), BS height (ζ, τ), elevation (α, β) dependence for DS, KF, SF, ASD, ASA, ESD, ESA, XPR | ✅ | `ScenarioParameters.lsp_moments` (v1.3) |
 | ESD µ distance law (`ES_D_mu_A`, `ES_D_mu_min`) | ✅ | v1.3 |
-| Decorrelation distances for 8 LSPs (incl. XPR) | ◐ | all 8 in tables (v1.3); XPR field applied with SSF consistency (v1.4) |
+| Decorrelation distances for 8 LSPs (incl. XPR) | ✅ | all 8 in tables (v1.3); XPR decorrelation used with SSF consistency (v1.4) |
 | 28 inter-parameter correlations incl. XPR | ◐ | 21 (no XPR) |
-| Cluster parameters: NumClusters, NumSubPaths, `SubpathMethod` (legacy/Laplacian/mmMAGIC), r_DS, `LNS_ksi`, per-cluster DS (+γ, min), per-cluster AS/ES | ◐ | 38.901 values; no Laplacian/mmMAGIC sub-paths, no frequency-dependent cluster DS |
-| `SC_lambda` (SSF spatial consistency) | ✗ | |
+| Cluster parameters: NumClusters, NumSubPaths, `SubpathMethod` (legacy/Laplacian/mmMAGIC), r_DS, `LNS_ksi`, per-cluster DS (+γ, min), per-cluster AS/ES | ◐ | any NumSubPaths; legacy/Laplacian/3GPP wideband (7.6.2.2) (v1.4); mmMAGIC sub-paths and frequency-dependent per-cluster DS in v1.8 |
+| `SC_lambda` (SSF spatial consistency) | ✅ | table `SC_lambda`, else TR 38.901 Table 7.6.3.1-2 (v1.4) |
 | `GR_enabled`, `GR_epsilon` | ✗ | |
-| `absTOA_mu/sigma/lambda` (ATOA 7.6.9) | ✗ | |
+| `absTOA_mu/sigma/lambda` (ATOA 7.6.9) | ✅ | table keys or TR 38.901 Table 7.6.9-1 (v1.4) |
 | PL model `logdist`, `logdist_simple`, `constant` | ✅ | `propagon.pathloss` (v1.3) |
 | PL model `dual_slope`, `tripple_slope` (GR-aware) | ✅ | v1.3 (per-region SF) |
 | PL model `nlos` (generic 3GPP-fitting NLOS formula) | ✅ | v1.3 |
@@ -394,16 +394,16 @@ biggest gaps:
 | QD feature | Status | Note |
 |---|---|---|
 | 3.1 SOS spatial consistency of LSPs | ✅ | |
-| 3.1 SOS spatial consistency of all SSF variables (delays, powers, angles, XPR, phases, sub-path coupling) | ✗ | |
+| 3.1 SOS spatial consistency of all SSF variables (delays, powers, angles, XPR, phases, sub-path coupling) | ✅ | `ssf_consistency=True` (v1.4) |
 | 3.1.2 3-D ACF approximation (Exp/Gauss/Comb) | ✗ | |
-| 3.1.3 D2D extension (6-D, reciprocal TX↔RX) | ✗ | |
+| 3.1.3 D2D extension (6-D, reciprocal TX↔RX) | ✅ | `DualSoS`, used for SSF draws with a moving TX (v1.4) |
 | 3.2 LSF model with frequency/distance/height/elevation dependence | ✅ | generic tables (v1.3) |
 | 3.3 Multi-frequency SSF model (frequency-dependent cluster powers, shared delays/angles) | ◐ | 38.901 7.6.5-style; not QD's frequency-dependent power model |
 | 3.3.2 Initial delays and angles (3GPP forms) | ✅ | |
 | 3.3.3 Path powers incl. LNS_ksi | ◐ | 3GPP ζ |
 | 3.3.4 Exact DS/AS/KF application so channel statistics match targets (Table 25 limits) | ◐ | 3GPP scaling (C_DS, C_φ...) |
-| 3.3.5 Sub-paths: 3GPP offsets / Laplacian / mmMAGIC | ◐ | 3GPP offsets only |
-| 3.4 Drifting with single- and multi-bounce scatterers (angle-matched FBS/LBS) | ◐ | single-bounce LBS + FBS for moving TX |
+| 3.3.5 Sub-paths: 3GPP offsets / Laplacian / mmMAGIC | ◐ | legacy, Laplacian, 3GPP wideband (v1.4); mmMAGIC in v1.8 |
+| 3.4 Drifting with single- and multi-bounce scatterers (angle-matched FBS/LBS) | ✅ | `drifting='single'|'multi'` (v1.4) |
 | 3.4 Spherical waves at both ends | ✅ | `spherical_waves=True` |
 | 3.5 Geometric polarization (Jones calculus; LOS from geometry; NLOS rotation by XPR-derived angle; circular-XPR phase) | ◐ | 3GPP random-phase XPR model; LOS geometric |
 | 3.5.2 Antenna orientation (bank/tilt/heading) | ✅ | |
@@ -412,7 +412,7 @@ biggest gaps:
 | 3.8 Segment transitions (birth/death with power-matched cluster pairing) | ◐ | sin²/cos² cross-fade in two banks, no pairing |
 | 3.9 Ground reflection (Fresnel coefficient, ITU-R P.527 / frequency-dependent ε, elevation, polarization, SC ε) | ✗ | |
 | 3.10 Satellite orbital motion (Kepler, Earth rotation) | ✗ | |
-| ATOA (3GPP 7.6.9) | ✗ | |
+| ATOA (3GPP 7.6.9) | ✅ | `absolute_toa=True` (v1.4) |
 | Dual mobility | ✅ | moving TX |
 | Absolute delays / LOS-normalized delays | ✅ | v1.3 |
 
@@ -437,13 +437,13 @@ biggest gaps:
 | T4 drifting phases and delays | ✅ | example 01 / docs |
 | T5 geometric polarization | ✗ | |
 | T6 pairing and segments | ✗ | |
-| T7 network setup and parameter generation (LSP maps) | ✗ | |
+| T7 network setup and parameter generation (LSP maps) | ◐ | `lsp_map` (v1.4); network layouts in v1.7 |
 | T8 time evolution and scenario transitions | ◐ | |
 | T9 variable speed (channel interpolation) | ✗ | |
 | T10 resimulating a measured scenario | ✗ | |
 | T11 multi-frequency | ✅ | `run_multifrequency` |
 | T12 ground reflection | ✗ | |
-| T13 spatial consistency (SSF maps) | ◐ | LSP/LOS only |
+| T13 spatial consistency (SSF maps) | ✅ | SSF consistency + demo (v1.4) |
 | T14 dual mobility | ✅ | example (V2V demo) |
 | T15 site-specific: LOS detection and diffraction on Madrid grid | ◐ | example 11/12 (LOS only, no diffraction) |
 | 36.873 phase-1 calibration | ✗ | |

@@ -414,3 +414,29 @@ Simulation settings: `use_3gpp_baseline=True` (no drifting, fixed delays and
 directions, planar waves, as TR 38.901 7.5), `absolute_delays`, `random_initial_phase`,
 `sample_density` with `Track.resample()`, `Simulation.set_speed()`, `run_many()` with a
 progress bar and `Simulation.checksum()`.
+
+## Spatial consistency and path generation (v1.4)
+
+Random fields come from sum-of-sinusoids generators (`propagon.sos.SoS`): the wave vectors
+sample the power spectrum of the chosen autocorrelation function (exponential, Gaussian,
+or Gaussian up to the decorrelation distance and exponential beyond it) in 2 or 3
+dimensions, at stratified quantiles so that one realisation already matches the ACF. ACFs
+without a closed-form spectrum are fitted with non-negative spectral weights (least
+squares), which gives the closest valid ACF when the target is not positive definite.
+
+With `ssf_consistency=True` every small-scale random variable of TR 38.901 steps 5 to 10
+(cluster delays and shadowing, angle signs and offsets, ray coupling, XPR, initial phases)
+is drawn from its own spatially consistent field (Sec. 7.6.3.1, Table 7.6.3.1-2), evaluated
+at the segment start; variables stay attached to their cluster when the delays are sorted.
+`absolute_toa=True` adds the lognormal NLOS excess delay of Sec. 7.6.9.
+
+Sub-paths: `legacy` (Table 7.5-3 offsets, sub-clusters), `laplacian` (offsets widened by
+sqrt(2), ray powers weighted towards the cluster centre so the power-weighted rms spread
+stays at c), `wideband` (Sec. 7.6.2.2: uniform offsets in (-2c, 2c), one delay per ray in
+[0, 2 c_DS), unequal powers per eq. 7.6-6, ray count per eq. 7.6-8).
+
+Drifting: `single` (last-bounce scatterer from the arrival angles; a first-bounce
+scatterer from the departure angles for moving transmitters) or `multi` (both scatterers on
+their rays, path length conserved, connecting segment as short as possible, at least
+`scatterer_min_distance` from either array; rays without a solution fall back to a single
+bounce and take the departure direction of that scatterer).

@@ -120,6 +120,18 @@ p["DS_mu"] = -6.2; sim = pg.Simulation(p, fc=3.5e9)       # edit any of ~140 par
 sim = pg.Simulation("Freespace", fc=28e9, use_3gpp_baseline=True, absolute_delays=False)
 ```
 
+v1.4 adds spatial consistency of the small-scale parameters and more ways to generate paths:
+
+```python
+sim = pg.Simulation("UMi", fc=28e9, ssf_consistency=True,        # TR 38.901 7.6.3.1
+                    autocorrelation="comb", sos_dims=3,           # smooth 3-D SoS fields
+                    absolute_toa=True, drifting="multi",           # 7.6.9, multi-bounce
+                    subpath_method="wideband", bandwidth=800e6)   # 7.6.2.2 rays
+sdc = pg.scatterer_channel(sim, tx, rx, [[30, 20, 5]])            # deterministic scatterer
+ch = pg.add_paths(sim.run(tx, rx), sdc)                           # mixed channel
+maps = pg.lsp_map(sim, tx, x, y)                                  # LSP maps
+```
+
 ## Site maps (2.0, first module)
 
 ```python

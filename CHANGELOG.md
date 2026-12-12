@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.4.0 - Spatial consistency and path generation (QuaDRiGa parity, milestone 2 of 7)
+- New `propagon.sos`: sum-of-sinusoids generators `SoS` with exponential, Gaussian and
+  combined Gaussian/exponential ACFs (or any user ACF) in 1, 2 or 3 dimensions, selectable
+  number of sinusoids, stratified spectral sampling (one realisation follows the target ACF
+  within a few percent), normal, uniform and integer variates, `map`, `acf_approx`,
+  `acf_estimate`; `DualSoS` for reciprocal two-position (device-to-device) fields;
+  `rand`, `randn`, `randi`.
+- `Simulation(autocorrelation=, n_sinusoids=, sos_dims=)` selects the generator for all
+  spatially consistent variables (default unchanged: exponential, 512 sinusoids, 2-D).
+- Small-scale spatial consistency, TR 38.901 Sec. 7.6.3.1 (`ssf_consistency=True`): cluster
+  delays, shadowing, angle offsets and signs, ray coupling, XPR and initial phases are drawn
+  from spatially consistent fields with the correlation distances of Table 7.6.3.1-2 (or
+  the table's `SC_lambda`); each variable stays with its cluster when delays are sorted.
+- Absolute time of arrival, TR 38.901 Sec. 7.6.9 (`absolute_toa=True`), Table 7.6.9-1,
+  spatially consistent, bounded by the hall size in InF. Tables extracted from the 3GPP Word
+  file (`tools/extract_38901_sc_tables.py`, `data/tr38901_sc.json`).
+- Sub-path methods (`subpath_method=` or the table's `SubpathMethod`): `legacy`,
+  `laplacian` (widened offsets with centre-weighted ray powers) and `wideband` (TR 38.901
+  Sec. 7.6.2.2: per-ray offsets and delays, unequal ray powers, ray count of eq. 7.6-8 from
+  `bandwidth` and the BS array size). Any `NumSubPaths`, not only 20.
+- Multi-bounce drifting (`drifting="multi"`): first- and last-bounce scatterers that keep
+  both departure and arrival directions, shortest connecting segment, single-bounce
+  fallback; `scatterer_min_distance`.
+- New `propagon.builder`: `add_paths` (combine the paths of several channels of one link),
+  `scatterer_channel` (channels from given scatterer positions, single or double bounce,
+  with drifting: semi-deterministic clusters), `channel_lsps` (LSPs from paths) and
+  `lsp_map` (large-scale parameter maps). `large_scale(..., force_state=)`.
+
 ## 1.3.0 - Parameter tables (QuaDRiGa parity, milestone 1 of 7)
 - New `propagon.params`: `ScenarioParameters`, a flat parameter table for one propagation
   condition with the generic LSP model (median and spread of DS, KF, SF, ASD, ASA, ZSD, ZSA,
@@ -23,6 +51,7 @@
   `set_speed(speed_kmh, sampling_rate_s)`, `checksum()`, `run_many(progress=True)`.
 - `Track.distances`, `Track.length`, `Track.resample(samples_per_meter)`.
 - LOS-only links (K = inf) are handled exactly.
+- Baseline mode with `absolute_delays=False` keeps delays fixed.
 - `docs/quadriga-parity.md`: item-by-item QuaDRiGa v2.8.1 parity checklist.
 
 ## 1.2.0 - Whole-Earth site maps
