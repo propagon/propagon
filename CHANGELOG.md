@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.0 - Integrated sensing and communication (TR 38.901 Clause 7.9)
+- New `propagon.isac`: `ISACSimulation`, `SensingNode` (TRP or UE), `SensingTarget` (human,
+  child, UAV, vehicle and AGV with RCS models 1 and 2, one or five scattering points),
+  `Wall` (type-2 environment object) and `ISACChannel` (target and background paths with
+  absolute delay and Doppler, `range_doppler()`).
+- Target channels per Sec. 7.9.4.1 (ray coupling options 1 and 2, RCS, target XPR, reciprocal
+  monostatic channels), background channels per Sec. 7.9.4.2 (bistatic reference link or three
+  monostatic reference points), TR 38.858 Annex A.3 TRP-TRP and UE-UE links, wall reflections
+  and LOS blocking, mobile scatterers.
+- Tables extracted from the spec docx (`tools/extract_isac_tables.py`); ISAC calibration
+  against R1-2509126 (`propagon.isac_calibration`, `tools/extract_isac_calibration.py`).
+- UMa/UMi path loss: optional `h_bp` (UT height used in the breakpoint distance only).
+- InF-SH/DH LOS probability: a "BS" below the clutter height uses the low-BS formula.
+
 ## 0.8.0 - Non-terrestrial networks (TR 38.811)
 - New scenarios `NTN-DenseUrban`, `NTN-Urban`, `NTN-Suburban`, `NTN-Rural` and `NTN-HAPS-*`
   (`propagon.NTN`): elevation-dependent LOS probability, clutter loss, shadow fading and
