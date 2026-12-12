@@ -491,3 +491,22 @@ QDANT files store the fields as magnitude in dB and phase in degrees, one line p
 from -90 to 90 deg, plus grids, element positions in metres, the coupling matrix (columns
 separated by spaces) and the centre frequency (300 MHz when missing).
 
+## Tracks, layouts and channel tools (v1.7)
+
+Track segments carry a scenario and an optional LOS/NLOS state. `Simulation.run` draws a new
+set of large- and small-scale parameters at every segment start, with the segment's
+scenario (a copy of the simulation with its own random fields, so changing scenario
+decorrelates the parameters) and state, and cross-fades consecutive segments over `overlap`
+times the length of the next segment (sin^2/cos^2 power ramps, LOS path faded in amplitude
+when both segments are LOS). `correct_overlap` moves starts back by half that length so the
+transition is centred on the nominal start.
+
+`Channel.interpolate` interpolates amplitudes and delays linearly and the unwrapped phase
+linearly or with a natural cubic spline, along the distance travelled. Times are first
+mapped to distances with the snapshot times, which is how variable speed is applied after
+the channel was generated at fixed spatial sampling. `quantize_delays` splits each path
+over the two neighbouring taps with amplitudes (1 - f) and f.
+
+`Layout` positions are local east/north/up metres; `reference` ties the origin to WGS84 for
+KML, converted through ECEF (WGS84 ellipsoid, exact to well below a millimetre).
+

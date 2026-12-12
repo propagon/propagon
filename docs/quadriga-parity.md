@@ -24,20 +24,20 @@ is copied or bundled.
 |---|---|---|---|---|
 | 1. Simulation parameters (`qd_simulation_parameters`) | 11 | 10 | 1 | 0 |
 | 2. Antennas (`qd_arrayant`) | 35 | 29 | 2 | 4 |
-| 3. Tracks (`qd_track`) | 20 | 4 | 4 | 12 |
-| 4. Layouts (`qd_layout`) | 16 | 0 | 7 | 9 |
+| 3. Tracks (`qd_track`) | 20 | 19 | 1 | 0 |
+| 4. Layouts (`qd_layout`) | 16 | 8 | 5 | 3 |
 | 5. Meshes and site geometry (`qd_mesh`, `qext`) | 17 | 5 | 2 | 10 |
 | 6. Satellites (`qd_satellite`) | 15 | 1 | 3 | 11 |
 | 7. Channel builder (`qd_builder`) | 35 | 19 | 9 | 7 |
 | 8. Random generators (`qd_sos`) | 11 | 3 | 4 | 4 |
-| 9. Channel output (`qd_channel`) | 17 | 5 | 4 | 8 |
+| 9. Channel output (`qd_channel`) | 17 | 15 | 2 | 0 |
 | 10. Helper functions (`qf`) | 13 | 2 | 2 | 9 |
 | 11. Parameter table and path-loss models | 15 | 10 | 3 | 2 |
 | 12. Scenario library | 27 | 6 | 3 | 18 |
 | 13. Model physics (manual chapter 3) | 22 | 15 | 5 | 2 |
-| 14. Data exchange formats | 6 | 2 | 2 | 2 |
-| 15. Tutorials and calibration | 19 | 7 | 6 | 6 |
-| **Total** | **279** | **118 (42%)** | **57 (20%)** | **104 (37%)** |
+| 14. Data exchange formats | 6 | 2 | 3 | 1 |
+| 15. Tutorials and calibration | 19 | 11 | 4 | 4 |
+| **Total** | **279** | **155 (56%)** | **49 (18%)** | **75 (27%)** |
 
 Rows marked "Propagon-only" (features QuaDRiGa does not have) are not counted.
 
@@ -146,46 +146,46 @@ biggest gaps:
 |---|---|---|
 | positions + initial_position, orientation (bank, tilt, heading) per snapshot | ✅ | `Track(positions, orientations)` (bearing, downtilt, slant) |
 | `generate('linear')` | ✅ | `Track.linear` |
-| `generate('circular')` | ✗ | |
-| `generate('street')` (Berlin street-length statistics, turns, curve radius) | ✗ | |
+| `generate('circular')` | ✅ | `Track.circular` (closed tracks, arcs) (v1.7) |
+| `generate('street')` (Berlin street-length statistics, turns, curve radius) | ◐ | `Track.street`: street lengths, turn probability, curve radius (own default statistics, not the Berlin fit) (v1.7) |
 | piecewise-linear waypoints | ✅ | `Track.from_waypoints` (Propagon-only convenience) |
-| `movement_profile` (time vs distance, variable speed, stops) | ◐ | `times` per snapshot only |
-| `set_speed` | ◐ | `speed=` at creation |
-| `interpolate('distance' / 'time' / 'snapshot', linear/cubic, SLERP orientations)` | ✗ | |
-| `interpolate_movement` | ✗ | |
+| `movement_profile` (time vs distance, variable speed, stops) | ✅ | `set_movement_profile`, `at_times` (v1.7) |
+| `set_speed` | ✅ | `Track.set_speed` (v1.7) |
+| `interpolate('distance' / 'time' / 'snapshot', linear/cubic, SLERP orientations)` | ✅ | `at_distances`, `at_times`; `Channel.interpolate` linear/cubic (v1.7) |
+| `interpolate_movement` | ✅ | `Track.at_times` + `Channel.interpolate(times=)` (v1.7) |
 | `interpolate_positions(samples_per_meter)` | ✅ | `Track.resample` (v1.3) |
-| segments: `segment_index`, `scenario` per segment and per TX | ◐ | automatic fixed-length segments only; scenario cannot change along a track |
-| `add_segment(pos, scenario)` | ✗ | |
-| `set_scenario` (random scenario sequence with segment-length statistics) | ✗ | |
-| `split_segment` (min/max/mean/std sub-segment lengths) | ✗ | |
-| `correct_overlap` | ✗ | |
-| `get_subtrack` | ✗ | |
+| segments: `segment_index`, `scenario` per segment and per TX | ✅ | `Track.segments` (scenario and LOS/NLOS state per segment), honoured by `Simulation.run` (v1.7) |
+| `add_segment(pos, scenario)` | ✅ | (v1.7) |
+| `set_scenario` (random scenario sequence with segment-length statistics) | ✅ | (v1.7) |
+| `split_segment` (min/max/mean/std sub-segment lengths) | ✅ | `split_segments` (v1.7) |
+| `correct_overlap` | ✅ | (v1.7) |
+| `get_subtrack` | ✅ | (v1.7) |
 | `get_length` | ✅ | `Track.length`, `Track.distances` (v1.3) |
-| `calc_orientation` (antenna follows direction of travel, plus roll/pitch/yaw offsets) | ◐ | `face_heading=True` (yaw only) |
-| `closed` tracks | ✗ | |
-| `par` (per-track user data, O2I loss storage) | ✗ | |
-| `checksum`, `copy` | ✗ | |
+| `calc_orientation` (antenna follows direction of travel, plus roll/pitch/yaw offsets) | ✅ | heading, slope and offsets (v1.7) |
+| `closed` tracks | ✅ | (v1.7) |
+| `par` (per-track user data, O2I loss storage) | ✅ | `Track.par` (v1.7) |
+| `checksum`, `copy` | ✅ | (v1.7) |
 
 ## 4. Layouts (`qd_layout`)
 
 | QD feature | Status | Note |
 |---|---|---|
-| Layout object holding many TX/RX, arrays, tracks, names | ✗ | Propagon: separate `Transmitter`/`Receiver`, `run_many` loops |
-| `generate('hexagonal' / 'regular' / 'regular6' / 'indoor' / 'random')` with sectors | ◐ | `hex_sites`, `drop_in_hexagon`, wrap-around (calibration only); no indoor grid, random, 6-sector |
-| `randomize_rx_positions` (radius, heights, track length, heading) | ◐ | calibration drop only |
+| Layout object holding many TX/RX, arrays, tracks, names | ✅ | `Layout` (v1.7) |
+| `generate('hexagonal' / 'regular' / 'regular6' / 'indoor' / 'random')` with sectors | ✅ | `Layout.generate` (v1.7) |
+| `randomize_rx_positions` (radius, heights, track length, heading) | ✅ | `Layout.randomize_rx` (v1.7) |
 | `set_scenario` (LOS probability per link, indoor fraction, spatially consistent LOS with SC_lambda_rx/tx, Indoor Mixed/Open office) | ◐ | Propagon draws LOS per link, SC LOS field, `indoor=` per receiver |
-| `set_pairing('all' / 'power' threshold)` | ✗ | |
-| `power_map` ('quick', 'sf', 'detailed', 'phase'; per-TX maps, TX power) | ✗ | (scene `los_map` only) |
-| `get_channels` (full pipeline, multi-freq, merge, interpolation to sample rate) | ◐ | `Simulation.run/run_many` |
+| `set_pairing('all' / 'power' threshold)` | ✅ | (v1.7) |
+| `power_map` ('quick', 'sf', 'detailed', 'phase'; per-TX maps, TX power) | ◐ | quick / sf / detailed per TX with TX power (v1.7); no 'phase' map |
+| `get_channels` (full pipeline, multi-freq, merge, interpolation to sample rate) | ✅ | `Layout.get_channels`, `run_multifrequency`, `Channel.interpolate` (v1.7) |
 | `get_channels_seg` (streaming, cached, per segment/frequency) | ✗ | |
 | `init_builder` (builder per scenario × TX, split_tx) | ✗ | |
 | `gen_o2i_loss` ('3GPP 38.901' / 'mmMAGIC', low-loss fraction, SC lambda, max indoor dist, per-BS option) | ◐ | 38.901 O2I incl. Rel-19 low-loss A and car loss; no mmMAGIC model, no spatially consistent low/high-loss choice |
 | `set_satellite_pos` (lat, el, az, height → TX position) | ◐ | `ntn.satellite_position` (flat geometry) |
-| `kml2layout` / `layout2kml` (Google Earth, segments, embedded antennas) | ✗ | |
-| `update_rate`, `ReferenceCoord` (WGS84 origin) | ◐ | scene has lat/lon origin; layout does not |
+| `kml2layout` / `layout2kml` (Google Earth, segments, embedded antennas) | ◐ | `Layout.from_kml` / `to_kml` with segments (v1.7); antennas not embedded |
+| `update_rate`, `ReferenceCoord` (WGS84 origin) | ✅ | `Layout.reference`, `update_rate`, WGS84 ENU conversion (v1.7) |
 | `visualize` | ✗ | |
-| `no_links`, `dual_mobility` flags | ✗ | |
-| `copy` | ✗ | |
+| `no_links`, `dual_mobility` flags | ✅ | `n_links`; moving TX tracks (v1.7) |
+| `copy` | ✅ | `Layout.copy` (v1.7) |
 
 ## 5. Meshes and site geometry (`qd_mesh`, `qext`)
 
@@ -294,20 +294,20 @@ biggest gaps:
 | `coeff [rx, tx, path, snap]`, `delay` (shared or per-antenna `individual_delays`) | ◐ | `(T, rx, tx, P)`; delays shared per path only |
 | `tx_position`, `rx_position` per snapshot, `center_frequency`, `name`, `par` | ✅ | (`path_info`, `lsp`, `segments`) |
 | `initial_position` (segment start) | ✅ | `segments` |
-| `fr(bandwidth, carriers or carrier positions, snapshots, gpu)` | ◐ | `frequency_response(bandwidth, n)`: no arbitrary carrier positions |
-| `interpolate(dist, linear/cubic)` (variable speed) | ✗ | |
+| `fr(bandwidth, carriers or carrier positions, snapshots, gpu)` | ✅ | `frequency_response(bandwidth, n, carriers=)` (v1.7) |
+| `interpolate(dist, linear/cubic)` (variable speed) | ✅ | `Channel.interpolate` (v1.7) |
 | `merge(overlap, optimize)` (birth/death of clusters, power-matched coupling) | ◐ | built into `run`; not a standalone, overlap fixed per run, no power-matched pairing |
-| `quantize_delays` (two-tap fractional delays, max taps, fix_taps modes) | ✗ | |
-| `split_rx`, `split_tx`, `split_snap` | ✗ | |
-| `combine_tx_rx` | ✗ | |
-| `swap_tx_rx` (uplink ↔ downlink incl. par names) | ✗ | |
-| `mat_save` / `mat_load` (partial loading by index) | ◐ | `save` → `.npz` only; no load |
-| `copy` | ✗ | |
+| `quantize_delays` (two-tap fractional delays, max taps, fix_taps modes) | ✅ | `Channel.quantize_delays` (v1.7) |
+| `split_rx`, `split_tx`, `split_snap` | ✅ | (v1.7) |
+| `combine_tx_rx` | ✅ | `combine_channels` (v1.7) |
+| `swap_tx_rx` (uplink ↔ downlink incl. par names) | ✅ | (v1.7) |
+| `mat_save` / `mat_load` (partial loading by index) | ✅ | `save` / `Channel.load(snapshots=)` (.npz) (v1.7) |
+| `copy` | ✅ | `Channel.copy` (v1.7) |
 | `no_rxant`, `no_txant`, `no_path`, `no_snap` | ✅ | `shape`, `n_paths`, `n_snapshots` |
 | impulse response | ✅ | `impulse_response` (sinc TDL) — Propagon-only |
 | received power, delay spread | ✅ | `received_power_db`, `rms_delay_spread` |
-| version stamp in output | ✗ | |
-| per-segment naming scheme | ✗ | |
+| version stamp in output | ✅ | `Channel.version` (v1.7) |
+| per-segment naming scheme | ✅ | `Channel.name`, segment scenario names (v1.7) |
 | GPU frequency response | ✅ | backend |
 
 ## 10. Helper functions (`qf`)
@@ -421,7 +421,7 @@ biggest gaps:
 | Format | Status |
 |---|---|
 | QDANT XML antenna format (read/write, multiple arrays, namespaces) | ✅ (v1.6) |
-| KML layout format (TX placemarks, RX paths, segment placemarks, embedded antennas, ExtendedData) | ✗ |
+| KML layout format (TX placemarks, RX paths, segment placemarks, embedded antennas, ExtendedData) | ◐ (v1.7, antennas not embedded) |
 | `.conf` scenario parameter files (read/write) | ✅ |
 | MAT channel files (partial load) | ◐ (`.npz` save only) |
 | OBJ/STL/PAR meshes | ◐ (OBJ, PLY) |
@@ -432,14 +432,14 @@ biggest gaps:
 | QD item | Status | Propagon counterpart |
 |---|---|---|
 | T1 handles | n/a | Python objects |
-| T2 typical drive course (street track, LOS/NLOS segments, merge) | ◐ | example 03 long drive (no street generator, no scenario change) |
+| T2 typical drive course (street track, LOS/NLOS segments, merge) | ✅ | `Track.street` + segments with scenario/state (v1.7) |
 | T3 antenna orientation effects | ◐ | |
 | T4 drifting phases and delays | ✅ | example 01 / docs |
 | T5 geometric polarization | ✅ | example 15 (v1.5) |
-| T6 pairing and segments | ✗ | |
+| T6 pairing and segments | ✅ | `Layout.set_pairing`, track segments (v1.7) |
 | T7 network setup and parameter generation (LSP maps) | ◐ | `lsp_map` (v1.4); network layouts in v1.7 |
-| T8 time evolution and scenario transitions | ◐ | |
-| T9 variable speed (channel interpolation) | ✗ | |
+| T8 time evolution and scenario transitions | ✅ | segments with scenario changes, cross-faded (v1.7) |
+| T9 variable speed (channel interpolation) | ✅ | movement profile + `Channel.interpolate` (v1.7) |
 | T10 resimulating a measured scenario | ✗ | |
 | T11 multi-frequency | ✅ | `run_multifrequency` (both 7.6.5 methods, v1.5) |
 | T12 ground reflection | ✅ | example 15 + two-ray demo (v1.5) |

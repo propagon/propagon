@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.7.0 - Tracks, layouts and channel tools (QuaDRiGa parity, milestone 5 of 7)
+- Tracks: `Track.circular` (closed tracks, arcs), `Track.street` (street grid with turns
+  and curve radius), `set_speed`, `set_movement_profile` (variable speed and stops),
+  `at_times`, `at_distances`, `calc_orientation` (heading and slope plus roll/pitch/yaw
+  offsets), `copy`, `checksum`, `par`.
+- Track segments with scenario changes: `add_segment(at, scenario, state)`,
+  `set_scenario` (random scenario sequence), `split_segments`, `correct_overlap`,
+  `get_subtrack`. `Simulation.run` honours them: each segment uses its own scenario
+  (own random fields) and LOS/NLOS state, cross-faded over `overlap` of the next segment;
+  `Channel.segments` lists the scenario of every segment.
+- Channel tools: `interpolate` (positions or times, linear or cubic phase; times are mapped
+  to distances so stops hold the channel), `quantize_delays` (two-tap fractional delays,
+  merged taps, `max_taps`), `split_rx`, `split_tx`, `split_snapshots`, `swap_tx_rx`,
+  `combine_channels`, `copy`, `Channel.load` (partial), `frequency_response(carriers=)`,
+  `Channel.version` and `Channel.name`.
+- New `propagon.network.Layout`: hexagonal/regular/regular6/indoor/random generators with
+  sectors, `randomize_rx`, per-link scenarios, `set_pairing("all" | "power")`,
+  `power_map` (quick, sf, detailed), `get_channels`, WGS84 reference coordinate, KML
+  import/export (`to_kml`, `from_kml`: transmitters, receiver tracks, segment
+  placemarks with scenarios).
+- Example 17, tests (`tests/test_tracks_layouts.py`), parity checklist: 155 present,
+  49 partial, 75 missing (64.3 %).
+
 ## 1.6.0 - Antenna toolbox (QuaDRiGa parity, milestone 4 of 7)
 - New `propagon.arrayant` with `PatternArray`: complex theta/phi field patterns on an
   elevation x azimuth grid (shared or per element), element positions anywhere in 3-D,

@@ -154,6 +154,16 @@ arrays, layout = pg.read_qdant("antenna.qdant")           # QDANT XML files
 tx = pg.Transmitter([0, 0, 25], array=bs.rotate(z_deg=30))
 ```
 
+v1.7 adds tracks with scenario changes, network layouts and channel tools:
+
+```python
+tr = pg.Track.street(length=500, rng=1).set_scenario(["UMa", ("UMi", "LOS")])
+lay = pg.Layout.generate("hexagonal", n_sites=19, isd=500).randomize_rx(100)
+lay.set_pairing("power", threshold_db=6); chans = lay.get_channels(seed=1)
+lay.to_kml("net.kml")                                    # view in Google Earth
+ch = chans[("MT1", "BS1-1")].interpolate(times=t).quantize_delays(122.88e6)
+```
+
 ## Site maps (2.0, first module)
 
 ```python
