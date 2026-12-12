@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0 - 3D site maps (first module of 2.0)
+- New `propagon.scene`: `Scene` of triangles grouped in blocks with bounding boxes;
+  `Building` (extruded footprint, ear-clipped roof); `from_osm` (OSM XML or Overpass JSON,
+  `.bz2`/`.gz`, height/levels/min_height tags, building parts, multipolygons, materials),
+  `fetch_osm` (Overpass download with cache), `from_mesh` (OBJ, ASCII/binary PLY, Y-up
+  conversion), `city_grid`, `to_obj`, local ENU projection.
+- Vectorised ray casting (`cast`: bounding-box pre-filter + Moller-Trumbore), `is_los`,
+  `los_map`, `inside`, `depth_inside`.
+- New `propagon.materials`: TR 38.901 Table 7.6.8-1 materials with frequency-range warnings,
+  `register_material`.
+- `Simulation(scene=)`: outdoor links take the LOS state from the map; receivers inside a
+  mapped building become O2I users with the indoor distance to the nearest wall.
+
 ## 1.0.0 - GPU backends and PyPI packaging
 - New `propagon.backend`: `set_backend("numpy" | "torch" | "cupy", device=, precision=)`,
   `use_backend()` context manager, `get_backend()`, `available_backends()`. The

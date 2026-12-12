@@ -361,3 +361,27 @@ Backends: NumPy (default), PyTorch (CUDA, MPS or CPU) and CuPy (CUDA). The CuPy 
 the same code as NumPy; the PyTorch path is tested in CI on CPU. Large-scale parameters,
 clusters and ray geometry are generated in NumPy for every backend, so results do not
 depend on the backend beyond floating-point rounding.
+
+## Site-specific scenes (v1.1)
+
+`propagon.scene` represents the environment as triangles. A building is its footprint
+extruded from `base` to `base + height`: two triangles per wall segment and an ear-clipped
+roof. Each building (or each group of 64 triangles of a mesh) is a block with an
+axis-aligned bounding box. A ray `o + t d` is first tested against all boxes (slab test),
+then against the triangles of the boxes it crosses (Moller-Trumbore); hits closer than
+1 mm to the origin are ignored, so points on a wall are not self-blocked.
+
+OpenStreetMap coordinates are projected to east-north metres on the tangent plane at the
+origin, using the WGS84 prime-vertical and meridian radii at the origin latitude (error
+below 1 cm over 1 km). Building height: `height` tag, else `building:levels` (+
+`roof:levels`) x 3 m, else 10 m; base from `min_height` or `building:min_level` x 3 m.
+
+Map-based LOS (`Simulation(scene=)`): the LOS state of an outdoor link is whether the
+straight TX-RX segment crosses any triangle, replacing the TR 38.901 LOS probability draw.
+A receiver inside a building footprint (and below its roof) is an O2I user, with
+d_2D-in equal to its distance to the nearest wall of that footprint. Everything else
+(path loss formulas, LSPs, clusters) still follows the scenario tables; deterministic
+ray-traced paths follow in the ray-tracer module.
+
+Materials follow TR 38.901 Table 7.6.8-1: eps_r' = a f^b, sigma = c f^d (f in GHz),
+eps_r = eps_r' - j sigma / (2 pi f eps0).
