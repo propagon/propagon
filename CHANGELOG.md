@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.0 - Whole-Earth site maps
+- `fetch_osm_bbox(south, west, north, east)`: OpenStreetMap buildings for any lat/lon box,
+  cut into tiles on a fixed global grid (`osm_tiles`) that are downloaded once and cached
+  on disk (`~/.cache/propagon/osm`), so large or overlapping areas load offline later.
+- `fetch_overture(...)`: Overture Maps buildings (worldwide, lidar heights where available)
+  read straight from the public GeoParquet release with HTTP range requests; a cached
+  row-group index makes later boxes download only what they need (needs `pyarrow`,
+  `shapely`).
+- `from_geojson`: scenes from GeoJSON footprints (Overture exports and city open data:
+  `height`, `num_floors`, `min_height`, `min_floor`, facade material, MultiPolygons),
+  with `center=` / `radius_m=` cropping.
+- `from_osm` accepts a list of files or tiles and drops duplicates.
+- `ATTRIBUTION`: the credit lines to show with OpenStreetMap and Overture data.
+- Test data: Overture buildings around 1130 S Michigan Ave, Chicago.
+
 ## 1.1.0 - 3D site maps (first module of 2.0)
 - New `propagon.scene`: `Scene` of triangles grouped in blocks with bounding boxes;
   `Building` (extruded footprint, ear-clipped roof); `from_osm` (OSM XML or Overpass JSON,

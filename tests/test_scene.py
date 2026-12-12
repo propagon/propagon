@@ -148,3 +148,56 @@ def test_simulation_uses_scene_los_and_indoor():
     assert inside["d2d_in"] == pytest.approx(10.0)
     ch = sim.run(bs, pg.Receiver(pg.Track.static([-40, 100, 1.5])))
     assert ch.los
+
+
+CHI = Path(__file__).parent / "data" / "chicago_1130_s_michigan.geojson"
+
+
+def test_from_geojson_overture_chicago():
+    s = pg.from_geojson(CHI, center=(41.8685, -87.6244), radius_m=200)
+    assert s.n_buildings >= 20 and s.origin == (41.8685, -87.6244)
+    k, b = next((k, b) for k, b in enumerate(s.buildings) if b.name == "1130 South Michigan")
+    assert b.top == pytest.approx(124.0) and b.base == 0
+    assert abs(b.footprint.mean(0)).max() < 40            # it stands at the address
+    assert int(s.inside(np.r_[b.footprint.mean(0), 50.0])[0]) == k
+    small = pg.from_geojson(CHI, center=(41.8685, -87.6244), radius_m=30)
+    assert 0 < small.n_buildings < s.n_buildings
+    assert "Overture" in pg.ATTRIBUTION["overture"] and "OpenStreetMap" in pg.ATTRIBUTION["osm"]
+
+
+def test_from_geojson_heights_and_multipolygon():
+    lat0, lon0 = 41.0, -87.0
+    sq = [[lon0, lat0], [lon0 + 3e-4, lat0], [lon0 + 3e-4, lat0 + 2e-4], [lon0, lat0 + 2e-4], [lon0, lat0]]
+    sq2 = [[x + 1e-3, y] for x, y in sq]
+    doc = {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "id": "a", "properties": {"num_floors": 4, "facade_material": "brick"},
+         "geometry": {"type": "Polygon", "coordinates": [sq]}},
+        {"type": "Feature", "id": "b", "properties": {"height": 30, "min_height": 10, "names": {"primary": "B"}},
+         "geometry": {"type": "MultiPolygon", "coordinates": [[sq2], [[[x, y + 1e-3] for x, y in sq]]]}},
+        {"type": "Feature", "id": "c", "properties": {}, "geometry": {"type": "Point", "coordinates": sq[0]}}]}
+    s = pg.from_geojson(doc, default_height=7)
+    assert s.n_buildings == 3
+    a, b1, b2 = s.buildings
+    assert a.height == 12 and get_material(a.material).name == "brick" and a.osm_id == "a"
+    assert (b1.base, b1.top, b1.name) == (10, 30, "B") and b2.top == 30
+
+
+def test_osm_tiles_and_merge():
+    t = S.osm_tiles(41.861, -87.633, 41.879, -87.615, tile_deg=0.01)
+    assert len(t) == 2 * 3 and t[0] == (41.86, -87.64, 41.87, -87.63)
+    with pytest.raises(ValueError):
+        S.osm_tiles(1, 1, 0, 2)
+    one = pg.from_osm(OSM)
+    both = pg.from_osm([OSM, OSM], origin=one.origin)        # duplicates across tiles are dropped
+    assert both.n_buildings == one.n_buildings
+
+
+def test_fetch_osm_bbox_uses_cache(tmp_path):
+    lat0, lon0 = 41.865, -87.625
+    ring = [(lat0, lon0), (lat0, lon0 + 3e-4), (lat0 + 2e-4, lon0 + 3e-4), (lat0 + 2e-4, lon0), (lat0, lon0)]
+    doc = {"elements": [{"type": "way", "id": 7, "tags": {"building": "yes", "height": "20"},
+                         "geometry": [{"lat": a, "lon": b} for a, b in ring]}]}
+    (tmp_path / "osm_+41.860000_-87.630000_0.01.json").write_text(json.dumps(doc))
+    s = pg.fetch_osm_bbox(41.864, -87.626, 41.866, -87.624, cache_dir=tmp_path,
+                          url="http://invalid.invalid/")      # served from the cache, no network
+    assert s.n_buildings == 1 and s.buildings[0].top == 20

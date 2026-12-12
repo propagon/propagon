@@ -376,6 +376,16 @@ origin, using the WGS84 prime-vertical and meridian radii at the origin latitude
 below 1 cm over 1 km). Building height: `height` tag, else `building:levels` (+
 `roof:levels`) x 3 m, else 10 m; base from `min_height` or `building:min_level` x 3 m.
 
+Map data for any place (v1.2): `fetch_osm_bbox` cuts a lat/lon box into tiles of a
+fixed global grid (default 0.01 deg) and caches each Overpass response on disk, so any
+box is assembled from tiles already downloaded plus the missing ones; duplicates across
+tiles are dropped by OSM id. `fetch_overture` reads the Overture Maps buildings theme
+(GeoParquet on public S3) with HTTP range requests: the footer of every file gives the
+bounding box of each row group, this index is cached per release, and only the row
+groups that overlap the box are downloaded. `from_geojson` takes the footprints: height
+from `height`, else `num_floors` x 3 m; base from `min_height`, else `min_floor` x 3 m.
+Credits for the data are in `propagon.ATTRIBUTION`.
+
 Map-based LOS (`Simulation(scene=)`): the LOS state of an outdoor link is whether the
 straight TX-RX segment crosses any triangle, replacing the TR 38.901 LOS probability draw.
 A receiver inside a building footprint (and below its roof) is an O2I user, with

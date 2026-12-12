@@ -112,9 +112,16 @@ published literature; it contains no QuaDRiGa code.
 scene = pg.fetch_osm(40.7484, -73.9857, radius_m=300)   # buildings from OpenStreetMap
 m = scene.los_map([0, 0, 25], x, y, z=1.5)                # 1 LOS, 0 NLOS, -1 indoors
 sim = pg.Simulation("UMi", fc=28e9, scene=scene)          # LOS state from the map
+
+# anywhere on Earth: any lat/lon box, tiles cached in ~/.cache/propagon
+loop = pg.fetch_osm_bbox(41.875, -87.635, 41.885, -87.620)
+doc = pg.fetch_overture(41.862, -87.632, 41.885, -87.617)   # Overture Maps (pip install pyarrow shapely)
+chicago = pg.from_geojson(doc, center=(41.8685, -87.6244), radius_m=450)
 ```
 
-Map data from OpenStreetMap is (c) OpenStreetMap contributors, ODbL.
+Map data from OpenStreetMap is (c) OpenStreetMap contributors, ODbL. Overture Maps
+buildings are (c) OpenStreetMap contributors, Overture Maps Foundation, ODbL, with
+further sources listed in `propagon.ATTRIBUTION["overture"]`.
 
 ## Versioning and API stability
 
