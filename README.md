@@ -217,6 +217,20 @@ ch = paths.to_channel(tx_array=bs_array, rx_index=[0])[0]  # a Channel: frequenc
 cov = rt.coverage([0, 0, 25], x, y, z=1.5, fc=28e9)      # path-gain map
 ```
 
+## Materials and terrain (2.0, module 3)
+
+```python
+pg.get_material("itu-glass").transmission_loss_db(28e9)          # ITU-R P.2040-4 Table 3 classes
+pg.layered_material("double-glazing", [("itu-glass", 0.004), ("itu-vacuum", 0.016), ("itu-glass", 0.004)])
+terrain = pg.fetch_dem(37.735, -122.475, 37.770, -122.425)        # Copernicus DEM, anywhere on Earth
+scene = pg.from_geojson("city.geojson", terrain=terrain)          # buildings stand on the terrain
+loss = pg.terrain.terrain_loss_map(terrain, [0, 0, 30], x, y)     # ITU-R P.526 Bullington
+```
+
+Terrain data: produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus
+Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all
+rights reserved (`propagon.terrain.ATTRIBUTION`).
+
 ## Versioning and API stability
 
 From 1.0.0 Propagon follows semantic versioning. The public API is every name exported

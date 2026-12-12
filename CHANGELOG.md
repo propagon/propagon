@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.11.0 - Material library and terrain (2.0, module 3)
+- ITU-R P.2040-4 (09/2025) Table 3 material library: all 38 rows (19 classes, several frequency
+  bands each, 1 MHz to 450 GHz) extracted from the ITU document by
+  `tools/extract_p2040_materials.py` into `data/p2040_materials.json`; names `itu-concrete`,
+  `itu-brick`, `itu-glass`, `itu-wood`, `itu-metal`, `itu-plasterboard`, grounds and more
+  (`pg.itu_materials()`). The band that contains the frequency is used; outside every band the
+  nearest one with a warning. The TR 38.901 Table 7.6.8-1 classes keep their names.
+- Slabs and layered walls: `pg.slab_coefficients(layers, fc, cos_i)` gives TE/TM reflection and
+  transmission of any stack of layers with the characteristic (ABCD) matrix of P.2040 Sec. 2.2.2
+  (multiple internal reflections, oblique incidence); `pg.layered_material(name, layers)` defines
+  e.g. double glazing. `Material.transmission_loss_db` uses it (TE/TM averaged off normal).
+  Default thicknesses for the P.2040 classes (glass 10 mm, plasterboard 12.5 mm, brick and
+  concrete 0.2 m, ...) are Propagon's typical values; P.2040 gives none.
+- `RayTracer(wall_model="slab")`: wall reflections from the finite slab (thin glass and boards
+  reflect with the thickness resonance) instead of a half-space.
+- New `propagon.terrain`: `fetch_dem(south, west, north, east)` reads the Copernicus DEM GLO-30
+  or GLO-90 for any place on Earth from AWS Open Data (cloud-optimized GeoTIFF, only the blocks
+  needed, cached; built-in GeoTIFF reader, no GDAL); `remove_objects_m=` strips buildings and
+  trees from the surface model; `Terrain` (height, profile, mesh, `add_to(scene)`),
+  `read_geotiff` for local DEM files. Buildings from `from_osm`/`from_geojson(terrain=)` stand on
+  the terrain, `Scene.los_map` and `RayTracer.coverage` follow it, and the ray tracer reflects
+  and blocks on the terrain mesh instead of the flat ground.
+- `terrain.bullington_loss_db` and `terrain_loss_map`: terrain diffraction of ITU-R P.526-16
+  Sec. 4.5.1 (Bullington, eqs. 49-57, effective Earth radius).
+- Checks: P.2040 half-space limit equals the Fresnel coefficients; one slab equals the
+  closed-form formula; a lossless slab conserves energy; GeoTIFF reader identical to tifffile
+  on a Copernicus tile; Bullington single edge equals the knife edge.
+- Example 21 (materials, double glazing, Twin Peaks terrain in San Francisco).
+
 ## 1.10.0 - Ray tracer (2.0, module 2)
 - New `propagon.raytrace`: `RayTracer(scene, max_depth=, diffraction=, scattering=,
   penetration=, roughness=)` and `Paths`. Deterministic paths of TR 38.901 Clause 8
