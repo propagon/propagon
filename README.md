@@ -31,12 +31,13 @@ ch = sim.run(bs, ue)                    # coefficients (time, rx, tx, path) + de
 H = ch.frequency_response(100e6, 273)   # OFDM channel (time, subcarrier, rx, tx)
 ```
 
-## What is in the package (v0.7)
+## What is in the package (v0.8)
 
 | Module | What it does |
 |---|---|
 | `scenarios` | TR 38.901 V19 (Release 19) UMa, UMi-Street Canyon, RMa, InH-Office (mixed/open), InF indoor factory (SL, DL, SH, DH, HH) and SMa suburban macro: LOS probability, path loss, O2I (low, high, low-A) and car loss, LSP and SSP tables. `release=18` gives the earlier UMa/UMi tables |
 | Rel-19 options | 7-24 GHz (FR3) tables, number-of-clusters variability, polarization power variability, 3GPP near-field scatterer distances, stochastic SNS at the BS and hand-grip SNS at the UT, handheld UT element pattern |
+| `ntn` | Non-terrestrial networks (TR 38.811): satellite and HAPS scenarios for dense urban, urban, suburban and rural users in the S and Ka bands, slant-path absorption, scintillation, building entry loss, Bessel satellite antenna, orbits with geometric Doppler, Faraday rotation, NTN-TDL/CDL |
 | `random_fields` | Sum-of-sinusoids Gaussian fields with exact exponential autocorrelation for spatially consistent LSPs, shadowing and LOS state |
 | `clusters` | Cluster delays, powers, angles, ray offsets, sub-clusters, XPR and phases (Sec. 7.5 steps 5-10) |
 | `antenna` | 38.901 element, dipole and omni patterns; planar arrays with V, H, VH and +/-45 deg polarisation; electrical tilt; full GCS/LCS polarisation rotation |
@@ -51,8 +52,9 @@ H = ch.frequency_response(100e6, 273)   # OFDM channel (time, subcarrier, rx, tx
 
 ## Validation
 
-`pytest` runs 119 tests, including comparisons with both 3GPP calibration campaigns and a
-check of the Rel-19 tables against text extracted from the official TR 38.901 V19.5.0 file.
+`pytest` runs 137 tests, including comparisons with both 3GPP calibration campaigns, a
+check of the Rel-19 tables against text extracted from the official TR 38.901 V19.5.0 file
+and checks of the NTN model against the TR 38.811 tables and formulas.
 Rel-19 (7 GHz): median coupling loss within 0.7 dB for UMa/UMi and 2.5 dB for SMa, ASA and
 ZSA within 5 %.
 Median coupling loss is within 2 dB and geometry within 0.6 dB of the 3GPP average for

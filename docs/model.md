@@ -162,3 +162,69 @@ V19 Clause 7.8, extracted by `tools/extract_r19_calibration.py`. Results with 15
 
 ZSA, ZSD and ASA agree within about 5 %. Delay spreads are 10-20 % low, as in the original
 campaign, and UMa ZSD is about 0.6 deg high (a known difference since v0.1).
+
+## Non-terrestrial networks, TR 38.811 (v0.8)
+
+All tables come from TR 38.811 V15.4.0 (2020-09), the 3GPP study on NR for non-terrestrial
+networks. `tools/extract_38811_tables.py` reads them from the official Word file into
+`propagon/data/tr38811_tables.json`; `tests/test_ntn.py` spot-checks cells against the spec.
+
+**Scenarios.** `NTN-DenseUrban`, `NTN-Urban`, `NTN-Suburban`, `NTN-Rural` (satellite) and
+`NTN-HAPS-*` (high-altitude platform), or `NTN(environment, platform, band, gas,
+scintillation, latitude_deg)`. Every parameter depends on the elevation angle of the platform
+seen from the user, taken from the link geometry; the tables are given at 10, 20, ..., 90 deg
+and, as in the spec, the nearest reference elevation is used. `band=None` uses the S-band
+tables below 6 GHz and the Ka-band tables from 6 GHz.
+
+**Large-scale model (Sec. 6.6).** LOS probability of Table 6.6.1-1. Path loss
+PL = FSPL(d) + CL + SF + PL_g + PL_s with FSPL = 32.45 + 20 lg f[GHz] + 20 lg d[m], the clutter
+loss CL (NLOS only) and shadow-fading std of Tables 6.6.2-1..3. Gaseous absorption on the slant
+path, PL_g = A_zenith(f) / sin(elevation) (eq. 6.6-8); A_zenith integrates the ITU-R P.676-12
+Annex 1 line-by-line absorption through the ITU-R P.835 mean annual global reference
+atmosphere (sea level, 7.5 g/m^3) and matches the full P.676 method to about 1 %. NTN
+scenarios switch off the per-metre absorption used by the terrestrial scenarios.
+Scintillation (Sec. 6.6.6): below 6 GHz the ionospheric loss
+A_IS = 1.1 (f/4)^-1.5 / sqrt(2) dB for latitudes within +/-20 deg (2.2 dB at 2 GHz, the spec
+example) and 0 dB elsewhere; from 6 GHz the 99 % tropospheric values of Table 6.6.6.2.1-1.
+Indoor users keep the outdoor LOS/NLOS state and add the ITU-R P.2109 building entry loss of
+eq. 6.6-5 at a random probability level (`Receiver(indoor=True, high_loss=True)` selects
+thermally-efficient buildings).
+
+**Fast fading (Sec. 6.7.2).** The 38.901 procedure with Tables 6.7.2-1a..8b (2 to 4 clusters,
+C_phi and C_theta for 2 and 3 clusters from Tables 6.7.2-1aa/ab). For satellites the departure
+spreads are zero (Note 8): all rays leave along the LOS direction. HAPS use the tabulated ASD
+and ZSD. Where the cluster delay spread is N/A the two strongest clusters keep a single delay.
+
+**Satellite antenna (Sec. 6.4.1).** `ntn.satellite_antenna(radius_wavelengths=10,
+peak_gain_dbi=None)`: G = 4 |J1(ka sin t) / (ka sin t)|^2, scaled by the aperture directivity
+(ka)^2 unless a peak gain is given. J1 is computed with numpy only.
+
+**Platforms and orbits.** `ntn.satellite_position(elevation, azimuth, altitude, ue)` and
+`ntn.satellite_transmitter(...)` place a static platform at the slant range of eq. 6.6-3 and
+point its boresight at the user (or a beam centre). `ntn.satellite_pass(altitude, times,
+max_elevation_deg, heading_deg)` computes a circular orbit around a spherical Earth in the
+user's local frame, so delay and Doppler of every path follow from the geometry
+(Sec. 6.8.1); for an overhead pass the Doppler equals the Sec. 6.9.2 formula
+f_d = (v/c) (R/(R+h)) cos(alpha) f_c. The summary of Table 5.3.4.3.2-7 (600 km, 2 GHz:
++/-48 kHz and -544 Hz/s; 1500 km: +/-40 kHz, -180 Hz/s) is close to the orbit computed here
+(+/-46.1 kHz, -581 Hz/s; +/-38.4 kHz, -182 Hz/s); the Earth's rotation is not modelled. For NTN links, `Simulation.run` starts a new segment
+every 5 deg of elevation change or every `segment_length` metres of user motion. Segment
+cross-fades now keep the LOS path coherent (amplitude cross-fade when both segments are LOS),
+which removes a power bump of up to 3 dB at segment overlaps in LOS conditions; this also
+applies to the terrestrial scenarios.
+
+**Faraday rotation (Sec. 6.8.2).** psi = 108 / f^2 degrees rotates the polarization of every
+path (eq. 6.8-1). On by default for satellites, off for HAPS (`faraday_rotation=`).
+
+**Link level (Sec. 6.9).** `ntn.ntn_tdl("NTN-TDL-A".."D", delay_spread, fc, times, ue_speed,
+elevation_deg, altitude_m, k_factor_db)` returns tap delays, powers and time-varying
+coefficients: Jakes-spectrum Rayleigh taps, a LOS tap with a specular component at 0.7 f_D,
+and the satellite Doppler shift on all taps. `ntn.ntn_cdl("NTN-CDL-A".."D", delay_spread,
+elevation_deg, zsa_deg, mean_zoa_deg, k_factor_db)` returns the clusters with ZOD = 90 + alpha
+(eq. 6.9-1) and the ZOA translation and scaling of eq. 6.9-2. K-factor changes follow 38.901
+Sec. 7.7.6 with re-normalised delay spread.
+
+**Not modelled.** The ITU-R P.681 two-state flat-fading model (Sec. 6.7.1; its parameters are
+not in TR 38.811), rain and cloud attenuation (Sec. 6.6.5; the baseline is clear sky) and the
+Earth's rotation. TR 38.811 publishes no calibration curves, so the module is validated
+against the spec tables and formulas.
