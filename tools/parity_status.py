@@ -20,16 +20,21 @@ def count(text: str):
         if not re.match(r"\d+\.", title) or title.split(".")[0] in ("0", "16", "17"):
             continue
         c = [0, 0, 0]
+        items = []
         for line in block.split("\n"):
             if not line.startswith("|") or line.startswith("|---") or "Propagon-only" in line:
                 continue
-            for cell in [x.strip() for x in line.strip("|").split("|")][1:]:
+            cells = [x.strip() for x in line.strip("|").split("|")]
+            for j, cell in enumerate(cells[1:], 1):
                 hit = [i for i, m in enumerate(MARKS) if cell.startswith(m)]
                 if hit:
                     c[hit[0]] += 1
+                    items.append({"feature": cells[0],
+                                  "status": ("present", "partial", "missing")[hit[0]],
+                                  "note": " | ".join(cells[j + 1:]) or cell[1:].strip()})
                     break
         sections.append({"section": title, "present": c[0], "partial": c[1], "missing": c[2],
-                         "total": sum(c)})
+                         "total": sum(c), "items": items})
     tot = {k: sum(s[k] for s in sections) for k in ("present", "partial", "missing", "total")}
     tot["score"] = round(100 * (tot["present"] + 0.5 * tot["partial"]) / max(tot["total"], 1), 1)
     return sections, tot
