@@ -171,7 +171,7 @@ class _Faces:
 
 
 def _build_faces(scene: Scene) -> _Faces:
-    tris, mats, kinds, blk = scene.triangles()
+    tris, mats, _, blk = scene.triangles()
     n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
     n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-15)
     n = _canon_normal(n)
@@ -824,9 +824,9 @@ class RayTracer:
             sel = np.nonzero(okq)[0]
             Q = p0 + sq[sel, None] * ev
             # exterior-region angles from face 0
-            def ang(v):
+            def ang(v, ev=ev, n0=E.n0[e], t0=E.t0[e]):
                 u = v - (v @ ev)[..., None] * ev
-                return np.mod(np.arctan2(u @ E.n0[e], u @ E.t0[e]), 2 * np.pi)
+                return np.mod(np.arctan2(u @ n0, u @ t0), 2 * np.pi)
             phi_p = ang(tx - Q)
             phi = ang(rx[sel] - Q)
             lim = nw * np.pi
@@ -922,7 +922,6 @@ class RayTracer:
             return None
         lam = wavelength(fc)
         rng = np.random.default_rng(self.seed)
-        T, N = len(sel_t), len(rx)
         ct = c[sel_t] + 0.01 * n_tx[sel_t]
         w = rx[None] - c[sel_t][:, None]                      # (T, N, 3)
         rs = np.linalg.norm(w, axis=-1)
