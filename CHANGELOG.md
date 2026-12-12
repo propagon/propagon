@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+- `spherical_waves=True` now also uses exact distances from every TX element to the
+  first-bounce scatterer of each ray (before: plane waves at the TX for scattered rays), so
+  large BS arrays are modelled correctly in the near field.
+- New: `propagon.Visibility(fraction, corr_length, transition)` for spatial
+  non-stationarity: every cluster is seen by a smooth, contiguous part of the TX array.
+  Opt-in via `Simulation(..., visibility=...)`; parameters are user inputs.
+- New: `rayleigh_distance(array_or_ris, fc)` and `xlmimo.array_power_profile`.
+
 ## 0.5.0
 - New: reconfigurable intelligent surfaces, `propagon.RIS`. Element-wise cascaded channel with
   exact spherical distances (near and far field), unit-cell model of Tang et al. (IEEE TWC

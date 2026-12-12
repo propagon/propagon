@@ -85,3 +85,17 @@ gain is the aperture gain 4 pi dx dy / lambda^2 and q = G/2 - 1. The model repro
 closed-form far-field beamforming result to 1e-4 and approaches the mirror result
 lambda^2 / (4 pi (d1 + d2))^2 for large specular surfaces in the near field. TX-RIS and
 RIS-RX links are line of sight and polarisation is kept on reflection.
+
+## Near field and XL-MIMO (v0.6)
+
+With `spherical_waves=True` each ray's phase at TX element s is exp(-jk(|s_tx - e_s| - r_tx))
+with s_tx the first-bounce scatterer, and at RX element u exp(-jk(|s_rx - e_u| - r_rx)) with the
+last-bounce scatterer; the LOS path uses the exact element-to-element distance. Plane waves
+are the default because they are exact beyond the Rayleigh distance 2D^2/lambda.
+
+Spatial non-stationarity: for each cluster a unit-variance Gaussian field with Gaussian
+autocorrelation (exp(-1) at `corr_length`) is drawn over the array aperture; an element sees
+the cluster with amplitude sqrt(Phi((g - g0)/w)), where g0 = Phi^-1(1 - fraction) and w is
+`transition`. The LOS path is always visible. This is a Propagon model in the spirit of the
+COST 2100 visibility regions; its parameters are inputs. The TR 38.901 Release 19 SNS model
+will be added together with the Release 19 tables.
