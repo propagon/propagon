@@ -9,7 +9,7 @@ import pytest
 
 from propagon.scenarios import SMa, UMa, UMi
 
-DATA = json.loads((Path(__file__).parent / "data" / "tr38901_v19_lsp_tables.json").read_text())
+DATA = json.loads((Path(__file__).parent / "data" / "tr38901_v19_lsp_tables.json").read_text(encoding="utf-8"))
 
 
 def evaluate(expr: str, fc: float) -> float:
