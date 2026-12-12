@@ -626,3 +626,31 @@ add up to the received field, so a single screen in one plane is exact up to the
 with the default 32 x 32 rays); obstacles at several distances block each ray wherever they
 hit it.
 
+## Materials and terrain (v1.11)
+
+The material library holds the ten classes of TR 38.901 Table 7.6.8-1 and the 38 rows of
+ITU-R P.2040-4 Table 3 (`itu-*` names). Each P.2040 row is a fit `eps_r = a f^b`,
+`sigma = c f^d` (f in GHz) over one frequency band; a class with several rows (glass, metal,
+grounds) uses the band that contains the carrier, and outside all of them the nearest band
+with an extrapolation warning.
+
+Slabs and layered walls use the characteristic matrix of each layer (P.2040 Sec. 2.2.2):
+`[[cos d, j sin d / Y], [j Y sin d, cos d]]` with `d = k0 t sqrt(eps - sin^2 theta)` and the
+TE admittance `Y = sqrt(eps - sin^2 theta)` (TM: `eps / sqrt(...)`), multiplied in order
+and terminated in free space. The reflection and transmission of the stack follow from the
+product; for an infinitely thick lossy layer they reduce to the Fresnel coefficients of
+eqs. (31)-(32), and for one layer to the closed-form slab formula. With
+`RayTracer(wall_model="slab")` wall reflections use the stack instead of a half-space.
+
+Terrain comes from the Copernicus DEM (GLO-30, 1 arc-second, or GLO-90) on AWS Open Data. The
+cloud-optimized GeoTIFF tiles are read by range requests (only the 1024 x 1024 blocks that
+cover the area), decoded by a small built-in reader (DEFLATE, floating-point predictor), and
+resampled onto the local east-north grid of the scene. The DEM is a surface model: buildings
+and trees are in it; `remove_objects_m` applies a morphological opening of that width to keep
+the bare ground under the explicit building meshes. In a scene the terrain is a triangle mesh
+that blocks and reflects rays like any other surface.
+
+`terrain_loss_map` computes the diffraction loss along each terrain profile with the Bullington
+method of ITU-R P.526-16 Sec. 4.5.1 (eqs. 49-57) on an effective Earth of radius k x 6371 km
+(k = 4/3 by default), with the knife-edge loss J(nu) of eq. (31).
+
