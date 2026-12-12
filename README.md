@@ -55,7 +55,7 @@ ch = sim.run(bs, ue)                    # coefficients (time, rx, tx, path) + de
 H = ch.frequency_response(100e6, 273)   # OFDM channel (time, subcarrier, rx, tx)
 ```
 
-## What is in the package (v1.0)
+## What is in the package (v1.1)
 
 | Module | What it does |
 |---|---|
@@ -73,12 +73,13 @@ H = ch.frequency_response(100e6, 273)   # OFDM channel (time, subcarrier, rx, tx
 | `absorption` | ITU-R P.676 line-by-line oxygen and water-vapour absorption (1-1000 GHz), applied per path; carriers up to 1 THz |
 | `ris` | Reconfigurable intelligent surfaces: element-wise cascaded channel in the near and far field, focusing, steering and quantised phase profiles; `Simulation.run_ris` |
 | `xlmimo` | Near field and XL-MIMO: exact spherical wavefronts at both array ends, cluster visibility regions across large arrays, Rayleigh distance |
+| `scene`, `materials` | Site-specific 3D scenes: OpenStreetMap buildings (file or live Overpass download), OBJ/PLY meshes, generated grid cities, TR 38.901 Table 7.6.8-1 materials, vectorised ray casting, LOS maps; `Simulation(scene=)` takes the LOS state and indoor users from the map |
 | `backend` | Compute backends for the frequency-domain stages: NumPy, PyTorch (CUDA, MPS, CPU) and CuPy; single or double precision; chunking; batched multi-link responses |
 | `calibration` | Reproduces the TR 38.901 Sec. 7.8 calibrations (original campaign and the Rel-19 7-24 GHz campaign of R1-2506406) and bundles the 3GPP reference curves |
 
 ## Validation
 
-`pytest` runs 164 tests, including comparisons with both 3GPP calibration campaigns, a
+`pytest` runs 173 tests, including comparisons with both 3GPP calibration campaigns, a
 check of the Rel-19 tables against text extracted from the official TR 38.901 V19.5.0 file
 and checks of the NTN model against the TR 38.811 tables and formulas.
 ISAC: the large-scale coupling loss of TRP monostatic and TRP-TRP sensing is within 1 dB of
@@ -104,6 +105,16 @@ Propagon follows the same modelling ideas as QuaDRiGa (Fraunhofer HHI): 3GPP-com
 GSCM, spatially consistent large-scale parameters and drifting of scatterers along user
 tracks. It is an independent implementation written from the 3GPP specifications and the
 published literature; it contains no QuaDRiGa code.
+
+## Site maps (2.0, first module)
+
+```python
+scene = pg.fetch_osm(40.7484, -73.9857, radius_m=300)   # buildings from OpenStreetMap
+m = scene.los_map([0, 0, 25], x, y, z=1.5)                # 1 LOS, 0 NLOS, -1 indoors
+sim = pg.Simulation("UMi", fc=28e9, scene=scene)          # LOS state from the map
+```
+
+Map data from OpenStreetMap is (c) OpenStreetMap contributors, ODbL.
 
 ## Versioning and API stability
 
