@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.0 - Non-terrestrial networks (TR 38.811)
+- New scenarios `NTN-DenseUrban`, `NTN-Urban`, `NTN-Suburban`, `NTN-Rural` and `NTN-HAPS-*`
+  (`propagon.NTN`): elevation-dependent LOS probability, clutter loss, shadow fading and
+  fast-fading tables for the S and Ka bands, extracted from the 3GPP Word file by
+  `tools/extract_38811_tables.py`.
+- Slant-path gaseous absorption (`zenith_attenuation_db`, P.676 Annex 1 through the P.835
+  reference atmosphere), ionospheric and tropospheric scintillation, P.2109 building entry loss.
+- `propagon.ntn`: Bessel satellite antenna, `satellite_position`, `satellite_transmitter`,
+  `satellite_pass` (circular orbits with geometric Doppler), Faraday rotation
+  (`Simulation(faraday_rotation=)`), NTN-TDL and NTN-CDL link-level models.
+- C_phi / C_theta now include all entries of TR 38.901 V19 Tables 7.5-2 and 7.5-4 (6, 7, 14 and
+  16 clusters) and the 2-4 cluster values of TR 38.811.
+- Segment cross-fades keep the LOS path coherent, removing a power bump of up to 3 dB at the
+  overlaps of two LOS segments.
+
 ## 0.7.0 - TR 38.901 Release 19 (FR3, 7-24 GHz)
 - Tables from TR 38.901 V19.5.0. UMa and UMi-Street Canyon use the Rel-19 LSP tables by
   default (`release=18` keeps the previous ones); IRR-glass loss updated.
