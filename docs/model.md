@@ -228,3 +228,115 @@ Sec. 7.7.6 with re-normalised delay spread.
 not in TR 38.811), rain and cloud attenuation (Sec. 6.6.5; the baseline is clear sky) and the
 Earth's rotation. TR 38.811 publishes no calibration curves, so the module is validated
 against the spec tables and formulas.
+
+## Integrated sensing and communication, TR 38.901 Clause 7.9 (v0.9)
+
+`propagon.isac` implements the Rel-19 ISAC channel model of TR 38.901 V19.5.0. An
+`ISACSimulation(scenario, fc)` on UMa, UMi, RMa, InH or InF generates the channel between a
+sensing transmitter and a sensing receiver (`SensingNode`, a TRP or a UE). Use the same node for both
+for monostatic sensing. The channel is the sum of one target channel per `SensingTarget` and a
+background channel (eq. 7.9.4-16). The tables come from the spec's Word file
+(`tools/extract_isac_tables.py`, bundled as `data/tr38901_isac_tables.json`).
+
+**Targets (Sec. 7.9.2).** Kinds `human`/`child` and `uav-small` use RCS model 1 (eq. 7.9.2-2,
+sigma_M from Table 7.9.2.1-1, -3 sin(beta/2) in the bistatic angle). `human-2`, `uav-large`,
+`vehicle`, `vehicle-5`, `agv` and `agv-5` use RCS model 2 (eq. 7.9.2-3 with Tables
+7.9.2.1-2..7):
+- The bisector of the incident and scattered rays, in the target's own coordinates, selects
+  the parameter set.
+- Targets with a `-5` suffix have five scattering points (front, left, back, right, roof),
+  each with its own set.
+- Each path gets a log-normal sigma_S with unit mean (eq. 7.9.2-1), capped at mu + 3 sigma.
+- Each path gets a target cross-polarisation matrix with the XPR of Table 7.9.2.2-1.
+
+A human scatters at 1.5 m (Sec. 7.9.3); vehicles and AGVs at half their height, or at the
+five points of the Table 7.9.6.1-3 note. Vehicle type 2 measures 5 x 2 x 1.6 m (TR 37.885).
+
+**Reference links (Sec. 7.9.3).** Each STX-target and target-SRX link is an ordinary 38.901
+link: LOS probability, path loss, correlated LSPs, clusters and rays.
+- TRP-target links use the TRP-UE model. For UMa/UMi the target height is used, except
+  h_UT = 1.5 m in the breakpoint distance.
+- UE-target and UE-UE links follow TR 38.858 Annex A.3 option 2: UMi street canyon outdoors,
+  and InH or InF indoors, with h_BS = 1.5 m and the ASD/ZSD statistics set to ASA/ZSA.
+- TRP-TRP links use the scenario with the second TRP as the UT, ASA/ZSA set to ASD/ZSD and
+  zero ZOD offset. In UMa the LOS probability is 75 % up to one ISD (pass `isd=`).
+- In InF-SH/DH, a "BS" below the clutter height (a UE) uses the low-BS LOS formula, because
+  the high-BS one is undefined there.
+
+**Target channel (Sec. 7.9.4.1).** Rays of the two links are coupled at each scattering point
+(Step 9). The LOS ray and type-2 EO rays couple with every ray. NLOS rays couple either one by
+one at random (`coupling="option2"`, default, paths 40 dB below the strongest dropped) or all
+with all (`"option1"`, 25 dB).
+
+For monostatic sensing:
+- the STX-target and target-SRX links are one and the same link;
+- the random coupling is an involution;
+- sigma_S, the XPR and the phases are shared by a path and its reverse, with the target CPM
+  transposed.
+
+The channel matrix is therefore reciprocal (H = H^T).
+
+Each path has:
+- power sigma_D sigma_S P_rx P_tx (eq. 7.9.4-1);
+- absolute delay with Delta-tau (Table 7.6.9-1, bounded by 2L/c indoors) on the NLOS rays of
+  both links (eq. 7.9.4-2);
+- Doppler from the STX, SRX and target velocities (eq. 7.9.4-5, plus micro motion).
+
+The whole target channel is scaled by both path losses and shadowing and by
+sqrt(4 pi sigma_M / lambda^2) (eq. 7.9.4-14).
+
+**Background channel (Sec. 7.9.4.2).**
+- *Bistatic:* the STX-SRX reference link, with absolute delay.
+- *Monostatic:* three reference points drawn from the Gamma distributions of Tables
+  7.9.4.2-1 (TRP) and 7.9.4.2-2 part 1 (UE), 120 deg apart in azimuth. Each is an NLOS link
+  whose arrival angles equal its departure angles. Rays more than 40/10/0 deg above the
+  horizon are dropped in UMi/UMa/RMa. The delay is offset by max(d - sqrt(c_d^2 +
+  (c_h - h)^2), 0)/c.
+
+**Additional components (Sec. 7.9.5).**
+- `Wall(start, end, z, material)` is a type-2 environment object. It adds a specular ray
+  (eqs. 7.9.5-1..13, Fresnel coefficients with the Table 7.6.8-1 materials) to the
+  STX-target and target-SRX links and to the bistatic background. It forces NLOS when it
+  blocks the direct ray (LOS option 1, `eo_los_blocking=True`).
+- `mobile_scatterers=(p, v)` adds the moving-clutter Doppler of eq. 7.9.5-14.
+
+**Outputs.** `ISACChannel` holds the coefficients `(T, n_rx, n_tx, P)`, absolute `delays`,
+`doppler`, and `component` (target index, or -1 for the background) for each path. It also
+has `power_db(component)`, `frequency_response()` and `range_doppler()`.
+
+**Calibration (Sec. 7.9.6).** `isac_calibration.run_isac_calibration(case, mode, fc, full=)`
+reproduces the 3GPP large-scale and full calibrations:
+- Cases: human in UMa, UMi, InH and InF-SH, and AGV in InF-SH.
+- Modes: TRP monostatic, TRP-TRP, TRP-UE, UE-UE and UE monostatic, at 6 and 30 GHz.
+- The best four STX-SRX pairs are selected per drop.
+- The reference curves come from R1-2509126 (median over companies,
+  `tools/extract_isac_calibration.py`).
+
+The campaign was run with the 38.901 tables before the Rel-19 7-24 GHz update, so the
+calibration uses `release=18`. With the new tables the UMa spreads come out about half as
+large.
+
+Results (medians):
+- **TRP monostatic and TRP-TRP, large-scale coupling loss:** within 1 dB for UMa and UMi,
+  3 dB for InH and 4 dB for AGV-InF.
+- **Monostatic background:** within 2 dB.
+- **UMa TRP monostatic, full calibration:** coupling loss within 4 dB. ASD/ZSD within 15 %
+  for the target and the background.
+- **UE-involving modes:** 1-10 dB. The companies themselves spread by up to 27 dB there
+  (UMa UE-UE: -150 to -177 dB at the median). UEs are dropped outdoors and the O2I loss of
+  indoor UEs is not modelled.
+
+Known differences:
+- In InF-SH, the full-calibration coupling loss of TRP-target links is 20-25 dB below the
+  3GPP curves. The spec's LOS probability makes these links almost always NLOS, and one-by-one
+  coupling of about 500 NLOS rays keeps only about 1/500 of the power. The companies' curves
+  sit near the large-scale values, which points to a different reading of that step.
+- In some TRP-UE sheets the companies' ASD and ASA look swapped relative to ours (STX = TRP).
+
+**Not modelled.**
+- UAV targets and aerial UEs (TR 36.777).
+- Highway, Urban grid and HST (TR 37.885 / 38.802 links).
+- Spatial consistency between sensing links (Sec. 7.9.5.1).
+- Low-power clusters (Sec. 7.9.5.5), which need 360 single-ray clusters.
+- Blockage by targets (Sec. 7.9.5.6).
+- Power normalisation (Sec. 7.9.5.3).
