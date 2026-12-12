@@ -132,6 +132,17 @@ ch = pg.add_paths(sim.run(tx, rx), sdc)                           # mixed channe
 maps = pg.lsp_map(sim, tx, x, y)                                  # LSP maps
 ```
 
+v1.5 adds the ground reflection, geometric polarization and the multi-frequency alternative
+generation method:
+
+```python
+sim = pg.Simulation("UMi", fc=28e9, ground_reflection="wet-ground",   # TR 38.901 7.6.8
+                    polarization="geometric")                        # Jones matrices per ray
+two_ray = pg.Simulation("TwoRayGR", fc=28e9).run(tx, rx)             # LOS + ground
+chs = sim.run_multifrequency(tx, rx, [2e9, 6e9, 28e9],
+                             method="alternative")                   # 7.6.5.1: shared delays/angles
+```
+
 ## Site maps (2.0, first module)
 
 ```python

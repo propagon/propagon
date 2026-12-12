@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.5.0 - Polarization, ground reflection and multi-frequency (QuaDRiGa parity, milestone 3 of 7)
+- Explicit ground reflection, TR 38.901 Sec. 7.6.8 (`Simulation(ground_reflection=)`): an
+  extra path from the mirror image of the receiver in flat ground, with the Fresnel
+  coefficients for parallel and perpendicular polarization (eqs. 7.6-38/39), the complex
+  permittivity of eq. 7.6-40 from a material name (ITU-R P.2040 very-dry, medium-dry or wet
+  ground), a `Material` or a complex number, and `"random"` for a spatially consistent
+  choice of ground type. Its power is part of the LOS share (scaled by d3D/dGR) and its
+  index, angles and permittivity are in `path_info`. Tables can switch it on
+  (`GR_enabled`, `GR_epsilon`).
+- New utility scenario `TwoRayGR` (free-space LOS path plus the ground reflection).
+- Geometric polarization (`polarization="geometric"`, after Jaeckel et al., IEEE TAP 2012):
+  every ray gets a complete, power-preserving Jones matrix: a rotation by
+  arccot(sqrt(XPR)) for the linear cross-polarization, a per-cluster elliptic phase
+  arccot(sqrt(XPR_cluster)) and one random phase, with XPRs drawn around a per-link value
+  from the table's mu/sigma_XPR. Exposed as `ClusterSet.jones`. The 3GPP random-phase model
+  stays the default.
+- Multi-frequency simulations with the alternative channel generation method of TR 38.901
+  Sec. 7.6.5.1 (`run_multifrequency(..., method="alternative", anchor_fc=)` or
+  `Simulation(anchor_fc=)`): nominal delays and angles from the spreads at the anchor
+  frequency (Steps 5'-7'), identical at every carrier; cluster powers follow the spreads at
+  each frequency (eqs. 7.6.30a-m); per-cluster shadowing, ray coupling, XPR and phases are
+  drawn per frequency. Equations read from the 3GPP Word file (V19.5.0).
+- Example 15, tests (`tests/test_polarization_gr.py`), parity checklist: 92 present,
+  65 partial, 122 missing (44.6 %).
+
 ## 1.4.0 - Spatial consistency and path generation (QuaDRiGa parity, milestone 2 of 7)
 - New `propagon.sos`: sum-of-sinusoids generators `SoS` with exponential, Gaussian and
   combined Gaussian/exponential ACFs (or any user ACF) in 1, 2 or 3 dimensions, selectable

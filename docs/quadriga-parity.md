@@ -28,16 +28,16 @@ is copied or bundled.
 | 4. Layouts (`qd_layout`) | 16 | 0 | 7 | 9 |
 | 5. Meshes and site geometry (`qd_mesh`, `qext`) | 17 | 5 | 2 | 10 |
 | 6. Satellites (`qd_satellite`) | 15 | 1 | 3 | 11 |
-| 7. Channel builder (`qd_builder`) | 35 | 16 | 11 | 8 |
+| 7. Channel builder (`qd_builder`) | 35 | 19 | 9 | 7 |
 | 8. Random generators (`qd_sos`) | 11 | 3 | 4 | 4 |
 | 9. Channel output (`qd_channel`) | 17 | 5 | 4 | 8 |
 | 10. Helper functions (`qf`) | 13 | 2 | 2 | 9 |
 | 11. Parameter table and path-loss models | 15 | 10 | 3 | 2 |
-| 12. Scenario library | 27 | 5 | 3 | 19 |
-| 13. Model physics (manual chapter 3) | 22 | 12 | 7 | 3 |
+| 12. Scenario library | 27 | 6 | 3 | 18 |
+| 13. Model physics (manual chapter 3) | 22 | 15 | 5 | 2 |
 | 14. Data exchange formats | 6 | 1 | 2 | 3 |
-| 15. Tutorials and calibration | 19 | 5 | 6 | 8 |
-| **Total** | **279** | **83 (30%)** | **69 (25%)** | **127 (46%)** |
+| 15. Tutorials and calibration | 19 | 7 | 6 | 6 |
+| **Total** | **279** | **92 (33%)** | **65 (23%)** | **122 (44%)** |
 
 Rows marked "Propagon-only" (features QuaDRiGa does not have) are not counted.
 
@@ -252,17 +252,17 @@ biggest gaps:
 | `get_sf_profile` (SF and KF along a track) | ◐ | SF evaluated per snapshot; KF not |
 | `get_angles`, `get_distances` | ◐ | internal |
 | `init_sos(usage)` (persisted random generators → reproducible) | ◐ | `seed` + position hashing |
-| `split_multi_freq` | ◐ | `run_multifrequency` |
+| `split_multi_freq` | ✅ | `run_multifrequency` (shared or anchor-frequency delays and angles, v1.5) |
 | `split_rx` | ✗ | |
 | `gen_cdl_model` (TDL/CDL generator, delay/angle scaling, spatial filtering) | ✗ | see section 12b |
 | `supported_scenarios` (incl. short names) | ✅ | `SCENARIOS`, `list_tables()`, `list_families()` (v1.3) |
 | `write_conf_file` | ✅ | `ScenarioParameters.write_conf` (v1.3) |
 | `visualize_clusters` | ✗ | |
 | LSF properties `ds, kf, sf, asD, asA, esD, esA, xpr` per RX position | ✅ | `Channel.lsp` |
-| `gr_epsilon_r` (spatially consistent ground permittivity) | ✗ | |
+| `gr_epsilon_r` (spatially consistent ground permittivity) | ✅ | `ground_reflection="random"`: spatially consistent choice of very-dry/medium-dry/wet ground (v1.5) |
 | `absTOA_offset` (ATOA) | ✅ | `Simulation(absolute_toa=True)`, TR 38.901 Table 7.6.9-1, spatially consistent (v1.4) |
 | `NumClusters`, `NumSubPaths`, `taus`, `pow`, `gain`, angles | ✅ | `ClusterSet` |
-| `xprmat` (4-element complex polarization transfer matrix per path) | ◐ | 3GPP random-phase form only |
+| `xprmat` (4-element complex polarization transfer matrix per path) | ✅ | `ClusterSet.jones` with `polarization="geometric"`; 3GPP random-phase form by default (v1.5) |
 | `pin` (initial phases per sub-path, spatially consistent) | ✅ | `ssf_consistency=True` (v1.4) |
 | `subpath_coupling` (SC random coupling of sub-paths per angle) | ✅ | `ssf_consistency=True`: coupling from ranked SC uniforms (v1.4) |
 | `fbs_pos`, `lbs_pos` exposed | ◐ | internal |
@@ -356,7 +356,7 @@ biggest gaps:
 |---|---|---|---|
 | 3GPP 38.901 UMa (LOS/NLOS/O2I) | 4 | ✅ | TR 38.901 (Propagon: V19.5.0, newer than QD's V16.1) |
 | 3GPP 38.901 UMi (LOS/NLOS/O2I) | 4 | ✅ | TR 38.901 |
-| 3GPP 38.901 UMi LOS + ground reflection (`UMi_LOS_GR`) | 1 | ✗ | 38.901 7.6.8 + Jaeckel WCNC'17 |
+| 3GPP 38.901 UMi LOS + ground reflection (`UMi_LOS_GR`) | 1 | ◐ | `Simulation("UMi", ground_reflection=...)` adds the 7.6.8 path (v1.5); dedicated GR-adjusted LOS table in v1.8 |
 | 3GPP 38.901 RMa (LOS/NLOS/O2I) | 4 | ✅ | TR 38.901 |
 | 3GPP 38.901 Indoor office (mixed/open) | 2 | ✅ | TR 38.901 |
 | 3GPP 38.901 InF SL/DL/SH/DH (+HH) | 5 | ✅ | TR 38.901 |
@@ -375,7 +375,7 @@ biggest gaps:
 | QuaDRiGa UD2D urban device-to-device | 2 | ✗ | Raschkowski ACSSC'16 + 38.901 |
 | BERLIN UMa, UMi Campus, UMi Square | 6 | ✗ | Jaeckel PhD 2017, Narandzic EuCAP'11 |
 | DRESDEN UMa | 2 | ✗ | Jaeckel PhD 2017 |
-| Freespace, LOSonly, TwoRayGR, Null | 4 | ◐ | Freespace, LOSonly, Null in v1.3; TwoRayGR with ground reflection (v1.5) |
+| Freespace, LOSonly, TwoRayGR, Null | 4 | ✅ | Freespace, LOSonly, Null (v1.3); TwoRayGR (v1.5) |
 | TR 38.811 NTN (Propagon) | 0 | ✅ | Propagon-only (V15.4.0, all bands, TDL/CDL) |
 
 ### 12b. Link-level models (`gen_cdl_model`)
@@ -398,19 +398,19 @@ biggest gaps:
 | 3.1.2 3-D ACF approximation (Exp/Gauss/Comb) | ✗ | |
 | 3.1.3 D2D extension (6-D, reciprocal TX↔RX) | ✅ | `DualSoS`, used for SSF draws with a moving TX (v1.4) |
 | 3.2 LSF model with frequency/distance/height/elevation dependence | ✅ | generic tables (v1.3) |
-| 3.3 Multi-frequency SSF model (frequency-dependent cluster powers, shared delays/angles) | ◐ | 38.901 7.6.5-style; not QD's frequency-dependent power model |
+| 3.3 Multi-frequency SSF model (frequency-dependent cluster powers, shared delays/angles) | ✅ | `run_multifrequency(method="alternative")` / `anchor_fc=`: TR 38.901 7.6.5.1 Steps 5'-7' (v1.5) |
 | 3.3.2 Initial delays and angles (3GPP forms) | ✅ | |
 | 3.3.3 Path powers incl. LNS_ksi | ◐ | 3GPP ζ |
 | 3.3.4 Exact DS/AS/KF application so channel statistics match targets (Table 25 limits) | ◐ | 3GPP scaling (C_DS, C_φ...) |
 | 3.3.5 Sub-paths: 3GPP offsets / Laplacian / mmMAGIC | ◐ | legacy, Laplacian, 3GPP wideband (v1.4); mmMAGIC in v1.8 |
 | 3.4 Drifting with single- and multi-bounce scatterers (angle-matched FBS/LBS) | ✅ | `drifting='single'|'multi'` (v1.4) |
 | 3.4 Spherical waves at both ends | ✅ | `spherical_waves=True` |
-| 3.5 Geometric polarization (Jones calculus; LOS from geometry; NLOS rotation by XPR-derived angle; circular-XPR phase) | ◐ | 3GPP random-phase XPR model; LOS geometric |
+| 3.5 Geometric polarization (Jones calculus; LOS from geometry; NLOS rotation by XPR-derived angle; circular-XPR phase) | ✅ | `polarization="geometric"` (v1.5), after Jaeckel et al., IEEE TAP 2012 |
 | 3.5.2 Antenna orientation (bank/tilt/heading) | ✅ | |
 | 3.6 Combining sub-paths into paths | ✅ | |
 | 3.7 Path gain, SF and KF along the track (KF profile too) | ◐ | SF along track; KF fixed per segment |
 | 3.8 Segment transitions (birth/death with power-matched cluster pairing) | ◐ | sin²/cos² cross-fade in two banks, no pairing |
-| 3.9 Ground reflection (Fresnel coefficient, ITU-R P.527 / frequency-dependent ε, elevation, polarization, SC ε) | ✗ | |
+| 3.9 Ground reflection (Fresnel coefficient, ITU-R P.527 / frequency-dependent ε, elevation, polarization, SC ε) | ✅ | `ground_reflection=`: TR 38.901 7.6.8 Fresnel coefficients, ITU-R P.2040 ground materials, SC ground type (v1.5) |
 | 3.10 Satellite orbital motion (Kepler, Earth rotation) | ✗ | |
 | ATOA (3GPP 7.6.9) | ✅ | `absolute_toa=True` (v1.4) |
 | Dual mobility | ✅ | moving TX |
@@ -435,14 +435,14 @@ biggest gaps:
 | T2 typical drive course (street track, LOS/NLOS segments, merge) | ◐ | example 03 long drive (no street generator, no scenario change) |
 | T3 antenna orientation effects | ◐ | |
 | T4 drifting phases and delays | ✅ | example 01 / docs |
-| T5 geometric polarization | ✗ | |
+| T5 geometric polarization | ✅ | example 15 (v1.5) |
 | T6 pairing and segments | ✗ | |
 | T7 network setup and parameter generation (LSP maps) | ◐ | `lsp_map` (v1.4); network layouts in v1.7 |
 | T8 time evolution and scenario transitions | ◐ | |
 | T9 variable speed (channel interpolation) | ✗ | |
 | T10 resimulating a measured scenario | ✗ | |
-| T11 multi-frequency | ✅ | `run_multifrequency` |
-| T12 ground reflection | ✗ | |
+| T11 multi-frequency | ✅ | `run_multifrequency` (both 7.6.5 methods, v1.5) |
+| T12 ground reflection | ✅ | example 15 + two-ray demo (v1.5) |
 | T13 spatial consistency (SSF maps) | ✅ | SSF consistency + demo (v1.4) |
 | T14 dual mobility | ✅ | example (V2V demo) |
 | T15 site-specific: LOS detection and diffraction on Madrid grid | ◐ | example 11/12 (LOS only, no diffraction) |

@@ -440,3 +440,30 @@ scatterer from the departure angles for moving transmitters) or `multi` (both sc
 their rays, path length conserved, connecting segment as short as possible, at least
 `scatterer_min_distance` from either array; rays without a solution fall back to a single
 bounce and take the departure direction of that scatterer).
+
+## Polarization, ground reflection and multi-frequency (v1.5)
+
+Ground reflection (TR 38.901 Sec. 7.6.8) adds one path per LOS link, computed from the mirror
+image of the receiver in flat ground at z = 0: delay d_GR/c, angles from the geometry, the
+Fresnel coefficients R_par and R_per applied to the theta and phi field components, and an
+amplitude d3D/d_GR relative to the direct path (both inside the K/(K+1) share). The ground is
+a material name (`very-dry-ground`, `medium-dry-ground`, `wet-ground`, ITU-R P.2040 models),
+a `Material`, a complex relative permittivity, or `"random"`: a spatially consistent choice
+among the three grounds (50 m correlation distance). `False` switches it off; `None` follows
+the scenario table (`GR_enabled`, `GR_epsilon`). `TwoRayGR` is free space plus this path.
+
+`polarization="geometric"` replaces the four random phases of Step 10 by a Jones matrix per ray:
+M = [[cos g e^{jk}, sin g e^{-jk}], [sin g e^{jk}, -cos g e^{-jk}]] e^{j phi}, with
+g = arccot(sqrt(XPR_ray)) and k = arccot(sqrt(XPR_cluster)). XPRs scatter around a per-link
+value drawn from N(mu_XPR, sigma_XPR). The matrix preserves power (unit-norm columns), so the
+total received power does not depend on the antenna polarization, unlike the 3GPP form.
+
+Multi-frequency: `run_multifrequency(method="3gpp")` (default) reuses every random draw so the
+clusters scale with the frequency-dependent spreads (Sec. 7.6.5). `method="alternative"`
+applies Sec. 7.6.5.1: delays and angles come from the anchor-frequency spreads with r = 1.5
+and are the same at every carrier; the powers use the scaling factors g_DS, g_ASD, g_ASA,
+g_ZSD, g_ZSA so that the realised spreads follow the spreads at each frequency (on average
+within a few percent; one realisation can differ). LOS links scale the delays by
+sqrt(1 + K/2) and the angles by sqrt(1 + K). All clusters are kept (no -25 dB pruning), so
+cluster indices match across carriers.
+
