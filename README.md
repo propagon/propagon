@@ -106,6 +106,20 @@ GSCM, spatially consistent large-scale parameters and drifting of scatterers alo
 tracks. It is an independent implementation written from the 3GPP specifications and the
 published literature; it contains no QuaDRiGa code.
 
+### QuaDRiGa parity track (v1.3 to v1.9)
+
+Before more 2.0 features, Propagon is being brought to full feature parity with
+QuaDRiGa v2.8.1. The item-by-item checklist is in
+[docs/quadriga-parity.md](docs/quadriga-parity.md) (`python tools/parity_status.py`
+recounts it). v1.3 adds the parameter-table engine and the simulation settings:
+
+```python
+sim = pg.Simulation("3GPP_38.901_UMa", fc=3.5e9)          # bundled parameter-table family
+p = pg.params.load("my_scenario.json")                    # or key = value .conf text
+p["DS_mu"] = -6.2; sim = pg.Simulation(p, fc=3.5e9)       # edit any of ~140 parameters
+sim = pg.Simulation("Freespace", fc=28e9, use_3gpp_baseline=True, absolute_delays=False)
+```
+
 ## Site maps (2.0, first module)
 
 ```python

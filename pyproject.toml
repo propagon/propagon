@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "propagon"
-version = "1.2.0"
+version = "1.3.0"
 description = "Open-source Python channel model simulator for 6G (3GPP TR 38.901 and beyond). Powered by JuliaSpace LLC."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -46,7 +46,7 @@ Changelog = "https://github.com/propagon/propagon/blob/main/CHANGELOG.md"
 include = ["propagon*"]
 
 [tool.setuptools.package-data]
-propagon = ["data/*.json", "py.typed"]
+propagon = ["data/*.json", "data/scenarios/*.json", "py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

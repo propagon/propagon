@@ -395,3 +395,22 @@ ray-traced paths follow in the ray-tracer module.
 
 Materials follow TR 38.901 Table 7.6.8-1: eps_r' = a f^b, sigma = c f^d (f in GHz),
 eps_r = eps_r' - j sigma / (2 pi f eps0).
+
+## Parameter tables and simulation settings (v1.3)
+
+A scenario can be described entirely by a parameter table (`propagon.ScenarioParameters`):
+LSP means and spreads with frequency, distance, height and elevation dependence
+(mu = mu0 + gamma*log10(fGHz) + ... ), decorrelation distances, the 28 inter-LSP
+correlations, cluster settings, XPR, per-cluster spreads and a path-loss model
+(`logdist`, `logdist_simple`, `constant`, `dual_slope`, `triple_slope`, `nlos`,
+`satellite`). Tables load from JSON or `key = value` text (`propagon.read_conf`) and are
+turned into a scenario by `propagon.GenericScenario`, which takes one table per
+propagation state (LOS/NLOS/O2I) and a LOS-probability law. Bundled tables
+(`3GPP_38.901_UMa`, `_UMi`, `_Indoor`) reproduce the built-in TR 38.901 Rel-18 classes
+within calibration accuracy; utility scenarios `Freespace`, `LOSonly` and `Null` are
+included.
+
+Simulation settings: `use_3gpp_baseline=True` (no drifting, fixed delays and
+directions, planar waves, as TR 38.901 7.5), `absolute_delays`, `random_initial_phase`,
+`sample_density` with `Track.resample()`, `Simulation.set_speed()`, `run_many()` with a
+progress bar and `Simulation.checksum()`.

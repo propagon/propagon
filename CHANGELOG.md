@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.3.0 - Parameter tables (QuaDRiGa parity, milestone 1 of 7)
+- New `propagon.params`: `ScenarioParameters`, a flat parameter table for one propagation
+  condition with the generic LSP model (median and spread of DS, KF, SF, ASD, ASA, ZSD, ZSA,
+  XPR depending on frequency, 2-D distance, BS height and elevation; ZSD distance law and
+  floor), 8 decorrelation distances, 28 cross-correlations, cluster parameters and feature
+  switches. Read/write the `key = value % comment` text format (`read_conf`, `parse_conf`,
+  `write_conf`, so existing QuaDRiGa-style `.conf` files load) and JSON (`to_json`,
+  `from_json`, `load`).
+- New `propagon.pathloss`: generic path-loss families `logdist`, `logdist_simple`,
+  `constant`, `dual_slope`, `triple_slope` (per-region SF), `nlos` (covers the 38.901 /
+  36.873 NLOS formulas) and `satellite` (elevation term + ITU-R P.676 zenith absorption).
+- New `GenericScenario`: runs the full pipeline from LOS/NLOS/O2I tables with a chosen LOS
+  probability law. `get_scenario` / `Simulation` accept tables, `.json`/`.conf` paths and
+  bundled names. Bundled tables: TR 38.901 UMa, UMi, Indoor office (LOS/NLOS/O2I, Rel-18
+  values; `tools/build_generic_tables.py`) and the utility sets `Freespace`, `LOSonly`,
+  `Null`. The bundled 38.901 tables reproduce the built-in calibration statistics
+  (`run_calibration(..., scenario_object=)`).
+- New `Simulation` settings: `use_3gpp_baseline` (fixed angles/delays/LSPs per segment,
+  Doppler phase rotation only, plane waves), `absolute_delays=False` (LOS delay at 0 s),
+  `random_initial_phase=False`, `sample_density` with `samples_per_meter` and
+  `set_speed(speed_kmh, sampling_rate_s)`, `checksum()`, `run_many(progress=True)`.
+- `Track.distances`, `Track.length`, `Track.resample(samples_per_meter)`.
+- LOS-only links (K = inf) are handled exactly.
+- `docs/quadriga-parity.md`: item-by-item QuaDRiGa v2.8.1 parity checklist.
+
 ## 1.2.0 - Whole-Earth site maps
 - `fetch_osm_bbox(south, west, north, east)`: OpenStreetMap buildings for any lat/lon box,
   cut into tiles on a fixed global grid (`osm_tiles`) that are downloaded once and cached
