@@ -762,7 +762,10 @@ class Simulation:
                              ("zod", los_angles["zod"])):
                 info[key] = np.concatenate([[val], info[key]])
         if not self.absolute_delays:  # LOS delay -> 0
-            delays = delays - (np.linalg.norm(Ptx - P, axis=1) / SPEED_OF_LIGHT)[:, None]
+            d_los = np.linalg.norm(Ptx - P, axis=1)
+            if self.use_3gpp_baseline:  # delays are frozen: remove the first LOS delay only
+                d_los = np.full_like(d_los, d_los[0])
+            delays = delays - (d_los / SPEED_OF_LIGHT)[:, None]
         ch = Channel(coeff=coeff, delays=delays, fc=self.fc, times=rx.track.times[idx],
                      rx_positions=P, tx_position=t0p, state=ls["state"],
                      los=ls["los"], loss_db=ls["loss_db"], lsp=ls["lsp"],
