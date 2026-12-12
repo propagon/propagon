@@ -207,6 +207,16 @@ Map data from OpenStreetMap is (c) OpenStreetMap contributors, ODbL. Overture Ma
 buildings are (c) OpenStreetMap contributors, Overture Maps Foundation, ODbL, with
 further sources listed in `propagon.ATTRIBUTION["overture"]`.
 
+## Ray tracing (2.0, module 2)
+
+```python
+rt = pg.RayTracer(scene, max_depth=2, diffraction=True, scattering=True)
+paths = rt.trace([0, 0, 25], rx_points, fc=28e9)        # LOS, reflections, UTD diffraction, scattering
+paths.gain_db(), paths.delay_spread(), paths.summary()
+ch = paths.to_channel(tx_array=bs_array, rx_index=[0])[0]  # a Channel: frequency/impulse response
+cov = rt.coverage([0, 0, 25], x, y, z=1.5, fc=28e9)      # path-gain map
+```
+
 ## Versioning and API stability
 
 From 1.0.0 Propagon follows semantic versioning. The public API is every name exported

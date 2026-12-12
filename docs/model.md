@@ -396,6 +396,42 @@ ray-traced paths follow in the ray-tracer module.
 Materials follow TR 38.901 Table 7.6.8-1: eps_r' = a f^b, sigma = c f^d (f in GHz),
 eps_r = eps_r' - j sigma / (2 pi f eps0).
 
+## Ray tracer (v1.10)
+
+`RayTracer` computes deterministic paths on a `Scene` (TR 38.901 Clause 8, Sec. 8.4 Steps
+2-3). Faces are the planar groups of scene triangles (one per wall segment, one per roof);
+the ground is the plane `z = scene.ground_z`.
+
+Specular reflections use the image method: the TX is mirrored in each face of the
+sequence, the reflection points are found backwards from the receiver, each must lie inside
+its face, and every segment of the chain must be unblocked. All faces are tried for one
+bounce; sequences of two or three bounces come from a shoot-and-bounce launch of `n_rays`
+directions (Fibonacci sphere) and from every (wall, ground) and (ground, wall) pair of the
+valid single bounces. At each bounce the field is split into the component normal to the
+plane of incidence (TE, `e_s = k_i x n`) and the one in it (TM, `p = e_s x k`) and
+multiplied by the Fresnel coefficients of ITU-R P.2040 eq. (31)-(32) with the complex
+permittivity of the face material, and by `exp(-2 (k sigma_h cos theta_i)^2)` for rough
+surfaces. Amplitude: `lambda / (4 pi L)` over the unfolded length L.
+
+Diffraction: single diffraction on convex vertical building corners (exterior angle
+`n pi` from the footprint) and roof edges (n = 1.5). The diffraction point follows Keller's
+law on the edge line. Coefficients are the UTD of Kouyoumjian and Pathak (1974) with the
+transition function `F(X)` (quadrature below X = 30, asymptotic series above) and the
+reflection terms weighted by the soft and hard Fresnel coefficients of the two faces
+(Luebbers 1984). Field: `E_i(Q) D sqrt(s' / (s (s + s')))` in the edge-fixed bases
+(beta, phi). Edges are first screened by their visibility from the TX at five points.
+
+Diffuse scattering: tiles of `tile_size` re-radiate `S^2` of the intercepted power with
+a Lambertian pattern: path gain `(lambda / (4 pi r_i r_s))^2 S^2 A cos(theta_i) cos(theta_s) / pi`,
+a random phase, and the polarization carried by the rotation from the incident to the
+scattered direction; specular reflections lose `1 - S^2`. Only the `max_tiles` tiles with
+the strongest incident power density are kept.
+
+Limits of this version: one diffraction per path and no combined reflection-diffraction
+paths, so deep shadows behind tall buildings may have no path; the hybrid module will add
+the stochastic components of Clause 8 there. Interaction coefficients are evaluated at the
+carrier frequency.
+
 ## Parameter tables and simulation settings (v1.3)
 
 A scenario can be described entirely by a parameter table (`propagon.ScenarioParameters`):
