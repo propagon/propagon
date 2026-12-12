@@ -231,6 +231,16 @@ Terrain data: produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (
 Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all
 rights reserved (`propagon.terrain.ATTRIBUTION`).
 
+## Coverage and site planning (2.0, module 4)
+
+```python
+sites = pg.Site.tri_sector([12, -20, 25], power_dbm=40, downtilt_deg=8)
+cov = pg.coverage_map(sites, x, y, fc=3.5e9, scene=scene, method="raytrace")   # or method="3gpp"
+cov.best_rx_dbm, cov.best_server, cov.sinr_db, cov.serving("delay_spread"), cov.summary()
+plan = pg.plan_sites(pg.roof_candidates(scene), x, y, n_sites=3, fc=28e9, scene=scene,
+                     objective="coverage", rx_dbm=-70)                         # greedy rooftop sites
+```
+
 ## Versioning and API stability
 
 From 1.0.0 Propagon follows semantic versioning. The public API is every name exported
