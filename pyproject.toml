@@ -1,31 +1,52 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "propagon"
-version = "0.9.0"
+version = "1.0.0"
 description = "Open-source Python channel model simulator for 6G (3GPP TR 38.901 and beyond). Powered by JuliaSpace LLC."
 readme = "README.md"
 requires-python = ">=3.10"
-license = {text = "Apache-2.0"}
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [{name = "JuliaSpace LLC"}]
 dependencies = ["numpy>=1.24"]
 keywords = ["6G", "channel model", "3GPP", "38.901", "MIMO", "wireless", "simulation"]
 classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Science/Research",
+  "Intended Audience :: Telecommunications Industry",
   "Programming Language :: Python :: 3",
-  "License :: OSI Approved :: Apache Software License",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Operating System :: OS Independent",
   "Topic :: Scientific/Engineering",
+  "Topic :: Scientific/Engineering :: Physics",
+  "Topic :: Communications",
 ]
 
 [project.optional-dependencies]
+torch = ["torch>=2.1"]
+cupy = ["cupy-cuda12x>=13"]
 test = ["pytest"]
+dev = ["pytest", "ruff", "build", "twine"]
 
 [project.urls]
 Homepage = "https://propagon.github.io"
+Documentation = "https://propagon.github.io/docs/"
+Demos = "https://propagon.github.io/demos/"
+Source = "https://github.com/propagon/propagon"
+Issues = "https://github.com/propagon/propagon/issues"
+Changelog = "https://github.com/propagon/propagon/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 include = ["propagon*"]
 
 [tool.setuptools.package-data]
-propagon = ["data/*.json"]
+propagon = ["data/*.json", "py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

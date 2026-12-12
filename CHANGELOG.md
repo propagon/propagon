@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.0 - GPU backends and PyPI packaging
+- New `propagon.backend`: `set_backend("numpy" | "torch" | "cupy", device=, precision=)`,
+  `use_backend()` context manager, `get_backend()`, `available_backends()`. The
+  frequency-domain stages (`Channel.frequency_response`, `Channel.impulse_response`,
+  `ISACChannel.frequency_response` and `range_doppler`) run on the selected backend;
+  `as_numpy=False` keeps results on the device.
+- The frequency-response contraction is now a chunked batched matrix product: about 6x
+  faster on NumPy (CPU) than the previous `einsum`, with bounded memory (`max_elements`).
+- `batch_frequency_response(channels, ...)` computes many links in one call.
+- Single precision (`precision="single"`) forms phases in double precision, keeping the
+  result within 1e-6 of double precision.
+- Packaging for PyPI: SPDX license metadata, extras `torch`, `cupy`, `test`, `dev`,
+  `py.typed`, project URLs; GitHub Actions for tests (Linux, macOS, Windows, Python
+  3.10-3.13, PyTorch backend, build check) and trusted publishing on release.
+- Public API declared stable under semantic versioning (see README).
+
 ## 0.9.0 - Integrated sensing and communication (TR 38.901 Clause 7.9)
 - New `propagon.isac`: `ISACSimulation`, `SensingNode` (TRP or UE), `SensingTarget` (human,
   child, UAV, vehicle and AGV with RCS models 1 and 2, one or five scattering points),

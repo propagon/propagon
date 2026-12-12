@@ -3,19 +3,43 @@
 **Open-source Python channel model simulator for 6G.** Powered by JuliaSpace LLC.
 
 Propagon generates realistic, spatially consistent MIMO radio channels for link- and
-system-level simulation. Milestone 1 implements the 3GPP TR 38.901 geometry-based
-stochastic channel model (GSCM) with QuaDRiGa-style drifting, in pure Python and NumPy.
-Later milestones add sub-THz, RIS, near-field / XL-MIMO, NTN (TR 38.811) and ISAC.
+system-level simulation. It implements the 3GPP TR 38.901 geometry-based stochastic
+channel model (GSCM, Release 19) with QuaDRiGa-style drifting in Python and NumPy, plus
+sub-THz, RIS, near-field / XL-MIMO, NTN (TR 38.811) and ISAC, with optional GPU acceleration.
 
 Website, docs and in-browser demos: https://propagon.github.io
 
 ## Install
 
 ```bash
-pip install -e .          # from a clone; PyPI release follows the alpha
+pip install propagon                # NumPy only
+pip install "propagon[torch]"       # + GPU backend via PyTorch (CUDA, Apple MPS or CPU)
+pip install "propagon[cupy]"        # + GPU backend via CuPy (CUDA 12)
+pip install -e ".[dev]"             # from a clone, with test and build tools
 ```
 
-Only NumPy is required.
+Python 3.10 or newer. Only NumPy is required.
+
+## GPU acceleration
+
+Channel generation (large-scale parameters, clusters, rays) is light and stays in NumPy.
+The heavy part of a wideband MIMO study is turning path coefficients into frequency
+responses, impulse responses and range-Doppler maps. That stage runs on the selected backend:
+
+```python
+pg.set_backend("torch", device="cuda", precision="single")   # or "cupy", or "numpy"
+H = ch.frequency_response(400e6, 3300)                        # computed on the GPU, NumPy out
+Ht = ch.frequency_response(400e6, 3300, as_numpy=False)       # stays on the GPU as a tensor
+Hb = pg.batch_frequency_response(channels, 100e6, 273)        # many links in one call
+
+with pg.use_backend("numpy"):                                 # temporary switch
+    H64 = ch.frequency_response(400e6, 3300)
+```
+
+The contraction is a batched matrix product, chunked to bound device memory
+(`max_elements`). Phases are formed in double precision even in single-precision mode, so
+`precision="single"` stays within 1e-6 of the double result. `pg.available_backends()`
+lists what is usable on the machine.
 
 ## Quick start
 
@@ -31,7 +55,7 @@ ch = sim.run(bs, ue)                    # coefficients (time, rx, tx, path) + de
 H = ch.frequency_response(100e6, 273)   # OFDM channel (time, subcarrier, rx, tx)
 ```
 
-## What is in the package (v0.9)
+## What is in the package (v1.0)
 
 | Module | What it does |
 |---|---|
@@ -49,11 +73,12 @@ H = ch.frequency_response(100e6, 273)   # OFDM channel (time, subcarrier, rx, tx
 | `absorption` | ITU-R P.676 line-by-line oxygen and water-vapour absorption (1-1000 GHz), applied per path; carriers up to 1 THz |
 | `ris` | Reconfigurable intelligent surfaces: element-wise cascaded channel in the near and far field, focusing, steering and quantised phase profiles; `Simulation.run_ris` |
 | `xlmimo` | Near field and XL-MIMO: exact spherical wavefronts at both array ends, cluster visibility regions across large arrays, Rayleigh distance |
+| `backend` | Compute backends for the frequency-domain stages: NumPy, PyTorch (CUDA, MPS, CPU) and CuPy; single or double precision; chunking; batched multi-link responses |
 | `calibration` | Reproduces the TR 38.901 Sec. 7.8 calibrations (original campaign and the Rel-19 7-24 GHz campaign of R1-2506406) and bundles the 3GPP reference curves |
 
 ## Validation
 
-`pytest` runs 155 tests, including comparisons with both 3GPP calibration campaigns, a
+`pytest` runs 164 tests, including comparisons with both 3GPP calibration campaigns, a
 check of the Rel-19 tables against text extracted from the official TR 38.901 V19.5.0 file
 and checks of the NTN model against the TR 38.811 tables and formulas.
 ISAC: the large-scale coupling loss of TRP monostatic and TRP-TRP sensing is within 1 dB of
@@ -79,6 +104,15 @@ Propagon follows the same modelling ideas as QuaDRiGa (Fraunhofer HHI): 3GPP-com
 GSCM, spatially consistent large-scale parameters and drifting of scatterers along user
 tracks. It is an independent implementation written from the 3GPP specifications and the
 published literature; it contains no QuaDRiGa code.
+
+## Versioning and API stability
+
+From 1.0.0 Propagon follows semantic versioning. The public API is every name exported
+from the top-level `propagon` package and the documented functions of its submodules
+(`ntn`, `isac`, `ris`, `xlmimo`, `absorption`, `backend`, `calibration`). Within 1.x
+these keep their signatures and meaning; new options are added as keyword arguments with
+backwards-compatible defaults. Fixes that change numbers (for example a corrected spec
+table) are listed in the changelog. Names starting with an underscore are internal.
 
 ## License
 
