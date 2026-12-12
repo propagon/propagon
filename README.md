@@ -31,11 +31,12 @@ ch = sim.run(bs, ue)                    # coefficients (time, rx, tx, path) + de
 H = ch.frequency_response(100e6, 273)   # OFDM channel (time, subcarrier, rx, tx)
 ```
 
-## What is in the package (v0.6)
+## What is in the package (v0.7)
 
 | Module | What it does |
 |---|---|
-| `scenarios` | TR 38.901 UMa, UMi-Street Canyon, RMa, InH-Office (mixed/open) and InF indoor factory (SL, DL, SH, DH, HH): LOS probability, path loss, O2I loss, LSP and SSP tables |
+| `scenarios` | TR 38.901 V19 (Release 19) UMa, UMi-Street Canyon, RMa, InH-Office (mixed/open), InF indoor factory (SL, DL, SH, DH, HH) and SMa suburban macro: LOS probability, path loss, O2I (low, high, low-A) and car loss, LSP and SSP tables. `release=18` gives the earlier UMa/UMi tables |
+| Rel-19 options | 7-24 GHz (FR3) tables, number-of-clusters variability, polarization power variability, 3GPP near-field scatterer distances, stochastic SNS at the BS and hand-grip SNS at the UT, handheld UT element pattern |
 | `random_fields` | Sum-of-sinusoids Gaussian fields with exact exponential autocorrelation for spatially consistent LSPs, shadowing and LOS state |
 | `clusters` | Cluster delays, powers, angles, ray offsets, sub-clusters, XPR and phases (Sec. 7.5 steps 5-10) |
 | `antenna` | 38.901 element, dipole and omni patterns; planar arrays with V, H, VH and +/-45 deg polarisation; electrical tilt; full GCS/LCS polarisation rotation |
@@ -46,11 +47,14 @@ H = ch.frequency_response(100e6, 273)   # OFDM channel (time, subcarrier, rx, tx
 | `absorption` | ITU-R P.676 line-by-line oxygen and water-vapour absorption (1-1000 GHz), applied per path; carriers up to 1 THz |
 | `ris` | Reconfigurable intelligent surfaces: element-wise cascaded channel in the near and far field, focusing, steering and quantised phase profiles; `Simulation.run_ris` |
 | `xlmimo` | Near field and XL-MIMO: exact spherical wavefronts at both array ends, cluster visibility regions across large arrays, Rayleigh distance |
-| `calibration` | Reproduces the TR 38.901 Sec. 7.8.1 calibration and bundles the 3GPP reference curves |
+| `calibration` | Reproduces the TR 38.901 Sec. 7.8 calibrations (original campaign and the Rel-19 7-24 GHz campaign of R1-2506406) and bundles the 3GPP reference curves |
 
 ## Validation
 
-`pytest` runs 72 tests, including a comparison with the 3GPP calibration campaign.
+`pytest` runs 119 tests, including comparisons with both 3GPP calibration campaigns and a
+check of the Rel-19 tables against text extracted from the official TR 38.901 V19.5.0 file.
+Rel-19 (7 GHz): median coupling loss within 0.7 dB for UMa/UMi and 2.5 dB for SMa, ASA and
+ZSA within 5 %.
 Median coupling loss is within 2 dB and geometry within 0.6 dB of the 3GPP average for
 UMa, UMi and InH at 6, 30 and 70 GHz. Angle spreads are within about 10 % for UMa and UMi and
 the InH delay spread within 1 ns. Known differences: InH azimuth spreads stay below the 3GPP

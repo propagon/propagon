@@ -97,5 +97,68 @@ Spatial non-stationarity: for each cluster a unit-variance Gaussian field with G
 autocorrelation (exp(-1) at `corr_length`) is drawn over the array aperture; an element sees
 the cluster with amplitude sqrt(Phi((g - g0)/w)), where g0 = Phi^-1(1 - fraction) and w is
 `transition`. The LOS path is always visible. This is a Propagon model in the spirit of the
-COST 2100 visibility regions; its parameters are inputs. The TR 38.901 Release 19 SNS model
-will be added together with the Release 19 tables.
+COST 2100 visibility regions; its parameters are inputs. For the standardised model use
+`StochasticSNS` (v0.7, below).
+
+## TR 38.901 Release 19: FR3 (7-24 GHz) and SMa (v0.7)
+
+All values are taken from TR 38.901 V19.5.0 (2025-09), downloaded from the 3GPP archive.
+`tests/test_spec_tables.py` compares the implemented LSP tables with cell text extracted
+from the Word file by `tools/extract_38901_tables.py`.
+
+**Release selection.** Rel-19 re-fitted the UMa and UMi-Street Canyon LSP tables (Table
+7.5-6 part 1) with the 7-24 GHz measurement campaigns, and the values apply across
+0.5-100 GHz. `release=19` is the default; `release=18` (`Simulation("UMa", release=18)` or
+`UMa(release=18)`) gives the Rel-14 to Rel-18 tables used by the original calibration
+campaign. The IRR-glass loss changed from 23 + 0.3 f to 25.4 + 0.11 f dB.
+
+**SMa (suburban macro).** Table 7.2-5 layout (ISD 1299 or 1732 m, h_BS 35 m, 80 % indoor
+UTs, 90 % of them in one- or two-floor residential buildings), RMa-type path loss with
+h = W = 10 m (LOS break point 2 pi h_BS h_UT f/c, NLOS formula without the max() against
+LOS, as written), the clutter-based LOS probability of Table 7.4.2-1 with
+`vegetation="none" | "sparse" | "dense"` (r = 0, 10, 20 %), Table 7.5-6 part 4 LSPs and the
+Table 7.5-12 ZOD offset. Valid to 24 GHz for the LSPs and 37 GHz for path loss; beyond that
+an `ExtrapolationWarning` is raised (RMa likewise above 7 / 30 GHz).
+
+**O2I.** `Receiver(o2i_model="low" | "high" | "low-A")` (low-loss A: 30 % glass, 70 %
+plywood), `building="residential"` (indoor distance 0-10 m in SMa) and
+`in_car="standard" | "metallized"` (car penetration N(9, 5^2) or N(20, 5^2) dB).
+
+**Number-of-clusters variability (Sec. 7.6.15).** `Simulation(n_clusters="random")` draws
+N per link uniformly in [D1, D2] of Table 7.6.15-1 (UMa, UMi, InH); an int or a callable
+fixes or chooses N. C_phi and C_theta are interpolated for N not listed in Table 7.5-2.
+
+**Polarization power variability (Sec. 7.6.16).** `polarization_variability=True` multiplies
+the four polarization terms of every ray by sqrt(eta), eta' = 10^(Q/10) with Q ~ N(0, 3^2)
+dB, normalised by eq. 7.6-62 so each ray keeps its power exactly.
+
+**Near field (Sec. 7.6.13).** With `spherical_waves=True, near_field="3gpp"` the
+first-bounce scatterer of cluster n is at d1 = s_TRP L from the TX and the last-bounce one
+at d2 = s_UE L from the RX (L = ray path length), with s = 1 for the k1 strongest clusters
+and s_TRP ~ Beta(alpha, beta), s_UE = 1 - s_TRP otherwise (Table 7.6-13-1; UMa, UMi, InH,
+InF). The default `"geometric"` places them on each ray's single-bounce ellipse.
+
+**Spatial non-stationarity (Sec. 7.6.14).** `visibility=StochasticSNS()` applies the TRP
+stochastic model: per UT Pr_sns ~ truncated N(mu, sigma^2); a cluster (the LOS path counts as
+one) is limited with probability Pr_sns and then sees a rectangle a x b in a random corner
+of the array with V_n = A exp(-(max P - P_n)/R) + B + delta, a ~ U(V_n W, W), b = V_n H W / a,
+and the eq. 7.6-58 exponential roll-off (C = 13) outside. UT side:
+`grip_attenuation_db(locations, fc)` returns the Table 7.6.14.2-2 hand/head losses for the
+handheld antenna locations 1-8 (90 % of UTs impacted, usages 58/29/13 %); pass it as
+`Receiver(element_loss_db=...)`. The handheld element pattern of Table 7.3-2 is
+`AntennaArray(M, N, pol, "handheld")`.
+
+**Calibration.** `run_calibration(..., release=19)` follows Tables 7.8-1A/7.8-2A (SMa:
+mechanical downtilt 95 or 92 deg, low-loss A, 20 % outdoor UTs in cars). The reference
+curves are the company averages of R1-2506406, the calibration referenced by TR 38.901
+V19 Clause 7.8, extracted by `tools/extract_r19_calibration.py`. Results with 1500 UTs:
+
+| Case | Coupling loss median (Propagon / 3GPP) | Geometry median | DS median | ASA median |
+|---|---|---|---|---|
+| UMa 7 GHz | -122.4 / -122.4 dB | 7.3 / 7.9 dB | 185 / 214 ns | 60.2 / 60.2 deg |
+| UMi 7 GHz | -112.6 / -113.3 dB | 7.0 / 6.6 dB | 145 / 181 ns | 55.2 / 57.7 deg |
+| SMa 7 GHz, ISD 1299 m | -103.6 / -104.3 dB | 5.9 / 5.9 dB | 48 / 59 ns | 39.1 / 38.3 deg |
+| SMa 7 GHz, ISD 1732 m | -108.8 / -111.3 dB | 6.2 / 6.6 dB | 52 / 58 ns | 40.6 / 39.1 deg |
+
+ZSA, ZSD and ASA agree within about 5 %. Delay spreads are 10-20 % low, as in the original
+campaign, and UMa ZSD is about 0.6 deg high (a known difference since v0.1).
