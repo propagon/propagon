@@ -69,3 +69,19 @@ TR 38.901 is specified up to 100 GHz. Above that, Propagon holds the delay and a
 spread tables at their 100 GHz values and keeps the frequency term of the path-loss
 formulas, and warns with `ExtrapolationWarning`. Release 19 (7-24 GHz) table updates are
 tracked separately.
+
+## Reconfigurable intelligent surfaces (v0.5)
+
+A RIS is a grid of unit cells in the local y-z plane; its normal is the local x axis. The
+cascaded channel is summed over cells m with exact distances r_t,m (TX to cell) and r_r,m
+(cell to RX):
+
+    h = sum_m sqrt(G dx dy lambda^2 / (64 pi^3)) sqrt(F(th_t,m) F(th_r,m)) Gamma_m
+        e^{-jk(r_t,m + r_r,m)} / (r_t,m r_r,m) * (antenna fields and array phases)
+
+following Tang et al., IEEE Trans. Wireless Commun. 20(1), 2021. The cell pattern is
+F = cos^q of the angle from the normal, and is zero behind the surface. By default the cell
+gain is the aperture gain 4 pi dx dy / lambda^2 and q = G/2 - 1. The model reproduces the
+closed-form far-field beamforming result to 1e-4 and approaches the mirror result
+lambda^2 / (4 pi (d1 + d2))^2 for large specular surfaces in the near field. TX-RIS and
+RIS-RX links are line of sight and polarisation is kept on reflection.
