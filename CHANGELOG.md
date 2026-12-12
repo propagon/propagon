@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.8.0 - Link-level models and scenario library (QuaDRiGa parity, milestone 6 of 7)
+- New `propagon.cdl`: TR 38.901 Clause 7.7 CDL-A..E and TDL-A..E (tables extracted from
+  V19.5.0 by `tools/extract_38901_cdl_tables.py`), delay scaling (7.7.3, Table 7.7.3-1
+  names and the Table 7.7.3-2 scenario values), K-factor change with DS re-normalisation
+  (7.7.6), angle translation and scaling (7.7.5.1 with the Annex A.3-A.5 spread, mean and
+  scale factor; reproduces Table 7.7.5.1-1; LOS-preserving eq. 7.7-6), brick-wall delay
+  windows, ray generation with random coupling and XPR, MIMO coefficients for any
+  `AntennaArray`/`PatternArray` with Doppler, dual mobility and moving scatterers
+  (7.6.10), and spatial filtering of a CDL into a directional TDL (7.7.4; isotropic,
+  rectangular, sector or any callable filter).
+- `TDL.channel`: Jakes fading per tap and antenna pair, Ricean first tap of TDL-D/E with
+  a specular component at 0.7 f_D, Kronecker antenna correlation; the LTE EPA/EVA/ETU
+  profiles of TS 36.104 Annex B.2 and its B.5 correlation matrices
+  (`correlation_36104`, `lte_correlation("low" | "medium" | "high")`).
+- V2X CDLs of TR 37.885 Sec. 6.2.3.1 (`CDL.from_3gpp("V2X-Urban-LOS")` and four more).
+- Scenarios: TR 36.873 `3D-UMa` / `3D-UMi` (LOS/NLOS/O2I, ITU macro NLOS path loss with
+  street width and building height, 36.873 ZSD/ZOD-offset and C_phi/C_theta tables, O2I
+  20 dB + 0.5 d_in with d_in ~ U(0, 25 m)); TR 37.885 `V2X-Urban` / `V2X-Highway`
+  (LOS / NLOS / NLOSv with the vehicle blockage loss, dual mobility); measured industrial
+  halls `Jaeckel2019_Industrial` (2-6 GHz, Jaeckel et al. VTC2019-Fall, arXiv:1906.12145).
+  Tables are extracted from the 3GPP Word files and the paper by
+  `tools/extract_v2x_3d_tables.py` and `tools/build_industrial_tables.py`.
+- Simulation hooks used by these scenarios: per-link LOS sub-states with their own
+  table and extra loss (`los_substate`), scenario-specific O2I loss and indoor distance.
+- Antennas: `arrayant.generate("vehicular", option=1 | 2, location=...)`, the vehicle
+  antennas of TR 37.885 Sec. 6.1.4 (option 1 parametric patterns; option 2 bumper and
+  rooftop patterns with self-blockage from Tables 6.1.4-10/11, combined with the summing
+  method).
+- Example 18, tests (`tests/test_cdl.py`, `tests/test_scenarios_36873_37885.py`).
+
 ## 1.7.0 - Tracks, layouts and channel tools (QuaDRiGa parity, milestone 5 of 7)
 - Tracks: `Track.circular` (closed tracks, arcs), `Track.street` (street grid with turns
   and curve radius), `set_speed`, `set_movement_profile` (variable speed and stops),

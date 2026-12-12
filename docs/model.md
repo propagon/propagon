@@ -510,3 +510,42 @@ over the two neighbouring taps with amplitudes (1 - f) and f.
 `Layout` positions are local east/north/up metres; `reference` ties the origin to WGS84 for
 KML, converted through ECEF (WGS84 ellipsoid, exact to well below a millimetre).
 
+
+## Link-level models and scenario library (v1.8)
+
+`propagon.cdl` implements TR 38.901 Clause 7.7. The CDL and TDL tables (7.7.1-1..5,
+7.7.2-1..5), the scaling examples (7.7.3-1/2) and the reference scale factors (7.7.5.1-1)
+are extracted from the V19.5.0 Word file. Delays are kept normalised (DS = 1) and multiplied
+by `delay_spread`. A K-factor change scales the Laplacian clusters (Rayleigh taps) by
+K_model - K_desired, where K_model is eq. (7.7.6-2) (LOS power over the sum of all other
+clusters, about 9 dB for CDL-D; the first-tap K1 of the TDL notes is 13.3 dB), then divides
+the delays by the new rms delay spread.
+
+Angle scaling follows eqs. (7.7-5a..d): angles are taken relative to the power-weighted
+mean (Annex A.4), wrapped, multiplied by s and translated to the desired mean. The scale
+factor s is the smallest root of AS(s x) = AS_desired (Annex A.5) computed on the cluster
+angles relative to their mean; this reproduces every entry of Table 7.7.5.1-1 to 1e-4
+(CDL-D AOA 30 deg, which sits on the maximum of AS(s), to 0.02).
+
+`CDL.channel` draws the 20 rays per cluster with the Table 7.5-3 offsets, couples them at
+random (Step 2), uses the fixed XPR of the model (Step 3) and computes Steps 10-11 of
+Clause 7.5 with every cluster a "weaker" cluster (Step 4). The LOS row of CDL-D/E has one
+ray and the polarisation matrix diag(1, -1). Doppler follows eq. (7.5-25); with a moving
+transmitter or scatterers, eqs. (7.6-45/46).
+
+`CDL.spatial_filter` applies eq. (7.7-4): each cluster power is weighted by the TX and RX
+filter gains at the cluster angles, after rotating the filters so their boresight points at
+the strongest cluster (or a given direction).
+
+`TDL.channel` sums 32 sinusoids with random angles and phases per tap and antenna pair
+(classical Doppler spectrum). The specular part of a Ricean tap rotates at 0.7 f_D. Antenna
+correlation is applied as `Rrx^(1/2) G Rtx^(1/2)^T`; `correlation_36104` builds the TS
+36.104 Annex B.5.1 matrices (exponent (i - j)^2 / (n - 1)^2).
+
+Scenarios: TR 36.873 V12.7.0 `3D-UMa` / `3D-UMi` (Tables 7.2-1, 7.2-2, 7.3-2, 7.3-4, 7.3-6
+to 7.3-8), TR 37.885 V15.3.0 `V2X-Urban` / `V2X-Highway` (Sec. 6.2, Table 6.2.3-1) and the
+measured industrial halls of Jaeckel et al. (arXiv:1906.12145, combined LOS/NLOS columns of
+Tables II and III, cluster parameters from 38.901 InF). For V2X, a link in the same street has
+a LOS path; with the probability of Table 6.2-1 it is NLOSv instead, uses the NLOSv column and
+adds the blockage loss max(0, N(mu, sigma)) of Sec. 6.2.1. The vehicle antennas of Sec. 6.1.4
+are `arrayant.generate("vehicular", ...)`.

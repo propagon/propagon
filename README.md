@@ -164,6 +164,19 @@ lay.to_kml("net.kml")                                    # view in Google Earth
 ch = chans[("MT1", "BS1-1")].interpolate(times=t).quantize_delays(122.88e6)
 ```
 
+v1.8 adds the link-level models and more scenario families:
+
+```python
+cdl = pg.CDL.from_3gpp("C", delay_spread=300e-9, asd=10, asa=45)   # TR 38.901 7.7
+ch = cdl.channel(3.5e9, bs_array, ue_array, speed=30 / 3.6, times=t)
+tdl = cdl.spatial_filter(tx_filter=("rect", 30))                   # 7.7.4
+eva = pg.TDL.from_3gpp("EVA").channel(max_doppler=70, n_rx=2, n_tx=2,
+                                      rx_corr=Ru, tx_corr=Re)      # TS 36.104
+sim = pg.Simulation("V2X-Highway", fc=5.9e9)   # also "3D-UMa", "3D-UMi", "V2X-Urban",
+                                               # "Jaeckel2019_Industrial"
+car = aa.generate("vehicular", option=2, location="front-rooftop", fc=5.9e9)
+```
+
 ## Site maps (2.0, first module)
 
 ```python

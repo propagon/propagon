@@ -23,21 +23,21 @@ is copied or bundled.
 | Area | Items | ✅ | ◐ | ✗ |
 |---|---|---|---|---|
 | 1. Simulation parameters (`qd_simulation_parameters`) | 11 | 10 | 1 | 0 |
-| 2. Antennas (`qd_arrayant`) | 35 | 29 | 2 | 4 |
+| 2. Antennas (`qd_arrayant`) | 35 | 30 | 2 | 3 |
 | 3. Tracks (`qd_track`) | 20 | 19 | 1 | 0 |
 | 4. Layouts (`qd_layout`) | 16 | 8 | 5 | 3 |
 | 5. Meshes and site geometry (`qd_mesh`, `qext`) | 17 | 5 | 2 | 10 |
 | 6. Satellites (`qd_satellite`) | 15 | 1 | 3 | 11 |
-| 7. Channel builder (`qd_builder`) | 35 | 19 | 9 | 7 |
+| 7. Channel builder (`qd_builder`) | 35 | 20 | 9 | 6 |
 | 8. Random generators (`qd_sos`) | 11 | 3 | 4 | 4 |
 | 9. Channel output (`qd_channel`) | 17 | 15 | 2 | 0 |
 | 10. Helper functions (`qf`) | 13 | 2 | 2 | 9 |
 | 11. Parameter table and path-loss models | 15 | 10 | 3 | 2 |
-| 12. Scenario library | 27 | 6 | 3 | 18 |
+| 12. Scenario library | 27 | 17 | 3 | 7 |
 | 13. Model physics (manual chapter 3) | 22 | 15 | 5 | 2 |
 | 14. Data exchange formats | 6 | 2 | 3 | 1 |
 | 15. Tutorials and calibration | 19 | 11 | 4 | 4 |
-| **Total** | **279** | **155 (56%)** | **49 (18%)** | **75 (27%)** |
+| **Total** | **279** | **168 (60%)** | **49 (18%)** | **62 (22%)** |
 
 Rows marked "Propagon-only" (features QuaDRiGa does not have) are not counted.
 
@@ -120,7 +120,7 @@ biggest gaps:
 | lhcp-dipole, rhcp-dipole, lhcp-rhcp-dipole (circular polarization) | ✅ (v1.6) |
 | testarray (sphere-sampling array for angle/XPR estimation) | ✗ |
 | ula2 / ula4 / ula8 | ✅ (v1.6) |
-| vehicular (TR 37.885: bumper/rooftop/truck, <6 / >6 GHz, macro-pattern or simulated) | ✗ |
+| vehicular (TR 37.885: bumper/rooftop/truck, <6 / >6 GHz, macro-pattern or simulated) | ✅ (v1.8, `generate("vehicular", option=1|2, location=)`) |
 | handheld UE element (Rel-19 Table 7.3-2) | ✅ (Propagon-only; not in QD) |
 
 ### 2c. Methods
@@ -254,7 +254,7 @@ biggest gaps:
 | `init_sos(usage)` (persisted random generators → reproducible) | ◐ | `seed` + position hashing |
 | `split_multi_freq` | ✅ | `run_multifrequency` (shared or anchor-frequency delays and angles, v1.5) |
 | `split_rx` | ✗ | |
-| `gen_cdl_model` (TDL/CDL generator, delay/angle scaling, spatial filtering) | ✗ | see section 12b |
+| `gen_cdl_model` (TDL/CDL generator, delay/angle scaling, spatial filtering) | ✅ | `propagon.cdl.CDL` / `TDL` (v1.8), see section 12b |
 | `supported_scenarios` (incl. short names) | ✅ | `SCENARIOS`, `list_tables()`, `list_families()` (v1.3) |
 | `write_conf_file` | ✅ | `ScenarioParameters.write_conf` (v1.3) |
 | `visualize_clusters` | ✗ | |
@@ -337,7 +337,7 @@ biggest gaps:
 | ESD µ distance law (`ES_D_mu_A`, `ES_D_mu_min`) | ✅ | v1.3 |
 | Decorrelation distances for 8 LSPs (incl. XPR) | ✅ | all 8 in tables (v1.3); XPR decorrelation used with SSF consistency (v1.4) |
 | 28 inter-parameter correlations incl. XPR | ◐ | 21 (no XPR) |
-| Cluster parameters: NumClusters, NumSubPaths, `SubpathMethod` (legacy/Laplacian/mmMAGIC), r_DS, `LNS_ksi`, per-cluster DS (+γ, min), per-cluster AS/ES | ◐ | any NumSubPaths; legacy/Laplacian/3GPP wideband (7.6.2.2) (v1.4); mmMAGIC sub-paths and frequency-dependent per-cluster DS in v1.8 |
+| Cluster parameters: NumClusters, NumSubPaths, `SubpathMethod` (legacy/Laplacian/mmMAGIC), r_DS, `LNS_ksi`, per-cluster DS (+γ, min), per-cluster AS/ES | ◐ | any NumSubPaths; legacy/Laplacian/3GPP wideband (7.6.2.2) (v1.4); frequency-dependent per-cluster DS (`PerClusterDS_gamma`); mmMAGIC sub-paths pending (mmMAGIC D2.2 not obtainable: 5g-mmmagic.eu is parked) |
 | `SC_lambda` (SSF spatial consistency) | ✅ | table `SC_lambda`, else TR 38.901 Table 7.6.3.1-2 (v1.4) |
 | `GR_enabled`, `GR_epsilon` | ✗ | |
 | `absTOA_mu/sigma/lambda` (ATOA 7.6.9) | ✅ | table keys or TR 38.901 Table 7.6.9-1 (v1.4) |
@@ -356,22 +356,22 @@ biggest gaps:
 |---|---|---|---|
 | 3GPP 38.901 UMa (LOS/NLOS/O2I) | 4 | ✅ | TR 38.901 (Propagon: V19.5.0, newer than QD's V16.1) |
 | 3GPP 38.901 UMi (LOS/NLOS/O2I) | 4 | ✅ | TR 38.901 |
-| 3GPP 38.901 UMi LOS + ground reflection (`UMi_LOS_GR`) | 1 | ◐ | `Simulation("UMi", ground_reflection=...)` adds the 7.6.8 path (v1.5); dedicated GR-adjusted LOS table in v1.8 |
+| 3GPP 38.901 UMi LOS + ground reflection (`UMi_LOS_GR`) | 1 | ◐ | `Simulation("UMi", ground_reflection=...)` adds the 7.6.8 path (v1.5); QD's GR-adjusted LOS table has no public source |
 | 3GPP 38.901 RMa (LOS/NLOS/O2I) | 4 | ✅ | TR 38.901 |
 | 3GPP 38.901 Indoor office (mixed/open) | 2 | ✅ | TR 38.901 |
 | 3GPP 38.901 InF SL/DL/SH/DH (+HH) | 5 | ✅ | TR 38.901 |
 | 3GPP 38.901 SMa (Rel-19) | 0 | ✅ | Propagon-only |
-| 3GPP 36.873 3D-UMa (LOS/NLOS/O2I) | 4 | ✗ | TR 36.873 V12.7.0 |
-| 3GPP 36.873 3D-UMi (LOS/NLOS/O2I) | 4 | ✗ | TR 36.873 V12.7.0 |
-| 3GPP 37.885 V2X Highway (LOS/NLOSv) | 2 | ✗ | TR 37.885 V15.3.0 |
-| 3GPP 37.885 V2X Urban (LOS/NLOS/NLOSv) | 3 | ✗ | TR 37.885 V15.3.0 |
+| 3GPP 36.873 3D-UMa (LOS/NLOS/O2I) | 4 | ✅ | `"3D-UMa"` (v1.8, TR 36.873 V12.7.0) |
+| 3GPP 36.873 3D-UMi (LOS/NLOS/O2I) | 4 | ✅ | `"3D-UMi"` (v1.8, TR 36.873 V12.7.0) |
+| 3GPP 37.885 V2X Highway (LOS/NLOSv) | 2 | ✅ | `"V2X-Highway"` (v1.8, TR 37.885 V15.3.0) |
+| 3GPP 37.885 V2X Urban (LOS/NLOS/NLOSv) | 3 | ✅ | `"V2X-Urban"` (v1.8, NLOSv blockage loss, TR 37.885 V15.3.0) |
 | 5G-ALLSTAR NTN DenseUrban/Urban/Suburban/Rural (LOS/NLOS) | 8 | ◐ | TR 38.811 (Propagon has the 38.811 tables, all bands) + 5G-ALLSTAR D3.1 |
 | QuaDRiGa NTN DenseUrban/Urban/Suburban/Rural | 8 | ◐ | arXiv 2010.01002 (Jaeckel et al.) + TR 38.811 |
 | mmMAGIC Indoor (LOS/NLOS) | 2 | ✗ | mmMAGIC D2.2 |
 | mmMAGIC UMi (LOS/NLOS/O2I) | 4 | ✗ | mmMAGIC D2.2 |
 | WINNER A1 Indoor, B1 UMi, B4 UMi→indoor, C1 SMa, C2 UMa, C4 UMa→indoor | 12 | ✗ | WINNER II D1.1.2 V1.2 |
 | MIMOSA land-mobile-satellite (10-45°, 16-25°, 25-35°, 35-45°) | 8 | ✗ | MIMOSA TN8.2 / Eberlein 2013 / Burkhardt EuCAP'14 |
-| QuaDRiGa Industrial (LOS/NLOS, 2-6 GHz, dual mobility) | 2 | ✗ | Jaeckel et al. VTC'19 Fall (arXiv 1906.12145) |
+| QuaDRiGa Industrial (LOS/NLOS, 2-6 GHz, dual mobility) | 2 | ✅ | `"Jaeckel2019_Industrial"` (v1.8, from arXiv 1906.12145 Tables II/III) |
 | QuaDRiGa UD2D urban device-to-device | 2 | ✗ | Raschkowski ACSSC'16 + 38.901 |
 | BERLIN UMa, UMi Campus, UMi Square | 6 | ✗ | Jaeckel PhD 2017, Narandzic EuCAP'11 |
 | DRESDEN UMa | 2 | ✗ | Jaeckel PhD 2017 |
@@ -381,12 +381,12 @@ biggest gaps:
 ### 12b. Link-level models (`gen_cdl_model`)
 | Model | Status |
 |---|---|
-| NR-CDL-A, B, C (NLOS), D, E (LOS) — TR 38.901 7.7.1 | ✗ |
-| NR-TDL-A, B, C (NLOS), D, E (LOS) — TR 38.901 7.7.2 | ✗ |
-| Delay scaling (7.7.3), angular scaling/translation (7.7.5.1), K-factor change | ✗ |
-| Spatial filtering of CDL into directional TDL (7.7.4) | ✗ |
-| LTE EPA, EVA, ETU — TS 36.104 Annex B.2 (Jakes Doppler) | ✗ |
-| V2X CDL UrbanLOS/NLOS/NLOSv, HighwayLOS/NLOSv — TR 37.885 6.2.3 | ✗ |
+| NR-CDL-A, B, C (NLOS), D, E (LOS) — TR 38.901 7.7.1 | ✅ (v1.8) |
+| NR-TDL-A, B, C (NLOS), D, E (LOS) — TR 38.901 7.7.2 | ✅ (v1.8) |
+| Delay scaling (7.7.3), angular scaling/translation (7.7.5.1), K-factor change | ✅ (v1.8, Table 7.7.5.1-1 reproduced) |
+| Spatial filtering of CDL into directional TDL (7.7.4) | ✅ (v1.8) |
+| LTE EPA, EVA, ETU — TS 36.104 Annex B.2 (Jakes Doppler) | ✅ (v1.8, plus B.5 correlation matrices) |
+| V2X CDL UrbanLOS/NLOS/NLOSv, HighwayLOS/NLOSv — TR 37.885 6.2.3 | ✅ (v1.8) |
 | NTN-TDL/CDL A-D (TR 38.811) | ✅ Propagon-only |
 
 ## 13. Model physics (manual chapter 3)
@@ -402,7 +402,7 @@ biggest gaps:
 | 3.3.2 Initial delays and angles (3GPP forms) | ✅ | |
 | 3.3.3 Path powers incl. LNS_ksi | ◐ | 3GPP ζ |
 | 3.3.4 Exact DS/AS/KF application so channel statistics match targets (Table 25 limits) | ◐ | 3GPP scaling (C_DS, C_φ...) |
-| 3.3.5 Sub-paths: 3GPP offsets / Laplacian / mmMAGIC | ◐ | legacy, Laplacian, 3GPP wideband (v1.4); mmMAGIC in v1.8 |
+| 3.3.5 Sub-paths: 3GPP offsets / Laplacian / mmMAGIC | ◐ | legacy, Laplacian, 3GPP wideband (v1.4); mmMAGIC pending (source not obtainable) |
 | 3.4 Drifting with single- and multi-bounce scatterers (angle-matched FBS/LBS) | ✅ | `drifting='single'|'multi'` (v1.4) |
 | 3.4 Spherical waves at both ends | ✅ | `spherical_waves=True` |
 | 3.5 Geometric polarization (Jones calculus; LOS from geometry; NLOS rotation by XPR-derived angle; circular-XPR phase) | ✅ | `polarization="geometric"` (v1.5), after Jaeckel et al., IEEE TAP 2012 |
@@ -465,10 +465,10 @@ biggest gaps:
 ## 17. Sources needed for our own implementation
 
 Reachable now (3gpp.org / etsi.org): TR 38.901, TR 36.873, TR 37.885, TS 36.104, TR 36.814,
-TR 38.811, TR 38.821, TR 25.996.
+TR 38.811, TR 38.821, TR 25.996, arXiv 1906.12145 (Industrial, used in v1.8), arXiv 2010.01002
+(QuaDRiGa NTN), ITU-R recommendations (itu.int).
 
 Not reachable from the build environment yet (needs the hosts allowed, or reading via browser):
 WINNER II D1.1.2 and WINNER+ D5.3, mmMAGIC D2.2, 5G-ALLSTAR D3.1, MIMOSA TN8.2 / Space
-Communications 2013, ITU-R P.527 / P.2040 / S.1503 (itu.int), arXiv 1906.12145 (Industrial),
-arXiv 2010.01002 (QuaDRiGa NTN), Jaeckel PhD thesis (db-thueringen.de), IEEE papers on SOS
+Communications 2013, Jaeckel PhD thesis (db-thueringen.de), IEEE papers on SOS
 spatial consistency (Globecom'18), D2D (VTC'19) and ground reflection (WCNC'17).
