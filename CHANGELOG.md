@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.9.0 - Satellites, meshes, analysis and calibrations (QuaDRiGa parity, milestone 7 of 7)
+- New `propagon.orbit`: `Constellation` of Keplerian orbits around a rotating spherical
+  Earth with first-order J2 secular drift (node, perigee, mean anomaly; Vallado Sec. 9.6,
+  as in ITU-R S.1503) or station keeping; constructors `custom`, `gso` (equally spaced
+  geostationary), `walker_delta` (i: T/P/F) and `from_tle` (two-line elements, mean elements);
+  UTC epochs and times (GMST, IAU 1982); `eci`, `ecef` (with velocities), `ground_track`,
+  `ue_perspective` (ENU positions, elevation, azimuth, range, radial velocity, visibility),
+  `serving`, `tracks` (one `Track` per satellite in the user's local frame for
+  `Transmitter(track=)`, Earth-fixed or nadir pointing), `orbit_period`, `satellite_from_ue`.
+  Reproduces the Vallado SGP4 test satellite 00005 at epoch to 6 km.
+- New `propagon.ntn_calibration`: TR 38.821 Sec. 6.1.1 single-satellite DL calibration (19-beam
+  UV-plane layout with 2 or 4 wrap-around tiers, Bessel aperture beams of satellite parameter
+  sets 1/2, VSAT and handheld terminals, frequency reuse 1/3 and 2+polarization, gaseous
+  absorption). All 30 cases of Table 6.1.1.1-9; medians of coupling loss, SIR and SINR within
+  0.3 dB of Table 6.1.1.2-1 (set-up and results extracted from V16.2.0 by
+  `tools/extract_38821_calibration.py`).
+- New `propagon.calibration_36873`: TR 36.873 Sec. 8.2 phase-1 (coupling loss, geometry, LOS ZOD;
+  K=M=1 and K=M=10) and phase-2 calibration (wideband SINR from port-0 RSRP with fast fading,
+  ZSD, ZSA, largest/smallest eigenvalue per PRB and their ratio, coupling loss; 2x2 co-polarized
+  and 10-element X-pol arrays) against the R1-143469 company curves
+  (`tools/extract_36873_calibration.py`). Phase 1 matches within about 1 dB; in phase 2 the
+  X-pol (K=M=10) eigenvalues and coupling loss are about 3 dB below the 3GPP median.
+- New `propagon.mesh`: `intersect` (all crossings, first/last points, triangles, fractions),
+  `penetration_loss` (material slabs per crossing or dB per metre inside objects),
+  `diffraction_loss` (Fresnel-zone ray bundle with Huygens-Fresnel weights: reproduces the
+  ITU-R P.526 knife edge, any screen shape; optional transmission), `knife_edge_loss_db`,
+  `icosphere`, `subdivide`, `reduce_to_rays`, `weld`, `split_objects`, `shift`, `read_stl`;
+  `from_mesh` reads STL.
+- Materials: `thickness`, `permeability` and `transmission_loss_db` (ITU-R P.2040 slab).
+- New `propagon.analysis`: `acdf`, `log2dfit`, `regression` (mean and sigma models),
+  `calc_xpr` (linear/circular XPR, CPR), `angular_spreads_sphere` (with bank angle),
+  `pack_sphere`, `estimate_angles` (path angles from coefficients by beam scanning, mirror
+  ambiguity of planar arrays resolved by element gain), `phase_center`, `slerp`,
+  `xcorrcoeff`, `check_los`, `los_channels`.
+- `SoS.save` / `SoS.load`, `SoS.remove_bias`, `SoS.reinit_phases`.
+- Example 19, tests (`tests/test_p7_satellites_meshes.py`), parity checklist: 217 present,
+  42 partial, 20 missing (85.3 %).
+
 ## 1.8.0 - Link-level models and scenario library (QuaDRiGa parity, milestone 6 of 7)
 - New `propagon.cdl`: TR 38.901 Clause 7.7 CDL-A..E and TDL-A..E (tables extracted from
   V19.5.0 by `tools/extract_38901_cdl_tables.py`), delay scaling (7.7.3, Table 7.7.3-1

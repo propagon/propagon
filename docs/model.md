@@ -549,3 +549,44 @@ Tables II and III, cluster parameters from 38.901 InF). For V2X, a link in the s
 a LOS path; with the probability of Table 6.2-1 it is NLOSv instead, uses the NLOSv column and
 adds the blockage loss max(0, N(mu, sigma)) of Sec. 6.2.1. The vehicle antennas of Sec. 6.1.4
 are `arrayant.generate("vehicular", ...)`.
+
+## Satellites, meshes, analysis and calibrations (v1.9)
+
+`propagon.orbit` propagates Keplerian elements with Kepler's equation (Newton iteration) and
+the first-order secular J2 rates of the right ascension of the node, the argument of perigee
+and the mean anomaly (Vallado, *Fundamentals of Astrodynamics*, Sec. 9.6; the same model is
+used for non-GSO systems in ITU-R S.1503). The Earth is a sphere of 6371 km (TR 38.811) turning
+at 7.2921150e-5 rad/s from its Greenwich mean sidereal time at the epoch (IAU 1982). Walker
+delta constellations i: T/P/F put plane p at RAAN p 360/P and satellite s at argument of
+latitude 360 (s/S + p F/T). TLEs are read as mean elements and propagated with the same model
+(not SGP4), which places Vallado's test satellite 00005 within 6 km of the SGP4 result at
+epoch. `Constellation.tracks` turns the satellite positions in the user's east-north-up frame
+into tracks for `Transmitter(track=)`, so delay, Doppler and elevation-dependent parameters
+come from the orbit.
+
+`propagon.ntn_calibration` reproduces the TR 38.821 Sec. 6.1.1 single-satellite calibration:
+beam centres on a hexagonal UV grid with the adjacent beam spacing of Table 6.1.1.1-6, beams
+with the TR 38.811 eq. 6.4.1 aperture pattern and the maximum gain and EIRP density of Tables
+6.1.1.1-1/-2, users uniform in the inner 19 hexagonal cells, attachment to the strongest
+beam, interference from beams of the same colour (reuse 1, 3 or 2 x 2 polarizations) over 2 or
+4 wrap-around tiers, free-space and gaseous loss, noise from the antenna temperature and noise
+figure of Table 6.1.1.1-3. Medians of all 30 cases are within 0.3 dB of Table 6.1.1.2-1; the
+5 % / 95 % coupling-loss points of the Ka-band GEO and set-2 cases are wider in the 3GPP
+average (company spread) than the beam roll-off alone gives.
+
+`propagon.calibration_36873` follows TR 36.873 Tables 8.2-1/8.2-2 with the 3D-UMa/3D-UMi
+scenarios of v1.8. In phase 2 the channel of the strongest four sites is computed ray by ray
+(TR 38.901 eq. 7.5-22 form) for 50 PRBs at t = 0; the other sectors enter the SINR with their
+LOS-direction coupling loss. Eigenvalues are those of H H^H with path loss and shadowing
+removed. Known gap: with the K=M=10 cross-polarized arrays the eigenvalues and coupling loss
+are about 3 dB below the 3GPP median while the co-polarized 2 x 2 case matches.
+
+`propagon.mesh.diffraction_loss` approximates the Fresnel-Kirchhoff integral over the
+obstructed Fresnel zone: rays run along curves of constant Fresnel parameter (nu_x, nu_y)
+(offset nu sqrt(lambda d1 d2 / 2d) from the LOS line), each with the complex weight of its
+cell, the integral of exp(-j pi (x^2 + y^2) / 2) over it divided by (1 - j)^2. Unblocked rays
+add up to the received field, so a single screen in one plane is exact up to the cell size
+(a half plane gives 6.02 dB, the knife-edge curve of ITU-R P.526 follows within about 1 dB
+with the default 32 x 32 rays); obstacles at several distances block each ray wherever they
+hit it.
+

@@ -177,6 +177,19 @@ sim = pg.Simulation("V2X-Highway", fc=5.9e9)   # also "3D-UMa", "3D-UMi", "V2X-U
 car = aa.generate("vehicular", option=2, location="front-rooftop", fc=5.9e9)
 ```
 
+v1.9 completes the QuaDRiGa-parity track with satellites, meshes and calibrations:
+
+```python
+leo = pg.Constellation.walker_delta(550e3, 53, n_planes=24, sats_per_plane=22, phasing=1,
+                                    epoch="2026-12-12T08:00:00Z")    # or .gso(), .from_tle(text)
+view = leo.ue_perspective(48.14, 11.58, 0, times, min_elevation_deg=25)
+tracks = leo.tracks(48.14, 11.58, times, min_elevation_deg=25)      # -> Transmitter(track=...)
+loss = pg.mesh.diffraction_loss(scene, tx, rx, fc=3.5e9)            # Fresnel-zone ray bundle
+ang = pg.analysis.estimate_angles(ch, rx_array)                     # path angles from coefficients
+pg.ntn_calibration.run_ntn_calibration(case=6)                      # TR 38.821 SLS calibration
+pg.calibration_36873.run_calibration_36873("3D-UMa", phase=2)       # TR 36.873 calibration
+```
+
 ## Site maps (2.0, first module)
 
 ```python
