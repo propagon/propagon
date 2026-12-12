@@ -654,3 +654,28 @@ that blocks and reflects rays like any other surface.
 method of ITU-R P.526-16 Sec. 4.5.1 (eqs. 49-57) on an effective Earth of radius k x 6371 km
 (k = 4/3 by default), with the knife-edge loss J(nu) of eq. (31).
 
+## Coverage and site planning (v1.12)
+
+`coverage_map` evaluates every site on a receiver grid at a fixed height above the ground (or
+terrain). With the ray tracer the power of each path is multiplied by the transmit antenna gain
+towards its departure direction, so one trace serves all sectors of a mast; the gain map is the
+sum over paths, the delay spread the power-weighted RMS delay, and the angular spread the
+circular azimuth spread `sqrt(-2 ln |sum p e^{j phi} / sum p|)` of the arrival directions. With
+the 3GPP engine the median path loss of the scenario is used with the LOS state of every
+point taken from the map (a ray cast between the antennas); without a map it is drawn from the
+LOS probability.
+
+Received power assumes an isotropic receiver. The SINR of a point is the best-server power
+over the sum of all other sites plus thermal noise; all sites transmit on the same carrier at
+full load. Spectral efficiency is `min(0.6 log2(1 + SINR), 7.4)` bit/s/Hz (an attenuated
+Shannon bound; both numbers can be changed).
+
+`plan_sites` computes the candidate maps once and adds, one at a time, the candidate that
+raises the objective most. For the coverage objective (share of points above a power
+threshold) the objective is monotone and submodular, so the greedy set is within 1 - 1/e of the
+best set of the same size (Nemhauser, Wolsey and Fisher 1978). SINR-based objectives are not
+submodular; the greedy result is then a good starting point, not a bound.
+
+Known limit: in ray-traced maps, points behind tall buildings that need more than one
+diffraction get no path (see v1.10); the hybrid module adds the stochastic part there.
+

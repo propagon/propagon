@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.12.0 - Coverage and site planning (2.0, module 4)
+- New `propagon.coverage`: `Site` (position, power, sector antenna with TR 38.901 bearing and
+  downtilt; `Site.tri_sector` with the Table 7.3-1 element), `coverage_map(sites, x, y, fc=,
+  scene=, method=)` and `CoverageMap`: path gain with the transmit antenna, received power,
+  best server, SINR (thermal noise -174 dBm/Hz + 10 log10 B + NF, every other site a full-load
+  interferer), attenuated-Shannon spectral efficiency, LOS, delay spread and azimuth angular
+  spread of arrival per site and of the serving site, coverage share for power and SINR
+  targets, `summary()`.
+- Two engines: `method="raytrace"` (the ray tracer; sectors at one position share a trace and
+  each path is weighted with the antenna gain towards its departure direction) and
+  `method="3gpp"` (TR 38.901 or any scenario's path-loss formulas, with LOS from the map by ray
+  casting, or drawn from the LOS probability without a map). Site heights can follow the terrain
+  (`heights="terrain"`).
+- Site planning: `plan_sites(candidates, x, y, n_sites=, objective=)` greedy placement for
+  coverage (submodular, within 1 - 1/e of the optimum), SINR coverage or mean spectral
+  efficiency, with existing sites kept on; candidates from `roof_candidates(scene)` or
+  `grid_candidates`.
+- Fix: the ray tracer works on a scene without any triangles (free space).
+- Checks (`tests/test_coverage.py`): free-space map equals Friis; the 3GPP engine equals the
+  scenario formula plus the antenna pattern; two equal sites give 0 dB SINR at the midpoint;
+  sector best server follows the azimuth; buildings masked and map LOS used; greedy plan
+  monotone and picks the central site first.
+- Example 22 (coverage and rooftop planning around 1130 S Michigan Ave).
+
 ## 1.11.0 - Material library and terrain (2.0, module 3)
 - ITU-R P.2040-4 (09/2025) Table 3 material library: all 38 rows (19 classes, several frequency
   bands each, 1 MHz to 450 GHz) extracted from the ITU document by
