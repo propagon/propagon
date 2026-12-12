@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0
+- New: reconfigurable intelligent surfaces, `propagon.RIS`. Element-wise cascaded channel with
+  exact spherical distances (near and far field), unit-cell model of Tang et al. (IEEE TWC
+  2021), cos^q cell pattern, reflection amplitude, phase profiles `focus` (near-field
+  focusing), `steer` (far-field anomalous reflection), `specular`, and phase quantisation.
+- New: `Simulation.run_ris(tx, rx, ris)` adds one path per surface to the direct channel,
+  with the TX/RX antenna patterns, polarisation and array phases, and gaseous absorption.
+- `ris_power_far_field` gives the closed-form far-field beamforming gain for checks.
+
 ## 0.4.0
 - New: gaseous absorption from Recommendation ITU-R P.676-12 Annex 1 (line-by-line oxygen and
   water vapour, 1-1000 GHz), in `propagon.absorption` and exported as
