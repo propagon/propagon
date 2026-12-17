@@ -709,3 +709,100 @@ shadow fading, a Propagon extension for coverage studies behind tall buildings.
 Validation: for a link with a single NLOS ray-traced path, 300 hybrid draws give a median delay
 spread and azimuth arrival spread within 8 % and 6 % of the TR 38.901 UMi medians.
 
+## Measurement calibration (v1.14)
+
+A measured link is an omnidirectional PDP given as multipath components (delay, power) with the
+logged transmitter and receiver positions. `pdp_loss` compares it with the traced components:
+
+1. Alignment. Without a synchronised sounder only relative delays are known. The measured PDP is
+   shifted either so that its strongest component meets the strongest simulated one, or by the
+   maximum of the cross-correlation of the two binned PDPs (dB above a floor 25 dB below the
+   peak). `align="auto"` takes the correlation when its coefficient exceeds 0.5. With a
+   synchronised sounder use `align="none"`, which keeps absolute delays and constrains positions
+   much more strongly.
+2. Peak matching. For every simulated component within 25 dB of the strongest, the best measured
+   match of `|dtau| / 100 ns + |p_sim - p_meas|` (linear powers relative to each PDP's strongest),
+   weighted by `exp(-tau / 500 ns)`.
+3. Peak count. `0.5 |N_sim - N_meas| / max(N_sim, N_meas)`.
+4. Shape. One minus the correlation of the aligned binned PDPs (smoothed over 5 ns).
+
+The total is `0.7 (peak + count) + 0.3 shape`. The structure follows Ying et al. (2025), who use
+peak matching and an unmatched-peak penalty with the same delay and weight constants. The shape
+term and the exact combination are Propagon's.
+
+`calibrate_location` searches the horizontal position of the TX, the RX or both within `d_max` of
+the logged one. It runs a coarse grid over the whole disc, then a fine grid around the best point,
+then a bounded Powell search. For both ends it alternates until neither moves by more than 10 cm.
+
+`calibrate_materials` multiplies the permittivity and/or conductivity coefficients of chosen
+materials (all frequency bands) by factors within one decade. It minimises the RMS path-gain error
+over all measurements with the same bounded Powell search in log space. Parameters are only
+identifiable when they change the received power by more than the measurement noise. Wall
+conductivity, for example, barely changes reflections at a few GHz, so `fit="eps"` is the robust
+default for few measurements.
+
+## Measurement-based statistical model (v1.15)
+
+`propagon.tcsl.TCSLModel` draws temporal and spatial structure separately: time clusters
+(multipath arriving close in time, from any direction) and spatial lobes (main directions of
+departure and arrival). Each subpath belongs to one cluster and is assigned uniformly at random
+to one departure and one arrival lobe; angular offsets inside a lobe are Gaussian (Laplacian for
+outdoor arrival azimuths). Total power comes from the close-in path-loss model.
+
+| Item | Outdoor street (UMi) | Indoor office (InH) |
+|---|---|---|
+| Procedure | arXiv:1510.03081 Steps 1-12 | arXiv:2103.17127 Table IV |
+| Temporal/spatial parameter bands | 28, 73 GHz (LOS: combined set) | 28 (all set), 140 GHz (common set) |
+| Clusters | DU[1, 6] | 1 + Poisson(lambda_c) |
+| Subpaths per cluster | DU[1, 30] | 1 + (1 - beta) delta + beta DE(mu_s) |
+| Intra-cluster delay | (m-1)/B to the power (1+X), X ~ U(0, X_max) | Exp(mu_rho) |
+| Minimum cluster gap | 25 ns | 6 ns |
+| Lobes | min(5, max(1, Poisson(mu))) | DU[1, L_max] |
+| Path loss (6.75-142 GHz) | arXiv:2410.17539 Table III | arXiv:2405.01358 Table III |
+
+Propagon choices: (1) PLE and shadow-fading deviation are interpolated in log-frequency
+between the measured bands and held outside them; (2) the temporal-spatial set of the nearest
+band (log-frequency) is used; (3) with `delay_scaling="measured"` all delays are multiplied by
+the ratio of the measured mean omnidirectional delay spread at `fc` to the one at the set's band
+(measured means from the same two tables), which leaves powers unchanged; (4) lobe azimuths are
+referenced to the LOS bearing and, in LOS, the first subpath is the exact direct path; (5) the
+inter-cluster lognormal `logn(mu, sigma)` of the indoor tables is read as the parameters of
+`ln(tau / 1 ns)`; (6) subpaths beyond the papers' measurable path loss (180 dB outdoor,
+152/145 dB indoor) are dropped (`apply_threshold`).
+
+Validation against the simulated medians reported by the parameter papers (omnidirectional RMS
+DS): UMi 28 GHz LOS 16.6 vs 16 ns, NLOS 27.8 vs 32 ns, 73 GHz NLOS 33.2 vs 39 ns; InH 28 GHz
+NLOS 16.6 vs 16.7 ns, LOS 7.0 vs 10.8 ns, 140 GHz LOS 2.1 vs 2.6 ns, NLOS 4.3 vs 6.7 ns.
+
+### Blockage, rain and foliage (`propagon.environment`)
+- TR 38.901 V19.5.0 7.6.4 model A: self-blocking 30 dB inside (phi'_sb, x_sb, theta'_sb, y_sb)
+  = (260, 120, 100, 80) deg portrait or (40, 160, 110, 75) deg landscape; four blockers with
+  L = -20 log10(1 - (F_A1 + F_A2)(F_Z1 + F_Z2)), F = atan(+-pi/2 sqrt(pi/lambda r (1/cos(A) - 1)))/pi,
+  + signs inside the blocker and - for the nearer edge outside. Step d (spatial consistency) is
+  not modelled.
+- Model B: vertical screens turned to face each path, four-edge knife edge (eq. 7.6-29/30), D1 +
+  D2 - r for the direct path and D1 - r' for others; losses of several screens add in dB.
+- Rain: ITU-R P.838-3, gamma = k R^alpha dB/km. Foliage: ITU-R P.833-10 eq. (1)-(4), (7) and
+  the 60.5 GHz single-tree Weibull fits of Table 11.
+
+## Setup files and ns-3 export (v2.0)
+
+`propagon.config` reads a whole run from one TOML, JSON or YAML file: `[simulation]` (model
+`3gpp`, `raytrace`, `hybrid`, `tcsl` or `coverage`, scenario, carrier, bandwidth, seed),
+`[scene]` (`city_grid`, `geojson`, `osm` or `mesh`), model options (`[raytrace]`, `[hybrid]`,
+`[tcsl]`), `[[transmitters]]`, `[receivers]` (`positions` or `grid`) and `[output]` (`dir`,
+`formats`). Paths in the file are relative to it. `propagon run` writes `summary.json` and a
+normalised `setup.toml` next to the results, so every result folder carries its own setup.
+
+`export_ns3_qd` writes the quasi-deterministic trace layout that the ns-3 `QdChannelModel`
+reads (described from the reader's behaviour; no code from it is used):
+`<scenario>Input/paraCfgCurrent.txt` (tab separated: numberOfTimeDivisions, totalTimeDuration
+in s, carrierFrequency in Hz), `<scenario>Output/Ns3/NodesPosition/NodesPosition.csv` (x,y,z per
+node; ns-3 matches nodes by exact position) and `<scenario>Output/Ns3/QdFiles/Tx<i>Rx<j>.txt`
+with, per time step, the number of paths and comma-separated lines of delays (s), path gains (dB
+power), phases (rad), zenith and azimuth of departure, zenith and azimuth of arrival (degrees).
+ns-3 adds the propagation phase `-2 pi f tau` and its own antenna patterns, so the exported phase
+is the path phase without it and antennas are not included. For 3GPP drops, export channels made
+with single-port (omni) arrays: the phase is `angle(h) + 2 pi f tau` and the angles come from the
+path records.
+

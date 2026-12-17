@@ -1,5 +1,81 @@
 # Changelog
 
+## 2.0.0 - Tools and integrations (2.0, module 8): version 2.0 complete
+- All eight 2.0 modules are done: 3D site maps, ray tracer, materials and terrain, coverage and
+  site planning, hybrid channels, measurement calibration, measurement-based statistical model,
+  and tools. No breaking changes: every 1.x name keeps its signature and meaning; the major
+  number marks the completion of the 2.0 roadmap.
+- New `propagon.config`: one-file setups in TOML, JSON or YAML (`load_config`, `validate`,
+  `save_config`, `to_toml`, `run_config`) for the 3GPP, ray-tracing, hybrid, statistical (TCSL)
+  and coverage models, with scenes from a city grid, GeoJSON, OSM or meshes, receiver lists or
+  grids, and outputs (`json`, `csv`, `npz`, `ns3-qd`). Same file and seed, same results.
+- New `propagon` command (also `python -m propagon`): `run setup.toml [--out DIR] [--format F]`,
+  `check`, `example`, `version`.
+- New `propagon.export`: `export_ns3_qd` writes the quasi-deterministic trace layout read by the
+  ns-3 `QdChannelModel` (paraCfgCurrent.txt, NodesPosition.csv, TxiRxj.txt with delays, path
+  gains, phases and departure/arrival angles per time step, both directions) from ray-traced,
+  hybrid or statistical `Paths` (one or several time steps) or from 3GPP `Channel` drops;
+  `read_ns3_qd` reads it back; `export_paths_csv` writes one row per path.
+- Dependencies: `tomli` on Python 3.10 only (TOML is in the standard library from 3.11);
+  optional `pyyaml` (`pip install propagon[yaml]`).
+- Checks (`tests/test_tools.py`): TOML round trip, validation messages, reproducible runs, Q-D
+  round trip against the path gains and swapped reverse angles, the Q-D sum of paths equals the
+  3GPP channel coefficient, the command line, and a coverage setup.
+- Example 26 (setup file, command line, ns-3 export).
+
+## 1.15.0 - Measurement-based statistical model, blockage, rain and foliage (2.0, module 7)
+- New `propagon.tcsl`: `TCSLModel("UMi"|"InH")`, a time-cluster / spatial-lobe statistical
+  channel model built from published measurement campaigns. Outdoor street: step procedure and
+  28/73 GHz parameters of arXiv:1510.03081 (uniform cluster and subpath counts, Poisson lobe
+  counts, bandwidth-dependent intra-cluster delays, exponential cluster/subpath power decay,
+  Laplacian AOA offsets). Indoor office: procedure and 28/140 GHz parameters of arXiv:2103.17127
+  (Poisson clusters, composite subpath counts, exponential/lognormal inter-cluster delays,
+  6 ns minimum cluster gap). Parameters with citations in `data/tcsl_params.json`.
+- `ci_path_loss`: omnidirectional close-in (1 m) path loss with PLE and shadow fading measured at
+  6.75, 16.95, 28, 73 and 142 GHz (UMi: arXiv:2410.17539 Table III; InH: arXiv:2405.01358 Table
+  III), interpolated in log-frequency, held outside, `ExtrapolationWarning` below 6.75 GHz.
+- 0.5-150 GHz: temporal/spatial parameters from the nearest measured band; `delay_scaling=
+  "measured"` (default, Propagon extension) scales all delays so the omnidirectional delay spread
+  follows the measured 6.75-142 GHz means; `"none"` reproduces the published sets. Optional P.676
+  absorption (`atmosphere=True`), bandwidth up to 1 GHz.
+- `TCSLChannel`: omni PDP, delay and angular spreads, power azimuth spectrum, directional PDPs with
+  Gaussian-beam horns (`directional`, `directional_delay_spread`). `TCSLModel.paths()` returns a
+  `Paths` object (kind 6 "statistical", exact LOS direction, optional XPR), so antenna arrays,
+  MIMO channels, blockage and coverage tools apply.
+- New `propagon.environment`: TR 38.901 Clause 7.6.4 blockage model A (`blockage_model_a`,
+  self-blocking portrait/landscape regions and K non-self-blocking regions, Tables 7.6.4.1-1/-2/-3)
+  and model B (`screen_loss`, `blockage_model_b` on any `Paths`, Table 7.6.4.2-5 human, vehicle,
+  AGV, robot screens); ITU-R P.838-3 rain (`rain_coefficients`, `rain_loss`, 1-1000 GHz, any
+  polarization and elevation); ITU-R P.833-10 foliage (`woodland_loss` eq. (1)-(2),
+  `foliage_path_loss` eq. (3)-(4), `single_tree_loss` eq. (7), `tree_attenuation_60ghz` Table 11).
+- Checks (`tests/test_tcsl.py`): simulated median omni delay spreads within 20 % of the values the
+  parameter papers report for their own simulator (UMi 28 LOS/NLOS, 73 NLOS; InH 28 NLOS within
+  10 %, 140 LOS within 25 %); CI path loss and interpolation; cluster voids; P.838-3 Table 5
+  coefficients at 10, 28, 60 and 150 GHz; P.833 formulas; blockage ordering and geometry.
+- Known gaps: InH 28 GHz LOS (7 vs 10.8 ns) and 140 GHz NLOS (4.3 vs 6.7 ns) median delay spreads
+  are lower than published; Model A blockers are redrawn per call (no Step d consistency).
+- Example 25 (statistical channels 6.75-140 GHz, blockage, rain, foliage).
+
+## 1.14.0 - Measurement calibration (2.0, module 6)
+- New `propagon.measurement`: `Measurement` (logged TX/RX positions, omnidirectional PDP as
+  multipath components, path gain), `measurement_from_paths` (synthetic measurements with power
+  noise and position errors), `pdp_loss` (delay alignment by strongest peak or cross-correlation,
+  then peak matching with early paths weighted more, a peak-count term and a PDP-shape term).
+- `calibrate_location(tracer, meas, which="rx"|"tx"|"both", d_max=)`: corrects GPS position
+  errors by aligning simulated and measured PDPs with a coarse grid, a fine grid and a bounded
+  Powell search, alternating TX and RX (after Ying et al. 2025, multi-stage location
+  optimisation through PDP alignment).
+- `calibrate_materials(tracer, measurements, materials, fit="eps"|"sigma"|"both")`: scales the
+  permittivity and/or conductivity fits of scene materials (all frequency bands) to minimise the
+  path-gain RMSE (optionally plus the PDP loss) over all measurements; bounded Powell in log space.
+- `measurement.powell`: bounded Powell conjugate-direction search with golden-section line
+  searches (no SciPy needed).
+- Checks (`tests/test_measurement.py`): PDP loss zero for identical and time-shifted PDPs; Powell
+  finds a quadratic's minimum and stops on the boundary; a 3.6 m receiver position error is
+  corrected to below 0.3 m; a 2.5x concrete permittivity is recovered within 5 %.
+- Example 24 (GPS errors and concrete permittivity on the Chicago block: errors of 1.7-4.5 m
+  corrected to 0-0.7 m, permittivity scale 1.75 for a true 1.8).
+
 ## 1.13.0 - Hybrid channels (2.0, module 5)
 - New `propagon.hybrid`: `HybridModel(scenario, n_random=, p0=, threshold_db=, no_path=)` and
   `hybrid_paths`, the map-based hybrid model of TR 38.901 V19.5.0 Clause 8.4. Ray-traced paths are
