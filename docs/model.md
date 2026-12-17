@@ -820,3 +820,34 @@ is the path phase without it and antennas are not included. For 3GPP drops, expo
 with single-port (omni) arrays: the phase is `angle(h) + 2 pi f tau` and the angles come from the
 path records.
 
+## AI/ML datasets (`propagon.ai`, 3.0 module 1)
+
+Generators for the use cases of 3GPP TR 38.843 V19.0.0, each a `Dataset` (arrays with one UE per
+row, `meta` with configuration, references and version; `.npz` save/load, `split`, `to_torch`).
+
+| | CSI (`csi_dataset`) | Beams (`beam_dataset`) | Positioning (`positioning_dataset`) |
+|---|---|---|---|
+| Source table | 6.2.1-1 | 6.3.1-1, Clause 6.3.1 trajectories | 6.4.1-1, TR 38.857 Table 6-1 |
+| Scenario | UMa (Dense Urban macro), ISD 200 m, BS 25 m | UMa, ISD 200 m, BS 25 m | InF-DH 120 x 60 m (or 300 x 150 m), clutter {0.6, 6 m, 2 m} |
+| Carrier | 2 GHz, 10 MHz, 15 kHz | 30 GHz, 80 MHz, 120 kHz | 3.5 GHz / 100 MHz / 30 kHz or 28 GHz / 400 MHz / 120 kHz |
+| gNB | (8, 8, 2) or (8, 4, 2) elements, (dH, dV) = (0.5, 0.8), 2 x 8 (or 2 x 4) x 2 ports | (4, 8, 2), 32 or 64 DFT beams | 18 TRPs at 8 m, (4, 4, 2) facing down or (4, 8, 2) 3 sectors |
+| UE | (1, 2, 2) or (1, 1, 2) | two (1, 4, 2) panels, 4 or 8 beams each | (1, 2, 2), 1.5 m |
+| Mobility | 80 % indoor 3 km/h, 20 % outdoor 30 km/h; prediction: outdoor, CSI every 5 ms | spatial: static, 80 % indoor; temporal: trajectory options 1-3 | static |
+| Arrays | `H`, `W`, `eigval`, `snr_db` | `rsrp_dbm`, `best_tx`, `best_pair`, `snr_db` | `cir`, `toa_ns`, `first_path_ns`, `los`, `rsrp_dbm` |
+
+Propagon choices where the tables leave them to the evaluator: UEs are dropped in the hexagon of
+the centre site (minimum 35 m, TR 38.901 indoor floors) and served by the sector whose boresight
+is nearest to their bearing (geometry-based association, as the beam study asks); CSI ports
+combine 4 vertical elements with the TR 38.901 Sec. 7.3 tilt weights (zenith 102 deg); `H`
+includes path loss and is sampled at PRB centres (`n_prb` defaults to floor(B / 12 SCS));
+eigenvectors are of the per-subband covariance (4 PRBs). Tx beams are azimuth (uniform in sine
+over +/-60 deg) x 4 zenith angles (95-110 deg), Rx beams 4 or 8 azimuths per panel; RSRP is the
+mean over subcarriers and Tx polarizations, summed over Rx polarizations; Set B defaults to every
+other azimuth at every other zenith. The TR 38.901 Table 7.3-1 element stands in for the TR
+38.802 patterns. Positioning uses the absolute time of arrival of TR 38.901 Clause 7.6.9; the CIR
+is the IFFT of the full-band response, tap n at n / B.
+
+Metrics: `sgcs` (squared generalized cosine similarity per layer, mean over subbands) and
+`beam_metrics` (Top-1, Top-K/1 and the average L1-RSRP difference of the Top-1 predicted beam,
+genie Top-1 Tx beam per Option A). Example 27 scores non-AI baselines with them.
+
