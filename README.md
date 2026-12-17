@@ -250,6 +250,15 @@ hyb.delay_spread(), hyb.info["links"], hyb.to_channel(tx_array=bs)
 cov = pg.coverage_map(sites, x, y, fc=28e9, scene=scene, method="hybrid", scenario="UMi")
 ```
 
+## Measurement calibration (2.0, module 6)
+
+```python
+meas = pg.Measurement(tx_gps, rx_gps, 6.75e9, delays=mpc_delays, powers_db=mpc_powers_db)
+loc = pg.calibrate_location(rt, meas, "both", d_max=7.0)       # fix GPS errors by PDP alignment
+res = pg.calibrate_materials(rt, measurements, ["concrete", "itu-glass"], fit="eps")
+res.scales, res.rmse_before, res.rmse_after
+```
+
 ## Versioning and API stability
 
 From 1.0.0 Propagon follows semantic versioning. The public API is every name exported

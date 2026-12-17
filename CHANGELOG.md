@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.14.0 - Measurement calibration (2.0, module 6)
+- New `propagon.measurement`: `Measurement` (logged TX/RX positions, omnidirectional PDP as
+  multipath components, path gain), `measurement_from_paths` (synthetic measurements with power
+  noise and position errors), `pdp_loss` (delay alignment by strongest peak or cross-correlation,
+  then peak matching with early paths weighted more, a peak-count term and a PDP-shape term).
+- `calibrate_location(tracer, meas, which="rx"|"tx"|"both", d_max=)`: corrects GPS position
+  errors by aligning simulated and measured PDPs with a coarse grid, a fine grid and a bounded
+  Powell search, alternating TX and RX (after Ying et al. 2025, multi-stage location
+  optimisation through PDP alignment).
+- `calibrate_materials(tracer, measurements, materials, fit="eps"|"sigma"|"both")`: scales the
+  permittivity and/or conductivity fits of scene materials (all frequency bands) to minimise the
+  path-gain RMSE (optionally plus the PDP loss) over all measurements; bounded Powell in log space.
+- `measurement.powell`: bounded Powell conjugate-direction search with golden-section line
+  searches (no SciPy needed).
+- Checks (`tests/test_measurement.py`): PDP loss zero for identical and time-shifted PDPs; Powell
+  finds a quadratic's minimum and stops on the boundary; a 3.6 m receiver position error is
+  corrected to below 0.3 m; a 2.5x concrete permittivity is recovered within 5 %.
+- Example 24 (GPS errors and concrete permittivity on the Chicago block: errors of 1.7-4.5 m
+  corrected to 0-0.7 m, permittivity scale 1.75 for a true 1.8).
+
 ## 1.13.0 - Hybrid channels (2.0, module 5)
 - New `propagon.hybrid`: `HybridModel(scenario, n_random=, p0=, threshold_db=, no_path=)` and
   `hybrid_paths`, the map-based hybrid model of TR 38.901 V19.5.0 Clause 8.4. Ray-traced paths are

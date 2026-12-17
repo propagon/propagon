@@ -709,3 +709,35 @@ shadow fading, a Propagon extension for coverage studies behind tall buildings.
 Validation: for a link with a single NLOS ray-traced path, 300 hybrid draws give a median delay
 spread and azimuth arrival spread within 8 % and 6 % of the TR 38.901 UMi medians.
 
+## Measurement calibration (v1.14)
+
+A measured link is an omnidirectional PDP given as multipath components (delay, power) with the
+logged transmitter and receiver positions. `pdp_loss` compares it with the traced components:
+
+1. Alignment. Without a synchronised sounder only relative delays are known. The measured PDP is
+   shifted either so that its strongest component meets the strongest simulated one, or by the
+   maximum of the cross-correlation of the two binned PDPs (dB above a floor 25 dB below the
+   peak). `align="auto"` takes the correlation when its coefficient exceeds 0.5. With a
+   synchronised sounder use `align="none"`, which keeps absolute delays and constrains positions
+   much more strongly.
+2. Peak matching. For every simulated component within 25 dB of the strongest, the best measured
+   match of `|dtau| / 100 ns + |p_sim - p_meas|` (linear powers relative to each PDP's strongest),
+   weighted by `exp(-tau / 500 ns)`.
+3. Peak count. `0.5 |N_sim - N_meas| / max(N_sim, N_meas)`.
+4. Shape. One minus the correlation of the aligned binned PDPs (smoothed over 5 ns).
+
+The total is `0.7 (peak + count) + 0.3 shape`. The structure follows Ying et al. (2025), who use
+peak matching and an unmatched-peak penalty with the same delay and weight constants. The shape
+term and the exact combination are Propagon's.
+
+`calibrate_location` searches the horizontal position of the TX, the RX or both within `d_max` of
+the logged one. It runs a coarse grid over the whole disc, then a fine grid around the best point,
+then a bounded Powell search. For both ends it alternates until neither moves by more than 10 cm.
+
+`calibrate_materials` multiplies the permittivity and/or conductivity coefficients of chosen
+materials (all frequency bands) by factors within one decade. It minimises the RMS path-gain error
+over all measurements with the same bounded Powell search in log space. Parameters are only
+identifiable when they change the received power by more than the measurement noise. Wall
+conductivity, for example, barely changes reflections at a few GHz, so `fit="eps"` is the robust
+default for few measurements.
+
