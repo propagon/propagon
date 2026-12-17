@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.0.0 - Tools and integrations (2.0, module 8): version 2.0 complete
+- All eight 2.0 modules are done: 3D site maps, ray tracer, materials and terrain, coverage and
+  site planning, hybrid channels, measurement calibration, measurement-based statistical model,
+  and tools. No breaking changes: every 1.x name keeps its signature and meaning; the major
+  number marks the completion of the 2.0 roadmap.
+- New `propagon.config`: one-file setups in TOML, JSON or YAML (`load_config`, `validate`,
+  `save_config`, `to_toml`, `run_config`) for the 3GPP, ray-tracing, hybrid, statistical (TCSL)
+  and coverage models, with scenes from a city grid, GeoJSON, OSM or meshes, receiver lists or
+  grids, and outputs (`json`, `csv`, `npz`, `ns3-qd`). Same file and seed, same results.
+- New `propagon` command (also `python -m propagon`): `run setup.toml [--out DIR] [--format F]`,
+  `check`, `example`, `version`.
+- New `propagon.export`: `export_ns3_qd` writes the quasi-deterministic trace layout read by the
+  ns-3 `QdChannelModel` (paraCfgCurrent.txt, NodesPosition.csv, TxiRxj.txt with delays, path
+  gains, phases and departure/arrival angles per time step, both directions) from ray-traced,
+  hybrid or statistical `Paths` (one or several time steps) or from 3GPP `Channel` drops;
+  `read_ns3_qd` reads it back; `export_paths_csv` writes one row per path.
+- Dependencies: `tomli` on Python 3.10 only (TOML is in the standard library from 3.11);
+  optional `pyyaml` (`pip install propagon[yaml]`).
+- Checks (`tests/test_tools.py`): TOML round trip, validation messages, reproducible runs, Q-D
+  round trip against the path gains and swapped reverse angles, the Q-D sum of paths equals the
+  3GPP channel coefficient, the command line, and a coverage setup.
+- Example 26 (setup file, command line, ns-3 export).
+
 ## 1.15.0 - Measurement-based statistical model, blockage, rain and foliage (2.0, module 7)
 - New `propagon.tcsl`: `TCSLModel("UMi"|"InH")`, a time-cluster / spatial-lobe statistical
   channel model built from published measurement campaigns. Outdoor street: step procedure and

@@ -784,3 +784,25 @@ NLOS 16.6 vs 16.7 ns, LOS 7.0 vs 10.8 ns, 140 GHz LOS 2.1 vs 2.6 ns, NLOS 4.3 vs
   D2 - r for the direct path and D1 - r' for others; losses of several screens add in dB.
 - Rain: ITU-R P.838-3, gamma = k R^alpha dB/km. Foliage: ITU-R P.833-10 eq. (1)-(4), (7) and
   the 60.5 GHz single-tree Weibull fits of Table 11.
+
+## Setup files and ns-3 export (v2.0)
+
+`propagon.config` reads a whole run from one TOML, JSON or YAML file: `[simulation]` (model
+`3gpp`, `raytrace`, `hybrid`, `tcsl` or `coverage`, scenario, carrier, bandwidth, seed),
+`[scene]` (`city_grid`, `geojson`, `osm` or `mesh`), model options (`[raytrace]`, `[hybrid]`,
+`[tcsl]`), `[[transmitters]]`, `[receivers]` (`positions` or `grid`) and `[output]` (`dir`,
+`formats`). Paths in the file are relative to it. `propagon run` writes `summary.json` and a
+normalised `setup.toml` next to the results, so every result folder carries its own setup.
+
+`export_ns3_qd` writes the quasi-deterministic trace layout that the ns-3 `QdChannelModel`
+reads (described from the reader's behaviour; no code from it is used):
+`<scenario>Input/paraCfgCurrent.txt` (tab separated: numberOfTimeDivisions, totalTimeDuration
+in s, carrierFrequency in Hz), `<scenario>Output/Ns3/NodesPosition/NodesPosition.csv` (x,y,z per
+node; ns-3 matches nodes by exact position) and `<scenario>Output/Ns3/QdFiles/Tx<i>Rx<j>.txt`
+with, per time step, the number of paths and comma-separated lines of delays (s), path gains (dB
+power), phases (rad), zenith and azimuth of departure, zenith and azimuth of arrival (degrees).
+ns-3 adds the propagation phase `-2 pi f tau` and its own antenna patterns, so the exported phase
+is the path phase without it and antennas are not included. For 3GPP drops, export channels made
+with single-port (omni) arrays: the phase is `angle(h) + 2 pi f tau` and the angles come from the
+path records.
+

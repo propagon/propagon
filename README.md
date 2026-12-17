@@ -270,11 +270,24 @@ paths, loss = pg.environment.blockage_model_b(paths, [[39.5, 0.0]], "human")
 pg.rain_loss(73e9, 25, 200), pg.foliage_path_loss(28e9, 10, 5)
 ```
 
+## Setup files, command line and ns-3 export (2.0, module 8)
+
+```bash
+propagon example > setup.toml        # model, scene, transmitters, receivers, outputs
+propagon run setup.toml --format json --format ns3-qd
+```
+
+```python
+res = pg.run_config("setup.toml")                     # or a dict; same file + seed = same results
+pg.export_ns3_qd(paths, "ns3", scenario="street")      # traces for the ns-3 QdChannelModel
+pg.export_ns3_qd(channels, "ns3", scenario="umi")      # 3GPP drops (omni arrays) too
+```
+
 ## Versioning and API stability
 
-From 1.0.0 Propagon follows semantic versioning. The public API is every name exported
+From 1.0.0 Propagon follows semantic versioning. 2.0.0 marks the completed 2.0 roadmap and removes nothing: 1.x code runs unchanged. The public API is every name exported
 from the top-level `propagon` package and the documented functions of its submodules
-(`ntn`, `isac`, `ris`, `xlmimo`, `absorption`, `backend`, `calibration`). Within 1.x
+(`ntn`, `isac`, `ris`, `xlmimo`, `absorption`, `backend`, `calibration`). Within a major version
 these keep their signatures and meaning; new options are added as keyword arguments with
 backwards-compatible defaults. Fixes that change numbers (for example a corrected spec
 table) are listed in the changelog. Names starting with an underscore are internal.
