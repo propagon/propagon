@@ -770,9 +770,23 @@ inter-cluster lognormal `logn(mu, sigma)` of the indoor tables is read as the pa
 `ln(tau / 1 ns)`; (6) subpaths beyond the papers' measurable path loss (180 dB outdoor,
 152/145 dB indoor) are dropped (`apply_threshold`).
 
-Validation against the simulated medians reported by the parameter papers (omnidirectional RMS
-DS): UMi 28 GHz LOS 16.6 vs 16 ns, NLOS 27.8 vs 32 ns, 73 GHz NLOS 33.2 vs 39 ns; InH 28 GHz
-NLOS 16.6 vs 16.7 ns, LOS 7.0 vs 10.8 ns, 140 GHz LOS 2.1 vs 2.6 ns, NLOS 4.3 vs 6.7 ns.
+(7) Delay-spread calibration (2.0.1, `ds_calibration=True` by default): the published
+procedure, implemented as written, gives median omnidirectional RMS DS of UMi 28 GHz LOS 16.6,
+NLOS 28.1, 73 GHz NLOS 32.2 ns and InH 28 GHz LOS 7.6, NLOS 16.3, 140 GHz LOS 2.1, NLOS 4.7 ns
+(20,000 draws), against 16, 32, 39, 10.8, 16.7, 2.6 and 6.7 ns reported for the papers' own
+simulators. All delays of a set are multiplied by the ratio (0.96 to 1.43, stored in
+`data/tcsl_ds_factor.json` and refitted by `tools/fit_tcsl_ds.py`), which leaves powers and
+angles unchanged and puts each median on the published one. `ds_calibration=False` turns it off.
+(8) InH below 28 GHz: the subpath angular-offset deviations use the expected lobe RMS ASA, ASD,
+ZSA and ZSD measured at 6.75 and 16.95 GHz (arXiv:2409.03013 Table I; 10 dB lobe threshold
+against 15 dB for the 28 GHz set), interpolated in log-frequency to the 28 GHz set and held below
+6.75 GHz. The 6.75 and 16.95 GHz time-cluster and lobe-count statistics are not openly
+published, so the temporal structure still comes from the 28 GHz set.
+
+Validation (default settings, measurement threshold on): median omnidirectional RMS DS UMi 28 GHz
+LOS 16.2 vs 16 ns, NLOS 31.2 vs 32 ns, 73 GHz NLOS 39.2 vs 39 ns; InH 28 GHz LOS 10.2 vs 10.8 ns,
+NLOS 16.4 vs 16.7 ns, 140 GHz LOS 3.0 vs 2.6 ns, NLOS 6.0 vs 6.7 ns (the 140 GHz sets are sparse,
+1 to 3 clusters, so their medians move more with the threshold and the sample).
 
 ### Blockage, rain and foliage (`propagon.environment`)
 - TR 38.901 V19.5.0 7.6.4 model A: self-blocking 30 dB inside (phi'_sb, x_sb, theta'_sb, y_sb)

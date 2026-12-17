@@ -19,8 +19,8 @@ def _median_ds(sc, fc, los, n=1500):
 
 
 @pytest.mark.parametrize("sc,f,los,tol", [
-    ("UMi", 28, True, 0.2), ("UMi", 28, False, 0.2), ("UMi", 73, False, 0.2),
-    ("InH", 28, False, 0.1), ("InH", 140, True, 0.25),
+    ("UMi", 28, True, 0.1), ("UMi", 28, False, 0.1), ("UMi", 73, False, 0.1),
+    ("InH", 28, True, 0.15), ("InH", 28, False, 0.1), ("InH", 140, True, 0.2), ("InH", 140, False, 0.2),
 ])
 def test_published_delay_spread_medians(sc, f, los, tol):
     ref = tcsl.tables()["published_sim_omni_ds_median_ns"][sc][str(f)]["LOS" if los else "NLOS"]
@@ -110,3 +110,24 @@ def test_delay_scaling_follows_measured_trend():
     b = pg.TCSLModel("UMi", seed=5, delay_scaling="none").generate(100, 6.75e9, los=False)
     ex = lambda c: c.delay - c.delay.min()  # noqa: E731
     assert np.allclose(ex(a), ex(b) * 75.6 / 46.3)
+
+
+def test_ds_calibration_factor_scales_delays_only():
+    f = tcsl.ds_calibration_factor("InH", 28e9, True)
+    assert 1.3 < f < 1.5
+    a = pg.TCSLModel("InH", seed=9).generate(10, 28e9, los=True)
+    b = pg.TCSLModel("InH", seed=9, ds_calibration=False).generate(10, 28e9, los=True)
+    assert np.allclose(a.power, b.power)
+    assert np.allclose(a.delay - a.delay.min(), (b.delay - b.delay.min()) * f)
+    assert a.params["ds_calibration"] == pytest.approx(f)
+
+
+def test_fr3_indoor_lobe_spreads():
+    t = tcsl.tables()["fr3_lobe_spread"]["InH"]
+    p = tcsl.parameter_set("InH", 16.95e9, False)
+    assert p["s_az_aoa"] == pytest.approx(t["16.95"]["NLOS"]["s_az_aoa"])
+    assert tcsl.parameter_set("InH", 3e9, True)["s_az_aod"] == pytest.approx(t["6.75"]["LOS"]["s_az_aod"])
+    p28 = tcsl.parameter_set("InH", 28e9, True)
+    assert "lobe_spread_source" not in p28
+    mid = tcsl.parameter_set("InH", 22e9, True)["s_az_aoa"]
+    assert min(t["16.95"]["LOS"]["s_az_aoa"], p28["s_az_aoa"]) < mid < max(t["16.95"]["LOS"]["s_az_aoa"], p28["s_az_aoa"])
