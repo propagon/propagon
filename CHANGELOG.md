@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.13.0 - Hybrid channels (2.0, module 5)
+- New `propagon.hybrid`: `HybridModel(scenario, n_random=, p0=, threshold_db=, no_path=)` and
+  `hybrid_paths`, the map-based hybrid model of TR 38.901 V19.5.0 Clause 8.4. Ray-traced paths are
+  the deterministic clusters (Step 3, paths within 25 dB of the strongest); the model adds Step 4
+  (cross-correlated large-scale parameters of Table 7.5-6, LOS state from the ray tracer),
+  Step 5 (random cluster delays with the deterministic-aware mean, eq. 8.4-1 to 8.4-3, removal of
+  random clusters closer than tau_th to any deterministic one), Step 6 (virtual powers of random and
+  deterministic clusters, eq. 8.4-4 to 8.4-9, scaled to the ray-traced power), Step 7 (random
+  cluster angles around the power-weighted centre of the deterministic paths, eq. 8.4-10 to
+  8.4-18), Step 8 (merge, 25 dB removal), Steps 9-12 (Table 7.5-3 ray offsets with the
+  intra-cluster spreads for every cluster, XPR around the ray-traced XPR for deterministic
+  clusters, random phases). The LOS path keeps its ray-traced field. The output is a `Paths`
+  object (kind 5 = random-cluster ray), so `to_channel`, antenna arrays and coverage maps work.
+- `no_path="3gpp"` (Propagon extension; Clause 8 sets such links to zero) fills links without a
+  ray-traced path with a Clause 7.5 NLOS channel of the scenario, which removes the empty
+  shadow regions of ray-traced maps.
+- `coverage_map(method="hybrid", scenario=, hybrid=)`.
+- Checks (`tests/test_hybrid.py`): with one NLOS ray-traced path the hybrid channel has the
+  3GPP UMi median delay spread and azimuth arrival spread within 20 % (8 % and 6 % measured);
+  ray-traced power of deterministic clusters kept and the LOS field exact; random delays keep
+  the minimum gap tau_th; the Clause 7.5 fill has the scenario's median path loss.
+- Example 23 (hybrid channels and coverage on the Chicago block).
+
 ## 1.12.0 - Coverage and site planning (2.0, module 4)
 - New `propagon.coverage`: `Site` (position, power, sector antenna with TR 38.901 bearing and
   downtilt; `Site.tri_sector` with the Table 7.3-1 element), `coverage_map(sites, x, y, fc=,
