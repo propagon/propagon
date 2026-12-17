@@ -679,3 +679,33 @@ submodular; the greedy result is then a good starting point, not a bound.
 Known limit: in ray-traced maps, points behind tall buildings that need more than one
 diffraction get no path (see v1.10); the hybrid module adds the stochastic part there.
 
+## Hybrid channels (v1.13)
+
+`HybridModel` implements the map-based hybrid model of TR 38.901 Clause 8.4. For each link the
+ray tracer supplies the deterministic paths (Step 3); only paths within 25 dB of the strongest
+are kept and they are sorted by delay. The LOS state of the link is that of the trace. Then:
+
+* Step 4 draws DS, ASA, ASD, ZSA, ZSD and K with the cross-correlations of the scenario table.
+* Step 5 draws L'_RC random delays from an exponential distribution whose mean
+  `mu = max(r DS + L_RT/(L'_RC + 1) (r DS - mean tau_RT), mean tau_RT)` accounts for the
+  deterministic delays, scales them with C_tau in LOS and removes the first one and every random
+  cluster closer than `tau_th = mu ln(1/(1 - p0))` to a deterministic delay.
+* Step 6 gives random and deterministic clusters virtual powers from one exponential power-delay
+  profile with per-cluster shadowing (K-factor added to the first deterministic cluster in LOS);
+  the random powers are scaled by the ratio of ray-traced to virtual deterministic power, so the
+  stochastic part follows the strength of the traced link.
+* Step 7 draws random-cluster angles with the inverse wrapped-Gaussian (azimuth) and Laplacian
+  (zenith) laws of Clause 7.5, centred on the power-weighted circular mean of the deterministic
+  angles (ZOA at 90 degrees for indoor users).
+* Steps 8-12 drop clusters 25 dB below the strongest, spread every cluster (deterministic or
+  random) into M rays with the Table 7.5-3 offsets and the intra-cluster spreads, draw XPRs
+  (deterministic clusters around their ray-traced XPR) and random phases.
+
+The LOS path keeps its ray-traced polarization matrix (one ray). Ray matrices are normalised so
+that each cluster keeps its power. Clause 8 sets the channel to zero when no path is found;
+`no_path="3gpp"` instead generates a Clause 7.5 NLOS channel with the scenario's path loss and
+shadow fading, a Propagon extension for coverage studies behind tall buildings.
+
+Validation: for a link with a single NLOS ray-traced path, 300 hybrid draws give a median delay
+spread and azimuth arrival spread within 8 % and 6 % of the TR 38.901 UMi medians.
+

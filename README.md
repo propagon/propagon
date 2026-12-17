@@ -241,6 +241,15 @@ plan = pg.plan_sites(pg.roof_candidates(scene), x, y, n_sites=3, fc=28e9, scene=
                      objective="coverage", rx_dbm=-70)                         # greedy rooftop sites
 ```
 
+## Hybrid channels (2.0, module 5)
+
+```python
+paths = pg.RayTracer(scene, max_depth=2, diffraction=True).trace(tx, rx, fc=28e9)
+hyb = pg.HybridModel("UMi", no_path="3gpp").apply(paths)   # TR 38.901 Clause 8: + random clusters
+hyb.delay_spread(), hyb.info["links"], hyb.to_channel(tx_array=bs)
+cov = pg.coverage_map(sites, x, y, fc=28e9, scene=scene, method="hybrid", scenario="UMi")
+```
+
 ## Versioning and API stability
 
 From 1.0.0 Propagon follows semantic versioning. The public API is every name exported
