@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.15.0 - Measurement-based statistical model, blockage, rain and foliage (2.0, module 7)
+- New `propagon.tcsl`: `TCSLModel("UMi"|"InH")`, a time-cluster / spatial-lobe statistical
+  channel model built from published measurement campaigns. Outdoor street: step procedure and
+  28/73 GHz parameters of arXiv:1510.03081 (uniform cluster and subpath counts, Poisson lobe
+  counts, bandwidth-dependent intra-cluster delays, exponential cluster/subpath power decay,
+  Laplacian AOA offsets). Indoor office: procedure and 28/140 GHz parameters of arXiv:2103.17127
+  (Poisson clusters, composite subpath counts, exponential/lognormal inter-cluster delays,
+  6 ns minimum cluster gap). Parameters with citations in `data/tcsl_params.json`.
+- `ci_path_loss`: omnidirectional close-in (1 m) path loss with PLE and shadow fading measured at
+  6.75, 16.95, 28, 73 and 142 GHz (UMi: arXiv:2410.17539 Table III; InH: arXiv:2405.01358 Table
+  III), interpolated in log-frequency, held outside, `ExtrapolationWarning` below 6.75 GHz.
+- 0.5-150 GHz: temporal/spatial parameters from the nearest measured band; `delay_scaling=
+  "measured"` (default, Propagon extension) scales all delays so the omnidirectional delay spread
+  follows the measured 6.75-142 GHz means; `"none"` reproduces the published sets. Optional P.676
+  absorption (`atmosphere=True`), bandwidth up to 1 GHz.
+- `TCSLChannel`: omni PDP, delay and angular spreads, power azimuth spectrum, directional PDPs with
+  Gaussian-beam horns (`directional`, `directional_delay_spread`). `TCSLModel.paths()` returns a
+  `Paths` object (kind 6 "statistical", exact LOS direction, optional XPR), so antenna arrays,
+  MIMO channels, blockage and coverage tools apply.
+- New `propagon.environment`: TR 38.901 Clause 7.6.4 blockage model A (`blockage_model_a`,
+  self-blocking portrait/landscape regions and K non-self-blocking regions, Tables 7.6.4.1-1/-2/-3)
+  and model B (`screen_loss`, `blockage_model_b` on any `Paths`, Table 7.6.4.2-5 human, vehicle,
+  AGV, robot screens); ITU-R P.838-3 rain (`rain_coefficients`, `rain_loss`, 1-1000 GHz, any
+  polarization and elevation); ITU-R P.833-10 foliage (`woodland_loss` eq. (1)-(2),
+  `foliage_path_loss` eq. (3)-(4), `single_tree_loss` eq. (7), `tree_attenuation_60ghz` Table 11).
+- Checks (`tests/test_tcsl.py`): simulated median omni delay spreads within 20 % of the values the
+  parameter papers report for their own simulator (UMi 28 LOS/NLOS, 73 NLOS; InH 28 NLOS within
+  10 %, 140 LOS within 25 %); CI path loss and interpolation; cluster voids; P.838-3 Table 5
+  coefficients at 10, 28, 60 and 150 GHz; P.833 formulas; blockage ordering and geometry.
+- Known gaps: InH 28 GHz LOS (7 vs 10.8 ns) and 140 GHz NLOS (4.3 vs 6.7 ns) median delay spreads
+  are lower than published; Model A blockers are redrawn per call (no Step d consistency).
+- Example 25 (statistical channels 6.75-140 GHz, blockage, rain, foliage).
+
 ## 1.14.0 - Measurement calibration (2.0, module 6)
 - New `propagon.measurement`: `Measurement` (logged TX/RX positions, omnidirectional PDP as
   multipath components, path gain), `measurement_from_paths` (synthetic measurements with power

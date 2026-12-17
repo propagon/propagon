@@ -259,6 +259,17 @@ res = pg.calibrate_materials(rt, measurements, ["concrete", "itu-glass"], fit="e
 res.scales, res.rmse_before, res.rmse_after
 ```
 
+## Measurement-based statistical model (2.0, module 7)
+
+```python
+m = pg.TCSLModel("UMi", seed=1)                   # or "InH"; 0.5-150 GHz
+ch = m.generate(d=120.0, fc=16.95e9, los=False)    # time clusters + spatial lobes
+ch.delay_spread(), ch.angular_spread("aoa"), ch.omni_pdp()
+paths = m.paths(tx, rx, 28e9, xpr_db=20)            # Paths: arrays, MIMO, blockage, coverage
+paths, loss = pg.environment.blockage_model_b(paths, [[39.5, 0.0]], "human")
+pg.rain_loss(73e9, 25, 200), pg.foliage_path_loss(28e9, 10, 5)
+```
+
 ## Versioning and API stability
 
 From 1.0.0 Propagon follows semantic versioning. The public API is every name exported

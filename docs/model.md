@@ -741,3 +741,46 @@ identifiable when they change the received power by more than the measurement no
 conductivity, for example, barely changes reflections at a few GHz, so `fit="eps"` is the robust
 default for few measurements.
 
+## Measurement-based statistical model (v1.15)
+
+`propagon.tcsl.TCSLModel` draws temporal and spatial structure separately: time clusters
+(multipath arriving close in time, from any direction) and spatial lobes (main directions of
+departure and arrival). Each subpath belongs to one cluster and is assigned uniformly at random
+to one departure and one arrival lobe; angular offsets inside a lobe are Gaussian (Laplacian for
+outdoor arrival azimuths). Total power comes from the close-in path-loss model.
+
+| Item | Outdoor street (UMi) | Indoor office (InH) |
+|---|---|---|
+| Procedure | arXiv:1510.03081 Steps 1-12 | arXiv:2103.17127 Table IV |
+| Temporal/spatial parameter bands | 28, 73 GHz (LOS: combined set) | 28 (all set), 140 GHz (common set) |
+| Clusters | DU[1, 6] | 1 + Poisson(lambda_c) |
+| Subpaths per cluster | DU[1, 30] | 1 + (1 - beta) delta + beta DE(mu_s) |
+| Intra-cluster delay | (m-1)/B to the power (1+X), X ~ U(0, X_max) | Exp(mu_rho) |
+| Minimum cluster gap | 25 ns | 6 ns |
+| Lobes | min(5, max(1, Poisson(mu))) | DU[1, L_max] |
+| Path loss (6.75-142 GHz) | arXiv:2410.17539 Table III | arXiv:2405.01358 Table III |
+
+Propagon choices: (1) PLE and shadow-fading deviation are interpolated in log-frequency
+between the measured bands and held outside them; (2) the temporal-spatial set of the nearest
+band (log-frequency) is used; (3) with `delay_scaling="measured"` all delays are multiplied by
+the ratio of the measured mean omnidirectional delay spread at `fc` to the one at the set's band
+(measured means from the same two tables), which leaves powers unchanged; (4) lobe azimuths are
+referenced to the LOS bearing and, in LOS, the first subpath is the exact direct path; (5) the
+inter-cluster lognormal `logn(mu, sigma)` of the indoor tables is read as the parameters of
+`ln(tau / 1 ns)`; (6) subpaths beyond the papers' measurable path loss (180 dB outdoor,
+152/145 dB indoor) are dropped (`apply_threshold`).
+
+Validation against the simulated medians reported by the parameter papers (omnidirectional RMS
+DS): UMi 28 GHz LOS 16.6 vs 16 ns, NLOS 27.8 vs 32 ns, 73 GHz NLOS 33.2 vs 39 ns; InH 28 GHz
+NLOS 16.6 vs 16.7 ns, LOS 7.0 vs 10.8 ns, 140 GHz LOS 2.1 vs 2.6 ns, NLOS 4.3 vs 6.7 ns.
+
+### Blockage, rain and foliage (`propagon.environment`)
+- TR 38.901 V19.5.0 7.6.4 model A: self-blocking 30 dB inside (phi'_sb, x_sb, theta'_sb, y_sb)
+  = (260, 120, 100, 80) deg portrait or (40, 160, 110, 75) deg landscape; four blockers with
+  L = -20 log10(1 - (F_A1 + F_A2)(F_Z1 + F_Z2)), F = atan(+-pi/2 sqrt(pi/lambda r (1/cos(A) - 1)))/pi,
+  + signs inside the blocker and - for the nearer edge outside. Step d (spatial consistency) is
+  not modelled.
+- Model B: vertical screens turned to face each path, four-edge knife edge (eq. 7.6-29/30), D1 +
+  D2 - r for the direct path and D1 - r' for others; losses of several screens add in dB.
+- Rain: ITU-R P.838-3, gamma = k R^alpha dB/km. Foliage: ITU-R P.833-10 eq. (1)-(4), (7) and
+  the 60.5 GHz single-tree Weibull fits of Table 11.
