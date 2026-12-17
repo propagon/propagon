@@ -270,6 +270,10 @@ paths, loss = pg.environment.blockage_model_b(paths, [[39.5, 0.0]], "human")
 pg.rain_loss(73e9, 25, 200), pg.foliage_path_loss(28e9, 10, 5)
 ```
 
+Delay spreads are calibrated to the medians the parameter papers report (`ds_calibration=False`
+keeps the published procedure unscaled). Indoor channels below 28 GHz use the lobe angular
+spreads measured at 6.75 and 16.95 GHz.
+
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
 ```bash

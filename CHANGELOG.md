@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.1 - Statistical model: delay-spread calibration and FR3 indoor angles
+- `TCSLModel(ds_calibration=True)` (new default): delays of each time-cluster parameter set are
+  scaled so the median omnidirectional delay spread equals the one its paper reports for its own
+  simulator. Closes the 2.0.0 gaps: InH 28 GHz LOS 7.0 to 10.2 ns (published 10.8), 140 GHz NLOS
+  4.3 to 6.0 ns (6.7), UMi 73 GHz NLOS 33.2 to 39.2 ns (39). Powers and angles are unchanged;
+  `ds_calibration=False` gives the 2.0.0 behaviour. New `tcsl.ds_calibration_factor`, data file
+  `data/tcsl_ds_factor.json` and `tools/fit_tcsl_ds.py`.
+- Indoor (InH) below 28 GHz: subpath angular offsets use the lobe RMS angular spreads measured at
+  6.75 and 16.95 GHz (arXiv:2409.03013 Table I), interpolated in log-frequency.
+
 ## 2.0.0 - Tools and integrations (2.0, module 8): version 2.0 complete
 - All eight 2.0 modules are done: 3D site maps, ray tracer, materials and terrain, coverage and
   site planning, hybrid channels, measurement calibration, measurement-based statistical model,
