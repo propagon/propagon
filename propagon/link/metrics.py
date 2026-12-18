@@ -14,7 +14,18 @@ import numpy as np
 
 from .modulation import BITS, axis_levels, scheme_name
 
-_erfc = np.vectorize(math.erfc, otypes=[float])
+
+def _erfc(x):
+    """Complementary error function, vectorised (Chebyshev fit, relative error < 1.2e-7;
+    Press et al., Numerical Recipes, erfcc)."""
+    x = np.asarray(x, float)
+    z = np.abs(x)
+    t = 1.0 / (1.0 + 0.5 * z)
+    p = -z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (
+        -0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (
+            -0.82215223 + t * 0.17087277))))))))
+    r = t * np.exp(p)
+    return np.where(x >= 0, r, 2.0 - r)
 
 
 def _q(x):
@@ -38,16 +49,13 @@ def _axis_ber(levels, labels, sigma):
     lv, lab = levels[order], labels[order]
     th = np.concatenate([[-np.inf], 0.5 * (lv[1:] + lv[:-1]), [np.inf]])
     m = lab.shape[1]
-    tot = np.zeros(np.shape(sigma))
-    for i, a in enumerate(lv):
-        # probability of each decision region given level a
-        cdf = 1 - _q((th[None, :] - a) / np.asarray(sigma)[..., None]) if np.ndim(sigma) else \
-            1 - _q((th - a) / sigma)
-        pr = np.diff(cdf, axis=-1)
-        for j in range(m):
-            wrong = lab[:, j] != lab[i, j]
-            tot = tot + pr[..., wrong].sum(-1)
-    return tot / (lv.size * m)
+    sig = np.atleast_1d(np.asarray(sigma, float))
+    # probability of each decision region r given level i: pr[s, i, r]
+    cdf = 1 - _q((th[None, None, :] - lv[None, :, None]) / sig[:, None, None])
+    pr = np.diff(cdf, axis=-1)
+    wrong = (lab[:, None, :] != lab[None, :, :])                # (i, r, bit)
+    tot = np.einsum("sir,irj->s", pr, wrong.astype(float)) / (lv.size * m)
+    return tot if np.ndim(sigma) else tot[0]
 
 
 def ber_awgn(scheme: str, snr_db) -> np.ndarray:
@@ -75,7 +83,7 @@ def ser_awgn(scheme: str, snr_db) -> np.ndarray:
     return 1 - (1 - p) ** 2
 
 
-def ber_rayleigh(scheme: str, snr_db, n: int = 1500) -> np.ndarray:
+def ber_rayleigh(scheme: str, snr_db, n: int = 800) -> np.ndarray:
     """Uncoded BER in flat Rayleigh fading with perfect CSI (mean Es/N0 = ``snr_db``).
 
     Integrates the AWGN BER over the exponential SNR distribution on a logarithmic grid."""
@@ -84,5 +92,10 @@ def ber_rayleigh(scheme: str, snr_db, n: int = 1500) -> np.ndarray:
     w = np.exp(-x) * x * (u[1] - u[0])
     w[[0, -1]] *= 0.5
     s = np.atleast_1d(np.asarray(snr_db, float))
-    out = np.array([np.sum(w * ber_awgn(scheme, v + 10 * np.log10(x))) for v in s])
+    xd = 10 * np.log10(x)
+    # AWGN BER on one fine dB grid (log-interpolated), then averaged for every mean SNR
+    lo, hi = s.min() + xd.min(), s.max() + xd.max()
+    grid = np.linspace(lo, hi, int(min(20000, max(200, (hi - lo) / 0.02))))
+    lb = np.log(np.maximum(ber_awgn(scheme, grid), 1e-300))
+    out = np.array([np.sum(w * np.exp(np.interp(v + xd, grid, lb))) for v in s])
     return out if np.ndim(snr_db) else out[0]
