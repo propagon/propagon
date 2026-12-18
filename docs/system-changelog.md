@@ -3,6 +3,26 @@
 Propagon System has its own version line; it ships inside the `propagon` package
 (`propagon.system.__version__`).
 
+## System 0.4.0 - KPIs (System 1.0, module 4)
+- `kpis` and `KPIReport` (`propagon.system.kpi`): average and 5th percentile user spectral
+  efficiency, user experienced data rate and area traffic capacity (Report ITU-R M.2410-0
+  eq. 3-6, M.2412-0 Sec. 7.1.1, 7.1.2, 7.2.3, 7.2.4); full-buffer user throughput, user
+  perceived throughput per file, served, normalized and harmonic-mean normalized cell
+  throughput, resource utilization, file dropping and MAC error rate (TR 36.814 Annex A.2.1.3.2,
+  A.2.1.3.3, A.2.1.4); packet delay, packets within the PDB, satisfied XR UEs and `xr_capacity`
+  (TR 38.838 V17.0.0 Clauses 5.1.1.3, 5.1.1.4, 7.2); post-receiver SINR; `summary()`, `table()`,
+  `cdf()`, `compare_imt2020()`.
+- `IMT2020`: the IMT-2020 minimum requirements of M.2410-0 Tables 1 and 2, Sec. 4.3 and 4.6.
+- `run_drops`: several independent user drops of one network. `run_loads`: a network at several
+  loads with nested drops (a user keeps its position, LOS state and shadowing at every load) for
+  capacity curves; `UEs.subset`.
+- `link_budget(..., spatial_consistency=True)` draws all its random fields before any draw whose
+  size depends on the number of users, so nested drops share LOS and shadowing (same statistics,
+  other realisations than in System 0.3).
+- `SimulationResult`: `prb_use` per cell, per-packet `drop_t` and `acked_bits`, `bandwidth_hz`
+  and `n_cells` in `config`.
+- Tests `tests/test_system_kpi.py`, example `examples/system/04_kpis.py`.
+
 ## System 0.3.0 - Scheduling (System 1.0, module 3)
 - `SystemSimulation`: slot-level downlink or uplink simulation of a whole network with traffic
   buffers, per-cell schedulers on TS 38.214 RBGs, delayed CSI, MCS selection, outer-loop link

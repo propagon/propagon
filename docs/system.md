@@ -3,7 +3,7 @@
 Propagon System is the system-level simulator built on Propagon channels. It is a separate
 product line with its own versions (System 1.0 multi-cell networks, 2.0 mobility and advanced
 RAN, 3.0 6G network digital twin). It ships in the `propagon` package as `propagon.system`;
-`propagon.system.__version__` is the System version (0.3.0: modules 1 to 3). Release notes: [system-changelog.md](system-changelog.md).
+`propagon.system.__version__` is the System version (0.4.0: modules 1 to 4). Release notes: [system-changelog.md](system-changelog.md).
 
 ## Module 1: layouts (System 0.1)
 
@@ -219,3 +219,83 @@ reference-signal overhead beyond the fixed slot format, no buffer-status or sche
 delay in the uplink.
 
 Example: `examples/system/03_scheduling.py`. Tests: `tests/test_system_scheduling.py`.
+
+## Module 4: KPIs (System 0.4)
+
+```python
+from propagon.system import kpis, run_drops, xr_capacity, FTPModel3, XRTraffic
+
+fb = kpis(run_drops(net, n_drops=3, per_cell=10, n_slots=400))        # full buffer, three user drops
+fb.se_avg, fb.se_user_p5, fb.user_experienced_rate_bps, print(fb.table())
+fb.compare_imt2020("DenseUrban-eMBB")                                    # Report ITU-R M.2410-0 requirements
+ftp = kpis(run_drops(net, traffic=FTPModel3(rate=1.0), n_slots=2000), full_buffer=fb)
+ftp.upt_bps, ftp.resource_utilization, ftp.nct, ftp.hm_nct
+res = run_loads(net, [8, 16, 24], n_drops=2, traffic=XRTraffic("CG", 8), n_slots=1000)
+sat = [kpis(res[n]).satisfied_ues for n in (8, 16, 24)]
+xr_capacity([8, 16, 24], sat)                                            # UEs per cell with 90 % satisfied
+```
+
+`kpis(results)` takes one `SimulationResult` or the results of several drops (`run_drops`) and
+returns a `KPIReport` (`summary()`, `table()`, `cdf(...)`); per-user values pool all drops.
+
+`run_loads(net, loads, n_drops)` runs a network at several loads (UEs per cell) with nested
+drops, for capacity curves: in each drop the users of every load are the first users, in a
+random order, of one drop for the heaviest load (`UEs.subset`), and the link budget uses
+spatially consistent LOS states and shadow fading, so a user keeps its position, LOS state and
+shadowing at every load. The points of the curve then differ in the number of users rather than
+in where the users happen to be (common random numbers), which removes most of the noise between
+them; the other large-scale parameters, the fading and the traffic are drawn per run. For this,
+`link_budget(..., spatial_consistency=True)` now draws all its random fields before any draw
+whose size depends on the number of users (same statistics; other realisations than System 0.3).
+
+| KPI | Definition | Source |
+|---|---|---|
+| `se_avg` | correctly received bits of all users / (T W M), summed over the drops (M TRxPs, W channel bandwidth) | M.2410-0 eq. 5, M.2412-0 Sec. 7.1.1 |
+| `se_user_p5` | 5 % point of r_i = R_i(T_i) / (T_i W), T_i the active session time (T for full buffer) | M.2410-0 eq. 4, M.2412-0 Sec. 7.1.2 |
+| `user_experienced_rate_bps` | W x `se_user_p5` | M.2410-0 eq. 3 |
+| `area_traffic_capacity(rho)` | rho W `se_avg` | M.2410-0 eq. 6 |
+| `user_throughput_bps` | delivered bits / T per user (full buffer: mean, 5, 50, 95 %) | TR 36.814 A.2.1.4 |
+| `upt_bps`, `upt_user_bps` | per file: size / time from its arrival in the transmit buffer until its last bit is delivered; a dropped file counts as 0; per-user mean | TR 36.814 A.2.1.3.2, A.2.1.3.3, A.2.1.4 |
+| `served_cell_throughput_bps` | data delivered / T / cells, without the data of dropped files | TR 36.814 A.2.1.3.2 |
+| `nct`, `hm_nct` | served throughput over the full-buffer served throughput, and over the harmonic mean of the full-buffer cell throughput (users per cell / mean(1 / user throughput), 2 % worst and best users removed) | TR 36.814 A.2.1.3.2 |
+| `resource_utilization` | used PRBs / available PRBs | TR 36.814 A.2.1.3.2 |
+| `mac_error_rate`, `users_mac_error_above_3pct` | transport blocks lost after the last HARQ transmission; users above 3 % | TR 36.814 A.2.1.3.3 |
+| `delay_s`, `files["within_pdb"]` | packet delay from arrival at the gNB to successful delivery; a packet later than its PDB fails | TR 38.838 V17.0.0 Clause 5.1.1.3 |
+| `satisfied_ues` | share of UEs with more than X % of their packets within the PDB (X = 99 %, `xr_x`) | TR 38.838 Clauses 5.1.1.4, 7.2.1 |
+| `xr_capacity(loads, satisfied)` | largest UEs per cell with at least Y % (90 %) satisfied, interpolated between loads (`run_loads` gives the loads) | TR 38.838 Clause 7.2.2 |
+| `sinr_db` | post-receiver effective SINR of every first transmission | Propagon |
+
+`IMT2020` holds the minimum requirements of Report ITU-R M.2410-0 (Tables 1 and 2, Sec. 4.3
+and 4.6): average spectral efficiency 9 / 7.8 / 3.3 bit/s/Hz/TRxP in the downlink and
+6.75 / 5.4 / 1.6 in the uplink, 5th percentile user spectral efficiency 0.3 / 0.225 / 0.12 and
+0.21 / 0.15 / 0.045 bit/s/Hz (Indoor Hotspot / Dense Urban / Rural eMBB), user experienced data
+rate 100 / 50 Mbit/s (Dense Urban), area traffic capacity 10 Mbit/s/m^2 (Indoor Hotspot, DL).
+The requirements hold for the test environments of M.2412-0 (for example their antenna
+configurations), so `compare_imt2020` only means something for runs set up that way.
+
+Choices the sources leave open (Propagon's): packets whose delay budget would end after the
+simulated time are not judged; files still in transfer at the end count in the served throughput
+with the bits already delivered but have no per-file throughput or delay, so a run should be long
+compared with the transfer times; the active session time of a user with bursty traffic is the
+union of its packets' intervals from arrival to delivery (or to the drop, or to the end).
+
+**Example results** (`examples/system/04_kpis.py`, about 2 min): the 7-site network of module 3
+(3.5 GHz, 20 MHz, BS configuration 1 with 4 ports, one layer per user, 4 users per cell, two
+drops, full buffer) reaches 2.42 bit/s/Hz/TRxP and a 5th percentile user spectral efficiency of
+0.144 bit/s/Hz, below the IMT-2020 Dense Urban requirement (7.8 and 0.225), which assumes massive
+MIMO and multi-user MIMO (System 2.0). FTP model 3 at 0.5, 1 and 2 files/s per user loads the
+cells to 17, 29 and 54 % resource utilization with a median user perceived throughput of 63, 67
+and 33 Mbps. XR cloud gaming on 100 MHz (PDB 15 ms, one drop, 300 slots):
+
+| Stream | Satisfied UEs at the three loads | Capacity (90 % satisfied) | TR 38.838, UMa, 64 TxRU, SU-MIMO |
+|---|---|---|---|
+| CG 8 Mbps | 97.6 / 94.0 / 74.4 % at 8 / 16 / 24 UEs per cell | 17.6 UEs per cell | 17.5 to 32.9 |
+| CG 30 Mbps | 90.5 / 86.9 / 65.9 % at 2 / 4 / 6 UEs per cell | 2.3 UEs per cell | mean 8.36 (5.4 to 10.33) |
+
+The last column is what TR 38.838 V17.0.0 Clause 7.3.1.1.3.2 reports for FR1 urban macro downlink
+with 100 MHz and base stations with 64 transceiver units; this network has 4 antenna ports, so it
+is not a like-for-like comparison (that is module 5). With 30 Mbps about a tenth of the UEs are
+unsatisfied even at light load: at the cell edge 4 ports cannot carry a 62.5 kB frame within
+15 ms. The proportional-fair scheduler is not delay-aware, which costs XR capacity at high load.
+
+Example: `examples/system/04_kpis.py`. Tests: `tests/test_system_kpi.py`.
