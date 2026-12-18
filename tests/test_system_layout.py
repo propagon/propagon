@@ -106,3 +106,17 @@ def test_from_sites_and_indoor():
     assert np.all(np.abs(u.position[:, 0]) <= 60) and np.all(np.abs(u.position[:, 1]) <= 25)
     lb = link_budget(ind, u, seed=1)
     assert lb.los_serving.mean() > 0.5
+
+
+def test_average_map_is_smooth():
+    net = Network.preset("38.901-UMa", fc=3.5e9)
+    x = np.linspace(-400, 400, 41)
+    a = sinr_map(net, x, x, shadowing=False, los_mode="expected", seed=1)
+    b = sinr_map(net, x, x, shadowing=False, los_mode="expected", seed=7)
+    assert np.allclose(a["sinr_db"], b["sinr_db"])          # deterministic
+    c = sinr_map(net, x, x, seed=1)                            # one realisation with shadowing
+
+    def changes(bs):
+        return (bs[:, 1:] != bs[:, :-1]).sum() + (bs[1:] != bs[:-1]).sum()
+
+    assert changes(a["best_server"]) < 0.6 * changes(c["best_server"])

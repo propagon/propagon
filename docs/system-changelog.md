@@ -17,4 +17,5 @@ Propagon System has its own version line; it ships inside the `propagon` package
   wideband SINR with per-cell load, geometry; `sinr_map` with spatially consistent LOS and
   shadowing.
 - `calibrate_layout`: coupling loss and geometry vs the TR 38.901 calibration campaign.
+- `los_mode="expected"` (LOS-probability weighted path gain) for smooth average maps.
 - Example `examples/system/01_layouts.py`, tests `tests/test_system_layout.py`.

@@ -35,7 +35,8 @@ in every macro sector).
 
 Choices the sources leave open are Propagon's and are listed in `net.info["source"]`: the
 micro-site placement (uniform in the macro sector's third of the hexagon, 40 m from the macro
-site and 20 m apart), one TRxP per micro site, the 40 m UE cluster radius, and electrical tilts
+site and 20 m apart), one TRxP per micro site with a 5 dBi omni antenna (as in TR 36.872) on the
+macro carrier, the 40 m UE cluster radius, and electrical tilts
 for the large rural and URLLC cells.
 
 **Users.** `DropRule` sets the indoor share, the in-car share of outdoor users, the high-loss
@@ -51,7 +52,8 @@ and the BS array gain in the LOS direction. Association by RSRP (per 15 kHz) wit
 bias, or by coupling loss as in the calibration. SINR counts every co-channel cell as an
 interferer, scaled by its load; `geometry_db` is the SIR. `spatial_consistency=True` (used by
 `sinr_map`) draws the LOS state and shadowing from 2-D random fields per site with the scenario
-decorrelation distances.
+decorrelation distances; `los_mode="expected"` with `shadowing=False` gives smooth average maps
+(LOS-probability weighted path gain).
 
 **Check.** `calibrate_layout("UMa" | "UMi" | "InH", fc)` compares coupling loss and geometry
 with the company averages of the TR 38.901 campaign (R1-165974/R1-165975/R1-1700990). With
