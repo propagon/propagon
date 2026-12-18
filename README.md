@@ -307,7 +307,7 @@ pg.export_ns3_qd(paths, "ns3", scenario="street")      # traces for the ns-3 QdC
 pg.export_ns3_qd(channels, "ns3", scenario="umi")      # 3GPP drops (omni arrays) too
 ```
 
-## Propagon Link: link-level simulator (Link 2.0)
+## Propagon Link: link-level simulator (Link 2.1)
 `propagon.link` turns Propagon channels into bit and block error rates. It has its own version
 line (`propagon.link.__version__`, changelog in [docs/link-changelog.md](docs/link-changelog.md)).
 Module 1 covers NR modulation and OFDM: numerologies and CP lengths of TS 38.211, N_RB of
@@ -345,7 +345,11 @@ block error model per code block that follows the TS 38.212 rate matching to eve
 element, fitted to Propagon Link's own decoder on AWGN and calibrated on 70,500 TDL drops, any
 allocation from 1 to 273 PRBs, HARQ with chase combining and incremental redundancy (a
 protograph EXIT analysis of the LDPC base graph), each checked against the decoder, and
-Propagon System's link abstraction interface.
+Propagon System's link abstraction interface. Link 2.1, the first module of Link 3.0 (the 6G
+physical layer), adds 6G waveforms: CP-OFDM, DFT-s-OFDM and zero-tail DFT-s-OFDM, OTFS, AFDM
+and OCDM on any Propagon channel with the exact effective channel of each frame, LMMSE,
+one-tap and MMSE-FDE detection, embedded delay-Doppler pilots with a path estimator, PAPR, and
+coded comparisons on high-mobility and sub-THz channels with phase noise.
 
 ```python
 from propagon import cdl

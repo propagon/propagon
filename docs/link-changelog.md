@@ -7,6 +7,33 @@ five modules (modulation and OFDM, coding, reference signals, receivers, validat
 Link 2.0 (MIMO and adaptation; its modules shipped as Link 1.1 to 1.4, and Link 2.0.0 completes
 it) and Link 3.0 (6G physical layer).
 
+## Link 2.1.0 - 6G waveforms (Link 3.0 module 1)
+- `waveforms` module (`propagon.link.waveforms`): frames of CP-OFDM (`OFDM`), DFT-s-OFDM and
+  zero-tail DFT-s-OFDM (`DFTsOFDM`), OTFS with one CP per frame or per symbol (`OTFS`), AFDM
+  with its chirp-periodic prefix and OCDM (`AFDM`, `AFDM.ocdm`), by name with `waveform` and
+  `KINDS`; each with `modulate`, `demodulate`, `transform` / `inverse`, its prefix layout and
+  overhead.
+- The exact effective channel of a frame (`effective_channel`, `frame_taps`, `core_channel`,
+  `effective_from_core`, `apply_taps`) for any Propagon channel or delay-Doppler paths
+  (`DDPaths`, `DDPaths.jakes`): Doppler, inter-carrier and inter-symbol interference and
+  oscillator phases included.
+- Detection with exact post-detection SINRs: `LMMSE` (one eigendecomposition per channel for
+  any number of noise levels), `one_tap` (OFDM) and `fde` (DFT-s-OFDM MMSE-FDE).
+- Pilots and estimation: `pilot_layout` (OTFS embedded pilot with a full-Doppler guard, AFDM
+  pilot with Q guards each side, OFDM scattered pilots and DFT-s-OFDM pilot symbols as dense in
+  time as the Doppler needs; energy-neutral boost), `PathDictionary` and `estimate_paths`
+  (orthogonal matching pursuit on a fine delay-Doppler grid with cyclic refinement).
+- `papr`, `papr_ccdf`, `oversample`; `run_waveforms` (coded or uncoded comparisons on the same
+  channel drops with pilots or perfect channel knowledge and any impairments; throughput with
+  every overhead), `tdl_channel`, `jakes_channel`, `WaveformResult`.
+- Checks: the AFDM paper's Fig. 9a ordering (OTFS and AFDM reach the channel's diversity, OCDM
+  less, OFDM none), the AFDM path positions of its eq. (30), CP-OTFS against an explicit ISFFT,
+  detector SINRs against Monte Carlo, pilot guards that keep data and pilot apart, and on-grid
+  paths estimated within -22 dB (21 tests).
+- `Impairments(phase_noise_f_lo=...)`: the lowest phase-noise frequency drawn (default 1 Hz as
+  before); short frames can raise it to draw phase noise much faster.
+- Example `examples/link/11_waveforms.py`.
+
 ## Link 2.0.0 - Link-to-system abstraction (Link 2.0 module 5; Link 2.0 complete)
 - `abstraction` module (`propagon.link.abstraction`): `esm` with `ESM_METHODS` (MIESM with the
   BICM mutual information of the NR constellations, EESM, capacity, linear average);

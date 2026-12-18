@@ -838,6 +838,124 @@ propagation with 20 iterations) and checked against it.
   the 28 MCS of a table for Propagon System 0.8 s. In the browser (Pyodide) 2 to 3 times
   longer.
 
+## 6G waveforms (Link 3.0 module 1, Link 2.1)
+
+```python
+import numpy as np
+from propagon import link as L
+from propagon.link import waveforms as W
+
+# frames on one 32 x 8 grid of 15 kHz subcarriers (480 kHz, 256 symbols)
+ofdm = L.OFDM(32, 8, 15e3, n_cp=4)                      # a CP per symbol
+dfts = L.DFTsOFDM(32, 8, 15e3, n_cp=4)                  # n_cp=0, tail=4: zero-tail DFT-s-OFDM
+otfs = L.OTFS(32, 8, 15e3, n_cp=4)                      # delay-Doppler grid, one CP (rcp=False: CP-OTFS)
+afdm = L.AFDM(32, 8, 15e3, n_cp=4, alpha_max=1, xi=1)   # 256 chirps, c1 = 5 / (2N)
+ocdm = L.AFDM.ocdm(32, 8, 15e3, n_cp=4)
+s = afdm.modulate(x)                                    # x (256,) -> (260,) samples with the prefix
+x2 = afdm.demodulate(s)                                 # and back
+
+# y = H x + w for a frame on any Propagon channel (or delay-Doppler paths), exactly
+train = W.tdl_channel("C", 300e-9, fc=4e9, speed=500 / 3.6)   # one TDL drop per call
+ch = train(np.arange(afdm.n_samples) / afdm.sample_rate, 1)
+H = L.effective_channel(afdm, ch)                      # (n_rx, 256, 256)
+x_hat, sinr = L.LMMSE(H)(y, n0)                        # y (n_rx, 256); also L.one_tap, L.fde
+
+lay = L.pilot_layout(afdm, max_delay=2, max_doppler=1853)    # pilot + Q guards each side
+paths = L.estimate_paths(afdm, y, lay, n0, 2, 1853)          # delay-Doppler paths (L.DDPaths)
+lv, ccdf = W.papr_ccdf(dfts, "qpsk")
+
+res = L.run_waveforms([ofdm, dfts, otfs, afdm], train, [10, 15, 20, 25], mcs=(4, 0.75),
+                      estimation="pilots", n_frames=40)
+res["AFDM"].bler, res["AFDM"].throughput, res["AFDM"].pilot_overhead
+```
+
+Link 3.0 is the 6G physical layer; its modules ship as Link 2.x. The first one puts the
+waveforms proposed for 6G next to NR's on the same channels, with the same code, the same
+detectors where they apply, and honest overheads.
+
+- Frames: every waveform carries ``n`` symbols on ``n_core`` samples through a transform ``V``
+  with orthonormal columns, and prefixes copy core samples. CP-OFDM (a CP per symbol);
+  DFT-s-OFDM (an ``n_alloc``-point DFT per symbol onto contiguous subcarriers; the full band
+  gives single-carrier blocks) and zero-tail DFT-s-OFDM (no CP, ``head`` and ``tail`` zeros in
+  the DFT input take the delay spread; Berardinelli et al. 2013); OTFS with rectangular pulses
+  (the delay-Doppler grid goes to time by an inverse DFT along Doppler, i.e. the ISFFT and OFDM
+  in one step; one CP for the frame, or one per symbol for CP-OTFS; Raviteja et al. 2018);
+  AFDM (the DAFT ``A = L_c2 F L_c1``, the chirp-periodic prefix, ``c1 = (2 (alpha_max + xi) + 1)
+  / (2N)`` and ``c2 = 1 / (2 pi N^2)``; Bemani et al. 2023) and OCDM (``c1 = c2 = 1 / (2N)``).
+  All are critically sampled: the sample rate is the bandwidth.
+- The effective channel (`effective_channel`): ``H = V^H S G C V`` with ``G`` the channel's
+  band-limited taps at every sample (snapshots interpolated as in `apply_channel_time`, or
+  exact for `DDPaths`), ``C`` the prefixes and ``S`` their removal; built from the sparse core
+  channel by fast transforms. Doppler, inter-carrier and inter-symbol interference and a
+  prefix shorter than the channel are all in it, and it matches a sample-by-sample simulation
+  to 1e-14 for every waveform. The noise stays white (``V^H S S^H V = I``). For AFDM a path
+  with delay ``l`` samples and Doppler ``alpha`` chirp spacings lands at ``-alpha + 2 N c1 l``
+  (eq. 30 of the paper, whose Doppler has the other sign), one entry per row.
+- Detection with exact post-detection SINRs: `LMMSE` (the Gram matrix is diagonalised once per
+  channel, then every noise level costs O(n^2); ``SINR = mu / (1 - mu)``), `one_tap` (OFDM's
+  per-subcarrier equaliser, maximum-ratio over the antennas, the rest of the row as noise) and
+  `fde` (DFT-s-OFDM: per-subcarrier MMSE, then the inverse DFT; residual interference counted
+  from the channel). Each SINR formula agrees with a Monte Carlo of the detector. The demapper
+  uses each symbol's SINR, raised by the error the receiver's model misses (measured
+  decision-directed on the frame against the same statistic of the model's own errors), so
+  unknown impairments and estimation errors do not make the LLRs overconfident.
+- Pilots (`pilot_layout`): OTFS, one pilot with a guard over the whole Doppler axis (the
+  fractional-Doppler scheme of Raviteja, Phan and Hong 2019); AFDM and OCDM, one pilot with
+  ``Q`` zeros each side (Bemani et al., Sec. VI); OFDM, scattered pilots every 4 subcarriers and
+  as often in time as the Doppler needs; DFT-s-OFDM, whole pilot symbols like NR's DM-RS, again
+  as often as the Doppler needs. By default the frame's energy is kept: the delay-Doppler pilot
+  takes its guards' energy (about +17 dB). Windows include ``extra_delay`` samples for the sinc
+  tails of fractional delays.
+- Estimation (`estimate_paths`): orthogonal matching pursuit over a grid of delays (1/8 sample)
+  and Dopplers (1/16 of the frame's Doppler resolution) whose responses to the pilots go
+  through the waveform itself (`PathDictionary`, built once per pilot pattern), with joint
+  least-squares gains per antenna and cyclic refinement of every path after each addition (a
+  greedy pick on a fine grid is biased). The same code serves every waveform; on-grid paths
+  come back within -30 dB and off-grid ones within about -24 dB at 30 dB SNR.
+- `run_waveforms`: several waveforms on the same channel drops (a new one each frame, the same
+  for all waveforms; each SNR reuses the frame's noise), LDPC-coded transport blocks of the
+  TS 38.214 size for the data symbols (or uncoded bits), perfect channel knowledge or pilots,
+  any `Impairments`; block and bit error rates, mean SINR, estimation error and throughput that
+  counts pilots, guards and prefixes. `tdl_channel` and `jakes_channel` are channel sources.
+- PAPR (`papr`, `papr_ccdf`): of the frame, 4 times oversampled by band-limited interpolation.
+
+What the comparison shows (`examples/link/11_waveforms.py`, 32 x 8 grids of 15 kHz unless
+stated):
+
+- The AFDM paper's check (Fig. 9a: 256 symbols, QPSK, three paths at 0, 1, 2 samples with Jakes
+  Doppler up to two chirp spacings, LMMSE, 300 frames): uncoded bit error rate at 20 dB OTFS
+  3.6e-4, AFDM 4.6e-4, OCDM 9.1e-4, OFDM 5.1e-3; at 25 dB OTFS and AFDM 0, OCDM 1.5e-4, OFDM
+  1.7e-3. As in the paper, OTFS and AFDM reach the channel's diversity and OFDM does not.
+- 500 km/h at 4 GHz (TDL-C 300 ns, Doppler 0.12 of a subcarrier), 16QAM rate 3/4, perfect
+  channel knowledge, 60 frames: with each waveform's usual receiver the one-tap OFDM receiver
+  floors (block error rate 0.10 at 30 dB) and DFT-s-OFDM with MMSE-FDE at 0.05, while OTFS and
+  AFDM with LMMSE reach 0 from 26 dB. With LMMSE for all, OFDM and DFT-s-OFDM do as well as
+  OTFS and AFDM (0.017 to 0.033 at 22 dB): with a code over the frame, the gain at this rate
+  comes from a receiver that handles the Doppler, which OTFS and AFDM need anyway.
+- The same with pilots, QPSK rate 1/2, 40 frames: pilots and guards take 12.5 % (OFDM), 50 %
+  (DFT-s-OFDM: a pilot symbol every second symbol at this Doppler), 28 % (OTFS) and 19 % (AFDM)
+  of the symbols. Estimation error at 26 dB: -11.6, -16.4, -21.7 and -19.9 dB; OFDM and
+  DFT-s-OFDM keep a block error floor (0.2) while OTFS and AFDM reach 0 from 18 dB.
+  Throughput at 22 dB: AFDM 0.80, OTFS 0.71, OFDM 0.64, DFT-s-OFDM 0.36 bit/s/Hz.
+- PAPR exceeded by 1 % of frames, QPSK: DFT-s-OFDM 7.3 dB, zero-tail 7.7 dB, OTFS 9.8 dB
+  (8 Doppler bins), OFDM and AFDM 10.4 dB; 64QAM: 8.4, 8.8, 10.1, 10.4, 10.4 dB.
+- Sub-THz, 140 GHz, 960 kHz subcarriers (30.7 MHz), TDL-D 10 ns at 3 km/h, channel from the
+  pilots, 16QAM rate 1/2, 40 frames: without phase noise all four reach 0 from 15 dB; with the
+  TR 38.808 phase noise models (BS transmitter, UE receiver) AFDM and OTFS stay at or near 0
+  from 15 to 20 dB (one failed frame of 40 at most), DFT-s-OFDM floors at 0.025 and one-tap
+  OFDM at 0.10 to 0.15 (its scattered pilots and the inter-carrier interference). The embedded
+  pilots see the phase noise's drift as Doppler.
+- Limits: one transmit stream (one or more receive antennas); frames are isolated (nothing
+  before or after them); critical sampling, so fractional delays leak over many samples (no
+  guard bands to smooth them), which bounds the embedded-pilot estimate near -15 dB on TDL-C at
+  500 km/h with data around the pilot; the estimator takes the noise variance as known; no
+  message-passing or turbo detectors yet. ``Impairments(phase_noise_f_lo=1e3)`` makes phase
+  noise 30 times faster to draw for frames this short (slower drift is a common phase over the
+  frame).
+- Speed (native): a 256-symbol frame's effective channel 9 ms, LMMSE 18 ms (then 0.1 ms per
+  SNR), path estimation 3 ms; 512 symbols 0.12 s, 1024 symbols 0.6 s. In the browser 2 to 4
+  times longer: the demo keeps frames at 256 symbols.
+
 ## Conventions
 - Grids are `(ports, subcarriers, symbols)`; subcarrier k sits at `(k - N_sc/2) * scs`.
 - FFTs are unitary: unit-energy resource elements and noise `n0` per time sample give
@@ -927,5 +1045,22 @@ propagation with 20 iterations) and checked against it.
   incremental redundancy).
 - The MIESM of Brueninghaus et al. (2005) and the normal approximation of Polyanskiy, Poor and
   Verdu (2010) above.
+
+- R. Hadani, S. Rakib, M. Tsatsanis, A. Monk, A. J. Goldsmith, A. F. Molisch, R. Calderbank,
+  "Orthogonal time frequency space modulation", IEEE WCNC 2017, doi:10.1109/WCNC.2017.7925924.
+- P. Raviteja, K. T. Phan, Y. Hong, E. Viterbo, "Interference cancellation and iterative
+  detection for orthogonal time frequency space modulation", IEEE Trans. Wireless Commun.
+  17(10), 2018, pp. 6501-6515, arXiv:1802.05242 (OTFS with rectangular pulses).
+- P. Raviteja, K. T. Phan, Y. Hong, "Embedded pilot-aided channel estimation for OTFS in
+  delay-Doppler channels", IEEE Trans. Veh. Technol. 68(5), 2019, pp. 4906-4917,
+  arXiv:1808.08360.
+- A. Bemani, N. Ksairi, M. Kountouris, "Affine frequency division multiplexing for next
+  generation wireless communications", IEEE Trans. Wireless Commun. 22(11), 2023,
+  arXiv:2204.12798 (AFDM, its prefix, parameters and embedded pilot; Fig. 9a is the check).
+- X. Ouyang, J. Zhao, "Orthogonal chirp division multiplexing", IEEE Trans. Commun. 64(9), 2016,
+  pp. 3946-3957, arXiv:1601.06576.
+- G. Berardinelli, F. M. L. Tavares, T. B. Sorensen, P. Mogensen, K. Pajukoski, "Zero-tail
+  DFT-spread-OFDM signals", IEEE Globecom Workshops 2013, pp. 229-234,
+  doi:10.1109/GLOCOMW.2013.6824991.
 
 See [link-changelog.md](link-changelog.md) for what each Link release added.
