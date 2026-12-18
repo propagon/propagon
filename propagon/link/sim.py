@@ -139,13 +139,13 @@ class CodedLinkResult:
     code_blocks: int
     base_graph: int
     carrier: Carrier
-    blocks: int                 # transport blocks per SNR
+    blocks: np.ndarray          # transport blocks simulated at each SNR
     seconds: float = 0.0
 
     def as_dict(self):
         out = {k: getattr(self, k) for k in ("tbs", "qm", "rate", "effective_rate", "G", "code_blocks",
-                                             "base_graph", "blocks", "seconds")}
-        for k in ("snr_db", "bler", "ber", "raw_ber", "throughput_mbps", "iterations"):
+                                             "base_graph", "seconds")}
+        for k in ("snr_db", "bler", "ber", "raw_ber", "throughput_mbps", "iterations", "blocks"):
             out[k] = np.asarray(getattr(self, k)).tolist()
         return out
 
@@ -153,7 +153,8 @@ class CodedLinkResult:
 def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db=(0, 2, 4, 6, 8, 10),
               channel=None, n_blocks: int = 10, domain: str = "freq", equalizer: str = "mmse",
               demapper: str = "maxlog", channel_factory=None, rng=None, normalize: bool = True,
-              tx_weights=None, max_iter: int = 20, algorithm: str = "bp", n_prb: int | None = None) -> CodedLinkResult:
+              tx_weights=None, max_iter: int = 20, algorithm: str = "bp", n_prb: int | None = None,
+              target_errors: int | None = None, batch: int | None = None) -> CodedLinkResult:
     """Simulate an LDPC-coded single-layer link (one transport block per slot): BLER per SNR.
 
     The MCS sets ``Qm`` and the target rate (TS 38.214 Table 5.1.3.1-``table``); all 14 symbols
@@ -161,7 +162,11 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
     TS 38.214 5.1.3.2 with 156 REs per PRB, and the DL-SCH chain of TS 38.212 7.2 (CRC,
     segmentation, LDPC, rate matching rv 0) carries it.  Perfect channel knowledge, as in
     :func:`run_uncoded`.  ``n_blocks`` transport blocks per SNR, each over its own channel
-    drop when ``channel_factory(rng)`` is given (else the same ``channel``, new noise).
+    drop when ``channel_factory(rng)`` is given (else the same ``channel``, new noise); every
+    SNR sees the same drops.  With ``target_errors`` an SNR point stops once it has that many
+    block errors (``blocks`` gives the slots each SNR ran).  Slots are simulated ``batch`` at a
+    time and all their code blocks decoded together (default: about two million LLRs a batch,
+    at most ``target_errors`` slots).
     """
     from .sch import mcs, sch_decode, sch_encode, sch_layout, transport_block_size
 
@@ -177,52 +182,67 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
     tbs = transport_block_size(qm, R, n_prb, n_symb=sym, n_dmrs_prb=0)
     lay = sch_layout(tbs, R, G, qm)
     snrs = np.atleast_1d(np.asarray(snr_db, float))
+    nb = max(1, int(n_blocks))
+    if batch is None:
+        batch = (1 << 21) // max(1, snrs.size * G)
+        if target_errors:
+            batch = min(batch, int(target_errors))
+    batch = max(1, min(nb, int(batch)))
     errs_tb = np.zeros(snrs.size)
     errs_b = np.zeros(snrs.size)
     raw = np.zeros(snrs.size)
     its = np.zeros(snrs.size)
-    for blk in range(max(1, int(n_blocks))):
-        ch = channel_factory(rng) if channel_factory is not None else channel
-        if ch is not None and ch.coeff.shape[2] > 1:
-            ch = single_port(ch, tx_weights)
-        if ch is None:
-            H = np.ones((sym, carrier.n_sc, 1, 1), complex)
-        else:
-            H = _ch.frequency_channel(ch, carrier, 1)
-            if normalize:
-                g = np.sqrt(np.mean(np.abs(H) ** 2) * H.shape[3])
-                H = H / g
-                ch = ch.copy()
-                ch.coeff = ch.coeff / g
-        tb = random_bits(tbs, rng)
+    blocks = np.zeros(snrs.size, int)
+    active = np.ones(snrs.size, bool)
+    lo = (carrier.n_sc - n_sc) // 2
+    done = 0
+    while done < nb and active.any():
+        act = np.flatnonzero(active)
+        m = min(batch, nb - done)
+        tb = random_bits(m * tbs, rng).reshape(m, tbs)
         cw = sch_encode(tb, R, G, qm)
-        x = modulate(cw, sch)
-        lo = (carrier.n_sc - n_sc) // 2
-        grid = np.zeros((1, carrier.n_sc, sym), complex)
-        grid[0, lo:lo + n_sc] = x.reshape(n_sc, sym, order="F")
-        if domain == "time":
-            tx = ofdm_modulate(grid, carrier)
-            rx = tx if ch is None else _ch.apply_channel_time(tx, ch, carrier.sample_rate)
-        else:
-            rx = _ch.apply_channel_freq(grid, H)
-        llrs = np.empty((snrs.size, G))
-        for i, s in enumerate(snrs):
-            n0 = float(_ch.snr_to_n0(s))
-            ry = _ch.awgn(rx, n0=n0, rng=rng)
-            y = ofdm_demodulate(ry, carrier, 1) if domain == "time" else ry
-            xh, var = equalize(y, H, n0, equalizer)
-            xh = xh[0, lo:lo + n_sc].reshape(-1, order="F")
-            var = var[0, lo:lo + n_sc].reshape(-1, order="F")
-            llrs[i] = demodulate(xh, sch, var, demapper)
-            raw[i] += np.sum((llrs[i] < 0) != cw)
+        llrs = np.empty((act.size, m, G))
+        for j in range(m):
+            ch = channel_factory(rng) if channel_factory is not None else channel
+            if ch is not None and ch.coeff.shape[2] > 1:
+                ch = single_port(ch, tx_weights)
+            if ch is None:
+                H = np.ones((sym, carrier.n_sc, 1, 1), complex)
+            else:
+                H = _ch.frequency_channel(ch, carrier, 1)
+                if normalize:
+                    g = np.sqrt(np.mean(np.abs(H) ** 2) * H.shape[3])
+                    H = H / g
+                    ch = ch.copy()
+                    ch.coeff = ch.coeff / g
+            grid = np.zeros((1, carrier.n_sc, sym), complex)
+            grid[0, lo:lo + n_sc] = modulate(cw[j], sch).reshape(n_sc, sym, order="F")
+            if domain == "time":
+                tx = ofdm_modulate(grid, carrier)
+                rx = tx if ch is None else _ch.apply_channel_time(tx, ch, carrier.sample_rate)
+            else:
+                rx = _ch.apply_channel_freq(grid, H)
+            for a, i in enumerate(act):
+                n0 = float(_ch.snr_to_n0(snrs[i]))
+                ry = _ch.awgn(rx, n0=n0, rng=rng)
+                y = ofdm_demodulate(ry, carrier, 1) if domain == "time" else ry
+                xh, var = equalize(y, H, n0, equalizer)
+                xh = xh[0, lo:lo + n_sc].reshape(-1, order="F")
+                var = var[0, lo:lo + n_sc].reshape(-1, order="F")
+                llrs[a, j] = demodulate(xh, sch, var, demapper)
+                raw[i] += np.sum((llrs[a, j] < 0) != cw[j])
         res = sch_decode(llrs, tbs, R, qm, max_iter=max_iter, algorithm=algorithm)
-        errs_tb += ~res.tb_ok
-        errs_b += np.sum(res.bits != tb, axis=1)
-        its += res.iterations.mean(axis=1)
-    nb = max(1, int(n_blocks))
-    bler = errs_tb / nb
+        errs_tb[act] += np.sum(~res.tb_ok, axis=1)
+        errs_b[act] += np.sum(res.bits != tb[None], axis=(1, 2))
+        its[act] += res.iterations.mean(axis=2).sum(axis=1)
+        blocks[act] += m
+        done += m
+        if target_errors:
+            active &= errs_tb < int(target_errors)
+    n_run = np.maximum(blocks, 1)
+    bler = errs_tb / n_run
     slot_s = 1e-3 / (carrier.scs_khz / 15)
-    return CodedLinkResult(snr_db=snrs, bler=bler, ber=errs_b / (nb * tbs), raw_ber=raw / (nb * G),
-                           throughput_mbps=tbs * (1 - bler) / slot_s / 1e6, iterations=its / nb, tbs=int(tbs),
+    return CodedLinkResult(snr_db=snrs, bler=bler, ber=errs_b / (n_run * tbs), raw_ber=raw / (n_run * G),
+                           throughput_mbps=tbs * (1 - bler) / slot_s / 1e6, iterations=its / n_run, tbs=int(tbs),
                            qm=int(qm), rate=float(R), effective_rate=tbs / G, G=int(G), code_blocks=lay.C,
-                           base_graph=lay.bg, carrier=carrier, blocks=nb, seconds=time.time() - t0)
+                           base_graph=lay.bg, carrier=carrier, blocks=blocks, seconds=time.time() - t0)

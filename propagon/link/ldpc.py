@@ -199,11 +199,17 @@ class LDPCResult(NamedTuple):
 def _check_update(Q, algorithm, alpha, beta):
     """Extrinsic check-to-variable messages of one layer; Q is (degree, Z, n)."""
     if algorithm == "bp":
-        # tanh rule; an exact zero becomes a tiny value so that the division stays defined
-        t = np.tanh(0.5 * Q)
-        t = np.where(t == 0.0, 1e-300, t)
-        ext = np.prod(t, axis=0) / t
-        return 2.0 * np.arctanh(np.clip(ext, -1.0 + 1e-16, 1.0 - 1e-16))
+        # tanh rule, in place; an exact zero becomes a tiny value so that the division stays
+        # defined, and 2 artanh(x) = ln((1 + x) / (1 - x))
+        t = np.multiply(Q, 0.5)
+        np.tanh(t, out=t)
+        t[t == 0.0] = 1e-300
+        np.divide(np.prod(t, axis=0), t, out=t)
+        np.clip(t, -1.0 + 1e-16, 1.0 - 1e-16, out=t)
+        num = 1.0 + t
+        np.subtract(1.0, t, out=t)
+        num /= t
+        return np.log(num, out=num)
     neg = np.signbit(Q)
     flip = neg ^ np.logical_xor.reduce(neg, axis=0)
     a = np.abs(Q)
@@ -221,6 +227,11 @@ def _check_update(Q, algorithm, alpha, beta):
     return np.where(flip, -mag, mag)
 
 
+#: Largest number of check-to-variable messages (edges x Z x blocks) decoded in one batch;
+#: bigger batches are split, which bounds the memory (about 8 bytes each) at no loss in speed.
+MAX_BATCH_MESSAGES = 1 << 22
+
+
 def ldpc_decode(llr, bg: int, Z: int, n_filler: int = 0, max_iter: int = 20, algorithm: str = "bp",
                 alpha: float = 0.75, beta: float = 0.5, early_stop: bool = True) -> LDPCResult:
     """Layered LDPC decoding of rate-recovered LLRs ``llr`` (..., N) of ``d``.
@@ -228,8 +239,8 @@ def ldpc_decode(llr, bg: int, Z: int, n_filler: int = 0, max_iter: int = 20, alg
     ``algorithm``: ``"bp"`` exact sum-product (tanh rule, default), ``"nms"`` normalised
     min-sum (factor ``alpha``), ``"oms"`` offset min-sum (``beta``) or ``"ms"`` plain min-sum.
     Rows whose parity bits were never transmitted are skipped (they cannot change the
-    result).  A block stops when all its parity checks hold (``early_stop``); all blocks run
-    in one batch.
+    result).  A block stops when all its parity checks hold (``early_stop``).  Blocks are
+    decoded together, in batches of at most :data:`MAX_BATCH_MESSAGES` messages.
     """
     if algorithm not in ("bp", "nms", "oms", "ms"):
         raise ValueError("algorithm must be 'bp', 'nms', 'oms' or 'ms'")
@@ -239,6 +250,19 @@ def ldpc_decode(llr, bg: int, Z: int, n_filler: int = 0, max_iter: int = 20, alg
         raise ValueError(f"expected N = {g.N} LLRs per block, got {y.shape[-1]}")
     lead = y.shape[:-1]
     y = y.reshape(-1, g.N)
+    step = max(1, MAX_BATCH_MESSAGES // (int(g.row_ptr[-1]) * Z))
+    parts = [_decode_batch(y[i:i + step], g, Z, n_filler, max_iter, algorithm, alpha, beta, early_stop)
+             for i in range(0, max(y.shape[0], 1), step)]
+    out = np.concatenate([p[0] for p in parts], axis=0)
+    iters = np.concatenate([p[1] for p in parts])
+    conv = np.concatenate([p[2] for p in parts])
+    bits = (out < 0).astype(np.int8)
+    return LDPCResult(bits.reshape(lead + (g.K,)), out.astype(np.float32).reshape(lead + (g.K,)),
+                      iters.reshape(lead), conv.reshape(lead))
+
+
+def _decode_batch(y, g, Z, n_filler, max_iter, algorithm, alpha, beta, early_stop):
+    """Decode one batch ``y`` (n, N): a-posteriori LLRs (n, K), iterations (n,), converged (n,)."""
     n = y.shape[0]
     dtype = np.float64 if algorithm == "bp" else np.float32
     L = np.zeros((g.cols * Z, n), dtype)           # batch last: gathers copy whole rows
@@ -280,10 +304,7 @@ def ldpc_decode(llr, bg: int, Z: int, n_filler: int = 0, max_iter: int = 20, alg
             active, L, R = active[keep], L[:, keep], R[:, :, keep]
             if active.size == 0:
                 break
-    out = out.T
-    bits = (out < 0).astype(np.int8)
-    return LDPCResult(bits.reshape(lead + (g.K,)), out.astype(np.float32).reshape(lead + (g.K,)),
-                      iters.reshape(lead), conv.reshape(lead))
+    return out.T, iters, conv
 
 
 # --- rate matching ---------------------------------------------------------------------------

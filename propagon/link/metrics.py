@@ -134,5 +134,7 @@ def bler_normal_approx(k: int, n: int, snr_db) -> np.ndarray:
     of a few hundred to a few thousand bits sit within about 0.5 to 1.5 dB of it.
     """
     c, v = _bi_awgn_density(10.0 ** (np.asarray(snr_db, float) / 10.0))
-    arg = (n * c - k + 0.5 * math.log2(n)) / np.sqrt(n * v)
+    num = n * c - k + 0.5 * math.log2(n)
+    sd = np.sqrt(n * v)                    # tends to 0 at very low SNR: the bound is then 1
+    arg = np.divide(num, sd, out=np.where(num >= 0, np.inf, -np.inf), where=sd > 0)
     return _q(arg).reshape(np.shape(snr_db))

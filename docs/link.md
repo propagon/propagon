@@ -43,7 +43,8 @@ d = L.dci_encode(L.random_bits(40, rng=3), E=216, rnti=0x4601)        # polar, C
 llr = L.demodulate(L.awgn(L.modulate(d, "qpsk"), n0=n0, rng=4), "qpsk", n0)
 bits, ok = L.dci_decode(llr, A=40, rnti=0x4601, list_size=8)          # CA-SCL
 u = L.uci_encode(L.random_bits(100, rng=5), E=400)  # 1-11 bits: block codes; 12+: polar
-r = L.run_coded(L.Carrier(bandwidth_mhz=20, scs_khz=30), 15, "qam64", [6, 8, 10])  # BLER, Mbit/s
+r = L.run_coded(L.Carrier(bandwidth_mhz=20, scs_khz=30), 15, "qam64", [6, 8, 10],
+                target_errors=10, n_blocks=100)      # BLER, Mbit/s; an SNR stops after 10 errors
 ```
 
 - CRC: `crc_attach`, `crc_check`, `crc_parity` for CRC24A/B/C, CRC16, CRC11, CRC6.
@@ -61,6 +62,14 @@ r = L.run_coded(L.Carrier(bandwidth_mhz=20, scs_khz=30), 15, "qam64", [6, 8, 10]
   `sch_layout`, `sch_encode`, `sch_decode`.
 - References: `bi_awgn_capacity` and `bler_normal_approx` (finite-length normal approximation
   of Polyanskiy, Poor and Verdu) to judge any coded BLER curve.
+- Link: `run_coded` simulates slots in batches and decodes all their code blocks together;
+  `target_errors` ends an SNR point once it has that many block errors.
+- Checks: CRCs equal long division and the catalogue check values; every lifting size of both
+  base graphs gives codewords; the layered decoder equals a per-check reference; LDPC and
+  CA-SCL BLER sit within 1.3 to 1.5 dB of the normal approximation and never beat it; SC
+  decoding (list size 1) follows density evolution with the Gaussian approximation for
+  punctured, shortened and repeated polar codes; the frozen-subtree shortcut of the list
+  decoder equals bit-by-bit decoding; all 10,170 transport block sizes segment cleanly.
 
 Decoding is vectorised over code blocks (and list paths); filler bits are known zeros. A code
 block whose systematic bits were never observed (redundancy version 1 or 2 alone) counts as an

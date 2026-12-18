@@ -36,6 +36,8 @@ Link 2.0 (MIMO and adaptation) and Link 3.0 (6G physical layer).
   CRC24A / CRC16, CB CRC24B, E_r split, HARQ soft buffer).
 - `run_coded`: LDPC-coded link over any Propagon channel (MCS, TBS, DL-SCH chain, OFDM,
   equaliser, demapper): BLER, decoded BER, raw BER, throughput, LDPC iterations versus SNR.
+  Slots run in batches whose code blocks are decoded together; `target_errors` ends an SNR
+  point early. `ldpc_decode` splits very large batches (`MAX_BATCH_MESSAGES`) to bound memory.
 - `bler`, `bi_awgn_capacity`, `bler_normal_approx` (finite-length normal approximation).
 - Checks (`tests/test_link_coding.py`): CRCs; base graph sizes (316 and 197 entries) and 51
   lifting sizes; encoder output is a codeword for every lifting size of both graphs and for the
@@ -46,7 +48,9 @@ Link 2.0 (MIMO and adaptation) and Link 3.0 (6G physical layer).
   bit-by-bit SCL (min-sum and exact), DCI and UCI round trips, wrong RNTI rejected, DCI CA-SCL
   BLER within 1.5 dB of the normal approximation; small block patterns of Tables 5.3.3.1-1 and
   5.3.3.2-1, RM(1,5) minimum distance 16; MCS values, TBS; multi-block DL-SCH with LBRM, HARQ
-  combining; coded AWGN link.
+  combining; SC decoding of punctured, shortened and repeated polar codes follows density
+  evolution with the Gaussian approximation; split decoder batches equal one batch; coded AWGN
+  link with early-stopped SNR points.
 - Example `examples/link/02_coding.py`.
 
 ## Link 0.1.0 - Modulation and OFDM (Link 1.0, module 1)

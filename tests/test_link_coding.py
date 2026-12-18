@@ -1,4 +1,5 @@
 """Propagon Link module 2: channel coding (TS 38.212) and MCS/TBS (TS 38.214)."""
+import math
 from fractions import Fraction
 
 import numpy as np
@@ -311,6 +312,54 @@ def test_polar_noiseless_round_trip():
         assert np.array_equal(cands[:, 0], c)
 
 
+def _ga_phi(x):
+    """Chung's approximation of phi(x) = 1 - E[tanh(u/2)], u ~ N(x, 2x)."""
+    x = np.asarray(x, float)
+    out = np.ones_like(x)
+    a = (x > 0) & (x < 10)
+    out[a] = np.exp(-0.4527 * x[a] ** 0.86 + 0.0218)
+    b = x >= 10
+    out[b] = np.sqrt(np.pi / x[b]) * np.exp(-x[b] / 4) * (1 - 10 / (7 * x[b]))
+    return out
+
+
+def _ga_sc_bler(code, snr_db):
+    """SC block error rate by density evolution with the Gaussian approximation (independent of
+    the decoder): LLR means through the f / g recursion, then 1 - prod(1 - Q(sqrt(m / 2)))."""
+    grid = np.logspace(-6, 3.5, 20000)
+    pg = _ga_phi(grid)
+    m = 4 * 10 ** (snr_db / 10) * np.bincount(code.output, minlength=code.N).astype(float)
+    m[code.known] = 1e4                                   # shortened: known bits
+
+    def rec(m):
+        if m.size == 1:
+            return m
+        a, b = m[:m.size // 2], m[m.size // 2:]
+        y = np.clip(1 - (1 - _ga_phi(a)) * (1 - _ga_phi(b)), pg[-1], 1.0)
+        return np.concatenate([rec(np.interp(-y, -pg, grid)), rec(a + b)])
+
+    mu = rec(m)[code.info]
+    pe = np.array([0.5 * math.erfc(math.sqrt(v / 2) / math.sqrt(2)) for v in mu])
+    return 1 - np.prod(1 - pe)
+
+
+@pytest.mark.parametrize("K,E,mode", [(64, 432, "puncturing"), (84, 108, "shortening"), (51, 134, "repetition")])
+def test_sc_decoding_matches_density_evolution(K, E, mode):
+    """List size 1 is SC decoding; its BLER follows the Gaussian-approximation analysis."""
+    rng = np.random.default_rng(23)
+    code = polar_code(K, E, n_max=9)
+    assert code.rate_matching == mode
+    lo, hi = -12.0, 8.0                                  # bisection for GA BLER = 0.3
+    for _ in range(14):
+        s = 0.5 * (lo + hi)
+        lo, hi = (s, hi) if _ga_sc_bler(code, s) > 0.3 else (lo, s)
+    c = rng.integers(0, 2, (800, K)).astype(np.int8)
+    f = polar_rate_match(polar_encode(c, code), code)
+    cands, _ = polar_decode(polar_rate_recover(_bpsk_llr(f, s, rng), code), code, list_size=1)
+    sim = np.mean(np.any(cands[:, 0] != c, axis=1))
+    assert abs(sim - 0.3) < 0.12, (sim, s)
+
+
 # --- DCI and UCI -----------------------------------------------------------------------------
 def test_dci_round_trip_and_rnti():
     rng = np.random.default_rng(9)
@@ -427,3 +476,38 @@ def test_run_coded_awgn():
     assert r.bler[0] == 1.0 and r.bler[1] == 0.0 and r.ber[1] == 0.0
     assert r.qm == 2 and r.code_blocks >= 1
     assert abs(r.throughput_mbps[1] - r.tbs / 1e-3 / 1e6) < 1e-9
+
+
+def test_ldpc_decode_splits_large_batches_exactly(monkeypatch):
+    import propagon.link.ldpc as ldpc_mod
+    rng = np.random.default_rng(24)
+    s = ldpc_segmentation(500, 2)
+    Z, K, nf = s["Z"], s["K"], s["n_filler"]
+    c = rng.integers(0, 2, (12, K)).astype(np.int8)
+    c[:, K - nf:] = 0
+    f = ldpc_rate_match(ldpc_encode(c, 2, Z), 1000, 0, 2, 2, Z, nf)
+    llr = ldpc_rate_recover(_bpsk_llr(f, -1.0, rng), 0, 2, 2, Z, nf).reshape(3, 4, -1)
+    whole = ldpc_decode(llr, 2, Z, nf)
+    monkeypatch.setattr(ldpc_mod, "MAX_BATCH_MESSAGES", 1)        # one block per batch
+    split = ldpc_decode(llr, 2, Z, nf)
+    assert split.bits.shape == (3, 4, K) and split.iterations.shape == (3, 4)
+    for a, b in zip(whole, split, strict=True):
+        assert np.array_equal(a, b)
+
+
+def test_run_coded_target_errors_and_batches():
+    car = Carrier(bandwidth_mhz=5, scs_khz=15)
+    r = run_coded(car, 2, "qam64", snr_db=[-12.0, 10.0], n_blocks=6, rng=2, target_errors=2, batch=2)
+    assert r.blocks.tolist() == [2, 6] and r.bler.tolist() == [1.0, 0.0]
+    one = run_coded(car, 2, "qam64", snr_db=[10.0], n_blocks=5, rng=3, batch=1)
+    assert one.blocks.tolist() == [5] and one.bler[0] == 0.0
+    assert r.as_dict()["blocks"] == [2, 6]
+
+
+def test_normal_approximation_at_very_low_snr():
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        p = bler_normal_approx(40, 432, np.array([-60.0, -30.0]))
+    assert np.all(p == 1.0)

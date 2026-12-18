@@ -45,6 +45,7 @@ from .channel import (  # noqa: F401
                          time_taps,
 )
 from .control import (  # noqa: F401
+                         dci_code,
                          dci_decode,
                          dci_encode,
                          resolve_placeholders,
