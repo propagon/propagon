@@ -6,6 +6,33 @@ so its releases do not change the channel model's version. Link 1.0 is the NR ph
 five modules (modulation and OFDM, coding, reference signals, receivers, validation), then
 Link 2.0 (MIMO and adaptation; its modules ship as Link 1.x) and Link 3.0 (6G physical layer).
 
+## Link 1.3.0 - Link adaptation and HARQ (Link 2.0 module 3)
+- `adaptation` module (`propagon.link.adaptation`): `cqi_table`, `cqi_bler_target`,
+  `subband_cqi_code` / `subband_cqi_offset` (TS 38.214 V19.5.0 Tables 5.2.2.1-1 to -5),
+  `ReferenceResource` / `reference_resource` (5.2.2.5), `effective_code_rate`, `cqi_tbs`;
+  `bicm_mi` / `bicm_mi_inverse` (BICM mutual information of pi/2-BPSK to 1024QAM),
+  `effective_sinr` (MIESM), `post_mmse_sinr`; `awgn_bler`, `calibrate_awgn`, `crossing`,
+  `awgn_reference`, `awgn_threshold`, `bler_normal`, `normal_threshold`, `cqi_thresholds`,
+  `mcs_thresholds`; `select_cqi`, `csi_feedback` / `CSIFeedback` (RI, PMI, wideband and
+  sub-band CQI), `cqi_snr`, `select_mcs`, `sinr_mcs`, `OuterLoop` (OLLA); `rv_sequence`,
+  `pdsch_processing_symbols` (N1), `min_k1`, `HARQConfig` (processes, transmissions, chase or
+  incremental redundancy, K1, gNB delay); `run_adaptive` / `AdaptiveResult` (closed loop with
+  periodic delayed CSI, scheduling, HARQ processes and soft buffers, outer loop, perfect-CSI
+  reference).
+- AWGN reference curves of all 47 (modulation, code rate) entries of the PDSCH MCS and CQI
+  tables on the 52-PRB CSI reference resource (`tools/calibrate_awgn.py` ->
+  `data/link_awgn.json`).
+- Tables extracted from the 3GPP Word files (TS 38.214, 38.212, 38.213, 38.331) by
+  `tools/extract_adaptation_tables.py` into `data/link_adaptation.json`.
+- `conformance.run_harq` reports `bler_after` (block errors left after each transmission);
+  `rv_sequence=(0, 0, 0, 0)` gives chase combining.
+- `frequency_channel` computes each channel snapshot once per call (multi-slot runs are faster;
+  results unchanged).
+- `examples/link/08_link_adaptation.py`: CQI thresholds, one AWGN curve against the normal
+  approximation, a CSI report, the closed loop at 3, 30 and 60 km/h without the outer loop and
+  with it at 10 % and 30 % targets, chase against incremental redundancy.
+- Checks: 17 tests in `tests/test_link_adaptation.py`.
+
 ## Link 1.2.0 - Beam management (Link 2.0 module 2)
 - `ssb` module: `pss`, `sss`, `pbch_dmrs` (TS 38.211 V19.5.0 7.4.2, 7.4.1.4), `ssb_resources`
   and `ssb_grid` (Table 7.4.3.1-1, PSS-to-SSS EPRE ratio of TS 38.213 4.1), `pbch_scrambling`

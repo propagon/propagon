@@ -307,7 +307,7 @@ pg.export_ns3_qd(paths, "ns3", scenario="street")      # traces for the ns-3 QdC
 pg.export_ns3_qd(channels, "ns3", scenario="umi")      # 3GPP drops (omni arrays) too
 ```
 
-## Propagon Link: link-level simulator (Link 1.2)
+## Propagon Link: link-level simulator (Link 1.3)
 `propagon.link` turns Propagon channels into bit and block error rates. It has its own version
 line (`propagon.link.__version__`, changelog in [docs/link-changelog.md](docs/link-changelog.md)).
 Module 1 covers NR modulation and OFDM: numerologies and CP lengths of TS 38.211, N_RB of
@@ -331,7 +331,11 @@ links with up to eight layers on two codewords. Link 1.2 adds beam management: t
 block with its BCH (TS 38.211, 38.212, 38.331), the candidate positions of TS 38.213, cell
 search with detection rates, SSB and CSI-RS beam sweeps (P1, P2, P3) with L1-RSRP reports
 (TS 38.214, 38.133), hybrid beamforming (OMP, swept beams, sub-connected arrays, quantised
-phase shifters) and near-field beam focusing with the polar-domain codebook.
+phase shifters) and near-field beam focusing with the polar-domain codebook. Link 1.3 adds
+link adaptation and HARQ: the CQI tables and CSI reference resource of TS 38.214, AWGN
+reference curves of every MCS and CQI entry, MIESM, CSI reports with rank, PMI and wideband
+and sub-band CQI, MCS selection with an outer loop, HARQ with chase or incremental-redundancy
+combining and a slot-by-slot closed loop with delayed CSI over any Propagon channel.
 
 ```python
 from propagon import cdl

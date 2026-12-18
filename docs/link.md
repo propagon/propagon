@@ -486,6 +486,106 @@ and near-field beamforming on top.
   against the exhaustive search, hybrid precoding against SVD, near-field focusing and the
   polar codebook).
 
+## Link adaptation and HARQ (Link 2.0 module 3, Link 1.3)
+
+```python
+import numpy as np
+from propagon import AntennaArray
+from propagon import link as L
+from propagon.cdl import CDL
+from propagon.link import adaptation as A
+
+# CQI tables, AWGN thresholds, MCS selection
+A.cqi_table("table1")[15]                     # (15, 6, Fraction(237, 256), 5.5547): rate 948/1024
+A.cqi_thresholds("table1")                    # SNR (dB) for 10 % BLER of each CQI
+A.mcs_thresholds("qam256")                    # {MCS: SNR (dB)}
+A.select_cqi(sinr_db, "table1")               # MIESM over all REs and layers
+A.select_mcs(11, "table1", offset_db=1.0)     # CQI 11, outer-loop back-off 1 dB
+
+# a CSI report (RI, PMI, wideband and sub-band CQI) from H (n_prb, n_rx, ports)
+fb = A.csi_feedback(H, n0, L.CSIConfig(codebook="type1"), "table1", subband_size=4)
+print(fb.rank, fb.cqi, fb.subband_codes, fb.pmi.bits)
+
+# the closed loop: CSI every 10 slots, MCS from the CQI with OLLA, 16 HARQ processes (IR)
+car = L.Carrier(scs_khz=30, n_rb=24)
+tx = AntennaArray(rows=1, cols=2, polarization="X", element="3gpp")       # 4 ports
+rx = AntennaArray(rows=1, cols=1, polarization="X")
+ch = CDL.from_3gpp("C", 300e-9).channel(3.5e9, tx_array=tx, rx_array=rx, speed=60 / 3.6,
+                                        times=np.arange(211) * 0.5e-3, rng=1)
+csi = L.CSIConfig(codebook="type1", port_order=tuple(int(x) for x in L.port_order(tx)))
+r = A.run_adaptive(car, ch, snr_db=15.0, n_slots=200, csi=csi, genie=True,
+                   harq=A.HARQConfig(combining="ir"), olla=A.OuterLoop(step_db=0.5))
+print(r.throughput_mbps, r.bler_first, r.residual_bler, r.genie_mbps, r.trace["mcs"])
+```
+
+Link 1.3 closes the loop between the UE's channel state reports and the gNB's choice of rank,
+precoder and modulation and coding, with HARQ retransmissions.
+
+- Tables (`tools/extract_adaptation_tables.py` -> `data/link_adaptation.json`): the four CQI
+  tables of TS 38.214 V19.5.0 (Tables 5.2.2.1-2 to -5) with the block error target each one
+  guarantees (0.1, or 0.00001 for table 3), the sub-band differential CQI of Table 5.2.2.1-1,
+  the CSI reference resource of 5.2.2.5 (2 control symbols, 12 PDSCH and DM-RS symbols with
+  no PDSCH on the DM-RS symbols, rv 0, PRB bundling 2; n_CSI_ref = 4 x 2^mu slots for periodic
+  reports), the redundancy versions of Table 5.1.2.1-2, the PDSCH processing time N1 of Tables
+  5.3-1 and 5.3-2, the DCI 1_1 field widths of TS 38.212 V19.4.0 7.3.1.2.2 (MCS 5 bits, HARQ
+  process 4 bits), the K1 values of DCI 1_0 (TS 38.213 V19.5.0 9.2.3), and the report
+  periodicities and dl-DataToUL-ACK range of TS 38.331 V19.4.0.
+- AWGN reference curves (`data/link_awgn.json`, `tools/calibrate_awgn.py`): the block error
+  rate of every (modulation, code rate) of the four PDSCH MCS tables and the four CQI tables
+  (47 entries) on the CSI reference resource with 52 PRBs (5616 REs per layer), simulated with
+  this package (DL-SCH of TS 38.212, max-log demapping, layered BP with 20 iterations; at
+  least 100 errors or 400 blocks per point, 0.1 dB steps) and the SNR where each crosses 10 %.
+  The thresholds sit 0.5 to 1.9 dB above the BICM limit (where the mutual information per coded
+  bit equals the code rate); low-rate QPSK is furthest, as rate matching repeats the mother
+  code there. A rate between the simulated ones takes the gap to the BICM limit interpolated
+  over the rate; other error targets add the offset of the normal approximation
+  (`bler_normal`: per code block Q((E I - K' + log2(E)/2) / sqrt(E V)) with the BICM mutual
+  information I and information-density variance V per bit), which runs 0.5 to 1.2 dB left
+  of the simulated curves.
+- BICM and MIESM: `bicm_mi(snr_db, qm)` is the mutual information per coded bit of the NR
+  constellations with Gray labelling and exact LLRs (Gauss-Hermite quadrature per axis);
+  `effective_sinr` maps a set of SINRs (all REs and layers of a codeword) to the AWGN SNR with
+  the same mean mutual information per bit, with the CQI's or MCS's own modulation.
+- CQI (`select_cqi`): the highest index whose effective SINR reaches its AWGN threshold at the
+  table's target. `csi_feedback` tries every rank up to the codebook's, ports', antennas' and
+  one codeword's limit (4), takes the PMI of the `CSIConfig` for it (Link 1.1), the post-MMSE
+  SINR of each layer and PRB, and keeps the rank with the most bits per RE (CQI efficiency x
+  rank; or the PMI's capacity with `rank_metric="capacity"`); sub-band CQIs come with their
+  2-bit offsets. `cqi_tbs` gives the TBS a CQI stands for on the reference resource (the TBS
+  with the effective code rate closest to the CQI's, the smaller on a tie).
+- MCS (`select_mcs`): the gNB reads the middle of the CQI's SNR interval, subtracts the
+  outer-loop offset and takes the highest MCS whose threshold fits. `OuterLoop` (OLLA, after
+  Nakamura et al.) raises the offset by `step_db` on a NACK of a first transmission and lowers
+  it by step x target / (1 - target) on an ACK, so the first-transmission BLER settles at the
+  target.
+- HARQ (`HARQConfig`): up to 16 processes (32 with the extended DCI field), 4 transmissions,
+  incremental redundancy (rv 0, 2, 3, 1) or chase combining (rv 0, soft bits added). K1 is the
+  smallest offset that meets N1 for the UE capability (`min_k1`: 2 slots at 30 kHz with the
+  PUCCH at symbol 12); the gNB acts on a HARQ-ACK or CSI report `gnb_delay` slots later (2 by
+  default, a Propagon assumption: the specifications leave it to the implementation), so the
+  round trip is 4 slots and a report is used 4 x 2^mu + 2 slots after its measurement.
+- Closed loop (`run_adaptive`): slot by slot over one channel realisation (normalised once over
+  the run): periodic CSI (`csi_period`, a CSI-ReportPeriodicityAndOffset value), delayed
+  reports, retransmissions first, new blocks with the latest RI, PMI and MCS, the full PDSCH
+  chain of `run_coded` (default allocation = the CSI reference resource), the soft buffer of
+  each process, and the outer loop. The trace has the MCS, rank, CQI in use, its age, the
+  outer-loop offset, ACK/NACK, redundancy version and the true effective SINR of every slot;
+  `genie=True` adds the MCS perfect CSI of that slot would pick. Random numbers are drawn per
+  slot, so settings can be compared on the same channel and noise.
+- What it shows (example 8; CDL-C 300 ns, 4 x 2, 24 PRBs, 15 dB, 200 slots, CSI 5 ms old): at
+  3 km/h the loop with the outer loop at 10 % gets 37.7 Mbit/s, 97 % of the 38.7 Mbit/s that
+  perfect CSI of every slot would allow (estimated from the MCS each slot's own channel
+  supports, at 10 % errors). At 30 and 60 km/h the old CQI misses the fading and 44 to 46 %
+  of first transmissions fail without the outer loop. At 30 km/h the outer loop at 10 % gains
+  6 % throughput; at 60 km/h it costs 7 % and a 30 % target does best, because incremental
+  redundancy recovers almost every failed block with one retransmission: the throughput-best
+  error target rises with the Doppler, while a low target keeps latency down. On AWGN the
+  outer loop holds 10 % but loses a little against the static MCS, as it keeps probing the
+  next MCS. On TDL-C at 10 dB a 64QAM rate-0.85 block is decoded after two transmissions 98 %
+  of the time with incremental redundancy; with chase combining 43 % are still wrong after
+  three (`conformance.run_harq(rv_sequence=(0, 0, 0, 0))` gives the errors left after each
+  transmission).
+
 ## Conventions
 - Grids are `(ports, subcarriers, symbols)`; subcarrier k sits at `(k - N_sc/2) * scs`.
 - FFTs are unitary: unit-energy resource elements and noise `n0` per time sample give
@@ -541,5 +641,19 @@ and near-field beamforming on top.
   (max-log LLRs from a candidate list).
 - Y. Polyanskiy, H. V. Poor, S. Verdu, "Channel coding rate in the finite blocklength regime",
   IEEE Trans. Inf. Theory 56(5), 2010 (normal approximation).
+
+- 3GPP TS 38.214 V19.5.0 Tables 5.2.2.1-1 to -5 (CQI), 5.1.2.1-2 (redundancy version), 5.3-1,
+  5.3-2 (N1) and Clauses 5.2.2.1, 5.2.2.5 (CSI reference resource), 5.3 (processing time);
+  TS 38.212 V19.4.0 Clause 7.3.1.2.2 (DCI format 1_1); TS 38.213 V19.5.0 Clause 9.2.3 (K1);
+  TS 38.331 V19.4.0 CSI-ReportPeriodicityAndOffset and dl-DataToUL-ACK. Tables in
+  `propagon/link/data/link_adaptation.json` (`tools/extract_adaptation_tables.py`); AWGN
+  curves in `propagon/link/data/link_awgn.json` (`tools/calibrate_awgn.py`).
+- G. Caire, G. Taricco, E. Biglieri, "Bit-interleaved coded modulation", IEEE Trans. Inf.
+  Theory 44(3), 1998 (BICM mutual information).
+- K. Brueninghaus, D. Astely, T. Salzer, S. Visuri, A. Alexiou, S. Karger, G.-A. Seraji, "Link
+  performance models for system level simulations of broadband radio access systems", IEEE
+  PIMRC 2005 (MIESM).
+- M. Nakamura, Y. Awad, S. Vadgama, "Adaptive control of link adaptation for high speed
+  downlink packet access (HSDPA) in W-CDMA", WPMC 2002 (outer-loop link adaptation).
 
 See [link-changelog.md](link-changelog.md) for what each Link release added.
