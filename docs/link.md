@@ -652,10 +652,11 @@ converters and clocks, the 3GPP models of each and the limits the specifications
   phase rotation removed, so the SNR still means what it says. `dpd=True` adds a
   memory-polynomial predistorter (odd orders to 7, 3 taps) fitted on the signal by indirect
   learning towards the PA's mean gain, limited to the PA's input range, keeping the best of
-  three rounds. `aclr` measures ACLR as TS 38.104 6.6.3 (BS: BW_Config filters at +-BW_Channel
-  and +-2 BW_Channel, 45 dB in FR1, 28 / 26 / 24 dB OTA in FR2) or TS 38.101-1 6.5.2.4.1 (UE).
+  three rounds. `aclr` measures ACLR as TS 38.104 6.6.3 and, over the air in FR2, 9.7.3
+  (BS: BW_Config filters at +-BW_Channel and +-2 BW_Channel, 45 dB in FR1, 28 / 26 / 24 dB in
+  FR2) or TS 38.101-1 6.5.2.4.1 (UE).
 - What it shows (example 9, 256QAM, EVM and ACLR as the specifications measure them): the
-  2.1 GHz GaN PA on a 20 MHz carrier stays under the 45 dB ACLR limit at every back-off up to
+  2.1 GHz GaN PA on a 20 MHz carrier misses the 45 dB ACLR limit at every back-off up to
   14 dB without predistortion (43.4 dB at 14 dB) and meets it from 12 dB with it (56 dB, EVM
   0.4 %); the GaAs one from 10 dB with it. The 28 GHz PAs on 100 MHz at 120 kHz meet the 28 dB
   FR2 limit and the 8 % 64QAM EVM from 8 dB (GaN) or 10 dB (CMOS) back-off without
