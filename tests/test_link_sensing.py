@@ -251,3 +251,26 @@ def test_run_sensing():
         assert r.bits == r.waveform.n * 4
     res = S.run_sensing(wfs, tg[:1], [0.0], FC, "qpsk", 1, "cyclic", 2, rng=1)
     assert res["AFDM"].processing == "skipped" and res["OFDM"].pd[0, 0] == 1.0
+
+
+def test_likelihood_ratio_validation_removes_sidelobe_detections():
+    # one target detected twice (its peak and a cell beside it): both refine onto the same echo,
+    # the joint fit splits the amplitude, and the test keeps only one of them
+    w = W.OFDM(64, 16, 120e3)
+    s = _frame(w, "qpsk", 3)
+    t = S.RadarTarget(50.0, 10.0, 0.0, 0.0, 0.3)
+    y = S.radar_echo(w, s, S.radar_paths([t], FC), 1.0, rng=4)
+    rd = S.range_doppler(w, s, y, "matched", 1.0, fc=FC)
+    k, l_ = S.detect_targets(rd, 1e-5)[0]
+    cells = [(k, l_), (k, l_ + 1)]
+    assert len(S.estimate_targets(w, s, y, rd, cells, FC, 1.0)) == 2
+    est = S.estimate_targets(w, s, y, rd, cells, FC, 1.0, p_fa=1e-5)
+    assert len(est) == 1 and est[0].range == pytest.approx(50.0, abs=1.0)
+    assert est[0].snr_db == pytest.approx(0.0, abs=0.5)
+    # weak targets beside a strong one stay; the data sidelobes' detections do not (20 frames)
+    tg = [S.RadarTarget(42.0, -15.0, 20.0, -8.0), S.RadarTarget(70.0, 8.0, -10.0, -14.0),
+          S.RadarTarget(160.0, 30.0, 35.0, -16.0)]
+    res = S.run_sensing([W.OFDM(256, 32, 120e3), W.AFDM(256, 32, 120e3)], tg, None, FC, "qpsk", 4, "matched", 20,
+                        rng=5)
+    for r in res.values():
+        assert np.all(r.pd[0] == 1.0) and r.false_alarms[0] <= 0.15

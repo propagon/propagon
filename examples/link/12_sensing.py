@@ -14,7 +14,7 @@ Propagon Link's 6G waveforms, at 28 GHz with 120 kHz subcarriers.
 6. A TR 38.901 ISAC channel (UMi, a TRP sensing a car): static background 20 to 35 dB above
    the car, removed with the known frame, then detection, over eight random drops.
 
-Run: python examples/link/12_sensing.py   (about half a minute)
+Run: python examples/link/12_sensing.py   (about 10 seconds)
 """
 import numpy as np
 
@@ -63,7 +63,7 @@ for t, c in zip(targets, crb):
           f"+-{c[2]:.2f} deg")
 for proc in S.PROCESSING:
     rd = S.range_doppler(w, s, y, proc, 1.0, fc=FC, max_range=300.0)
-    est = S.estimate_targets(w, s, y, rd, S.detect_targets(rd, 1e-6), FC, 1.0)
+    est = S.estimate_targets(w, s, y, rd, S.detect_targets(rd, 1e-6), FC, 1.0, p_fa=1e-6)
     print(f"  {proc:10s} peak {rd.snr_db.max():5.1f} dB: " +
           "; ".join(f"{e.range:.2f} m {e.velocity:.2f} m/s {e.angle:.2f} deg" for e in sorted(est, key=lambda e: e.range)))
 print("  The estimates agree: the refinement fits the received samples, the processing only finds the cells.")
@@ -104,7 +104,7 @@ for seed in range(1, 9):
     y = S.radar_echo(w, s, p, 1.0, rng=seed)
     yc, _ = S.remove_static(w, s, y, max_range=400.0)
     rd = S.range_doppler(w, s, yc, "matched", 1.0, fc=FC, max_range=400.0)
-    est = S.estimate_targets(w, s, yc, rd, S.detect_targets(rd, 1e-6), FC, 1.0)
+    est = S.estimate_targets(w, s, yc, rd, S.detect_targets(rd, 1e-6), FC, 1.0, p_fa=1e-6)
     g = np.abs(p.gain[0]) ** 2
     i = np.flatnonzero(comp == 0)[np.argmax(g[comp == 0])]
     found = ", ".join(f"{e.range:.1f} m {e.velocity:.1f} m/s" for e in est) or "nothing"

@@ -26,8 +26,10 @@ it) and Link 3.0 (6G physical layer).
   one or several receive antennas; `cfar_factor`, `os_cfar_factor`) and `detect_targets`
   (local maxima, strongest first). `estimate_targets`: Gauss-Newton maximum likelihood on the
   received samples (delay, Doppler and, with a uniform linear array, angle), targets refined
-  in turn with the others subtracted, amplitudes fitted jointly. `sensing_crb`: the joint
-  Cramer-Rao bound of all targets for the frame that was sent.
+  in turn with the others subtracted, amplitudes fitted jointly; with `p_fa` a likelihood-ratio
+  test drops estimates whose echo explains no more than the noise would (detections of map
+  sidelobes). `sensing_crb`: the joint Cramer-Rao bound of all targets for the frame that was
+  sent.
 - Ranging sidelobes of random data: `ranging_sidelobes` (Monte Carlo) and
   `ranging_sidelobes_theory`, the exact mean periodic sidelobe of any waveform and proper
   constellation (`symbol_kurtosis`, `random_symbols` with Gaussian and sparse symbols): OFDM
@@ -36,14 +38,15 @@ it) and Link 3.0 (6G physical layer).
   super-Gaussian symbols.
 - `run_sensing`: detection probability, false alarms, RMSE of range, velocity and angle and the
   Cramer-Rao bound versus SNR for several waveforms on the same targets, data and noise.
-- Checks (12 tests): the echo against the waveform module's channel to 1e-15; the sidelobe
+- Checks (13 tests): the echo against the waveform module's channel to 1e-15; the sidelobe
   closed forms of every waveform, Liu et al.'s Proposition 2 (``N (N - 1) + (mu4 - 2) N
   (||F U||_4^4 - 1)``), Theorems 1 and 2 and Corollary 3, and Monte Carlo within 3 %; CFAR
   thresholds against Monte Carlo and false-alarm rates on noise maps; Cramer-Rao bounds against
   the closed forms of range, velocity and angle; maximum-likelihood estimates within the bound
   (RMSE / bound 0.75 to 1.3 over 80 frames; 0.97 to 0.98 over 1000); the 2.76 dB noise
   enhancement of the reciprocal filter for 16QAM; static clutter removal; a car in a
-  TR 38.901 ISAC channel detected at its range and Doppler.
+  TR 38.901 ISAC channel detected at its range and Doppler; the likelihood-ratio test keeps one
+  of two detections of one target and removes the sidelobe detections of a three-target scene.
 - Example `examples/link/12_sensing.py`.
 
 ## Link 2.1.0 - 6G waveforms (Link 3.0 module 1)

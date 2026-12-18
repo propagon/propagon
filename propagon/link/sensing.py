@@ -8,10 +8,10 @@ the echoes with the frame (``processing="matched"``, any waveform), or, for wave
 cyclic prefix on every block (OFDM, DFT-s-OFDM, CP-OTFS), works block by block on the
 subcarriers: ``"cyclic"`` multiplies by the conjugate of the sent subcarriers (the periodic
 matched filter) and ``"reciprocal"`` divides by them (the OFDM radar of Sturm and Wiesbeck, free
-of data sidelobes but with noise enhancement for QAM). A two-dimensional cell-averaging CFAR
-detects targets on the range-Doppler map, and each detection is refined by maximum likelihood
-(delay, Doppler and, with a receive array, angle) and compared with the Cramer-Rao bound of the
-same frame (:func:`sensing_crb`).
+of data sidelobes but with noise enhancement for QAM). A two-dimensional CFAR (ordered-statistic
+by default, or cell-averaging) detects targets on the range-Doppler map, and each detection is
+refined by maximum likelihood (delay, Doppler and, with a receive array, angle) and compared
+with the Cramer-Rao bound of the same frame (:func:`sensing_crb`).
 
 Echo model. A point target at range ``R`` (m), moving at range rate ``v`` (m/s, positive when it
 moves away) and seen at angle ``theta`` from the broadside of a half-wavelength uniform linear
@@ -755,13 +755,20 @@ def _parabolic(pm, p0, pp) -> float:
 
 def estimate_targets(waveform: Waveform, s, r, rd: RangeDopplerMap, cells, fc: float | None = None,
                      n0: float = 1.0, iterations: int = 6, sweeps: int = 2, guard: int = 16,
-                     start_time: float = 0.0) -> list:
+                     start_time: float = 0.0, p_fa: float | None = None) -> list:
     """Maximum-likelihood refinement of the detections ``cells`` of map ``rd``.
 
     Each detection starts at its cell (parabolic interpolation in range and Doppler, a beam scan
     over the antennas for the angle) and is refined by Gauss-Newton on the echo model against
     the received samples with the other targets' echoes subtracted (``sweeps`` rounds); then all
     amplitudes are fitted together. Returns :class:`TargetEstimate` per detection.
+
+    With ``p_fa`` every estimate must also pass a likelihood-ratio test against the noise: adding
+    its echo to the others must lower the residual energy by more than ``-ln(p_fa) n0``, i.e.
+    ``|a_p|^2 / [G^-1]_pp > -ln(p_fa) n0`` with ``G`` the Gram matrix of the fitted echoes. This
+    removes detections of the map's sidelobes (data sidelobes, window sidelobes, a second cell on
+    one target), whose fitted echoes explain almost nothing; the weakest failing estimate is
+    dropped and the amplitudes are fitted again until all pass.
     """
     fs = waveform.sample_rate
     Y = np.atleast_2d(np.asarray(r, complex))
@@ -805,18 +812,30 @@ def estimate_targets(waveform: Waveform, s, r, rd: RangeDopplerMap, cells, fc: f
     qs = [c[2] for c in comp]
     G = np.array([[np.vdot(bs[i], bs[j]) * np.vdot(qs[i], qs[j]) for j in range(nP)] for i in range(nP)])
     h = np.array([np.vdot(bs[i], Y @ np.conj(qs[i])) for i in range(nP)])
-    try:
-        amp = np.linalg.solve(G + 1e-12 * np.trace(G).real * np.eye(nP), h)
-    except np.linalg.LinAlgError:
-        amp = np.array([c[0] for c in comp])
+    keep = list(range(nP))
+    while keep:
+        Gk = G[np.ix_(keep, keep)]
+        try:
+            Gi = np.linalg.inv(Gk + 1e-12 * np.trace(Gk).real * np.eye(len(keep)))
+        except np.linalg.LinAlgError:
+            Gi = np.diag(1.0 / np.maximum(np.diag(Gk).real, 1e-300))
+        amp = Gi @ h[keep]
+        if p_fa is None:
+            break
+        lr = np.abs(amp) ** 2 / np.maximum(np.diag(Gi).real, 1e-300) / n0     # residual energy each echo removes
+        j = int(np.argmin(lr))
+        if lr[j] >= -math.log(float(p_fa)):
+            break
+        keep.pop(j)
     out = []
-    for p, (d, f, u) in enumerate(params):
+    for p, a_ in zip(keep, amp if keep else []):
+        d, f, u = params[p]
         nu = f * fs
         out.append(TargetEstimate(
             range=C * d / (2 * fs), velocity=(-C * nu / (2 * fc)) if fc else float("nan"),
             angle=float(np.degrees(np.arcsin(np.clip(u, -1, 1)))),
-            snr_db=float(10 * np.log10(max(abs(amp[p]) ** 2 / n0, 1e-30))), delay=d / fs, doppler=nu,
-            amplitude=complex(amp[p]), cell=tuple(cells[p])))
+            snr_db=float(10 * np.log10(max(abs(a_) ** 2 / n0, 1e-30))), delay=d / fs, doppler=nu,
+            amplitude=complex(a_), cell=tuple(cells[p])))
     return out
 
 
@@ -1006,8 +1025,8 @@ def run_sensing(waveforms, targets, snr_db=None, fc: float = 28e9, scheme: str =
     ``snr_db`` sweeps the per-sample echo SNR of the first target; the others keep their power
     relative to it (default: the targets' own SNRs). Each frame is processed by
     :func:`range_doppler` (``processing``; "cyclic" and "reciprocal" are skipped for waveforms
-    without a prefix per block), :func:`detect_targets` at ``p_fa`` and :func:`estimate_targets`, and
-    compared with :func:`sensing_crb`. Returns ``{name: SensingResult}``.
+    without a prefix per block), :func:`detect_targets` and :func:`estimate_targets` (both at
+    ``p_fa``), and compared with :func:`sensing_crb`. Returns ``{name: SensingResult}``.
     """
     rng = np.random.default_rng(rng)
     if isinstance(waveforms, dict):
@@ -1049,7 +1068,7 @@ def run_sensing(waveforms, targets, snr_db=None, fc: float = 28e9, scheme: str =
                 y = clean + np.sqrt(n0s[j]) * z
                 rd = range_doppler(w, s, y, processing, n0s[j], max_range, n_doppler, 1, window, fc)
                 cells = detect_targets(rd, p_fa)
-                est = estimate_targets(w, s, y, rd, cells, fc, n0s[j], iterations=iterations)
+                est = estimate_targets(w, s, y, rd, cells, fc, n0s[j], iterations=iterations, p_fa=p_fa)
                 match = _associate(est, fixed, fc, a["res"], n_rx)
                 a["fa"][j] += len(est) - len(match)
                 a["crb"][j] += crb1 ** 2 * n0s[j]

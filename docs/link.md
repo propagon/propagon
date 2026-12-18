@@ -976,7 +976,7 @@ y = L.radar_echo(w, s, L.radar_paths(targets, 28e9, n_rx=4), n0=1.0, rng=2)
 y, h = L.remove_static(w, s, y)                               # static clutter, data sidelobes included
 rd = L.range_doppler(w, s, y, "matched", fc=28e9)             # or "cyclic", "reciprocal"
 cells = L.detect_targets(rd, p_fa=1e-6)                       # ordered-statistic CFAR
-est = L.estimate_targets(w, s, y, rd, cells, 28e9)            # ML range, velocity, angle
+est = L.estimate_targets(w, s, y, rd, cells, 28e9, p_fa=1e-6)  # ML range, velocity, angle
 bound = L.sensing_crb(w, s, targets, 28e9, n_rx=4)            # (P, 3) standard deviations
 
 lev = L.ranging_sidelobes_theory(w, "16qam")                  # exact E|r_k|^2 / n^2 per lag
@@ -1020,8 +1020,12 @@ to its own echoes (monostatic) and knows the frame it sent.
 - Estimation (`estimate_targets`): from each detection (parabolic interpolation, a beam scan
   over the antennas), Gauss-Newton on the echo model against the received samples with the
   amplitude projected out (variable projection), targets in turn with the others subtracted,
-  then all amplitudes jointly. The estimates do not depend on the processing chain, which only
-  finds the cells. `sensing_crb` is the joint Cramer-Rao bound of all targets' delays, Dopplers,
+  then all amplitudes jointly. With ``p_fa`` every estimate must pass a likelihood-ratio test:
+  given the others, its echo must remove more than ``-ln(p_fa)`` noise units of energy
+  (``|a_p|^2 / [G^-1]_pp``, ``G`` the Gram matrix of the fitted echoes), which drops detections
+  of the map's sidelobes and second detections of one target; on the example's three-target
+  scene the false alarms fall from 0.2 to 0 to 0.1 per frame, with every target still found.
+  The estimates do not depend on the processing chain, which only finds the cells. `sensing_crb` is the joint Cramer-Rao bound of all targets' delays, Dopplers,
   angles and complex amplitudes, conditional on the frame that was sent (the radar knows its
   data; Gaudio et al. 2020 for OTFS frames): ``(2 / n0) Re(D^H D)`` of the model's derivatives.
   Over 1000 frames the estimates' RMSE is 0.97 to 0.98 of the bound at any fractional delay.
@@ -1049,12 +1053,13 @@ What it shows (`examples/link/12_sensing.py`, 28 GHz, 120 kHz subcarriers):
   bounds of all four are within 3 % of each other (same bandwidth, same duration): with
   maximum-likelihood processing the waveform does not change the accuracy.
 - Sidelobes decide what can be seen next to a strong echo. A target 29 dB below its
-  neighbour (55 m and 30 m, 16 dB above the noise after integration) is detected every time
-  with OFDM and QPSK, by any processing (no periodic sidelobes, and inside the prefix the
-  matched filter is periodic too); never with DFT-s-OFDM or AFDM, whose data sidelobes cover it;
-  with OFDM and 16QAM once in ten (its ``(mu4 - 1)`` sidelobes, 5 dB lower than single carrier's)
-  and eight times in ten with the reciprocal filter. This is the sensing side of the
-  communication trade-off: denser constellations carry more bits and raise the sidelobes.
+  neighbour (55 m and 30 m; 20 dB above the noise after integrating the frame, 17 dB on the
+  windowed map) is detected every time with OFDM and QPSK, by any processing (no periodic
+  sidelobes, and inside the prefix the matched filter is periodic too); never with DFT-s-OFDM
+  or AFDM, whose data sidelobes cover it; with OFDM and 16QAM once in the example's ten frames
+  (its ``(mu4 - 1)`` sidelobes, 5 dB lower than single carrier's) and eight times in ten with
+  the reciprocal filter. This is the sensing side of the communication trade-off: denser
+  constellations carry more bits and raise the sidelobes.
 - A TR 38.901 ISAC channel (UMi, TRP 10 m high, 40 dBm, a car 43 m away at 20 m/s, omni
   antenna): the static background is 18 to 36 dB per sample, 20 to 40 dB above the car when the
   car is in line of sight; after `remove_static` the car is found within 2 m and 1 m/s of its
