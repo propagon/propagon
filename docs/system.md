@@ -148,7 +148,8 @@ transmission and the probability that the block fails. `LinkAbstraction` is that
 The NR rules in it are exact: MCS tables 5.1.3.1-1/-2/-3, the transport block size procedure of
 TS 38.214 V19.5.0 Clause 5.1.3.2 (with Table 5.1.3.2-1), and the code-block segmentation and
 LDPC base-graph choice of TS 38.212 V19.4.0 (tables extracted from the specifications by
-`tools/extract_38214_tables.py`). The SINR-to-BLER part is a placeholder until Propagon Link's
+`tools/extract_38214_system_tables.py`; once Propagon Link is merged, System will use Link's copies of
+the MCS, TBS and TS 38.104 bandwidth tables and keep only the CQI and RBG tables). The SINR-to-BLER part is a placeholder until Propagon Link's
 decoder curves exist:
 
 * `MIESMAbstraction` (default) maps the per-sample SINRs to one effective SINR through the BICM

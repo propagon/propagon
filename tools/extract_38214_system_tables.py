@@ -11,7 +11,7 @@ propagon.system.abstraction (MCS, transport block size, RBG size, CQI):
 Every number comes from the spec's table cells; nothing is typed by hand.
 
 Source: https://www.3gpp.org/ftp/Specs/archive/38_series/38.214/38214-j50.zip
-Usage: python tools/extract_38214_tables.py 38214-j50.docx propagon/data/nr_38214_tables.json
+Usage: python tools/extract_38214_system_tables.py 38214-j50.docx propagon/data/nr_38214_tables.json
 """
 import json
 import sys
@@ -85,7 +85,7 @@ def main(src, dst):
         lo, hi = [int(x) for x in r[0].replace("–", "-").replace(" ", "").split("-")]
         rbg.append([lo, hi] + [int(x) for x in r[1:]])
     out = dict(
-        source="3GPP TS 38.214 V19.5.0 (38214-j50), tables extracted by tools/extract_38214_tables.py",
+        source="3GPP TS 38.214 V19.5.0 (38214-j50), tables extracted by tools/extract_38214_system_tables.py",
         mcs={"1": mcs_table(t["Table 5.1.3.1-1"]), "2": mcs_table(t["Table 5.1.3.1-2"]),
              "3": mcs_table(t["Table 5.1.3.1-3"])},
         tbs_table=tbs,

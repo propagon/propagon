@@ -19,7 +19,7 @@ Propagon System has its own version line; it ships inside the `propagon` package
   size procedure, TS 38.212 code-block segmentation; `MIESMAbstraction` (BICM mutual
   information of the NR constellations, finite-blocklength BLER per code block; placeholder)
   and `TableAbstraction` (BLER curves per MCS). Tables in `data/nr_38214_tables.json`,
-  extracted by `tools/extract_38214_tables.py`.
+  extracted by `tools/extract_38214_system_tables.py`.
 - Schedulers: `ProportionalFair`, `RoundRobin`, `MaxRate`, base class `Scheduler`; `OuterLoop`.
 - `Network.hexagonal(n_rings=1, wrap_around=True)`: wrap-around for 7-site layouts too (was
   19 sites only).
