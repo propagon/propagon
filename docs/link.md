@@ -903,13 +903,14 @@ detectors where they apply, and honest overheads.
   fractional-Doppler scheme of Raviteja, Phan and Hong 2019); AFDM and OCDM, one pilot with
   ``Q`` zeros each side (Bemani et al., Sec. VI); OFDM, scattered pilots every 4 subcarriers and
   as often in time as the Doppler needs; DFT-s-OFDM, whole pilot symbols like NR's DM-RS, again
-  as often as the Doppler needs but in at most half the symbols. By default the frame's energy is kept: the delay-Doppler pilot
-  takes its guards' energy (about +17 dB). Windows include ``extra_delay`` samples for the sinc
-  tails of fractional delays. OCDM's chirp rate (``c1 = 1 / (2N)``) puts a path of delay ``l``
-  samples and Doppler ``alpha`` chirp spacings on the same pilot chirp as every path with the same
-  ``l - alpha``, so its pilot cannot tell delay from Doppler: with Doppler its estimate is unusable
-  (about 0 dB error on the AFDM paper's channel, against -23 dB for AFDM, whose ``c1`` keeps such
-  paths apart). Compare OCDM with the channel known.
+  as often as the Doppler needs but in at most half the symbols. By default the frame's energy
+  is kept: the delay-Doppler pilot takes its guards' energy (about +17 dB). Windows include
+  ``extra_delay`` samples for the sinc tails of fractional delays. OCDM's chirp rate (``c1 = 1 /
+  (2N)``) puts a path of delay ``l`` samples and Doppler ``alpha`` chirp spacings on the same
+  pilot chirp as every path with the same ``l - alpha``, so its pilot cannot tell delay from
+  Doppler: with Doppler its estimate is unusable (about 0 dB error on the AFDM paper's channel,
+  against -23 dB for AFDM, whose ``c1`` keeps such paths apart). Compare OCDM with the channel
+  known.
 - Estimation (`estimate_paths`): orthogonal matching pursuit over a grid of delays (1/8 sample)
   and Dopplers (1/16 of the frame's Doppler resolution) whose responses to the pilots go
   through the waveform itself (`PathDictionary`, built once per pilot pattern), with joint
