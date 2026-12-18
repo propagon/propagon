@@ -3,6 +3,32 @@
 Propagon System has its own version line; it ships inside the `propagon` package
 (`propagon.system.__version__`).
 
+## System 0.2.0 - Users and traffic (System 1.0, module 2)
+- `NetworkChannel`: fast-fading MIMO channels per resource block for every user and its
+  `n_sites` strongest sites (all their sectors), TR 38.901 Sec. 7.5 steps 5-11 from the
+  correlated large-scale parameters of the link budget (one cluster set per user and site,
+  shared by the sectors), polarized BS port and UE element fields, LOS ray with the K factor,
+  Doppler from the user velocity; `response(t)` (also for an array of times, and at any
+  frequencies with `freqs=`; rays of one cluster are summed before the delays are applied),
+  `wideband_power_db`, `residual_dbm` (cells outside the explicit set as large-scale
+  interference).
+- `PortPattern`: BS port patterns precomputed on a 1 degree grid relative to each port's phase
+  centre (one exponential per port and ray instead of per element; within 0.2 % of the
+  element-by-element result); running-product phasors over resource blocks.
+- `calibrate_full` and `config1_bs_array`: TR 38.901 Table 7.8-2 calibration with fast fading
+  (BS config 1, UT (1, 1, 2), RSRP attachment from port 0; `keep=True` also returns the
+  per-user values and the channel). With about 5 000 users per case:
+  coupling loss within 1.7 dB of the 3GPP average at the median (UMa, UMi, InH at 6, 30 and
+  70 GHz) and within 1.9 dB at every percentile; wideband SIR within 0.7 dB at the median and
+  2.2 dB at every percentile.
+- Traffic models (`propagon.system.traffic`): `FullBuffer`; FTP models 1 and 2 (TR 36.814
+  Tables A.2.1.3.1-1/-2) and 3 (TR 36.872 / 36.889); `XRTraffic` (TR 38.838 V17.0.0 Clause
+  5.1.1 single-stream DL video with the VR / AR / CG parameters of Tables 5.3.1-1 and 5.4.1-1:
+  truncated-Gaussian packet sizes and jitter, per-user offsets, dual-eye buffer, PDB);
+  `PeriodicTraffic` (XR UL pose/control, Table 5.2-1, and audio/data, Table 5.1.2.2-1);
+  `mixed_arrivals` (each flow keeps its name and DL / UL direction; `Packets.only`).
+- Tests `tests/test_system_traffic_fading.py`, example `examples/system/02_users_traffic.py`.
+
 ## System 0.1.0 - Layouts (System 1.0, module 1)
 - New `propagon.system`: `Network` and `Cell` for multi-cell, multi-layer layouts:
   hexagonal grids with geographical wrap-around (19 sites x 3 sectors), indoor floors,

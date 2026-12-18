@@ -3,7 +3,7 @@
 Propagon System is the system-level simulator built on Propagon channels. It is a separate
 product line with its own versions (System 1.0 multi-cell networks, 2.0 mobility and advanced
 RAN, 3.0 6G network digital twin). It ships in the `propagon` package as `propagon.system`;
-`propagon.system.__version__` is the System version. Release notes: [system-changelog.md](system-changelog.md).
+`propagon.system.__version__` is the System version (0.2.0: modules 1 and 2). Release notes: [system-changelog.md](system-changelog.md).
 
 ## Module 1: layouts (System 0.1)
 
@@ -62,3 +62,52 @@ of the 3GPP curve at every percentile; coupling loss 0.8 to 1.4 dB lower than th
 (the same direction as the outdoor delay-spread gap noted for the channel model).
 
 Example: `examples/system/01_layouts.py`. Tests: `tests/test_system_layout.py`.
+
+## Module 2: users and traffic (System 0.2)
+
+```python
+from propagon.system import NetworkChannel, XRTraffic, FTPModel3, calibrate_full
+
+ch = NetworkChannel(lb, n_sites=7, ue_antenna=pg.AntennaArray(1, 1, "X", "omni"), scs=30e3)
+H = ch.response(t=0.0)            # per user: (cells, resource blocks, UE antennas, BS ports)
+H5 = ch.response(t=5e-3)          # 5 ms later: Doppler from each user's speed and heading
+ch.residual_dbm()                 # large-scale power of the cells without explicit fading
+
+pk = XRTraffic("VR", rate_mbps=30).arrivals(n_ues=570, duration=1.0, seed=1)
+pk.ue, pk.t, pk.bits, pk.pdb      # per packet: user, arrival (s), size (bit), delay budget (s)
+```
+
+**Fast fading for the whole network.** For every user and each of its `n_sites` strongest sites
+one cluster set is drawn with the TR 38.901 Sec. 7.5 steps 5 to 11 (delays, powers, angles, ray
+coupling, cross-polarization and phases, Ricean LOS ray) from the correlated large-scale
+parameters already drawn in the link budget, so a link's shadowing, K factor and spreads belong
+together. A site's sectors share its clusters. Coefficients follow eq. 7.5-22 and 7.5-28 with the
+polarized fields of the BS ports (any `AntennaArray` or `PatternArray`, with element-to-port
+weights) and of the UE elements, the element phases and the Doppler shift of every ray; they
+are evaluated at the centre of every resource block. Port patterns are precomputed on a 1 degree
+grid relative to the port's phase centre (`fast_antennas=True`), which is within 0.2 % of the
+element-by-element result and much faster. Cells outside the explicit set count with their
+large-scale power.
+
+**Check against 3GPP (fast fading).** `calibrate_full(scenario, fc)` reproduces TR 38.901
+Table 7.8-2 with BS antenna configuration 1 (two 4 x 4 cross-polarized panels, one port per
+panel and polarization), the (1, 1, 2) isotropic UT and attachment by the port-0 RSRP. Against
+the company averages, with about 5 000 users per case: coupling loss within 1.7 dB at the median
+and 1.9 dB at every percentile, wideband SIR within 0.7 dB at the median and 2.2 dB at every
+percentile, for UMa, UMi and indoor office at 6, 30 and 70 GHz. Coupling loss is taken per UT
+element (like RSRP, which is defined per receiver branch).
+
+**Traffic.**
+
+| Model | Source | What it generates |
+|---|---|---|
+| `FullBuffer()` | | every user always has data |
+| `FTPModel1(rate, file_bytes=2e6)` | TR 36.814 Table A.2.1.3.1-1 | Poisson user arrivals per cell, one file each |
+| `FTPModel2(file_bytes=0.5e6, reading_s=5)` | TR 36.814 Table A.2.1.3.1-2 | fixed users, exponential reading time, next file after each download (`next_arrival`) |
+| `FTPModel3(rate, file_bytes=0.5e6)` | TR 36.872 / TR 36.889 | Poisson file arrivals per user |
+| `XRTraffic("VR" | "AR" | "CG", rate_mbps, fps, pdb_ms)` | TR 38.838 V17.0.0 Clause 5.1.1, Tables 5.3.1-1, 5.4.1-1 | one packet per video frame: truncated-Gaussian size (mean R/F/8 bytes, 10.5 %, 50-150 %) and jitter (2 ms in [-4, 4] ms), per-user offset, dual-eye option, PDB 10 / 15 ms |
+| `PeriodicTraffic.pose_ul()`, `.audio(rate)` | Tables 5.2-1, 5.1.2.2-1 | XR UL pose/control (100 bytes every 4 ms) and audio/data streams |
+
+`mixed_arrivals(models, n_ues, duration, groups=...)` merges several models (optionally on different user groups) into one time-ordered `Packets` list; every flow keeps its name and link direction, and `packets.only("DL")` / `only("UL")` split them again.
+
+Example: `examples/system/02_users_traffic.py`. Tests: `tests/test_system_traffic_fading.py`.
