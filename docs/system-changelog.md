@@ -3,6 +3,32 @@
 Propagon System has its own version line; it ships inside the `propagon` package
 (`propagon.system.__version__`).
 
+## System 0.3.0 - Scheduling (System 1.0, module 3)
+- `SystemSimulation`: slot-level downlink or uplink simulation of a whole network with traffic
+  buffers, per-cell schedulers on TS 38.214 RBGs, delayed CSI, MCS selection, outer-loop link
+  adaptation, HARQ with chase combining (4 transmissions, 8-slot round trip) and packet expiry.
+  Downlink: rank-1 eigen-beamforming from the delayed CSI, MMSE-IRC with the actual precoders of
+  the interfering cells. Uplink: TS 38.213 Clause 7.1.1 open-loop power control with a
+  power-headroom cap, MMSE-IRC, interference-averaged SRS CSI. Users attach by the port-0 RSRP
+  of their fading channels (`attach="channel"`, as in the TR 38.901 Table 7.8-2 calibration);
+  users out of reach even after all HARQ transmissions are not scheduled. `SimulationResult`
+  with per-user, per-transport-block and per-packet records, the resource grid of chosen cells
+  (`record_cells`) and `summary()`.
+- `propagon.system.abstraction`: the link-to-system interface (`LinkAbstraction`) for Propagon
+  Link, with TS 38.214 V19.5.0 MCS tables 1-3, CQI tables, RBG sizes and the transport block
+  size procedure, TS 38.212 code-block segmentation; `MIESMAbstraction` (BICM mutual
+  information of the NR constellations, finite-blocklength BLER per code block; placeholder)
+  and `TableAbstraction` (BLER curves per MCS). Tables in `data/nr_38214_tables.json`,
+  extracted by `tools/extract_38214_tables.py`.
+- Schedulers: `ProportionalFair`, `RoundRobin`, `MaxRate`, base class `Scheduler`; `OuterLoop`.
+- `Network.hexagonal(n_rings=1, wrap_around=True)`: wrap-around for 7-site layouts too (was
+  19 sites only).
+- `NetworkChannel`: the serving site always has explicit fast fading, even when it is not among
+  the `n_sites` strongest sites.
+- `summary()` reports `cells_without_users`; `link_budget` keeps `bias_db` in `info`.
+- `FTPModel3.arrivals` works on 32-bit builds (Pyodide in the browser).
+- Tests `tests/test_system_scheduling.py`, example `examples/system/03_scheduling.py`.
+
 ## System 0.2.0 - Users and traffic (System 1.0, module 2)
 - `NetworkChannel`: fast-fading MIMO channels per resource block for every user and its
   `n_sites` strongest sites (all their sectors), TR 38.901 Sec. 7.5 steps 5-11 from the

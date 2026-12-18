@@ -3,7 +3,7 @@
 Propagon System is the system-level simulator built on Propagon channels. It is a separate
 product line with its own versions (System 1.0 multi-cell networks, 2.0 mobility and advanced
 RAN, 3.0 6G network digital twin). It ships in the `propagon` package as `propagon.system`;
-`propagon.system.__version__` is the System version (0.2.0: modules 1 and 2). Release notes: [system-changelog.md](system-changelog.md).
+`propagon.system.__version__` is the System version (0.3.0: modules 1 to 3). Release notes: [system-changelog.md](system-changelog.md).
 
 ## Module 1: layouts (System 0.1)
 
@@ -111,3 +111,110 @@ element (like RSRP, which is defined per receiver branch).
 `mixed_arrivals(models, n_ues, duration, groups=...)` merges several models (optionally on different user groups) into one time-ordered `Packets` list; every flow keeps its name and link direction, and `packets.only("DL")` / `only("UL")` split them again.
 
 Example: `examples/system/02_users_traffic.py`. Tests: `tests/test_system_traffic_fading.py`.
+
+## Module 3: scheduling (System 0.3)
+
+```python
+from propagon.system import SystemSimulation, TableAbstraction, ProportionalFair, XRTraffic
+
+r = SystemSimulation(lb, scheduler="pf", direction="DL", n_slots=400).run()   # full buffer
+r.summary()               # cell and user throughput, initial BLER, RBG use, mean MCS
+r.tb                      # every transport block: user, cell, slot, MCS, TBS, PRBs, SINR, transmissions, ok
+r = SystemSimulation(lb, traffic=XRTraffic("CG", 8), n_slots=2000).run()
+r.packets["done"] - r.packets["t"]           # per-packet delay (NaN: not delivered)
+```
+
+**Slot loop.** Every slot: packets arrive in per-user buffers (packets past their delay budget
+are dropped, `drop_expired=True`); HARQ retransmissions that are due get their RBGs first (as
+many as the first transmission, the best free ones by CSI); then each cell's scheduler shares
+its free RBGs among its users from the CSI measured `csi_delay` slots earlier (4 by default)
+plus the outer-loop offset; link adaptation picks the MCS and the transport block size; the
+physical layer gives the SINR of every scheduled sample with the channels and precoders of
+that slot; the link abstraction draws whether each transport block is decoded. Users attach to
+the cell with the strongest port-0 RSRP of their fading channels (`attach="channel"`, as in the
+TR 38.901 Table 7.8-2 calibration; the uplink path loss for power control comes from the same
+RSRP); `attach="budget"` keeps the link budget's large-scale association. `record_cells` keeps
+the resource grid (user per RBG and slot) of chosen cells.
+
+**Resource grid.** Subcarrier spacing 30 kHz below 10 GHz and 120 kHz above (slots of 0.5 and
+0.125 ms); `n_prb` defaults to the PRBs that fit in 90 % of the channel bandwidth (a
+simplification of the TS 38.101 tables, 50 PRB for 20 MHz); RBG size from TS 38.214 Table
+5.1.2.2.1-1 (`rbg_config` 1 or 2); `samples_per_rbg` channel samples per RBG (2). Each slot has
+12 data symbols and 12 DMRS resource elements per PRB for the transport block size.
+
+**Link abstraction: the interface to Propagon Link.** The simulator asks the link level for the
+MCS a link can use, the bits it carries, the effective SINR over the resource elements of a
+transmission and the probability that the block fails. `LinkAbstraction` is that interface.
+The NR rules in it are exact: MCS tables 5.1.3.1-1/-2/-3, the transport block size procedure of
+TS 38.214 V19.5.0 Clause 5.1.3.2 (with Table 5.1.3.2-1), and the code-block segmentation and
+LDPC base-graph choice of TS 38.212 V19.4.0 (tables extracted from the specifications by
+`tools/extract_38214_tables.py`). The SINR-to-BLER part is a placeholder until Propagon Link's
+decoder curves exist:
+
+* `MIESMAbstraction` (default) maps the per-sample SINRs to one effective SINR through the BICM
+  mutual information of the NR Gray-mapped QAM constellations (computed exactly by
+  Gauss-Hermite quadrature), and gives the error probability of each LDPC code block from the
+  finite-blocklength normal approximation (Polyanskiy, Poor and Verdu, IEEE Trans. IT 2010)
+  with a 1 dB implementation loss; a transport block fails if any code block fails. With 10
+  PRBs, MCS table 1 reaches 10 % BLER between -5.9 dB (MCS 0) and 19.6 dB (MCS 28).
+* `TableAbstraction(curves={mcs: (sinr_db, bler)})` uses BLER curves per MCS, for example from
+  link-level simulations, with the same effective-SINR mapping. Propagon Link plugs in here (or
+  by subclassing `LinkAbstraction` and implementing `effective_sinr(sinr, qm)` and
+  `bler(sinr_eff, mcs, tbs, n_re)`); `TableAbstraction.from_abstraction(MIESMAbstraction())`
+  shows the format.
+
+**Schedulers.** `ProportionalFair(alpha, beta, window)` (frequency-selective: each free RBG goes
+to the user with the largest rate^alpha / average^beta; `MaxRate` is beta = 0), `RoundRobin`
+(longest-waiting user first; it takes the RBGs its buffer needs) and your own subclass of
+`Scheduler` (`allocate(users, rate, avg, last, need, free, cap)` returns the user of every RBG).
+All of them respect each user's buffer and an optional cap on RBGs per user; `max_users` limits
+the users per cell and slot (PDCCH). The rate estimate below the MCS 0 threshold falls in
+proportion to the SINR (the block needs several combined transmissions), so cell-edge users are
+served less often but not starved; users that stay out of reach even after `harq_max_tx` combined
+transmissions (1 dB margin) are not scheduled.
+
+**Link adaptation and HARQ.** The highest MCS whose 10 % BLER threshold lies below the CSI's
+effective SINR plus the outer-loop offset; with a finite buffer the lowest such MCS whose block
+carries the whole buffer. The outer loop moves the offset down 0.5 dB after a failed first
+transmission and up 0.5 x 0.1 / 0.9 dB after a successful one, so first transmissions settle at
+10 % BLER (no back-off below MCS 0, where there is no lower MCS). HARQ uses chase combining
+(SINRs add per sample), up to 4 transmissions and an 8-slot round trip; a block that fails 4
+times returns its bits to the buffer.
+
+**Downlink.** One layer per user, eigen-beamforming on the dominant right singular vector of the
+delayed CSI (no codebook quantization), equal power per PRB, MMSE-IRC receiver. Interference
+from the user's `n_links` strongest cells (4) uses their channels and the precoders they actually
+use in that slot; the other cells add their large-scale power when they transmit on that RBG.
+The CSI SINR uses the interference of the slot it was measured in (`csi_interference=
+"measured"`) or every cell transmitting (`"full"`).
+
+**Uplink.** Open-loop power control of TS 38.213 V19.5.0 Clause 7.1.1,
+P = min(P_CMAX, P0 + 10 log10(2^mu M_RB) + alpha PL), with P0 = -90 dBm, alpha = 0.8 and
+P_CMAX = 23 dBm by default (Propagon's choices; no closed loop, Delta_TF = 0); each allocation is
+limited to the PRBs the UE can fill at its open-loop power per PRB (power headroom); one UE
+antenna, MMSE-IRC over the BS ports. The CSI is the SRS channel with the interference averaged
+over `ul_interference_window` slots (20), because the uplink interference changes every slot with
+the users that neighbouring cells schedule.
+
+**Check.** TR 38.901 UMa layout (19 sites x 3 sectors, ISD 500 m, wrap-around) at 3.5 GHz,
+20 MHz, BS antenna configuration 1 (4 ports), 10 users per cell (570), full buffer, 400 slots:
+
+| Run | Cell throughput | Spectral efficiency | 5 % user | Median user | Initial BLER |
+|---|---|---|---|---|---|
+| DL, proportional fair | 49.3 Mbps | 2.47 b/s/Hz | 1.26 Mbps | 4.64 Mbps | 10.2 % |
+| DL, round robin | 44.3 Mbps | 2.22 b/s/Hz | 1.03 Mbps | 4.16 Mbps | 10.8 % |
+| UL, proportional fair | 28.3 Mbps | 1.42 b/s/Hz | 0.25 Mbps | 2.56 Mbps | 11.6 % |
+| UL, round robin | 26.8 Mbps | 1.34 b/s/Hz | 0.05 Mbps | 2.30 Mbps | 10.8 % |
+
+Proportional fair gains over round robin in the average and at the cell edge, and the outer
+loop holds first transmissions near the 10 % target. Each run takes 30 to 50 s on one CPU core.
+With bursty traffic (FTP, XR) the interference changes from slot to slot with the neighbours'
+load, so short runs see first-transmission BLERs above the target until the outer loop settles.
+The comparison with published 3GPP and IMT-2020 system-level results is module 5.
+
+**Limits of this module.** One layer per user (no rank adaptation or multi-user MIMO, which
+come with System 2.0), no PMI codebook, the placeholder BLER model above, no control-channel or
+reference-signal overhead beyond the fixed slot format, no buffer-status or scheduling-request
+delay in the uplink.
+
+Example: `examples/system/03_scheduling.py`. Tests: `tests/test_system_scheduling.py`.
