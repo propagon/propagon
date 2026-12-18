@@ -170,7 +170,12 @@ circular standard deviation, which is unbounded and put the 95th-percentile ASA 
 drawing the shadow fading that selects the serving cell and the spreads of that link from
 one correlated LSP vector: with DS-SF correlation -0.4 to -0.7, the serving links have the
 lower delay spreads. Drawing the serving link's spreads independently of the selection
-brings the outdoor medians within about 3 % of the 3GPP averages.
+brings the outdoor medians within about 3 % of the 3GPP averages. The direction of this bias
+depends on the sign of SF, which Clause 7.5 leaves open (Step 12 only says "apply pathloss and
+shadowing"). Propagon applies SF as a power gain, as QuaDRiGa does; applied as a loss, the way
+the 38.901 sensing equations write it (7.9.4-14), the serving-link medians come out 2-11 %
+above the 3GPP averages, where the gain convention puts them 11-21 % below (UMa, UMi and SMa
+at 6-7 GHz, 2000 UEs, seed 1). The 3GPP curves sit between the two conventions.
 
 ## Non-terrestrial networks, TR 38.811 (v0.8)
 
