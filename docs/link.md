@@ -586,6 +586,120 @@ precoder and modulation and coding, with HARQ retransmissions.
   three (`conformance.run_harq(rv_sequence=(0, 0, 0, 0))` gives the errors left after each
   transmission).
 
+## Hardware impairments (Link 2.0 module 4, Link 1.4)
+
+```python
+import numpy as np
+from propagon import link as L
+from propagon.link import impairments as I
+
+# phase noise: the 3GPP models, a sequence with that PSD, and what it does to OFDM
+pn = L.PhaseNoise.from_3gpp("38.803-ex2", fc=28e9, side="ue")   # or 38.803-ex1, 38.808-set1/-set2/-bs
+pn.psd_db([1e4, 1e6])                         # L(f) in dBc/Hz
+phi = pn.generate(n, sample_rate, rng=1)      # radians
+I.phase_noise_evm([pn, I.PhaseNoise.from_3gpp("38.803-ex2", 28e9, "bs")], scs_hz=120e3)
+
+# a power amplifier (TR 38.803 model, with memory, 8 dB back-off, predistortion), ACLR and EVM
+pa = L.PowerAmplifier("28GHz-GaN", memory=True, backoff_db=8, dpd=True)
+car = L.Carrier(n_rb=66, scs_khz=120, nfft=4096)              # 4 x oversampled
+y = pa(x, car.sample_rate)
+L.aclr(y, car, fc=28e9)                        # {"aclr_db": {...}, "worst_db", "limit_db": 28.0}
+L.measure_evm(y, car, slot_grid, ideal_grid).evm              # TS 38.104 Annex C
+L.evm_limit("256QAM", fc=28e9)                 # 3.5 (%)
+
+# the front end in a coded link, with PT-RS phase tracking
+imp = L.Impairments(fc=28e9, tx_phase_noise="38.803-ex2", rx_phase_noise="38.803-ex2",
+                    pa=L.PowerAmplifier("28GHz-CMOS", backoff_db=12, dpd=True),
+                    rx_iq=(0.5, 3.0), iq_compensation=True, adc_bits=8, frequency_error_ppm=0.1)
+pdsch = L.SharedChannel(ptrs=L.PTRSConfig(time_density=1, frequency_density=2))
+r = L.run_coded(L.Carrier(n_rb=66, scs_khz=120), 27, "qam64", [20, 24, 28], pdsch=pdsch,
+                estimator="ls", impairments=imp, phase_tracking="cfo+ptrs")
+```
+
+Link 1.4 puts a radio front end around the baseband: oscillators, power amplifier, IQ mixers,
+converters and clocks, the 3GPP models of each and the limits the specifications hold them to.
+
+- Tables (`tools/extract_impairment_tables.py` -> `data/impairments.json`): the phase noise
+  models of TR 38.803 V14.5.0 (Example 1, the multi-pole/zero model with its 29.55, 45 and 70
+  GHz parameter sets, Tables 6.1.10-1 and 6.1.10.1-2/-3; Example 2, the PLL model with
+  reference, PLL and VCO parts and the loop bandwidths of Table 6.1.11.2-1) and TR 38.808
+  V17.0.0 (set 1 with its 5 dB UE degradation, set 2 for a 70 GHz UE, the BS fit; Tables
+  4.2.3.1-1 to 4.2.3.3-1, the frequency scaling read from the equations); the four power
+  amplifier models of TR 38.803 Annex A.1 (2.1 GHz GaAs and GaN, 28 GHz CMOS and GaN, each as
+  a memoryless polynomial and a generalized memory polynomial with its sample rate); and the
+  limits of TS 38.104 V20.1.0 (frequency error, EVM per modulation in FR1 and FR2, ACLR, time
+  alignment error, the EVM window lengths W of Annexes B and C) and TS 38.101-1 V20.1.0 (UE
+  frequency error, EVM, carrier leakage, IQ image, ACLR per power class).
+- Phase noise (`PhaseNoise`): `psd(f)` is the single-sideband L(f); Example 1 scales the nearest
+  parameter set by 20 log10(fc / f_set). `generate` shapes white Gaussian noise in frequency so
+  that the phase's two-sided PSD is L(|f|) from 1 Hz up: the block's own FFT grid covers the
+  fast part, a coarse grid with 1 Hz resolution the drift within the block (models such as
+  TR 38.808 set 2 put most of their power there). `phase_noise_evm` splits the effect on an
+  OFDM symbol into the common phase error against the DM-RS symbol (variance 2 integral L(f)
+  sinc^2(fT) 2 (1 - cos 2 pi f D) df) and the inter-carrier interference (2 integral L(f) (1 -
+  sinc^2(fT)) df, which tracking cannot remove); it matches simulated OFDM within 10 %.
+  With TR 38.803 Example 2 at both ends at 28 GHz the ICI is -24.6 dB at 30 kHz, -25.3 dB at
+  120 kHz and -27.7 dB at 480 kHz: wider subcarriers leave less of the noise inside a
+  subcarrier, while the CPE grows (1.9, 2.5 and 3.7 degrees rms).
+- Power amplifiers (`PowerAmplifier`): the TR 38.803 models (input normalised so that |x| = 1
+  is the top of the valid range; `backoff_db` sets the mean input power below it; a model with
+  memory runs at its own sample rate, the signal resampled to it and back), Rapp, Saleh,
+  Ghorbani or any polynomial. Where a fitted polynomial turns down before |x| = 1 (2.1 GHz GaN
+  from 0.95, 28 GHz CMOS from 0.94 to 0.97) Propagon holds the output at its peak, so the PA
+  saturates instead of folding back. The output is scaled back to the input power and its mean
+  phase rotation removed, so the SNR still means what it says. `dpd=True` adds a
+  memory-polynomial predistorter (odd orders to 7, 3 taps) fitted on the signal by indirect
+  learning towards the PA's mean gain, limited to the PA's input range, keeping the best of
+  three rounds. `aclr` measures ACLR as TS 38.104 6.6.3 (BS: BW_Config filters at +-BW_Channel
+  and +-2 BW_Channel, 45 dB in FR1, 28 / 26 / 24 dB OTA in FR2) or TS 38.101-1 6.5.2.4.1 (UE).
+- What it shows (example 9, 256QAM, EVM and ACLR as the specifications measure them): the
+  2.1 GHz GaN PA on a 20 MHz carrier stays under the 45 dB ACLR limit at every back-off up to
+  14 dB without predistortion (43.4 dB at 14 dB) and meets it from 12 dB with it (56 dB, EVM
+  0.4 %); the GaAs one from 10 dB with it. The 28 GHz PAs on 100 MHz at 120 kHz meet the 28 dB
+  FR2 limit and the 8 % 64QAM EVM from 8 dB (GaN) or 10 dB (CMOS) back-off without
+  predistortion and from 8 dB with it; 256QAM's 3.5 % needs 12 dB (GaN) or 14 dB (CMOS)
+  without it and 10 or 12 dB with it.
+- IQ imbalance and LO leakage: `iq_imbalance(x, amplitude_db, phase_deg)` gives mu x + nu x*,
+  an image |nu / mu|^2 below each subcarrier on its mirror (0.5 dB and 3 degrees make
+  -28.2 dB, the TS 38.101-1 limit above 10 dBm); `lo_leakage` adds a carrier at a level in dBc.
+  `iq_compensate` removes the image blindly from the signal's circularity (to 40 dB or more
+  below the signal from one slot); NR carries data on the DC subcarrier, so removing a DC
+  offset (`remove_dc`) costs its REs.
+- Converters: `quantize(x, bits)` is a uniform mid-rise ADC / DAC per I and Q with an automatic
+  gain control and the clipping level that minimises the mean squared error for a Gaussian
+  input (`optimal_clip`; it reproduces Max's uniform quantizers: step 0.586 for 3 bits, MSE
+  0.0374); `quantizer_sndr` gives the Bussgang SNDR (2.43 dB for 1 bit, 19.3 dB for 4). An
+  oversampled OFDM signal gains the share of out-of-band bins (2.2 dB with 612 of 1024).
+- Frequency and timing: `frequency_offset`, `resample(x, ppm, delay)` (a sampling clock ppm
+  slow, or a transmitter clock ppm fast, and a fractional delay; Hann-windowed sinc
+  interpolation). The specifications allow +-0.05 ppm for a wide area BS and +-0.1 ppm for a
+  UE: 2.8 kHz, 2.3 % of a 120 kHz subcarrier, at 28 GHz.
+- The chain (`Impairments`): transmitter DAC, IQ modulator, LO leakage, phase noise, PA;
+  receiver phase noise, carrier and clock frequency error (one reference unless
+  `clock_error_ppm` is given), timing offset, IQ demodulator, ADC, IQ compensation. Phase noise
+  names resolve to the BS model at the transmitter and the UE model at the receiver (swapped
+  with `uplink=True`); `lo="independent"` gives each antenna its own oscillator. In
+  `run_coded(impairments=...)` the transmitter chain runs on every antenna's OFDM signal and the
+  receiver chain on the noisy received signal, with the same draws at every SNR.
+- Receiver: `phase_tracking="ptrs"` measures the common phase of every PT-RS and DM-RS symbol
+  against the channel estimate (`ptrs_phase`), interpolates it over the slot and removes it
+  before detection; `"cfo"` first removes the frequency offset each slot's cyclic prefixes show
+  (`correct_cfo`); `"cfo+ptrs"` does both.
+- EVM (`measure_evm`) as TS 38.104 Annexes B and C define it: per slot the frequency offset
+  (cyclic prefix, then a line through the symbols' common phases against the ideal signal,
+  which also takes out the slot's common phase, Propagon's phase reference), the FFT at both
+  ends of the window W centred on each symbol's own cyclic prefix (W from the tables, scaled to
+  the FFT size), a zero-forcing equalizer from the DM-RS averaged over all slots and smoothed
+  over 19 DM-RS subcarriers, linear interpolation, and the larger of the two EVMs. It reads
+  3.16 % at 30 dB SNR, the exact frequency offset, and stays at zero with WOLA ramps that end
+  before the window (they are what the room between W and the cyclic prefix is for).
+- Coded link (example 9; 28 GHz downlink, 66 RB at 120 kHz, MCS 27 = 64QAM rate 910/1024, LS
+  estimation, one DM-RS and PT-RS in every symbol; TR 38.803 Example 2 oscillators, the
+  28 GHz CMOS PA at 12 dB with predistortion, 0.5 dB / 3 degree receiver IQ with compensation,
+  8-bit ADC, 0.1 ppm): without impairments the blocks get through from 22 dB; with them and no
+  tracking none does up to 28 dB; the PT-RS alone brings the error rate to 30 % at 28 dB, and
+  removing the frequency offset first to 15 % at 24 dB and none at 28 dB.
+
 ## Conventions
 - Grids are `(ports, subcarriers, symbols)`; subcarrier k sits at `(k - N_sc/2) * scs`.
 - FFTs are unitary: unit-energy resource elements and noise `n0` per time sample give
@@ -655,5 +769,15 @@ precoder and modulation and coding, with HARQ retransmissions.
   PIMRC 2005 (MIESM).
 - M. Nakamura, Y. Awad, S. Vadgama, "Adaptive control of link adaptation for high speed
   downlink packet access (HSDPA) in W-CDMA", WPMC 2002 (outer-loop link adaptation).
+
+- 3GPP TR 38.803 V14.5.0 Clauses 6.1.10 and 6.1.11 (phase noise models, Tables 6.1.10-1,
+  6.1.10.1-2, 6.1.10.1-3, 6.1.11.2-1) and Annex A.1 (PA models); TR 38.808 V17.0.0 Clause 4.2.3
+  (phase noise sets 1 and 2, BS fit); TS 38.104 V20.1.0 Clauses 6.5 (frequency error, EVM, time
+  alignment error), 6.6.3 and 9.7.3 (ACLR), 9.6 (FR2 EVM) and Annexes B and C (EVM
+  measurement); TS 38.101-1 V20.1.0 Clauses 6.4.1, 6.4.2 (frequency error, EVM, carrier
+  leakage, IQ image) and 6.5.2.4.1 (ACLR). `propagon/link/data/impairments.json`
+  (`tools/extract_impairment_tables.py`).
+- J. Max, "Quantizing for minimum distortion", IRE Trans. Inform. Theory, 1960 (uniform
+  quantizer step sizes the tests compare with).
 
 See [link-changelog.md](link-changelog.md) for what each Link release added.

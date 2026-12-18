@@ -6,6 +6,33 @@ so its releases do not change the channel model's version. Link 1.0 is the NR ph
 five modules (modulation and OFDM, coding, reference signals, receivers, validation), then
 Link 2.0 (MIMO and adaptation; its modules ship as Link 1.x) and Link 3.0 (6G physical layer).
 
+## Link 1.4.0 - Hardware impairments (Link 2.0 module 4)
+- `impairments` module (`propagon.link.impairments`): `PhaseNoise` (`from_3gpp` for TR 38.803
+  V14.5.0 Examples 1 and 2 and TR 38.808 V17.0.0 sets 1, 2 and the BS fit, `wiener`, `psd`,
+  `psd_db`, `variance`, `rms_degrees`, `generate`), `phase_noise_evm` (CPE and ICI of an OFDM
+  symbol); `PowerAmplifier` (the four TR 38.803 Annex A.1 models, memoryless or GMP, Rapp,
+  Saleh, Ghorbani, polynomial; input back-off, output normalisation, memory-polynomial DPD by
+  indirect learning), `pa_models`, `spectrum`, `aclr` (TS 38.104 V20.1.0 6.6.3 / 9.7.3,
+  TS 38.101-1 V20.1.0 6.5.2.4.1), `channel_bandwidth`; `iq_coefficients`, `iq_imbalance`,
+  `image_rejection_db`, `lo_leakage`, `iq_compensate`; `quantize`, `optimal_clip`,
+  `quantizer_sndr`; `frequency_offset`, `resample`, `cfo_estimate`, `correct_cfo`;
+  `Impairments` (transmitter and receiver chains); `ptrs_phase`, `correct_phase`;
+  `measure_evm` / `EVMResult` (TS 38.104 Annexes B and C), `evm_window`, `evm_limit`,
+  `requirements`.
+- `run_coded(impairments=..., phase_tracking="none" | "ptrs" | "cfo" | "cfo+ptrs")`: the
+  transmitter chain on each antenna's OFDM signal, the receiver chain on the noisy signal (the
+  same draws at every SNR), PT-RS phase tracking and CP-based frequency correction.
+- Tables extracted from the 3GPP Word files (TR 38.803, TR 38.808, TS 38.104, TS 38.101-1) by
+  `tools/extract_impairment_tables.py` into `data/impairments.json`.
+- `examples/link/09_impairments.py`: the phase noise models and their CPE / ICI against the
+  subcarrier spacing, EVM and ACLR of the four PA models against the back-off with and without
+  DPD, IQ image, ADC resolution, the allowed frequency errors, and a coded 28 GHz downlink
+  through the whole front end.
+- Checks: 13 tests in `tests/test_link_impairments.py` (phase-noise PSDs against the reports'
+  values, generated PSDs, OFDM EVM against the CPE / ICI theory, Max's quantizers and the
+  Bussgang SNDR, CFO inter-carrier interference, EVM measurement, PT-RS tracking in the coded
+  link).
+
 ## Link 1.3.0 - Link adaptation and HARQ (Link 2.0 module 3)
 - `adaptation` module (`propagon.link.adaptation`): `cqi_table`, `cqi_bler_target`,
   `subband_cqi_code` / `subband_cqi_offset` (TS 38.214 V19.5.0 Tables 5.2.2.1-1 to -5),

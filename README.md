@@ -307,7 +307,7 @@ pg.export_ns3_qd(paths, "ns3", scenario="street")      # traces for the ns-3 QdC
 pg.export_ns3_qd(channels, "ns3", scenario="umi")      # 3GPP drops (omni arrays) too
 ```
 
-## Propagon Link: link-level simulator (Link 1.3)
+## Propagon Link: link-level simulator (Link 1.4)
 `propagon.link` turns Propagon channels into bit and block error rates. It has its own version
 line (`propagon.link.__version__`, changelog in [docs/link-changelog.md](docs/link-changelog.md)).
 Module 1 covers NR modulation and OFDM: numerologies and CP lengths of TS 38.211, N_RB of
@@ -335,7 +335,11 @@ phase shifters) and near-field beam focusing with the polar-domain codebook. Lin
 link adaptation and HARQ: the CQI tables and CSI reference resource of TS 38.214, AWGN
 reference curves of every MCS and CQI entry, MIESM, CSI reports with rank, PMI and wideband
 and sub-band CQI, MCS selection with an outer loop, HARQ with chase or incremental-redundancy
-combining and a slot-by-slot closed loop with delayed CSI over any Propagon channel.
+combining and a slot-by-slot closed loop with delayed CSI over any Propagon channel. Link 1.4
+adds hardware impairments: the phase noise models of TR 38.803 and TR 38.808, the four PA
+models of TR 38.803 with digital predistortion, IQ imbalance, LO leakage, ADC/DAC resolution,
+frequency, clock and timing errors; EVM and ACLR measured as TS 38.104 defines them, and coded
+links through the whole front end with PT-RS phase tracking.
 
 ```python
 from propagon import cdl
