@@ -235,6 +235,11 @@ def test_rank_selection():
     h1 = H[:, :1]                                                  # one receive antenna: rank 1
     assert pc.select_rank(h1, 0.01, pc.CSIConfig(codebook="type1")).rank == 1
     assert pc.select_rank(H, 1e-3, pc.CSIConfig(codebook="type2")).rates.keys() == {1, 2}
+    # enhanced Type II with paramCombination 7 or 8 (32 ports only) has no p_v for 3 or 4 layers
+    H32 = (rng.standard_normal((24, 4, 32)) + 1j * rng.standard_normal((24, 4, 32))) / np.sqrt(2)
+    cfg = pc.CSIConfig(codebook="etype2", subband_size=4, param_combination=7)
+    assert pc.select_rank(H32, 1e-3, cfg).rates.keys() == {1, 2}
+    assert pc.select_rank(H32, 1e-3, pc.CSIConfig(codebook="etype2", subband_size=4)).rates.keys() == {1, 2, 3, 4}
 
 
 def test_zero_forcing_precoders():

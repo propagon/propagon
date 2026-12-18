@@ -342,7 +342,7 @@ with the PMI the UE reports.
   unquantised reference), `zf_precoder` and `rzf_precoder` for several users' streams.
 - Rank: `select_rank` computes the PMI of every rank the codebook, the ports and the receive
   antennas allow and keeps the one with the largest rate (Type II stops at 2 layers,
-  enhanced Type II at 4, Type I at 8).
+  enhanced Type II at 4, or 2 with paramCombination 7 and 8, Type I at 8).
 - The link (`run_coded(..., csi=CSIConfig(...))`): the UE measures the channel at the first
   symbol of slot 0 (with CSI-RS estimation noise if `measurement_noise`), the gNB transmits
   `delay` slots later (the channel clock covers the gap, so Doppler ages the CSI), precoding

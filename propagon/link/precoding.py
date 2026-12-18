@@ -957,6 +957,8 @@ def select_rank(H, n0: float, cfg: CSIConfig | None = None, max_rank: int | None
     cfg = CSIConfig() if cfg is None else cfg
     H = np.asarray(H)
     top = min(MAX_RANK[cfg.codebook], H.shape[-1], H.shape[-2])
+    if cfg.codebook == "etype2" and cfg.param_combination >= 7:
+        top = min(top, 2)             # Table 5.2.2.2.5-1 has no p_v for 3 or 4 layers with 7 and 8
     if max_rank is not None:
         top = min(top, int(max_rank))
     rates, best = {}, None
