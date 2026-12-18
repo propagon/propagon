@@ -95,16 +95,26 @@ def _lse(a, axis):
     return np.squeeze(mx, axis) + np.log(np.sum(np.exp(a - mx), axis=axis))
 
 
+def _nearest_sq(y, pts):
+    """Squared distance from each y to the nearest of the sorted points ``pts``."""
+    i = np.clip(np.searchsorted(pts, y), 1, pts.size - 1)
+    return np.minimum((y - pts[i - 1]) ** 2, (y - pts[i]) ** 2) if pts.size > 1 else (y - pts[0]) ** 2
+
+
 def _axis_llr(y, levels, labels, n0, maxlog):
     # y real (N,), n0 (N,) complex noise variance; real part noise variance n0/2.
-    d = -(y[:, None] - levels[None, :]) ** 2 / n0[:, None]          # (N, L)
     out = np.empty((y.size, labels.shape[1]))
+    if maxlog:
+        # max-log: nearest level with the bit at 0 and at 1 (sorted sets, binary search)
+        for j in range(labels.shape[1]):
+            p0 = np.sort(levels[labels[:, j] == 0])
+            p1 = np.sort(levels[labels[:, j] == 1])
+            out[:, j] = (_nearest_sq(y, p1) - _nearest_sq(y, p0)) / n0
+        return out
+    d = -(y[:, None] - levels[None, :]) ** 2 / n0[:, None]          # (N, L)
     for j in range(labels.shape[1]):
         z, o = labels[:, j] == 0, labels[:, j] == 1
-        if maxlog:
-            out[:, j] = d[:, z].max(1) - d[:, o].max(1)
-        else:
-            out[:, j] = _lse(d[:, z], 1) - _lse(d[:, o], 1)
+        out[:, j] = _lse(d[:, z], 1) - _lse(d[:, o], 1)
     return out
 
 
