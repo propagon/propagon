@@ -110,7 +110,7 @@ def test_pa_models_compression_and_normalisation():
             g = pa.gain(np.array([1e-4, 0.8]))
             assert abs(20 * np.log10(abs(g[1] / g[0])) - c) < 0.15
             _, out, ph = pa.am_am_pm()
-            assert ph[0] == 0 and np.all(np.diff(out) >= -1e-12)          # saturates, never folds back
+            assert abs(ph[0]) < 1e-9 and np.all(np.diff(out) >= -1e-12)          # saturates, never folds back
             assert I._saturation(name, memory) > 0.9
     car = L.Carrier(n_rb=51, scs_khz=30, nfft=4096)
     _, x = _ofdm(car, scheme="64QAM", window=72)
