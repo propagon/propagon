@@ -269,6 +269,105 @@ OFDM, estimation, detection) shows up as a missed requirement.
   Doppler autocorrelation against J0, HARQ throughput monotone and reproducible, one
   requirement met in a short run).
 
+## MIMO precoding (Link 2.0 module 1, Link 1.1)
+
+```python
+import numpy as np
+from propagon import AntennaArray
+from propagon import link as L
+from propagon.cdl import CDL
+
+car = L.Carrier(scs_khz=30, n_rb=24)
+tx = AntennaArray(rows=2, cols=4, polarization="X", element="3gpp")   # N1 = 4, N2 = 2: 16 ports
+rx = AntennaArray(rows=1, cols=2, polarization="X")                   # 4 UE antennas
+perm = L.port_order(tx)                     # channel antenna of CSI-RS port 3000 + n
+ch = CDL.from_3gpp("C", delay_spread=300e-9).channel(3.5e9, tx_array=tx, rx_array=rx, rng=1)
+H = L.frequency_channel(ch, car, 1)[0][6::12][:, :, perm]               # one sample per PRB
+
+cb = L.type1_codebook(16, 2)                # 1024 Type I precoders, W (1024, 16, 2), i1, i2
+rep = L.select_type1(H, 0.01, 2, units=L.subbands(24, 4))    # wideband i1, i2 per subband
+print(rep.i1, rep.i2, rep.bits, rep.rate)
+cfg = L.CSIConfig(codebook="etype2", subband_size=4, param_combination=6)
+rr = L.select_rank(H, 0.01, cfg)             # PMI for every rank, keep the best
+print(rr.rank, rr.rates, rr.report.bits)
+W = rr.report.per_prb()                     # (24, 16, rank) precoder of each PRB
+
+pdsch = L.SharedChannel(ports=(0, 1), start_symbol=2)
+res = L.run_coded(car, 24, "qam64", [4, 6, 8], pdsch=pdsch, estimator="lmmse", rng=3,
+                  channel_factory=lambda g: CDL.from_3gpp("C", delay_spread=300e-9).channel(
+                      3.5e9, tx_array=tx, rx_array=rx, rng=g, times=L.channel_times(car, 1)),
+                  csi=L.CSIConfig(codebook="type2", subband_size=4, port_order=tuple(perm)))
+print(res.bler, res.pmi_bits)
+```
+
+Link 1.1 adds the CSI codebooks of TS 38.214 5.2.2.2 and a link in which the gNB precodes
+with the PMI the UE reports.
+
+- Ports and layouts: CSI-RS port 3000 + n is index n; the first P/2 ports are one
+  polarisation and port n1 N2 + n2 of a polarisation sits at column n1 and row n2.
+  `port_order(array)` maps them onto a cross-polarised `AntennaArray` (N1 = columns, N2 =
+  rows). The (N1, N2) / (O1, O2) layouts of Table 5.2.2.2.1-2, the subband sizes of Table
+  5.2.1.4-2 and the enhanced Type II tables 5.2.2.2.5-1 to -3 are extracted from the 3GPP
+  Word file by `tools/extract_38214_csi_tables.py` (the amplitudes are evaluated from the
+  equations in the cells and checked against their closed forms; the combinatorial tables
+  5.2.2.2.3-1 and 5.2.2.2.5-4 are checked against binomial coefficients). `csi_report` warns
+  when a subband size is not one Table 5.2.1.4-2 allows for the band, and still computes it.
+- Type I single panel (5.2.2.2.1): `type1_precoder` builds any entry of Tables 5.2.2.2.1-1
+  and -5 to -12 (2 to 32 ports, 1 to 8 layers, codebookMode 1 and 2, the (k1, k2) offsets of
+  Tables 5.2.2.2.1-3 and -4, the half-array beams with theta_p co-phasing for 3 and 4 layers
+  on 16 or more ports); `type1_codebook` lists all of them (78,892 precoders over all
+  layouts and ranks, each of unit power with orthogonal layers). These tables are equation
+  pictures in the Word file: they were rendered and read, and are written out in
+  `precoding.py` with their table numbers.
+- PMI search (`select_type1`): the rate of every precoder on one channel sample per PRB;
+  i1 = (i11, i12, i13) is wideband, the one whose best i2 per subband gives the largest
+  summed rate, then each subband takes its best i2. The rate is the mutual information
+  log2 det(I + (HW)^H HW / n0) or, with `metric="mmse"`, the sum of the per-layer post-MMSE
+  capacities.
+- Type II (5.2.2.2.3) and enhanced Type II (5.2.2.2.5): how a UE gets from its channel to the
+  indices is up to the UE. Propagon takes the L strongest beams of the orthogonal DFT group of
+  the wideband covariance (every rotation is tried when L = N1 N2, as each group then spans
+  all ports), projects the dominant eigenvectors of each subband (enhanced Type II: each
+  precoding unit, eigenvectors scaled by their singular values) onto them, and quantises as
+  the clauses say: Type II wideband amplitudes (Table 5.2.2.2.3-2), subband amplitudes and
+  8-PSK phases on the K^(2) strongest coefficients and QPSK on the rest; enhanced Type II
+  phase-aligns the units on the strongest beam, keeps the M_v strongest DFT bases across the
+  N3 units (the strongest coefficient at basis 0, the window of 2 M_v bases when N3 > 19),
+  the K0 strongest coefficients in the bitmap (at most 2 K0 over the layers), reference
+  amplitudes, 3-bit differential amplitudes and 16-PSK phases. The precoder is then rebuilt
+  from the quantised indices with the formulas of Tables 5.2.2.2.3-5 and 5.2.2.2.5-5, so the
+  gNB applies exactly what the report says. `PMIReport.bits` counts the payload from the
+  index ranges.
+- Without a codebook: `svd_precoder` (dominant eigenvectors per PRG, equal power, the
+  unquantised reference), `zf_precoder` and `rzf_precoder` for several users' streams.
+- Rank: `select_rank` computes the PMI of every rank the codebook, the ports and the receive
+  antennas allow and keeps the one with the largest rate (Type II stops at 2 layers,
+  enhanced Type II at 4, Type I at 8).
+- The link (`run_coded(..., csi=CSIConfig(...))`): the UE measures the channel at the first
+  symbol of slot 0 (with CSI-RS estimation noise if `measurement_noise`), the gNB transmits
+  `delay` slots later (the channel clock covers the gap, so Doppler ages the CSI), precoding
+  data and DM-RS of each PRB with the reported precoder. The receiver's channel estimate
+  stays inside each PRB bundle (`prg`, TS 38.214 5.1.2.3: 2, 4 or wideband; by default the
+  largest the precoder allows), and its LMMSE filter averages the delay profiles measured in
+  each PRG. Five to eight layers carry two codewords (TS 38.211 Table 7.3.1.3-1), each its own
+  transport block, scrambling q and rate matching over its layers.
+- Example (`examples/link/06_precoding.py`, 16 ports, CDL-C 300 ns, 4 UE antennas, 24 PRBs
+  at 30 kHz): at 20 dB with the best rank, no precoding gives 15.2 bit/s/Hz, Type I 29.1
+  (9 to 14 PMI bits), enhanced Type II 30.0 (255 bits), Type II 20.2 (it stops at 2 layers)
+  and SVD 31.3. With 2 layers of 64QAM (MCS 24) the 10 % BLER point is about 8 dB with
+  Type I wideband and 6 to 7 dB with Type II, enhanced Type II or SVD. Type I per subband
+  gains nothing at 2 and 4 layers: there i2 only co-phases the two polarisations of the same
+  beams, which rotates the layers inside one subspace and leaves the mutual information
+  unchanged (it helps a little at 1 and 3 layers), and it loses a little to the bundled
+  channel estimate (NMSE -21 dB against -25 dB wideband). At 60 km/h a PMI 16 slots old (8 ms) costs enhanced Type II about 1
+  bit/s/Hz of 20.
+- Checks: 22 tests (the panel and enhanced Type II tables, subband and precoding-unit
+  edges, the 2-port table, unit power and orthogonal layers of every Type I precoder, entries
+  of five tables against the formulas written out, the PMI search against brute force, a
+  codebook beam found exactly, Type II and enhanced Type II rebuilding a channel on their
+  grids exactly, codebook ranking against SVD on CDL-C, rank selection, zero forcing, the
+  precoded link, two codewords, CSI ageing, PRB bundling in the estimator).
+
 ## Conventions
 - Grids are `(ports, subcarriers, symbols)`; subcarrier k sits at `(k - N_sc/2) * scs`.
 - FFTs are unitary: unit-energy resource elements and noise `n0` per time sample give
@@ -297,6 +396,11 @@ OFDM, estimation, detection) shows up as a missed requirement.
   8.2.1.2-1 to -20), Annex A (Tables A.3-2 to A.14-1, FR1 PUSCH FRCs) and Annex G (Tables
   G.2.1.1-2 to -4, G.2.2-1, G.2.3.1.2-4: delay profiles, Doppler, correlation);
   `propagon/link/data/ts38104_pusch.json` (`tools/extract_38104_pusch_tables.py`).
+- 3GPP TS 38.214 V19.5.0 Clauses 5.2.1.4 (subbands, Table 5.2.1.4-2), 5.2.2.2.1 (Type I
+  single panel, Tables 5.2.2.2.1-1 to -12), 5.2.2.2.3 (Type II, Tables 5.2.2.2.3-1 to -5),
+  5.2.2.2.5 (enhanced Type II, Tables 5.2.2.2.5-1 to -5) and 5.1.2.3 (PRB bundling);
+  `propagon/link/data/ts38214_csi.json` (`tools/extract_38214_csi_tables.py`). TS 38.211
+  V19.5.0 Table 7.3.1.3-1 (two codewords).
 - Y. Li, L. J. Cimini, N. R. Sollenberger, "Robust channel estimation for OFDM systems with
   rapid dispersive fading channels", IEEE Trans. Commun. 46(7), 1998 (frequency Wiener filter,
   uniform delay profile as the robust model).

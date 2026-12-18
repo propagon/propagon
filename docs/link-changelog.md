@@ -4,7 +4,31 @@ Propagon Link is the link-level simulator built on Propagon channels. It ships i
 `propagon` package as `propagon.link` with its own version line (`propagon.link.__version__`),
 so its releases do not change the channel model's version. Link 1.0 is the NR physical layer in
 five modules (modulation and OFDM, coding, reference signals, receivers, validation), then
-Link 2.0 (MIMO and adaptation) and Link 3.0 (6G physical layer).
+Link 2.0 (MIMO and adaptation; its modules ship as Link 1.x) and Link 3.0 (6G physical layer).
+
+## Link 1.1.0 - MIMO precoding (Link 2.0 module 1)
+- Link 2.0 (MIMO and adaptation) starts; its modules ship as Link 1.x.
+- `precoding` module: the CSI codebooks of TS 38.214 V19.5.0 5.2.2.2. `panel` / `Panel` /
+  `port_order` (Table 5.2.2.2.1-2 layouts and the port order of a cross-polarised array),
+  `dft_beams`; Type I single panel `type1_precoder` / `type1_codebook` / `Codebook`
+  (2 to 32 ports, 1 to 8 layers, codebookMode 1 and 2) and `select_type1` (wideband i1, i2
+  per subband); Type II `type2_report` (L = 2 to 4 beams, 4- or 8-PSK, subband amplitude);
+  enhanced Type II `etype2_report` and `etype2_units` (paramCombination 1 to 8, R = 1 or 2,
+  1 to 4 layers); `svd_precoder`, `zf_precoder`, `rzf_precoder`; `rate` (mutual information
+  or post-MMSE); `subbands`, `subband_sizes`; `CSIConfig`, `csi_report`, `PMIReport`,
+  `select_rank` / `RankReport`. Tables extracted by `tools/extract_38214_csi_tables.py` into
+  `data/ts38214_csi.json`. `csi_report` warns about a subband size that Table 5.2.1.4-2
+  does not allow for the band.
+- `run_coded(csi=...)`: precoding per PRB with the PMI of a `CSIConfig`, measured `delay`
+  slots before the data (`csi_precoder`); `pmi_bits` and `csi_rate` in the result. Five to
+  eight layers now carry two codewords (`tbs_codewords`, `bler_codewords`), and the rate
+  matching of a codeword uses its number of layers.
+- `estimate_channel(prg=...)` / `estimate_noise(prg=...)`: PRB bundling; interpolation and
+  noise estimation stay inside each PRG, and `delay_profile(groups=...)` averages the
+  profiles of the PRGs.
+- `examples/link/06_precoding.py`: codebook sizes, spectral efficiency and PMI payload of each
+  scheme, CSI ageing, the coded link with each codebook, eight layers.
+- Checks: 22 tests in `tests/test_link_precoding.py`.
 
 ## Link 1.0.0 - Validation (Link 1.0 complete)
 - Link 1.0 is complete: modulation and OFDM, coding, reference signals, receivers and, in this

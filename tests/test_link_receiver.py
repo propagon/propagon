@@ -213,8 +213,8 @@ def test_coded_link_with_estimation_and_two_layers():
     assert r2["mmse"].G == 2 * L.slot_grid(c, ch2).n_data_re * 2
     with pytest.raises(ValueError):          # estimation needs the DM-RS
         L.run_coded(c, 9, estimator="ls")
-    with pytest.raises(NotImplementedError):  # two codewords
-        L.run_coded(c, 9, channel_factory=lambda r: fac(r, 8), pdsch=L.SharedChannel(
-            ports=tuple(range(5)), dmrs=L.DMRSConfig(length=2)))
+    with pytest.raises(ValueError):          # a fixed precoder and a CSI configuration at once
+        L.run_coded(c, 9, channel_factory=lambda r: fac(r, 2), pdsch=ch2, precoder=np.eye(2),
+                    csi=L.CSIConfig(codebook="identity"))
     with pytest.raises(ValueError):          # 2 layers on a 1-antenna channel
         L.run_coded(c, 9, "qam64", [5.0], channel_factory=fac, pdsch=ch2, n_blocks=1)

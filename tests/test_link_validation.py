@@ -121,4 +121,4 @@ def test_a_requirement_is_met():
     assert v.result.snr_db.size >= 8 and "coarse" in v.result.settings
     d = v.as_dict()
     assert d["requirement"]["frc"] == "G-FR1-A3-8" and d["passed"]
-    assert L.__version__ == "1.0.0"
+    assert int(L.__version__.split(".")[0]) >= 1

@@ -307,7 +307,7 @@ pg.export_ns3_qd(paths, "ns3", scenario="street")      # traces for the ns-3 QdC
 pg.export_ns3_qd(channels, "ns3", scenario="umi")      # 3GPP drops (omni arrays) too
 ```
 
-## Propagon Link: link-level simulator (Link 1.0)
+## Propagon Link: link-level simulator (Link 1.1)
 `propagon.link` turns Propagon channels into bit and block error rates. It has its own version
 line (`propagon.link.__version__`, changelog in [docs/link-changelog.md](docs/link-changelog.md)).
 Module 1 covers NR modulation and OFDM: numerologies and CP lengths of TS 38.211, N_RB of
@@ -324,6 +324,10 @@ for coded links with up to four layers. Module 5 validates the whole chain again
 performance requirements of TS 38.104: every FR1 PUSCH reference channel of Annex A is
 recomputed and the HARQ throughput over the Annex G fading channels is compared with the
 required SNRs: all 94 requirements of seven tables are met, with 1.7 to 4.2 dB margin.
+Link 1.1, the first Link 2.0 module, adds MIMO precoding (TS 38.214 clause 5.2.2.2): the
+Type I single-panel, Type II and enhanced Type II codebooks with wideband or subband PMI and
+rank selection, SVD/ZF/RZF reference precoders, PRB bundling, CSI ageing and closed-loop coded
+links with up to eight layers on two codewords.
 
 ```python
 from propagon import cdl
@@ -338,6 +342,15 @@ r = L.run_coded(c, 11, "qam64", [6, 8], pdsch=pdsch, estimator="lmmse", detector
                                                         n_rx=2, n_tx=2, rng=rng))
 v = L.validate(L.pusch_requirements("8.2.1.2-1")[0], n_tb=150)   # TS 38.104 PUSCH requirement
 print(v.simulated_snr_db, v.margin_db, v.passed)
+from propagon import AntennaArray
+gnb = AntennaArray(rows=2, cols=4, polarization="X")             # 16 CSI-RS ports, N1 = 4, N2 = 2
+ue = AntennaArray(rows=1, cols=2, polarization="X")
+csi = L.CSIConfig(codebook="etype2", subband_size=16, delay=2,    # PMI measured 2 slots earlier
+                  port_order=tuple(L.port_order(gnb).tolist()))
+cdlc = cdl.CDL.from_3gpp("C", delay_spread=300e-9)
+r = L.run_coded(c, 20, "qam64", [10], pdsch=pdsch, csi=csi, estimator="lmmse",
+                channel_factory=lambda rng: cdlc.channel(3.5e9, tx_array=gnb, rx_array=ue, rng=rng,
+                                                         times=L.channel_times(c, 3)))
 ```
 See [docs/link.md](docs/link.md), [docs/link-validation.json](docs/link-validation.json) and
 `examples/link/`.
