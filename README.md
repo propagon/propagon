@@ -307,6 +307,21 @@ pg.export_ns3_qd(paths, "ns3", scenario="street")      # traces for the ns-3 QdC
 pg.export_ns3_qd(channels, "ns3", scenario="umi")      # 3GPP drops (omni arrays) too
 ```
 
+## Propagon Link: link-level simulator (Link 0.1, module 1 of Link 1.0)
+`propagon.link` turns Propagon channels into bit error rates. It has its own version line
+(`propagon.link.__version__`, changelog in [docs/link-changelog.md](docs/link-changelog.md)).
+Module 1 covers NR modulation and OFDM: numerologies and CP lengths of TS 38.211, N_RB of
+TS 38.104, pi/2-BPSK to 1024QAM with exact or max-log LLRs, OFDM with WOLA windowing, any
+Propagon channel per resource element or sample by sample (Doppler, ISI), ZF/MMSE equalisers
+and exact AWGN/Rayleigh BER curves.
+
+```python
+from propagon import link as L
+c = L.Carrier(bandwidth_mhz=100, scs_khz=30)                    # 273 RB
+r = L.run_uncoded(c, "256qam", [20, 25, 30], domain="time")     # BER, EVM vs Es/N0
+```
+See [docs/link.md](docs/link.md) and `examples/link/`.
+
 ## Versioning and API stability
 
 From 1.0.0 Propagon follows semantic versioning. 2.0.0 marks the completed 2.0 roadmap and removes nothing: 1.x code runs unchanged. The public API is every name exported
