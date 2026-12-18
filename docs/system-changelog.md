@@ -1,0 +1,115 @@
+# Propagon System changelog
+
+Propagon System has its own version line; it ships inside the `propagon` package
+(`propagon.system.__version__`).
+
+## System 1.0.0 - Calibration (System 1.0, module 5; System 1.0 complete)
+- `propagon.system.imt2020`: the IMT-2020 self-evaluation calibration of 3GPP (RP-180524, TR 37.910
+  Annex A). `calibrate_imt2020(case)` rebuilds the ten sub-6 GHz configurations of channel model B
+  (`IMT2020_CASES`: Indoor Hotspot with 12 or 36 TRxPs, Dense Urban with the analog beam set,
+  Rural A/B/C, mMTC at 500 / 1732 m, URLLC at 4 GHz / 700 MHz) with sub-array BS antennas
+  (`bs_array_imt2020`, 2D DFT weights of RP-180524 Appendix 1), the UE arrays
+  (`ue_array_imt2020`), attachment by port-0 RSRP (TR 36.873 eq. 8.1-1) and the coupling gain and
+  DL geometry; `IMT2020Calibration` with `table()`, `summary()`, `errors()`, `within_spread()`.
+  Geometry within 1.1 dB of the company average at the median in all ten cases.
+- `propagon/data/calibration_imt2020.json`: statistics (mean, median, min, max, std, number of
+  companies) of the company curves for all 25 configurations of the 3GPP workbooks, from
+  `tools/extract_imt2020_calibration.py`; `reference_imt2020`, `reference_sheets`.
+- `RMaLMLC` (`"RMa-LMLC"`): the LMLC NLOS path loss of Report ITU-R M.2412-0 Table A1-5;
+  `resolve_scenario` finds System-only scenarios.
+- M.2412 presets fixed: Indoor Hotspot uses the open-office LOS probability (InH_x of M.2412-0),
+  Rural-C the LMLC path loss; URLLC users are 80 % outdoor at 30 km/h with low-loss buildings and
+  both URLLC configurations use ISD 500 m; mMTC users are at 1.5 m; rural indoor distance at most
+  10 m; 10 m minimum distance and the electrical tilts of RP-180524 Tables 3 to 5.
+- `site_rays`: the clusters and rays of one UE-site link (used by `NetworkChannel`; same channels
+  as before). `PortPattern` is about 2.5 times faster for arrays whose elements share one pattern.
+- Tests `tests/test_system_imt2020.py`, example `examples/system/05_calibration.py`.
+
+## System 0.4.0 - KPIs (System 1.0, module 4)
+- `kpis` and `KPIReport` (`propagon.system.kpi`): average and 5th percentile user spectral
+  efficiency, user experienced data rate and area traffic capacity (Report ITU-R M.2410-0
+  eq. 3-6, M.2412-0 Sec. 7.1.1, 7.1.2, 7.2.3, 7.2.4); full-buffer user throughput, user
+  perceived throughput per file, served, normalized and harmonic-mean normalized cell
+  throughput, resource utilization, file dropping and MAC error rate (TR 36.814 Annex A.2.1.3.2,
+  A.2.1.3.3, A.2.1.4); packet delay, packets within the PDB, satisfied XR UEs and `xr_capacity`
+  (TR 38.838 V17.0.0 Clauses 5.1.1.3, 5.1.1.4, 7.2); post-receiver SINR; `summary()`, `table()`,
+  `cdf()`, `compare_imt2020()`.
+- `IMT2020`: the IMT-2020 minimum requirements of M.2410-0 Tables 1 and 2, Sec. 4.3 and 4.6.
+- `run_drops`: several independent user drops of one network. `run_loads`: a network at several
+  loads with nested drops (a user keeps its position, LOS state and shadowing at every load) for
+  capacity curves; `UEs.subset`.
+- `link_budget(..., spatial_consistency=True)` draws all its random fields before any draw whose
+  size depends on the number of users, so nested drops share LOS and shadowing (same statistics,
+  other realisations than in System 0.3).
+- `SimulationResult`: `prb_use` per cell, per-packet `drop_t` and `acked_bits`, `bandwidth_hz`
+  and `n_cells` in `config`.
+- Tests `tests/test_system_kpi.py`, example `examples/system/04_kpis.py`.
+
+## System 0.3.0 - Scheduling (System 1.0, module 3)
+- `SystemSimulation`: slot-level downlink or uplink simulation of a whole network with traffic
+  buffers, per-cell schedulers on TS 38.214 RBGs, delayed CSI, MCS selection, outer-loop link
+  adaptation, HARQ with chase combining (4 transmissions, 8-slot round trip) and packet expiry.
+  Downlink: rank-1 eigen-beamforming from the delayed CSI, MMSE-IRC with the actual precoders of
+  the interfering cells. Uplink: TS 38.213 Clause 7.1.1 open-loop power control with a
+  power-headroom cap, MMSE-IRC, interference-averaged SRS CSI. Users attach by the port-0 RSRP
+  of their fading channels (`attach="channel"`, as in the TR 38.901 Table 7.8-2 calibration);
+  users out of reach even after all HARQ transmissions are not scheduled. `SimulationResult`
+  with per-user, per-transport-block and per-packet records, the resource grid of chosen cells
+  (`record_cells`) and `summary()`.
+- `propagon.system.abstraction`: the link-to-system interface (`LinkAbstraction`) for Propagon
+  Link, with TS 38.214 V19.5.0 MCS tables 1-3, CQI tables, RBG sizes and the transport block
+  size procedure, TS 38.212 code-block segmentation; `MIESMAbstraction` (BICM mutual
+  information of the NR constellations, finite-blocklength BLER per code block; placeholder)
+  and `TableAbstraction` (BLER curves per MCS). Tables in `data/nr_38214_tables.json`,
+  extracted by `tools/extract_38214_system_tables.py`.
+- Schedulers: `ProportionalFair`, `RoundRobin`, `MaxRate`, base class `Scheduler`; `OuterLoop`.
+- `Network.hexagonal(n_rings=1, wrap_around=True)`: wrap-around for 7-site layouts too (was
+  19 sites only).
+- `NetworkChannel`: the serving site always has explicit fast fading, even when it is not among
+  the `n_sites` strongest sites.
+- `summary()` reports `cells_without_users`; `link_budget` keeps `bias_db` in `info`.
+- `FTPModel3.arrivals` works on 32-bit builds (Pyodide in the browser).
+- Tests `tests/test_system_scheduling.py`, example `examples/system/03_scheduling.py`.
+
+## System 0.2.0 - Users and traffic (System 1.0, module 2)
+- `NetworkChannel`: fast-fading MIMO channels per resource block for every user and its
+  `n_sites` strongest sites (all their sectors), TR 38.901 Sec. 7.5 steps 5-11 from the
+  correlated large-scale parameters of the link budget (one cluster set per user and site,
+  shared by the sectors), polarized BS port and UE element fields, LOS ray with the K factor,
+  Doppler from the user velocity; `response(t)` (also for an array of times, and at any
+  frequencies with `freqs=`; rays of one cluster are summed before the delays are applied),
+  `wideband_power_db`, `residual_dbm` (cells outside the explicit set as large-scale
+  interference).
+- `PortPattern`: BS port patterns precomputed on a 1 degree grid relative to each port's phase
+  centre (one exponential per port and ray instead of per element; within 0.2 % of the
+  element-by-element result); running-product phasors over resource blocks.
+- `calibrate_full` and `config1_bs_array`: TR 38.901 Table 7.8-2 calibration with fast fading
+  (BS config 1, UT (1, 1, 2), RSRP attachment from port 0; `keep=True` also returns the
+  per-user values and the channel). With about 5 000 users per case:
+  coupling loss within 1.7 dB of the 3GPP average at the median (UMa, UMi, InH at 6, 30 and
+  70 GHz) and within 1.9 dB at every percentile; wideband SIR within 0.7 dB at the median and
+  2.2 dB at every percentile.
+- Traffic models (`propagon.system.traffic`): `FullBuffer`; FTP models 1 and 2 (TR 36.814
+  Tables A.2.1.3.1-1/-2) and 3 (TR 36.872 / 36.889); `XRTraffic` (TR 38.838 V17.0.0 Clause
+  5.1.1 single-stream DL video with the VR / AR / CG parameters of Tables 5.3.1-1 and 5.4.1-1:
+  truncated-Gaussian packet sizes and jitter, per-user offsets, dual-eye buffer, PDB);
+  `PeriodicTraffic` (XR UL pose/control, Table 5.2-1, and audio/data, Table 5.1.2.2-1);
+  `mixed_arrivals` (each flow keeps its name and DL / UL direction; `Packets.only`).
+- Tests `tests/test_system_traffic_fading.py`, example `examples/system/02_users_traffic.py`.
+
+## System 0.1.0 - Layouts (System 1.0, module 1)
+- New `propagon.system`: `Network` and `Cell` for multi-cell, multi-layer layouts:
+  hexagonal grids with geographical wrap-around (19 sites x 3 sectors), indoor floors,
+  networks from `propagon.coverage.Site` lists (real maps) and `add_small_cells`.
+- Presets from TR 38.901 V19.5.0 Table 7.8-1 (`38.901-UMa|UMi|InH`) and the IMT-2020 test
+  environments of Report ITU-R M.2412-0 (`M.2412-InH|DenseUrban|Rural-A|B|C`,
+  `M.2412-UMa-mMTC|URLLC-A|B`), including the two-layer Dense Urban network.
+- User drops (`DropRule`, `UEs`): indoor / in-car shares, floors, indoor distances,
+  high-loss share, minimum distance, clustered hotspots, speeds.
+- `link_budget`: coupling loss of every UE to every cell (path loss, LOS, correlated shadowing,
+  O2I and car loss, BS array gain), RSRP or coupling-loss association with per-layer bias,
+  wideband SINR with per-cell load, geometry; `sinr_map` with spatially consistent LOS and
+  shadowing.
+- `calibrate_layout`: coupling loss and geometry vs the TR 38.901 calibration campaign.
+- `los_mode="expected"` (LOS-probability weighted path gain) for smooth average maps.
+- Example `examples/system/01_layouts.py`, tests `tests/test_system_layout.py`.
