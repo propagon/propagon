@@ -21,8 +21,10 @@ it) and Link 3.0 (6G physical layer).
   any number of noise levels), `one_tap` (OFDM) and `fde` (DFT-s-OFDM MMSE-FDE).
 - Pilots and estimation: `pilot_layout` (OTFS embedded pilot with a full-Doppler guard, AFDM
   pilot with Q guards each side, OFDM scattered pilots and DFT-s-OFDM pilot symbols as dense in
-  time as the Doppler needs; energy-neutral boost), `PathDictionary` and `estimate_paths`
-  (orthogonal matching pursuit on a fine delay-Doppler grid with cyclic refinement).
+  time as the Doppler needs, DFT-s-OFDM in at most half the symbols; energy-neutral boost),
+  `PathDictionary` and `estimate_paths` (orthogonal matching pursuit on a fine delay-Doppler
+  grid with cyclic refinement). OCDM's embedded pilot cannot tell delay from Doppler (paths with
+  the same delay minus Doppler share a chirp), so use OCDM with a known channel.
 - `papr`, `papr_ccdf`, `oversample`; `run_waveforms` (coded or uncoded comparisons on the same
   channel drops with pilots or perfect channel knowledge and any impairments; throughput with
   every overhead), `tdl_channel`, `jakes_channel`, `WaveformResult`.

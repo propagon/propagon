@@ -122,6 +122,7 @@ def test_pilot_guards_keep_data_and_pilot_apart():
     assert W.pilot_layout(w, 2, 2000.0).pilot.nonzero()[0].size == 16       # denser in time
     d = W.pilot_layout(W.DFTsOFDM(16, 8, 15e3, 2), 2, 2000.0)
     assert d.overhead == 0.5
+    assert W.pilot_layout(W.DFTsOFDM(16, 8, 15e3, 2), 2, 8000.0).overhead == 0.5   # half at most: data remains
 
 
 def test_path_estimation_recovers_on_grid_paths():

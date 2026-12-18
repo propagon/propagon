@@ -688,13 +688,16 @@ def pilot_layout(waveform: Waveform, max_delay: int, max_doppler: float = 0.0, b
       extra_delay`` from it over the whole Doppler axis, and the guard keeps data that far away.
     * AFDM / OCDM (Bemani et al., Sec. VI): the pilot at chirp 0 with ``Q`` zero guards each side;
       ``Q`` from ``c1``, ``alpha_max + xi`` (the waveform's) and ``max_delay + extra_delay``.
+      OCDM (``2 N c1 = 1``) maps every path with the same delay minus Doppler (samples, chirp
+      spacings) onto the same pilot chirp, so with Doppler its paths cannot be told apart.
     * OFDM: scattered pilots every ``pilot_spacing = (subcarriers, symbols)``, staggered.
     * DFT-s-OFDM and zero-tail: ``pilot_blocks`` whole DFT-s symbols of a known QPSK sequence,
       evenly spaced, like NR's DM-RS.
 
     The pilots of OFDM and DFT-s-OFDM repeat in time (by default) often enough to sample a
-    Doppler of ``1.25 max_doppler`` (at most every 4 symbols for OFDM, at least one block for
-    DFT-s-OFDM): the cost of pilots that are not in the delay-Doppler domain.
+    Doppler of ``1.25 max_doppler`` (at most every 4 symbols for OFDM; for DFT-s-OFDM at least one
+    block and at most half of them, so that data remains): the cost of pilots that are not in the
+    delay-Doppler domain.
 
     ``extra_delay`` widens the delay windows for the sinc tails of fractional delays.
     """
@@ -757,7 +760,7 @@ def _pilot_layout(waveform: Waveform, max_delay: int, max_doppler: float, extra_
     if k in ("dfts-ofdm", "zt-dfts-ofdm"):
         nb = wf.n_sym
         if pilot_blocks is None:
-            nbp = max(1, -(-nb // _pilot_period(wf, max_doppler, max(1, nb // 2))))
+            nbp = min(max(1, -(-nb // _pilot_period(wf, max_doppler, max(1, nb // 2)))), max(1, nb // 2))
         else:
             nbp = int(pilot_blocks)
         blocks = np.unique(np.round((np.arange(nbp) + 0.5) * nb / nbp - 0.5).astype(int))
