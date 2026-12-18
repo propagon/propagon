@@ -4,7 +4,40 @@ Propagon Link is the link-level simulator built on Propagon channels. It ships i
 `propagon` package as `propagon.link` with its own version line (`propagon.link.__version__`),
 so its releases do not change the channel model's version. Link 1.0 is the NR physical layer in
 five modules (modulation and OFDM, coding, reference signals, receivers, validation), then
-Link 2.0 (MIMO and adaptation; its modules ship as Link 1.x) and Link 3.0 (6G physical layer).
+Link 2.0 (MIMO and adaptation; its modules shipped as Link 1.1 to 1.4, and Link 2.0.0 completes
+it) and Link 3.0 (6G physical layer).
+
+## Link 2.0.0 - Link-to-system abstraction (Link 2.0 module 5; Link 2.0 complete)
+- `abstraction` module (`propagon.link.abstraction`): `esm` with `ESM_METHODS` (MIESM with the
+  BICM mutual information of the NR constellations, EESM, capacity, linear average);
+  `L2SModel` (`bler`, `threshold`, `effective_sinr`, `decoder_params`, `beta`, `chase_sinr`,
+  `transmit` returning an `L2SBlock` with the effective SINR and error probability of every
+  code block, the transport block error rate and, for retransmissions, the conditional error
+  rate); `l2s_data`; `system_abstraction` (Propagon System's `LinkAbstraction` backed by the
+  model).
+- The model: TS 38.212 segmentation and rate matching trace every coded bit of every code block
+  to its RE, layer and bit level; per code block an effective SINR and a normal approximation
+  with a decoder loss and slope per modulation and code rate, fitted to the 47 shipped AWGN
+  curves (10 % points within 0.06 dB); HARQ chase combining as the soft buffer adds max-log
+  LLRs (tabulated loss against maximum-ratio combining); incremental redundancy and changes of
+  modulation or allocation by a protograph EXIT analysis of the LDPC base graph with the
+  max-log information of every circular-buffer position (the effective SINR is the first
+  transmission's with the same decoding margin).
+- Calibration and checks in `data/link_l2s.json` (`tools/calibrate_l2s.py`): beta of MIESM and
+  EESM from 70,500 decoded TDL-A/B/C/D drops (MIESM within 0.05 dB of the decoder for every
+  MCS, EESM within 0.13 dB with its beta per code rate, linear averaging 0.73 dB optimistic);
+  60 checks on 2 to 273 PRBs (within 0.18 dB from 1,000-bit blocks up, 0.2 to 0.7 dB
+  optimistic below 300 bits); HARQ against the decoder: a retransmission at another SNR after
+  a failed first one (28 checks: chase within 0.18 dB, incremental redundancy within 0.39 dB),
+  both transmissions at one SNR (14: within 0.03 and 0.12 dB) and both on fading drops (14:
+  within 0.09 and 0.06 dB of SINR); averaging the information over the circular-buffer
+  positions instead of the protograph analysis was up to 1.9 dB optimistic for incremental
+  redundancy.
+- `examples/link/10_abstraction.py`: one TDL drop through the four mappings against the
+  decoder, block length, the fading calibration, a 2 x 2 MMSE check, HARQ, and Propagon
+  System's interface.
+- `bicm_mi` machinery: `adaptation._mi_curve(per_bit=True)` gives the mutual information of
+  each bit level.
 
 ## Link 1.4.0 - Hardware impairments (Link 2.0 module 4)
 - `impairments` module (`propagon.link.impairments`): `PhaseNoise` (`from_3gpp` for TR 38.803

@@ -703,6 +703,141 @@ converters and clocks, the 3GPP models of each and the limits the specifications
   tracking none does up to 28 dB; the PT-RS alone brings the error rate to 30 % at 28 dB, and
   removing the frequency offset first to 15 % at 24 dB and none at 28 dB.
 
+## Link-to-system abstraction (Link 2.0 module 5, Link 2.0.0)
+
+```python
+from fractions import Fraction
+from propagon import link as L
+
+m = L.L2SModel()                                  # MIESM, beta calibrated on fading drops
+R = Fraction(434, 1024)                           # MCS 12 of the 64QAM table: 16QAM
+m.threshold(4, R)                                 # AWGN SNR (dB) for 10 % BLER on 52 PRBs: 4.99
+m.threshold(4, R, n_re=216)                       # on 2 PRBs (the TS 38.214 TBS for 216 REs)
+m.effective_sinr(sinr_db, 4, R)                   # one AWGN-equivalent SINR (dB) for many
+m.bler(5.0, 4, R, n_re=2808, layers=2)            # BLER at an effective SINR, any allocation
+
+# the SINR of every RE of a transmission -> each code block and the transport block
+b = m.transmit(sinr_db, 6, Fraction(666, 1024))   # (n_re,) or (n_re, layers), frequency first
+b.cb_sinr_db, b.cb_bler, b.bler, b.tbs
+b2 = m.transmit(sinr2_db, 6, previous=b, rv=2)    # retransmission: IR (rv 2) or chase (rv 0)
+b2.bler, b2.conditional_bler                      # after combining; given that b failed
+
+L.esm(sinr_db, "eesm", qm=6, beta=24.9)           # the mappings on their own
+la = L.system_abstraction(table=2)                # Propagon System's LinkAbstraction
+```
+
+A system-level simulation cannot run the LDPC decoder for every transport block of every user.
+Link 2.0.0 gives it a model of the decoder instead: from the SINR of every resource element of
+a transmission, the error probability of each code block and of the transport block, with
+HARQ. The model is fitted to Propagon Link's own receiver (max-log demapper, layered belief
+propagation with 20 iterations) and checked against it.
+
+- Mappings (`esm`, `ESM_METHODS`): MIESM, beta I^-1(mean I(SINR / beta)) with the BICM mutual
+  information of the NR constellation (`bicm_mi`, Link 1.3); EESM, -beta ln mean
+  exp(-SINR / beta); capacity, 2^(mean log2(1 + SINR)) - 1; and the linear mean.
+- Code blocks (`L2SModel.transmit`): segmentation, base graph, lifting size, filler bits and
+  rate matching of TS 38.212 (5.2.2, 5.3.2, 5.4.2) trace every rate-matched bit of every code
+  block to its position in the circular buffer, its symbol and its bit level; layers follow
+  TS 38.211 7.3.1.3 (symbol s on layer s mod v) and the REs fill frequency first. Each code
+  block gets the effective SINR of its own REs: a fade over a third of the band can fail one
+  code block of three and leave the others.
+- Error probability: the normal approximation of a code with n received coded bits and K'
+  information bits on the BICM bit channel, P_cb = Q((n I(s - delta) - K' + log2(n) / 2) /
+  (kappa sqrt(n V(s - delta)))) with I and V the mutual information and information-density
+  variance per bit at the effective SINR s. The decoder loss delta (dB) and slope factor kappa
+  of each (modulation, code rate) are fitted by maximum likelihood to every simulated point of
+  the 47 AWGN curves of Link 1.3 (`data/link_awgn.json`): delta 0.43 to 0.83 dB, kappa 0.91 to
+  1.64, and the curves' 10 % points come back within 0.06 dB. Code rates in between
+  interpolate; pi/2-BPSK takes QPSK's values at the same rate. The transport block fails when
+  any code block fails; a code block whose information bits erasure decoding cannot reach from
+  the positions received (rv 3 alone at a high rate, for example) fails for certain.
+- Fading calibration (`data/link_l2s.json`, made by `tools/calibrate_l2s.py`): 70,500 static
+  drops of TR 38.901 TDL-A, B, C and D (30, 100, 300 and 1000 ns; one or two receive antennas
+  with maximum-ratio combining and perfect channel knowledge; 52 PRBs at 30 kHz), 1,500 for each
+  of the 47 (modulation, code rate), each at an SNR that puts its MIESM effective SINR within
+  1.5 dB of the AWGN threshold, decoded with code-block outcomes. Beta of MIESM and EESM by
+  maximum likelihood: a line of log(beta) over the code rate per modulation (the default,
+  `beta="calibrated"`) or one value per modulation (`beta="per_qm"`): MIESM 0.97, 1.00, 0.95,
+  0.94 and 0.91 for QPSK to 1024QAM, EESM 1.46, 4.90, 24.9, 98.2 and 418. How far each
+  mapping is from the decoder, as the shift of its effective SINR that best explains the
+  outcomes (negative: the mapping is optimistic) and the random error in dB that best explains
+  them, median (largest) over the 47 entries:
+
+  | Mapping | Shift (dB) | Random error (dB) |
+  |---|---|---|
+  | MIESM, beta per code rate | +0.01 (0.05) | 0.00 (0.12) |
+  | MIESM, beta per modulation | 0.00 (0.11) | 0.00 (0.12) |
+  | MIESM, beta 1 | -0.02 (0.08) | 0.00 (0.12) |
+  | EESM, beta per code rate | +0.02 (0.13) | 0.00 (0.11) |
+  | EESM, beta per modulation | -0.04 (0.55) | 0.07 (0.33) |
+  | Capacity | -0.17 (0.95) | 0.16 (1.55) |
+  | Linear average | -0.73 (1.21) | 0.80 (1.55) |
+
+  MIESM hardly needs calibrating; EESM needs its beta per code rate; the capacity mapping and
+  the linear average are optimistic and scatter by up to 1.5 dB.
+- Allocation size: 60 decoder checks (12 MCS on 2, 6, 24, 106 and 273 PRBs, AWGN, 830 to
+  3,360 blocks around each 10 % point): the model is within 0.18 dB of the decoder for
+  transport blocks of 1,000 bits or more (44 checks) and within 0.15 dB from 300 bits; below
+  300 bits (7 checks on 2 and 6 PRBs) it is 0.2 to 0.7 dB optimistic, most for QPSK at the
+  lowest code rates, where belief propagation on the shortest codes loses more than the
+  normal approximation accounts for. The 52-PRB curve used for every size instead is off by
+  0.92 dB rms and up to 5.8 dB.
+- HARQ, chase combining (the same redundancy version, modulation and REs): the soft buffer adds
+  the max-log LLRs of each symbol received again, which carries less than adding the SINRs
+  (maximum ratio) wherever the LLRs of 16QAM and higher are not linear in the received value:
+  up to 0.65 dB at equal SINRs in the waterfall region of each modulation, nothing for QPSK.
+  `chase_sinr` gives the SINR one reception needs for the same mutual information as the two
+  LLRs added (tabulated by Gauss-Hermite quadrature in `data["chase"]`).
+- HARQ, incremental redundancy (another redundancy version; also a change of modulation or
+  allocation): the new bits sit on other circular-buffer positions, mostly parity bits of the
+  extension part of the base graph, which belief propagation can only use through their parity
+  checks: while the rest of the code block is unreliable they are worth less than their mutual
+  information, and at the low SNRs where retransmissions decode, max-log LLRs of 16QAM and up
+  carry up to 9 % (16QAM) to 16 % (1024QAM) less than exact ones. Averaging the information over
+  the positions is therefore up to 1.9 dB optimistic (0.61 dB of effective SINR) in the checks
+  below. Link 2.0.0 runs a protograph EXIT analysis of the LDPC base graph instead (Liva and
+  Chiani 2007): every position enters with the mutual information of its max-log soft bits
+  (positions received more than once add as independent Gaussian LLRs through the J function),
+  the Z bits of a base-graph column as a mixture of 8 quantile groups, 40 flooding iterations
+  (about as many as the decoder's 20 layered ones). The analysis finds the common SINR shift
+  that brings the code block to its decoding threshold; the code block's effective SINR is the
+  SINR at which its first transmission alone would need the same shift, and its error
+  probability is the first transmission's at that SINR. `conditional_bler` (bler divided by the
+  earlier transmissions' bler) is the probability that the combined decoding fails given that
+  the earlier ones did, what a system simulation draws.
+- HARQ checks against the decoder, 52 PRBs, 7 MCS from QPSK 308/1024 to 1024QAM 853/1024,
+  chase (rv 0 twice) and incremental redundancy (rv 0, then 2), 300 transport blocks per
+  point: with the first transmission 1 or 3 dB below its 10 % point and the retransmission at
+  the SNR where 10 % fail after combining (28 checks), chase is within 0.18 dB of the decoder
+  (0.05 dB of effective SINR) and incremental redundancy within 0.39 dB (0.14 dB of effective
+  SINR; a retransmission 15 to 30 dB weaker than the first moves the effective SINR little, so
+  a small error there is a larger one in its SNR); with both transmissions at the same SNR
+  (14 checks), within 0.03 dB (chase) and 0.12 dB (incremental redundancy, on the pessimistic
+  side). On fading (each transmission on its own drop of the fading calibration's channels at
+  the same mean SNR, set so that the first nearly always fails and about 40 % of the blocks
+  fail both; 300 blocks for each of the 14 checks), the model predicts 881 blocks failing both
+  transmissions with chase combining where the decoder failed 879, and 949 against 963 with
+  incremental redundancy; the common SINR shift that would make the model match each check is
+  within 0.09 dB (chase) and 0.06 dB (incremental redundancy).
+- MIMO: pass the SINR of every RE and layer after detection, shape `(n_re, layers)` (for
+  linear MMSE detection `adaptation.post_mmse_sinr`). Example 10 checks it on 200 drops of a
+  2 x 2 TDL-B 100 ns channel with two layers, MMSE detection and 16QAM 616/1024 around the
+  10 % point: the decoder failed 49.5 % of the transport blocks and the model predicted 48.8 %;
+  the 95 drops it put below 10 % failed 1.1 % of the time and the 90 it put above 90 % all
+  failed.
+- Propagon System: `system_abstraction(table, esm="miesm")` returns Propagon System's
+  `LinkAbstraction` (`propagon.system.abstraction`) backed by this model: `effective_sinr`
+  (linear in and out) with beta per modulation, as that interface passes only the
+  modulation; `bler` for any TBS and number of REs; `thresholds_db` per MCS from the model,
+  so its MCS selection and every scheduler use the calibrated model unchanged.
+- Speed: the error rate at an effective SINR takes about 0.1 ms once the code-block geometry
+  of an allocation is cached (5 to 8 ms the first time); a transmission with the SINR of every
+  RE 0.4 ms on 52 PRBs (2 ms on 273 PRBs with two layers), chase combining the same;
+  incremental redundancy runs the protograph analysis, about 20 ms on AWGN (code blocks with
+  identical receptions share one) and 30 ms per code block on fading; the AWGN thresholds of
+  the 28 MCS of a table for Propagon System 0.8 s. In the browser (Pyodide) 2 to 3 times
+  longer.
+
 ## Conventions
 - Grids are `(ports, subcarriers, symbols)`; subcarrier k sits at `(k - N_sc/2) * scs`.
 - FFTs are unitary: unit-energy resource elements and noise `n0` per time sample give
@@ -782,5 +917,15 @@ converters and clocks, the 3GPP models of each and the limits the specifications
   (`tools/extract_impairment_tables.py`).
 - J. Max, "Quantizing for minimum distortion", IRE Trans. Inform. Theory, 1960 (uniform
   quantizer step sizes the tests compare with).
+
+- Ericsson, "System-level evaluation of OFDM - further considerations", 3GPP TSG-RAN WG1 #35,
+  R1-031303, November 2003 (EESM).
+- S. ten Brink, "Convergence behavior of iteratively decoded parallel concatenated codes",
+  IEEE Trans. Commun. 49(10), 2001 (mutual information of Gaussian LLRs, the J function).
+- G. Liva, M. Chiani, "Protograph LDPC codes design based on EXIT analysis", IEEE Globecom
+  2007, pp. 3250-3254, doi:10.1109/GLOCOM.2007.616 (protograph EXIT analysis, used for
+  incremental redundancy).
+- The MIESM of Brueninghaus et al. (2005) and the normal approximation of Polyanskiy, Poor and
+  Verdu (2010) above.
 
 See [link-changelog.md](link-changelog.md) for what each Link release added.

@@ -307,7 +307,7 @@ pg.export_ns3_qd(paths, "ns3", scenario="street")      # traces for the ns-3 QdC
 pg.export_ns3_qd(channels, "ns3", scenario="umi")      # 3GPP drops (omni arrays) too
 ```
 
-## Propagon Link: link-level simulator (Link 1.4)
+## Propagon Link: link-level simulator (Link 2.0)
 `propagon.link` turns Propagon channels into bit and block error rates. It has its own version
 line (`propagon.link.__version__`, changelog in [docs/link-changelog.md](docs/link-changelog.md)).
 Module 1 covers NR modulation and OFDM: numerologies and CP lengths of TS 38.211, N_RB of
@@ -339,7 +339,13 @@ combining and a slot-by-slot closed loop with delayed CSI over any Propagon chan
 adds hardware impairments: the phase noise models of TR 38.803 and TR 38.808, the four PA
 models of TR 38.803 with digital predistortion, IQ imbalance, LO leakage, ADC/DAC resolution,
 frequency, clock and timing errors; EVM and ACLR measured as TS 38.104 defines them, and coded
-links through the whole front end with PT-RS phase tracking.
+links through the whole front end with PT-RS phase tracking. Link 2.0.0 completes Link 2.0 with
+the link-to-system abstraction: MIESM, EESM, capacity and linear effective-SINR mappings, a
+block error model per code block that follows the TS 38.212 rate matching to every resource
+element, fitted to Propagon Link's own decoder on AWGN and calibrated on 70,500 TDL drops, any
+allocation from 1 to 273 PRBs, HARQ with chase combining and incremental redundancy (a
+protograph EXIT analysis of the LDPC base graph), each checked against the decoder, and
+Propagon System's link abstraction interface.
 
 ```python
 from propagon import cdl
