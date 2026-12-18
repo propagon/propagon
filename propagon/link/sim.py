@@ -54,7 +54,7 @@ def single_port(channel, tx_weights=None):
 def run_uncoded(carrier: Carrier, scheme: str = "qpsk", snr_db=(0, 5, 10, 15, 20), channel=None,
                 n_slots: int = 1, domain: str = "freq", equalizer: str = "mmse", window: int = 0,
                 demapper: str = "maxlog", channel_factory=None, n_drops: int = 1, rng=None,
-                normalize: bool = True, tx_weights=None) -> LinkResult:
+                normalize: bool = True, tx_weights=None, keep: int = -1) -> LinkResult:
     """Simulate an uncoded single-layer OFDM link and return BER and EVM per SNR (Es/N0).
 
     ``channel`` is a :class:`propagon.Channel` (one transmit antenna; several receive
@@ -65,7 +65,8 @@ def run_uncoded(carrier: Carrier, scheme: str = "qpsk", snr_db=(0, 5, 10, 15, 20
     receive antenna, so ``snr_db`` is the average received Es/N0 (path loss removed).
     A channel with several transmit antennas is reduced to one port with ``tx_weights``
     (a precoding vector, normalised to unit norm; default: the first antenna only).
-    Perfect channel knowledge: the equaliser uses the per-resource-element
+    ``result.last`` keeps the transmitted and equalised symbols of the first drop at SNR
+    index ``keep``. Perfect channel knowledge: the equaliser uses the per-resource-element
     channel at the symbol centre.
     """
     t0 = time.time()
@@ -91,20 +92,19 @@ def run_uncoded(carrier: Carrier, scheme: str = "qpsk", snr_db=(0, 5, 10, 15, 20
                 H = H / g
                 ch = ch.copy()
                 ch.coeff = ch.coeff / g
+        # one data block per drop; the noise-free channel output is reused for every SNR
+        b = random_bits(n_re * q, rng)
+        x = modulate(b, sch)
+        grid = x.reshape(carrier.n_sc, -1, order="F")[None]       # frequency first
+        if domain == "time":
+            tx = ofdm_modulate(grid, carrier, window=window)
+            rx = tx if ch is None else _ch.apply_channel_time(tx, ch, carrier.sample_rate)
+        else:
+            rx = _ch.apply_channel_freq(grid, H)
         for i, s in enumerate(snrs):
             n0 = float(_ch.snr_to_n0(s))
-            b = random_bits(n_re * q, rng)
-            x = modulate(b, sch)
-            grid = x.reshape(carrier.n_sc, -1, order="F")[None]   # frequency first
-            if domain == "time" and ch is not None:
-                tx = ofdm_modulate(grid, carrier, window=window)
-                ry = _ch.apply_channel_time(tx, ch, carrier.sample_rate, n0=n0, rng=rng)
-                y = ofdm_demodulate(ry, carrier, n_slots)
-            elif domain == "time":
-                tx = ofdm_modulate(grid, carrier, window=window)
-                y = ofdm_demodulate(_ch.awgn(tx, n0=n0, rng=rng), carrier, n_slots)
-            else:
-                y = _ch.apply_channel_freq(grid, H, n0=n0, rng=rng)
+            ry = _ch.awgn(rx, n0=n0, rng=rng)
+            y = ofdm_demodulate(ry, carrier, n_slots) if domain == "time" else ry
             xh, var = equalize(y, H, n0, equalizer)
             xh = xh[0].reshape(-1, order="F")
             var = var[0].reshape(-1, order="F")
@@ -113,7 +113,7 @@ def run_uncoded(carrier: Carrier, scheme: str = "qpsk", snr_db=(0, 5, 10, 15, 20
             errs[i] += np.sum(bh != b)
             nb[i] += b.size
             ev[i] += evm(x, xh) ** 2
-            if d == 0 and i == snrs.size - 1:
+            if d == 0 and i == keep % snrs.size:
                 last = {"x": x, "x_hat": xh, "H": H}
     ref = {"awgn": ber_awgn(sch, snrs)}
     if channel is not None or channel_factory is not None:
