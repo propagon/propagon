@@ -307,7 +307,7 @@ pg.export_ns3_qd(paths, "ns3", scenario="street")      # traces for the ns-3 QdC
 pg.export_ns3_qd(channels, "ns3", scenario="umi")      # 3GPP drops (omni arrays) too
 ```
 
-## Propagon Link: link-level simulator (Link 1.1)
+## Propagon Link: link-level simulator (Link 1.2)
 `propagon.link` turns Propagon channels into bit and block error rates. It has its own version
 line (`propagon.link.__version__`, changelog in [docs/link-changelog.md](docs/link-changelog.md)).
 Module 1 covers NR modulation and OFDM: numerologies and CP lengths of TS 38.211, N_RB of
@@ -327,7 +327,11 @@ required SNRs: all 94 requirements of seven tables are met, with 1.7 to 4.2 dB m
 Link 1.1, the first Link 2.0 module, adds MIMO precoding (TS 38.214 clause 5.2.2.2): the
 Type I single-panel, Type II and enhanced Type II codebooks with wideband or subband PMI and
 rank selection, SVD/ZF/RZF reference precoders, PRB bundling, CSI ageing and closed-loop coded
-links with up to eight layers on two codewords.
+links with up to eight layers on two codewords. Link 1.2 adds beam management: the SS/PBCH
+block with its BCH (TS 38.211, 38.212, 38.331), the candidate positions of TS 38.213, cell
+search with detection rates, SSB and CSI-RS beam sweeps (P1, P2, P3) with L1-RSRP reports
+(TS 38.214, 38.133), hybrid beamforming (OMP, swept beams, sub-connected arrays, quantised
+phase shifters) and near-field beam focusing with the polar-domain codebook.
 
 ```python
 from propagon import cdl
@@ -351,6 +355,13 @@ cdlc = cdl.CDL.from_3gpp("C", delay_spread=300e-9)
 r = L.run_coded(c, 20, "qam64", [10], pdsch=pdsch, csi=csi, estimator="lmmse",
                 channel_factory=lambda rng: cdlc.channel(3.5e9, tx_array=gnb, rx_array=ue, rng=rng,
                                                          times=L.channel_times(c, 3)))
+st = L.run_cell_search((-6, -3, 0), trials=100, channel=cdl.TDL.from_3gpp("C", 300e-9), n_rx=2)
+panel, handset = AntennaArray(rows=8, cols=8, element="3gpp"), AntennaArray(rows=1, cols=4)
+ssb = L.grid_beams(panel, 28e9, 8, 2, (-60, 60), (90, 120), active=(4, 4))   # 16 wide SSB beams
+csi = L.grid_beams(panel, 28e9, 32, 8, (-60, 60), (80, 130))                 # 256 narrow beams
+r = L.beam_management(cdl.CDL.from_3gpp("C").channel(28e9, tx_array=panel, rx_array=handset, rng=1),
+                      ssb, csi, L.grid_beams(handset, 28e9, 8), snr_db=-10)
+print(r.gain_db, r.report.rsrp_dbm)                              # P1, P2, P3 vs exhaustive search
 ```
 See [docs/link.md](docs/link.md), [docs/link-validation.json](docs/link-validation.json) and
 `examples/link/`.

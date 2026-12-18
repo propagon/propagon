@@ -368,6 +368,124 @@ with the PMI the UE reports.
   grids exactly, codebook ranking against SVD on CDL-C, rank selection, zero forcing, the
   precoded link, two codewords, CSI ageing, PRB bundling in the estimator).
 
+## Beam management (Link 2.0 module 2, Link 1.2)
+
+```python
+import numpy as np
+from propagon import AntennaArray
+from propagon import link as L
+from propagon.cdl import CDL, TDL
+
+# SS/PBCH block, BCH and cell search
+mib = L.mib_encode(sfn=517, k_ssb=6, coreset_zero=4, search_space_zero=2)
+bits = L.pbch_encode(mib, 901, 517, half_frame=1, l_max=8, i_ssb=5)    # 864 coded bits
+x, car, k0 = L.ssb_waveform(901, scs_khz=30, i_ssb=5, pbch_bits=bits)   # one slot, 20 RB
+res = L.cell_search(L.awgn(x, 0.0, rng=1), car, k0)
+print(res.n_id_cell, res.ssb_index, res.cfo_hz, res.pbch.mib())
+st = L.run_cell_search((-9, -6, -3, 0), trials=100, channel=TDL.from_3gpp("C", 300e-9), n_rx=2)
+print(L.ssb_candidates("D", 28.0), L.ssb_times("D", 28.0))          # 64 blocks, Case D
+
+# P1 / P2 / P3 at 28 GHz
+fc = 28e9
+gnb = AntennaArray(rows=8, cols=8, element="3gpp")
+ue = AntennaArray(rows=1, cols=4)
+ssb = L.grid_beams(gnb, fc, 8, 2, (-60, 60), (90, 120), active=(4, 4))   # 16 wide beams
+narrow = L.grid_beams(gnb, fc, 32, 8, (-60, 60), (80, 130))             # 256 narrow beams
+ueb = L.grid_beams(ue, fc, 8, 1, (-90, 90))
+ch = CDL.from_3gpp("C", 100e-9).scale_angles(mean_aod=20.0, mean_zod=100.0, mean_aoa=-30.0,
+                                             mean_zoa=90.0).channel(fc, tx_array=gnb, rx_array=ue, rng=2)
+r = L.beam_management(ch, ssb, narrow, ueb, snr_db=-10.0, rng=3)
+print(r.gain_db, r.resources, r.report.indices, r.report.rsrp_dbm)
+
+# hybrid precoding and near-field focusing
+H = L.beams.channel_freq(ch, np.arange(-16, 16) * 360e3)[0]
+h = L.hybrid_precoding(H, n_streams=1, n_rf=2, tx=narrow, rx=ueb, method="omp", phase_bits=2)
+print(L.spectral_efficiency(H, h.F, h.W, [-20, 0]))
+pos = L.beams.ula_positions(256, fc)
+sin_t, dist = L.polar_codebook(256, fc, rho_min=2.0)
+```
+
+Link 1.2 adds the SS/PBCH block, cell search and the beam-management procedures, with hybrid
+and near-field beamforming on top.
+
+- SS/PBCH block (TS 38.211 V19.5.0): PSS and SSS (7.4.2, N_ID^cell = 3 N_ID^(1) + N_ID^(2)),
+  the PBCH DM-RS (7.4.1.4.1, whose sequence carries i-bar_SSB: 2 LSBs of the block index plus
+  the half frame for L_max = 4, 3 LSBs otherwise), PBCH scrambling (7.3.3.1) and the resource
+  grid of Table 7.4.3.1-1 (`ssb_resources`, `ssb_grid`; PSS-to-SSS EPRE ratio 0 or 3 dB, TS
+  38.213 4.1). The resource table is extracted from the Word file; its DM-RS rows are equation
+  pictures and are written out in `ssb.py`.
+- BCH (TS 38.212 V19.4.0 7.1): `mib_encode` writes the BCCH-BCH-Message of TS 38.331 V19.4.0
+  (1-bit CHOICE, then the MIB fields in unaligned PER, 24 bits; the widths are read from the
+  ASN.1 in the Word file); `pbch_encode` adds the 8 timing bits (SFN LSBs, half frame, block
+  index MSBs for L_max = 10, 20, 64 or the k_SSB MSB), interleaves them with G(j) of Table
+  7.1.1-1, scrambles all but the 2nd and 3rd SFN LSBs, the half frame and the block-index bits
+  (M = A - 3 to A - 6), attaches CRC24C and polar-encodes with K = 56, E = 864, n_max = 9,
+  input interleaving on. `pbch_decode` runs CA-SCL, reads the scrambling offset from the
+  unscrambled SFN bits and undoes the rest.
+- Candidate positions (TS 38.213 V19.5.0 4.1): `ssb_candidates(case, fc_ghz, shared_spectrum,
+  paired)` gives the first symbols of Cases A to G with the n of each carrier-frequency,
+  duplex and shared-spectrum rule (extracted from the clause text), `ssb_times` their start
+  times. L_max is 4 or 8 below 7.125 GHz (10 or 20 with shared spectrum) and 64 in FR2.
+- Cell search (`cell_search`): PSS correlation in the time domain in two halves (robust to a
+  frequency offset) summed over antennas gives the timing, N_ID^(2) and a coarse fractional
+  offset; the SSS candidates are correlated with the PSS channel estimate (largest magnitude,
+  as a leftover offset turns the phase between the symbols), and the winner's angle refines
+  the offset; the 8 DM-RS sequences are correlated per resource block; the PBCH is equalised
+  with a DM-RS estimate smoothed over three DM-RS and averaged over the three symbols. Fractional
+  offsets only (up to half a subcarrier); a UE searches integer offsets on a raster first.
+  `run_cell_search` gives detection rates over random cell IDs, block indices, timing and
+  offsets: with one antenna in AWGN all steps succeed 98 % of the time at -3 dB per resource
+  element; on TDL-C 300 ns with two antennas and offsets up to 0.3 subcarriers, 93 % at -3 dB
+  and 99 % at 0 dB (example 7). One block per attempt: accumulating several SSB bursts, as UEs
+  do, would move these curves left.
+- Beams (`grid_beams`): weights conj(a(d)) / sqrt(N) for a grid uniform in sin(azimuth) and
+  cos(zenith) of the panel; `active=(rows, cols)` uses a centred sub-array for wide SSB beams,
+  `phase_bits` quantises the phase shifters, `pol` picks one polarisation. `beam_gain` gives
+  the pattern in dBi with the element pattern (8 dBi for the 3GPP element). `beam_channel`
+  turns a Propagon channel into w_rx^T H(f) w_tx for every beam pair.
+- L1-RSRP (TS 38.215 V19.4.0 5.1.1, 5.1.2): `measure_rsrp` averages least-squares estimates
+  coherently per resource block, averages their power and removes the noise bias (unbiased
+  when the channel is flat within a block; `group=1` is unbiased for any channel). Reports:
+  `rsrp_code` / `diff_rsrp_code` map to the 7-bit (-140 to -44 dBm, 1 dB) and 4-bit (2 dB)
+  values of TS 38.133 V20.1.0 Tables 10.1.6.1-1 and -2 (extracted, and checked against the
+  1 dB and 2 dB rules since the tables skip rows); `l1_rsrp_report` reports up to four
+  resources as TS 38.214 5.2.1.4.3 says, the strongest absolute and the rest differential,
+  with ceil(log2 K) bits per CRI / SSBRI (TS 38.212 Table 6.3.1.1.2-6).
+- `beam_management` runs the procedures of TR 38.802 V14.2.0 6.1.6.1 on one snapshot. P1:
+  every SSB beam measured on its SSS with every UE beam (one UE beam per SSB burst) or one UE
+  antenna. P2: the `refine` narrow beams nearest the best SSB beam, on a 1-port density-3
+  CSI-RS, measured with the P1 UE beam, and the CRI report. P3: the chosen CSI-RS beam
+  repeated once per UE beam. It returns the wideband gain after each stage, of the exhaustive
+  search over all narrow pairs and of the digital optimum (dominant eigenvector of the
+  transmit covariance with maximum-ratio combining per subcarrier), the resources each stage
+  uses and the RSRP maps. Example 7 (8 x 8 gNB, 1 x 4 UE, CDL-C 100 ns at 28 GHz, -10 dB per
+  antenna pair, 50 drops): P1 13.9 dB, P2 19.4 dB, P3 19.5 dB, exhaustive 19.8 dB with 2048
+  instead of 144 resources, optimum 21.5 dB. A sweep of 16 SSB beams with 8 UE beams takes
+  8 SSB bursts, 141 ms at the 20 ms period.
+- Hybrid beamforming (`hybrid_precoding`, one analog matrix for all subcarriers): `"omp"`
+  picks analog beams from a dictionary by simultaneous orthogonal matching pursuit to fit the
+  SVD precoders of all subcarriers (El Ayach et al., wideband form); `"beams"` takes the
+  strongest beam pairs of a sweep that do not overlap (the NR way); `"subarray"` gives each RF
+  chain a block of elements with phase-only weights by alternating minimisation (the phase
+  step has a closed form for that structure). The digital part is the SVD of the effective
+  channel, whitened for the analog combiner's noise and the precoder's power
+  (`digital_part`); `spectral_efficiency` evaluates any precoder and combiner. In example 7
+  (2 streams, 2 x 4 UE, 0 dB per antenna pair): fully digital 13.1 bit/s/Hz, OMP with 4 RF
+  chains 12.4, with 2-bit phase shifters 11.6, sub-connected 12.2, two swept beam pairs 10.8.
+- Near field: `spherical_response` uses exact element distances, `focus_beam` conjugates it,
+  `polar_codebook` samples sin(theta) uniformly and distance as Z (1 - sin^2 theta) / s (Cui
+  and Dai; `oversample` refines the angle grid, whose own straddle loss reaches 3.9 dB like a
+  DFT codebook). For a 256-element array at 28 GHz (1.37 m, Rayleigh distance 348 m) a
+  far-field beam toward a user at 20 degrees loses 15.7 dB at 4 m, 10.8 dB at 12 m and 3.8 dB
+  at 40 m against perfect focusing; the best beam of a 2x-oversampled polar codebook (6108
+  beams) loses at most 1.5 dB.
+- Checks: 19 tests in `tests/test_link_beams.py` (PSS and SSS against the formulas written out
+  again, the resource grid, MIB fields, the payload interleaver, BCH round trips for L_max 4,
+  8 and 64, candidate positions of every case, cell search with timing, offset, block index
+  and MIB, detection rates, beam directions and widths, RSRP bias and report codes, P1-P3
+  against the exhaustive search, hybrid precoding against SVD, near-field focusing and the
+  polar codebook).
+
 ## Conventions
 - Grids are `(ports, subcarriers, symbols)`; subcarrier k sits at `(k - N_sc/2) * scs`.
 - FFTs are unitary: unit-energy resource elements and noise `n0` per time sample give
@@ -401,6 +519,19 @@ with the PMI the UE reports.
   5.2.2.2.5 (enhanced Type II, Tables 5.2.2.2.5-1 to -5) and 5.1.2.3 (PRB bundling);
   `propagon/link/data/ts38214_csi.json` (`tools/extract_38214_csi_tables.py`). TS 38.211
   V19.5.0 Table 7.3.1.3-1 (two codewords).
+- 3GPP TS 38.211 V19.5.0 Clauses 7.3.3 (PBCH), 7.4.1.4 (PBCH DM-RS), 7.4.2 (PSS, SSS), 7.4.3
+  (SS/PBCH block, Table 7.4.3.1-1); TS 38.212 V19.4.0 Clause 7.1 (BCH, Table 7.1.1-1) and
+  Table 6.3.1.1.2-6; TS 38.213 V19.5.0 Clause 4.1 (candidate SS/PBCH blocks); TS 38.214
+  V19.5.0 Clause 5.2.1.4.3 (L1-RSRP reporting); TS 38.215 V19.4.0 Clauses 5.1.1, 5.1.2
+  (SS-RSRP, CSI-RSRP); TS 38.133 V20.1.0 Tables 10.1.6.1-1, -2 (report mapping); TS 38.331
+  V19.4.0 Clause 6.2.2 (MIB); TS 38.104 V20.1.0 Table 5.1-1 (frequency ranges); TR 38.802
+  V14.2.0 Clause 6.1.6.1 (P-1, P-2, P-3). Tables in `propagon/link/data/beam_management.json`
+  (`tools/extract_beam_tables.py`).
+- O. El Ayach, S. Rajagopal, S. Abu-Surra, Z. Pi, R. W. Heath Jr., "Spatially sparse
+  precoding in millimeter wave MIMO systems", IEEE Trans. Wireless Commun. 13(3), 2014,
+  arXiv:1305.2460 (OMP hybrid precoding).
+- M. Cui, L. Dai, "Channel estimation for extremely large-scale MIMO: far-field or
+  near-field?", IEEE Trans. Commun. 70(4), 2022, arXiv:2108.07581 (polar-domain codebook).
 - Y. Li, L. J. Cimini, N. R. Sollenberger, "Robust channel estimation for OFDM systems with
   rapid dispersive fading channels", IEEE Trans. Commun. 46(7), 1998 (frequency Wiener filter,
   uniform delay profile as the robust model).

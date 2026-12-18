@@ -6,6 +6,30 @@ so its releases do not change the channel model's version. Link 1.0 is the NR ph
 five modules (modulation and OFDM, coding, reference signals, receivers, validation), then
 Link 2.0 (MIMO and adaptation; its modules ship as Link 1.x) and Link 3.0 (6G physical layer).
 
+## Link 1.2.0 - Beam management (Link 2.0 module 2)
+- `ssb` module: `pss`, `sss`, `pbch_dmrs` (TS 38.211 V19.5.0 7.4.2, 7.4.1.4), `ssb_resources`
+  and `ssb_grid` (Table 7.4.3.1-1, PSS-to-SSS EPRE ratio of TS 38.213 4.1), `pbch_scrambling`
+  (7.3.3.1); the BCH of TS 38.212 V19.4.0 7.1: `mib_encode` / `mib_decode` (BCCH-BCH-Message of
+  TS 38.331 V19.4.0), `pbch_payload` (timing bits, G(j) interleaver, first scrambling),
+  `pbch_encode` / `pbch_decode` / `PBCHResult` (CRC24C, polar K = 56, E = 864, CA-SCL);
+  `ssb_candidates` and `ssb_times` (TS 38.213 V19.5.0 4.1, Cases A to G); `ssb_waveform`,
+  `cell_search` / `CellSearchResult` (PSS timing and fractional offset, SSS, DM-RS block
+  index, PBCH decoding) and `run_cell_search` / `CellSearchStats` (detection rates).
+- `beams` module: `grid_beams` / `BeamCodebook` (sub-array and quantised beams), `beam_gain`,
+  `array_response`, `channel_freq`, `beam_channel`; `measure_rsrp` (TS 38.215 V19.4.0),
+  `rsrp_code` / `rsrp_value` / `diff_rsrp_code` / `diff_rsrp_value` (TS 38.133 V20.1.0 Tables
+  10.1.6.1-1, -2), `l1_rsrp_report` / `L1RSRPReport` (TS 38.214 5.2.1.4.3, TS 38.212 Table
+  6.3.1.1.2-6); `beam_management` / `BeamManagementResult` (P1, P2, P3 of TR 38.802 6.1.6.1
+  against the exhaustive search and the digital optimum); `hybrid_precoding` /
+  `HybridResult` (OMP, swept beams, sub-connected, phase bits), `digital_part`,
+  `svd_beamforming`, `spectral_efficiency`; `spherical_response`, `focus_beam`,
+  `ula_positions`, `polar_codebook` (Cui and Dai), `polar_points`.
+- Tables extracted from the 3GPP Word files by `tools/extract_beam_tables.py` into
+  `data/beam_management.json`.
+- `examples/link/07_beam_management.py`: candidate positions, cell search and its detection
+  rates, P1-P3 statistics on CDL-C at 28 GHz, hybrid beamforming, near-field focusing.
+- Checks: 19 tests in `tests/test_link_beams.py`.
+
 ## Link 1.1.0 - MIMO precoding (Link 2.0 module 1)
 - Link 2.0 (MIMO and adaptation) starts; its modules ship as Link 1.x.
 - `precoding` module: the CSI codebooks of TS 38.214 V19.5.0 5.2.2.2. `panel` / `Panel` /
