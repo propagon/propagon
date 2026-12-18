@@ -6,6 +6,28 @@ so its releases do not change the channel model's version. Link 1.0 is the NR ph
 five modules (modulation and OFDM, coding, reference signals, receivers, validation), then
 Link 2.0 (MIMO and adaptation) and Link 3.0 (6G physical layer).
 
+## Link 0.4.0 - Receivers (Link 1.0, module 4)
+- Channel estimation from the DM-RS (`estimate_channel`, `ChannelEstimate`): least squares per
+  CDM block (despreading of the cover codes of TS 38.211 7.4.1.1.2 / 6.4.1.1.3 for every DM-RS
+  configuration), linear or LMMSE interpolation over frequency with the delay profile measured
+  from the pilots (`delay_profile`) or a given exponential / uniform one
+  (`frequency_correlation`), linear or averaged over DM-RS occasions; `ls_blocks`.
+- Noise estimation (`estimate_noise`): empty DM-RS REs, delay-domain taps beyond the cyclic
+  prefix, block residuals.
+- Soft MIMO detection (`detect`): ZF, MMSE, K-best sphere decoding and max-log ML, LLRs per
+  layer and bit; `layer_map` / `layer_demap` (TS 38.211 Table 7.3.1.3-1).
+- `run_coded`: one codeword on up to 4 layers (`pdsch` ports), `precoder`, `estimator`
+  ("perfect", "ls", "lmmse"), `detector`, `k_best`, `delay_spread`, `time_interpolation`;
+  results carry `layers`, `nmse` and `n0_ratio`. `run_estimation` / `EstimationResult` for
+  estimation accuracy. `SlotGrid.extract_channel`.
+- `run_coded` uses common random numbers: slot n draws its transport block, channel drop and
+  noise from its own stream (seeded from `rng` and n), with the same noise draw scaled to each
+  SNR, so runs that differ only in estimator, detector, batch size, `target_errors` or the
+  other SNR points see the same slots. Results for a given `rng` differ from Link 0.3.
+- Checks: 26 tests (exact port separation for 8 DM-RS configurations, LS error theory, LMMSE
+  gain, noise estimates, delay profile, ML against brute force, K-best against ML, detector
+  ranking, coded BLER with estimated channels and 2 layers, common random numbers).
+
 ## Link 0.3.0 - Reference signals and scrambling (Link 1.0, module 3)
 - Sequences (TS 38.211 5.2): `gold_sequence` for one or many c_init (whole blocks of bits per
   step; equal to the bit-by-bit recursion), `qpsk_sequence`, `low_papr_base` /

@@ -504,6 +504,22 @@ def test_run_coded_target_errors_and_batches():
     assert r.as_dict()["blocks"] == [2, 6]
 
 
+def test_run_coded_common_random_numbers():
+    # slot n has its own streams: batch size, target_errors and the other SNR points change nothing
+    car = Carrier(bandwidth_mhz=5, scs_khz=15)
+    snr = [-2.0, 0.0, 2.0, 4.0]
+    a = run_coded(car, 9, "qam64", snr_db=snr, n_blocks=6, rng=4, batch=1)
+    b = run_coded(car, 9, "qam64", snr_db=snr, n_blocks=6, rng=4, batch=4)
+    assert np.array_equal(a.bler, b.bler) and np.array_equal(a.raw_ber, b.raw_ber)
+    one = run_coded(car, 9, "qam64", snr_db=[snr[2]], n_blocks=6, rng=4)
+    assert one.raw_ber[0] == a.raw_ber[2] and one.bler[0] == a.bler[2]
+    t = run_coded(car, 9, "qam64", snr_db=snr, n_blocks=6, rng=4, target_errors=1)
+    assert t.blocks.tolist() == [1, 1, 2, 6] and t.bler.tolist() == a.bler.tolist()
+    assert t.raw_ber[-1] == a.raw_ber[-1]                   # the SNR that never stopped: same slots
+    # the same noise draw scaled to each SNR: hard decisions in AWGN only improve with SNR
+    assert np.all(np.diff(a.raw_ber) <= 0)
+
+
 def test_normal_approximation_at_very_low_snr():
     import warnings
 

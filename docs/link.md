@@ -124,14 +124,74 @@ r = L.run_coded(c, 15, "qam64", [8, 10], pdsch=L.SharedChannel(start_symbol=2), 
   Table 6.4.1.4.3-1 bandwidths, frequency hopping (n_b, F_b), group or sequence hopping,
   repetition, periodic or aperiodic.
 - Link: `run_coded(pdsch=SharedChannel(...))` puts the DM-RS and PT-RS in every slot, takes
-  the TBS from N_DMRS^PRB and scrambles the codeword (receivers still know the channel; channel
-  estimation from these pilots is module 4).
+  the TBS from N_DMRS^PRB and scrambles the codeword (the receivers of module 4 estimate the
+  channel from these pilots).
 - Checks: the Gold sequence equals the bit-by-bit recursion; ports of every DM-RS
   configuration are orthogonal over each pair of RBs; values follow c_init for both n_SCID
   scrambling rules; position tables, N_DMRS^PRB and power ratios match the specification
   examples; PT-RS time indices follow the five steps; every CSI-RS row puts N x density REs in
   each PRB with orthogonal ports; SRS ports on one comb are orthogonal through their cyclic
   shifts and frequency hopping visits every sub-band once per period.
+
+## Receivers (module 4, Link 0.4)
+
+```python
+import numpy as np
+from propagon import cdl
+from propagon import link as L
+from propagon.link import channel as C
+
+c = L.Carrier(bandwidth_mhz=20, scs_khz=30)
+pdsch = L.SharedChannel(ports=(0, 1), start_symbol=2)      # 2 layers on DM-RS ports 1000, 1001
+g = L.slot_grid(c, pdsch)
+tdl = cdl.TDL.from_3gpp("C", delay_spread=300e-9)
+ch = tdl.channel(fc=3.5e9, speed=30 / 3.6, times=C.channel_times(c), n_rx=4, n_tx=2, rng=1)
+H = C.frequency_channel(ch, c) / np.sqrt(2)                # layer j on antenna j, power split
+bits = L.random_bits(2 * g.n_data_re * 4)
+y = C.apply_channel_freq(g.map(L.layer_map(L.modulate(bits, "16qam"), 2)), H, n0=0.05, rng=2)
+
+est = L.estimate_channel(y, g, method="lmmse")             # noise variance estimated too
+print(est.n0, est.nmse(H))                                 # about 0.049 and -18 dB
+llr = L.detect(g.extract(y).T, g.extract_channel(est.H), est.n0, "16qam", "kbest", k=8)
+ber = np.mean((llr.reshape(-1) < 0) != bits)               # layer order of TS 38.211 7.3.1.3
+
+r = L.run_coded(c, 11, "qam64", [6, 8], channel_factory=lambda rng: tdl.channel(
+        fc=3.5e9, speed=30 / 3.6, times=C.channel_times(c), n_rx=2, n_tx=2, rng=rng),
+    pdsch=pdsch, estimator="lmmse", detector="mmse", n_blocks=20)
+e = L.run_estimation(c, pdsch, [0, 10, 20], channel=ch, n_drops=2)   # NMSE of LS and LMMSE
+```
+
+- Channel estimation (`estimate_channel`): least squares on each CDM block, the REs one
+  cover code spans (k' pairs or quadruples, and both l' of a double-symbol DM-RS), which
+  separates the ports of a CDM group exactly when the channel is constant over the block;
+  then over frequency either linear interpolation (`"ls"`) or an LMMSE (Wiener) filter
+  (`"lmmse"`) windowed per resource block, whose frequency correlation comes from the delay
+  profile measured in the same slot (`delay_profile`: Hann-windowed IDFT of the block
+  estimates, minus the noise per tap) or from a given exponential or uniform profile; then
+  linear interpolation or averaging between DM-RS occasions. `ChannelEstimate` holds the
+  estimate, the noise variance, the expected error variance per layer and the block estimates.
+- Noise (`estimate_noise`): DM-RS REs of CDM groups without data that carry no layer
+  (empty in a single-user simulation); else the delay-domain taps of the block estimates
+  beyond the cyclic prefix; else block residuals or second differences.
+- Detection (`detect`): ZF and MMSE with the post-equalisation variance, K-best sphere
+  decoding (QR with columns sorted by norm, `k` survivors per layer and every extension at
+  the last one) and exhaustive max-log ML, all returning LLRs per layer and bit. K-best with
+  `k >= M^(layers-1)` equals ML. `layer_map` / `layer_demap` follow TS 38.211 Table 7.3.1.3-1.
+- Link: `run_coded(pdsch=..., estimator="perfect" | "ls" | "lmmse", detector="zf" | "mmse" |
+  "kbest" | "ml")` carries one codeword on up to 4 layers (layer j on transmit antenna j, or a
+  given precoder; DM-RS precoded with the data) and reports the NMSE of the estimates and the
+  estimated / true noise ratio per SNR. The detector adds the estimate's expected error variance
+  to the noise. Each slot draws its transport block, channel and noise from its own random
+  stream (the noise scaled to each SNR), so runs with the same `rng` compare estimators and
+  detectors on the same slots. `run_estimation` measures LS and LMMSE accuracy without decoding.
+- Checks: block LS separates the ports of every DM-RS configuration exactly (types 1 and 2,
+  basic and enhanced, single and double symbol); LS error equals n0 / (beta^2 N_block) after
+  interpolation; LMMSE gains over 2.5 dB on TDL-A and TDL-C; the noise estimate is within 15 %
+  with and without empty CDM groups; the measured delay profile finds two known paths; ML
+  equals brute-force max-log and the single-layer demapper; K-best without pruning equals ML;
+  BER ranks ML <= K-best < MMSE < ZF; coded BLER ranks perfect < LMMSE < LS.
+- Known limit: ports that share a CDM group leak into each other when the channel changes
+  across the cover code (an NMSE floor near -22 dB for two layers on TDL-C 300 ns at 30 kHz).
 
 ## Conventions
 - Grids are `(ports, subcarriers, symbols)`; subcarrier k sits at `(k - N_sc/2) * scs`.
@@ -157,6 +217,13 @@ r = L.run_coded(c, 15, "qam64", [8, 10], pdsch=L.SharedChannel(start_symbol=2), 
   Clauses 5.1.6.2-5.1.6.3 (CDM groups without data, PT-RS density). Tables in
   `propagon/link/data/ts38211_rs.json` (`tools/extract_38211_rs_tables.py`; table cells that
   are equation pictures in the docx were rendered and read, and the tool stops on any other).
+- Y. Li, L. J. Cimini, N. R. Sollenberger, "Robust channel estimation for OFDM systems with
+  rapid dispersive fading channels", IEEE Trans. Commun. 46(7), 1998 (frequency Wiener filter,
+  uniform delay profile as the robust model).
+- K.-W. Wong, C.-Y. Tsui, R. S.-K. Cheng, W.-H. Mow, "A VLSI architecture of a K-best lattice
+  decoding algorithm for MIMO channels", IEEE ISCAS 2002; B. M. Hochwald, S. ten Brink,
+  "Achieving near-capacity on a multiple-antenna channel", IEEE Trans. Commun. 51(3), 2003
+  (max-log LLRs from a candidate list).
 - Y. Polyanskiy, H. V. Poor, S. Verdu, "Channel coding rate in the finite blocklength regime",
   IEEE Trans. Inf. Theory 56(5), 2010 (normal approximation).
 

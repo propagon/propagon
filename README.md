@@ -307,7 +307,7 @@ pg.export_ns3_qd(paths, "ns3", scenario="street")      # traces for the ns-3 QdC
 pg.export_ns3_qd(channels, "ns3", scenario="umi")      # 3GPP drops (omni arrays) too
 ```
 
-## Propagon Link: link-level simulator (Link 0.2, modules 1-2 of Link 1.0)
+## Propagon Link: link-level simulator (Link 0.4, modules 1-4 of Link 1.0)
 `propagon.link` turns Propagon channels into bit and block error rates. It has its own version
 line (`propagon.link.__version__`, changelog in [docs/link-changelog.md](docs/link-changelog.md)).
 Module 1 covers NR modulation and OFDM: numerologies and CP lengths of TS 38.211, N_RB of
@@ -316,12 +316,23 @@ Propagon channel per resource element or sample by sample (Doppler, ISI), ZF/MMS
 and exact AWGN/Rayleigh BER curves. Module 2 adds NR channel coding (TS 38.212): CRCs, LDPC
 with layered BP / min-sum decoding and rate matching, polar codes with CA-SCL decoding, the DCI
 and UCI chains and small block codes, MCS and TBS (TS 38.214) and the DL-SCH chain with HARQ.
+Module 3 adds the reference signals of TS 38.211 (Gold and low-PAPR sequences, scrambling,
+DM-RS of both types, PT-RS, all CSI-RS rows, SRS with hopping) and slot grids with their
+overhead and TBS. Module 4 adds receivers: channel and noise estimation from the DM-RS (least
+squares, LMMSE with the measured delay profile) and soft MIMO detection (ZF, MMSE, K-best, ML)
+for coded links with up to four layers.
 
 ```python
+from propagon import cdl
 from propagon import link as L
 c = L.Carrier(bandwidth_mhz=100, scs_khz=30)                    # 273 RB
 r = L.run_uncoded(c, "256qam", [20, 25, 30], domain="time")     # BER, EVM vs Es/N0
 r = L.run_coded(L.Carrier(bandwidth_mhz=20, scs_khz=30), 15, "qam64", [6, 8, 10])  # BLER, Mbit/s
+tdl = cdl.TDL.from_3gpp("C", delay_spread=300e-9)
+pdsch = L.SharedChannel(ports=(0, 1), start_symbol=2)          # 2 layers with their DM-RS
+r = L.run_coded(c, 11, "qam64", [6, 8], pdsch=pdsch, estimator="lmmse", detector="kbest",
+                channel_factory=lambda rng: tdl.channel(fc=3.5e9, times=L.channel_times(c),
+                                                        n_rx=2, n_tx=2, rng=rng))
 ```
 See [docs/link.md](docs/link.md) and `examples/link/`.
 
