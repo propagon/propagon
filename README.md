@@ -79,18 +79,20 @@ H = ch.frequency_response(100e6, 273)   # OFDM channel (time, subcarrier, rx, tx
 
 ## Validation
 
-`pytest` runs 173 tests, including comparisons with both 3GPP calibration campaigns, a
+`pytest` runs more than 340 tests, including comparisons with both 3GPP calibration campaigns, a
 check of the Rel-19 tables against text extracted from the official TR 38.901 V19.5.0 file
 and checks of the NTN model against the TR 38.811 tables and formulas.
 ISAC: the large-scale coupling loss of TRP monostatic and TRP-TRP sensing is within 1 dB of
 the 3GPP campaign (R1-2509126) for UMa and UMi, and the monostatic background within 2 dB.
-Rel-19 (7 GHz): median coupling loss within 0.7 dB for UMa/UMi and 2.5 dB for SMa, ASA and
-ZSA within 5 %.
+Rel-19 (7 GHz): median coupling loss within about 1 dB for UMa/UMi and 3 dB for SMa, ASA and
+ZSA within about 6 %.
 Median coupling loss is within 2 dB and geometry within 0.6 dB of the 3GPP average for
-UMa, UMi and InH at 6, 30 and 70 GHz. Angle spreads are within about 10 % for UMa and UMi and
-the InH delay spread within 1 ns. Known differences: InH azimuth spreads stay below the 3GPP
-averages (serving links have high shadowing and therefore high K-factor), and outdoor delay
-spreads are 14 to 25 % low. See the docs for details.
+UMa, UMi and InH at 6, 30 and 70 GHz. ASD, ASA and ZSA are within about 10 % for UMa and UMi
+and the InH delay spread within 1 ns. Known differences: InH azimuth spreads stay below the
+3GPP averages (serving links have high shadowing and therefore high K-factor, and the InH
+angle parameters changed after the 2016 campaign), UMa ZSD is about 50 % high, and outdoor
+delay spreads are 14 to 25 % low (they depend on the sign convention of shadow fading). See
+the docs for details.
 
 ```bash
 pytest -q

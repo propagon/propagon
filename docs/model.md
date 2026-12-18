@@ -161,7 +161,13 @@ V19 Clause 7.8, extracted by `tools/extract_r19_calibration.py`. Results with 15
 | SMa 7 GHz, ISD 1732 m | -108.8 / -111.3 dB | 6.2 / 6.6 dB | 53 / 58 ns | 40.2 / 39.1 deg |
 
 ZSA, ZSD and ASA agree within about 5 %. Delay spreads are 10-20 % low, as in the original
-campaign, and UMa ZSD is about 0.6 deg high (a known difference since v0.1).
+campaign, and UMa ZSD is about 0.6 deg high (a known difference since v0.1). Propagon gives
+O2I users the NLOS ZSD parameters, as QuaDRiGa does. TR 38.900 V14.0.0, which the 2016
+campaign used, headed Table 7.5-7 "LOS / LOS O-to-I | NLOS / NLOS O-to-I", so O2I users took
+the ZSD of their outdoor LOS state; that reading closes the UMi gap but only part of the UMa
+one (median 2.4 against 1.9 deg). In the 2016 InH case the azimuth spreads stay 20-45 % below
+the 3GPP curves: serving links are mostly LOS with a high K-factor, and the InH angle
+parameters changed between TR 38.900 and TR 38.901 (QuaDRiGa's calibration notes say the same).
 
 Angle spreads in the calibration use the TR 25.996 Annex A definition that Table 7.8-2
 (metric 3) asks for, `metrics.angle_spread_25996` (since 2.1.1; before, the Annex A.1
