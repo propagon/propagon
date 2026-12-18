@@ -7,6 +7,45 @@ five modules (modulation and OFDM, coding, reference signals, receivers, validat
 Link 2.0 (MIMO and adaptation; its modules shipped as Link 1.1 to 1.4, and Link 2.0.0 completes
 it) and Link 3.0 (6G physical layer).
 
+## Link 2.2.0 - Sensing waveforms (Link 3.0 module 2)
+- `sensing` module (`propagon.link.sensing`): monostatic radar on the frames of every waveform
+  of `waveforms` (the transmitter knows its data). `RadarTarget` (range, range rate, angle,
+  SNR per sample) and `radar_paths`; `radar_snr_db` (the radar equation) and
+  `thermal_noise_dbm`; `isac_paths` turns a TR 38.901 Clause 7.9 ISAC channel
+  (`propagon.isac`) into delay-Doppler paths in SNR units, with transmit and receive weights;
+  `radar_echo` (band-limited delays as in `DDPaths.taps`, echoes later than the prefix kept;
+  paths with one Doppler share one filter, so a static background of a thousand paths is
+  cheap).
+- `range_doppler` with three processing chains: `"matched"` (fast-time / slow-time matched
+  filter, any waveform), `"cyclic"` (the periodic matched filter on the subcarriers of every
+  block) and `"reciprocal"` (spectral division, the OFDM radar of Sturm and Wiesbeck), Hann
+  windows, interpolation, the noise level of every cell, and an optional zero-Doppler notch
+  (`mti`). `remove_static` subtracts static echoes, data sidelobes included, with a
+  least-squares filter on the known frame. `sensing_resolution`.
+- Detection: `cfar` (two-dimensional ordered-statistic or cell-averaging CFAR, thresholds for
+  one or several receive antennas; `cfar_factor`, `os_cfar_factor`) and `detect_targets`
+  (local maxima, strongest first). `estimate_targets`: Gauss-Newton maximum likelihood on the
+  received samples (delay, Doppler and, with a uniform linear array, angle), targets refined
+  in turn with the others subtracted, amplitudes fitted jointly. `sensing_crb`: the joint
+  Cramer-Rao bound of all targets for the frame that was sent.
+- Ranging sidelobes of random data: `ranging_sidelobes` (Monte Carlo) and
+  `ranging_sidelobes_theory`, the exact mean periodic sidelobe of any waveform and proper
+  constellation (`symbol_kurtosis`, `random_symbols` with Gaussian and sparse symbols): OFDM
+  ``(mu4 - 1) N``, single carrier, CP-OTFS, AFDM and OCDM ``N``, OTFS a mix, i.e. Liu et al.'s
+  result that OFDM has the lowest sidelobes for QAM and PSK and single carrier for
+  super-Gaussian symbols.
+- `run_sensing`: detection probability, false alarms, RMSE of range, velocity and angle and the
+  Cramer-Rao bound versus SNR for several waveforms on the same targets, data and noise.
+- Checks (12 tests): the echo against the waveform module's channel to 1e-15; the sidelobe
+  closed forms of every waveform, Liu et al.'s Proposition 2 (``N (N - 1) + (mu4 - 2) N
+  (||F U||_4^4 - 1)``), Theorems 1 and 2 and Corollary 3, and Monte Carlo within 3 %; CFAR
+  thresholds against Monte Carlo and false-alarm rates on noise maps; Cramer-Rao bounds against
+  the closed forms of range, velocity and angle; maximum-likelihood estimates within the bound
+  (RMSE / bound 0.75 to 1.3 over 80 frames; 0.97 to 0.98 over 1000); the 2.76 dB noise
+  enhancement of the reciprocal filter for 16QAM; static clutter removal; a car in a
+  TR 38.901 ISAC channel detected at its range and Doppler.
+- Example `examples/link/12_sensing.py`.
+
 ## Link 2.1.0 - 6G waveforms (Link 3.0 module 1)
 - `waveforms` module (`propagon.link.waveforms`): frames of CP-OFDM (`OFDM`), DFT-s-OFDM and
   zero-tail DFT-s-OFDM (`DFTsOFDM`), OTFS with one CP per frame or per symbol (`OTFS`), AFDM

@@ -961,6 +961,118 @@ stated):
   SNR), path estimation 3 ms; 512 symbols 0.12 s, 1024 symbols 0.6 s. In the browser 2 to 4
   times longer: the demo keeps frames at 256 symbols.
 
+## Sensing waveforms (Link 3.0 module 2, Link 2.2)
+
+```python
+import numpy as np
+from propagon import link as L
+from propagon.link import sensing as S
+
+w = L.OFDM(256, 32, 120e3)                                   # 30.72 MHz, 0.29 ms at 28 GHz
+s = w.modulate(S.random_symbols("16qam", w.n, rng=1))         # the data frame is the radar signal
+targets = [L.RadarTarget(42.0, -15.0, 20.0, snr_db=-8.0),    # range m, range rate m/s, angle deg
+           L.RadarTarget(70.0, 8.0, -10.0, snr_db=-14.0)]
+y = L.radar_echo(w, s, L.radar_paths(targets, 28e9, n_rx=4), n0=1.0, rng=2)
+y, h = L.remove_static(w, s, y)                               # static clutter, data sidelobes included
+rd = L.range_doppler(w, s, y, "matched", fc=28e9)             # or "cyclic", "reciprocal"
+cells = L.detect_targets(rd, p_fa=1e-6)                       # ordered-statistic CFAR
+est = L.estimate_targets(w, s, y, rd, cells, 28e9)            # ML range, velocity, angle
+bound = L.sensing_crb(w, s, targets, 28e9, n_rx=4)            # (P, 3) standard deviations
+
+lev = L.ranging_sidelobes_theory(w, "16qam")                  # exact E|r_k|^2 / n^2 per lag
+res = L.run_sensing([L.OFDM(64, 32, 120e3), L.AFDM(64, 32, 120e3)], targets, [-25, -15, -5],
+                    28e9, "16qam", n_frames=40)                # Pd, RMSE and the bound vs SNR
+paths, comp = L.isac_paths(isac_channel, tx_power_dbm=40.0,   # a TR 38.901 ISAC channel
+                           noise_dbm=S.thermal_noise_dbm(w.sample_rate, 7.0))
+```
+
+The second Link 3.0 module makes every waveform of the first one a radar signal as well:
+joint communication and sensing with the frame that carries the data. The transmitter listens
+to its own echoes (monostatic) and knows the frame it sent.
+
+- Echoes: a point target at range ``R``, range rate ``v`` and angle ``theta`` returns ``a
+  exp(2j pi nu t) s(t - tau)`` with ``tau = 2R / c`` and ``nu = -2 v fc / c`` (approaching
+  targets have a positive Doppler, as in `propagon.isac`), times ``exp(j pi r sin(theta))`` on
+  receive antenna ``r`` of a half-wavelength array. Delays are the band-limited shifts of the
+  Link channels (`DDPaths.taps`; the echo matches them to 1e-15) and the receive window lasts
+  until the last echo, so echoes later than the prefix are kept. ``|a|^2`` is the SNR per
+  sample and antenna (`radar_snr_db` from the radar equation). `isac_paths` takes a
+  TR 38.901 ISAC channel (Clause 7.9: target and background channels) as delay-Doppler paths
+  in SNR units for a transmit power and noise power.
+- Range-Doppler processing (`range_doppler`): ``"matched"`` cuts the frame into chunks of one
+  OFDM symbol, correlates each with the received samples and resolves Doppler across chunks
+  (any waveform, any range); ``"cyclic"`` multiplies each block's subcarriers by the conjugate
+  of the sent ones (the periodic matched filter) and ``"reciprocal"`` divides by them (Sturm and
+  Wiesbeck's OFDM radar: no data sidelobes, but ``E[1/|X|^2]`` of noise enhancement, 2.76 dB
+  for 16QAM). The last two need a prefix per block (OFDM, DFT-s-OFDM, CP-OTFS) and lose a
+  growing part of an echo beyond the prefix (0.5 dB at 160 m for a prefix of 88 m). Hann
+  windows in range and Doppler; every map carries the noise level of a cell, so it reads as
+  SNR. Static clutter: `remove_static` fits a filter on the known frame to the received samples
+  and subtracts it, which removes static echoes with their data sidelobes for any waveform;
+  ``mti=True`` is the classic notch at zero Doppler, which only works where static echoes
+  repeat exactly from block to block (the reciprocal filter, or constant-modulus spectra).
+- Detection (`cfar`, `detect_targets`): two-dimensional ordered-statistic CFAR (Rohling 1983;
+  the 75 % quantile of a ring of training cells, so another target among them does not hide
+  this one) or cell-averaging CFAR (Finn and Johnson 1968), with thresholds for one antenna
+  (closed forms) or the non-coherent sum of several (gamma cells: closed form for the cell
+  average, numerical integration over the order statistic); false-alarm rates on noise maps
+  are within 30 % of the design value (window-correlated cells).
+- Estimation (`estimate_targets`): from each detection (parabolic interpolation, a beam scan
+  over the antennas), Gauss-Newton on the echo model against the received samples with the
+  amplitude projected out (variable projection), targets in turn with the others subtracted,
+  then all amplitudes jointly. The estimates do not depend on the processing chain, which only
+  finds the cells. `sensing_crb` is the joint Cramer-Rao bound of all targets' delays, Dopplers,
+  angles and complex amplitudes, conditional on the frame that was sent (the radar knows its
+  data; Gaudio et al. 2020 for OTFS frames): ``(2 / n0) Re(D^H D)`` of the model's derivatives.
+  Over 1000 frames the estimates' RMSE is 0.97 to 0.98 of the bound at any fractional delay.
+- Ranging sidelobes of random data (`ranging_sidelobes`, `ranging_sidelobes_theory`). For a
+  frame ``x = V s`` of i.i.d. proper symbols with kurtosis ``mu4 = E|s|^4`` the periodic
+  autocorrelation summed over blocks, ``r_k = s^H A_k s`` with ``A_k = V^H (I (x) J_k) V``, has
+  ``E|r_k|^2 = |tr A_k|^2 + ||A_k||_F^2 + (mu4 - 2) sum_i |(A_k)_ii|^2`` (from the fourth
+  moments of the symbols; for one block this is Proposition 1 of Liu et al.). Every sidelobe of
+  OFDM is ``(mu4 - 1) N`` (none for PSK), of single carrier (DFT-s-OFDM over the full band),
+  CP-OTFS, AFDM (``2 N c1`` odd, ``N`` a power of two) and OCDM ``N``; OTFS has OFDM's level at
+  lags that are multiples of ``n_sub`` and ``N`` elsewhere. So OFDM has the lowest sidelobes at
+  every lag for QAM and PSK (``mu4 < 2``: QPSK 1, 16QAM 1.32, 64QAM 1.381, 256QAM 1.395) and
+  single carrier for sparse, super-Gaussian symbols (``mu4 > 2``), Gaussian symbols tie: Liu et
+  al.'s Theorems 1 and 2 and Corollary 3. The tests check the formula against Proposition 2
+  (``N (N - 1) + (mu4 - 2) N (||F U||_4^4 - 1)``) and Monte Carlo.
+
+What it shows (`examples/link/12_sensing.py`, 28 GHz, 120 kHz subcarriers):
+
+- A 256 x 32 frame (30.72 MHz, 0.29 ms) resolves 4.9 m and 18.8 m/s, sees 88 m inside the
+  prefix, 1249 m in one block and +-300 m/s. Three targets of -8 to -16 dB per sample with four
+  antennas come back with errors of the order of their bounds (centimetres, tenths of a metre
+  per second, tenths of a degree); over 60 frames the RMSE of each is 0.93 to 1.09 of its
+  bound.
+- Accuracy: once detected, OFDM, DFT-s-OFDM, OTFS and AFDM all reach their bounds, and the
+  bounds of all four are within 3 % of each other (same bandwidth, same duration): with
+  maximum-likelihood processing the waveform does not change the accuracy.
+- Sidelobes decide what can be seen next to a strong echo. A target 29 dB below its
+  neighbour (55 m and 30 m, 16 dB above the noise after integration) is detected every time
+  with OFDM and QPSK, by any processing (no periodic sidelobes, and inside the prefix the
+  matched filter is periodic too); never with DFT-s-OFDM or AFDM, whose data sidelobes cover it;
+  with OFDM and 16QAM once in ten (its ``(mu4 - 1)`` sidelobes, 5 dB lower than single carrier's)
+  and eight times in ten with the reciprocal filter. This is the sensing side of the
+  communication trade-off: denser constellations carry more bits and raise the sidelobes.
+- A TR 38.901 ISAC channel (UMi, TRP 10 m high, 40 dBm, a car 43 m away at 20 m/s, omni
+  antenna): the static background is 18 to 36 dB per sample, 20 to 40 dB above the car when the
+  car is in line of sight; after `remove_static` the car is found within 2 m and 1 m/s of its
+  strongest path in every line-of-sight drop (5 of 8); in the others its links are NLOS and it
+  is 54 dB or more below the noise.
+- Limits: monostatic only (a bistatic receiver would need the frame's timing and data); one
+  transmit beam (fold its gain into the SNR); point targets without range migration (``v T``
+  is centimetres per frame) or micro-Doppler beyond what an ISAC channel's paths carry; one
+  target per range-Doppler cell (the angle is estimated per detection, not resolved within a
+  cell); angles for a uniform linear half-wavelength array; known noise variance. Bounds and
+  estimates use the simulator's band-limited delay (a Hann-tapered sinc of 16 samples each
+  side): at the edge of a critically sampled band it is not ideal, so a range bound is up to
+  7 % above the flat-spectrum closed form near whole-sample delays and an echo keeps 95 % of
+  its energy at half-sample delays; with a guard band both effects vanish.
+- Speed (native): a 256 x 32 frame's matched map 5 ms, detection 2 ms, refinement 2 ms per
+  target; a thousand-path ISAC echo 0.05 s; `run_sensing` 2 ms per waveform, frame and SNR on
+  64 x 32 frames.
+
 ## Conventions
 - Grids are `(ports, subcarriers, symbols)`; subcarrier k sits at `(k - N_sc/2) * scs`.
 - FFTs are unitary: unit-energy resource elements and noise `n0` per time sample give
@@ -1067,5 +1179,21 @@ stated):
 - G. Berardinelli, F. M. L. Tavares, T. B. Sorensen, P. Mogensen, K. Pajukoski, "Zero-tail
   DFT-spread-OFDM signals", IEEE Globecom Workshops 2013, pp. 229-234,
   doi:10.1109/GLOCOMW.2013.6824991.
+
+- C. Sturm, W. Wiesbeck, "Waveform design and signal processing aspects for fusion of wireless
+  communications and radar sensing", Proc. IEEE 99(7), 2011, pp. 1236-1259,
+  doi:10.1109/JPROC.2011.2131110 (OFDM radar by spectral division, resolution, prefix range).
+- F. Liu, Y. Zhang, Y. Xiong, S. Li, W. Yuan, F. Gao, S. Jin, G. Caire, "CP-OFDM achieves the
+  lowest average ranging sidelobe under QAM/PSK constellations", arXiv:2407.06691 (v3, 2025;
+  Propositions 1 and 2, Theorems 1 and 2, Corollary 3, the kurtosis values of Table II).
+- L. Gaudio, M. Kobayashi, G. Caire, G. Colavolpe, "On the effectiveness of OTFS for joint
+  radar parameter estimation and communication", IEEE Trans. Wireless Commun. 19(9), 2020,
+  pp. 5951-5965, doi:10.1109/TWC.2020.2998583, arXiv:1910.01896 (maximum-likelihood range and
+  velocity on data frames, the Cramer-Rao bound).
+- H. M. Finn, R. S. Johnson, "Adaptive detection mode with threshold control as a function of
+  spatially sampled clutter-level estimates", RCA Review 29(3), 1968, pp. 414-464; H. Rohling,
+  "Radar CFAR thresholding in clutter and multiple target situations", IEEE Trans. Aerosp.
+  Electron. Syst. 19(4), 1983, pp. 608-621.
+- 3GPP TR 38.901 V19.5.0 Clause 7.9 (ISAC channels), through `propagon.isac`.
 
 See [link-changelog.md](link-changelog.md) for what each Link release added.
