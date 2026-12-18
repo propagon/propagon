@@ -307,6 +307,100 @@ pg.export_ns3_qd(paths, "ns3", scenario="street")      # traces for the ns-3 QdC
 pg.export_ns3_qd(channels, "ns3", scenario="umi")      # 3GPP drops (omni arrays) too
 ```
 
+## Propagon Link: link-level simulator (Link 3.0)
+`propagon.link` turns Propagon channels into bit and block error rates. It has its own version
+line (`propagon.link.__version__`, changelog in [docs/link-changelog.md](docs/link-changelog.md)).
+Module 1 covers NR modulation and OFDM: numerologies and CP lengths of TS 38.211, N_RB of
+TS 38.104, pi/2-BPSK to 1024QAM with exact or max-log LLRs, OFDM with WOLA windowing, any
+Propagon channel per resource element or sample by sample (Doppler, ISI), ZF/MMSE equalisers
+and exact AWGN/Rayleigh BER curves. Module 2 adds NR channel coding (TS 38.212): CRCs, LDPC
+with layered BP / min-sum decoding and rate matching, polar codes with CA-SCL decoding, the DCI
+and UCI chains and small block codes, MCS and TBS (TS 38.214) and the DL-SCH chain with HARQ.
+Module 3 adds the reference signals of TS 38.211 (Gold and low-PAPR sequences, scrambling,
+DM-RS of both types, PT-RS, all CSI-RS rows, SRS with hopping) and slot grids with their
+overhead and TBS. Module 4 adds receivers: channel and noise estimation from the DM-RS (least
+squares, LMMSE with the measured delay profile) and soft MIMO detection (ZF, MMSE, K-best, ML)
+for coded links with up to four layers. Module 5 validates the whole chain against the PUSCH
+performance requirements of TS 38.104: every FR1 PUSCH reference channel of Annex A is
+recomputed and the HARQ throughput over the Annex G fading channels is compared with the
+required SNRs: all 94 requirements of seven tables are met, with 1.7 to 4.2 dB margin.
+Link 1.1, the first Link 2.0 module, adds MIMO precoding (TS 38.214 clause 5.2.2.2): the
+Type I single-panel, Type II and enhanced Type II codebooks with wideband or subband PMI and
+rank selection, SVD/ZF/RZF reference precoders, PRB bundling, CSI ageing and closed-loop coded
+links with up to eight layers on two codewords. Link 1.2 adds beam management: the SS/PBCH
+block with its BCH (TS 38.211, 38.212, 38.331), the candidate positions of TS 38.213, cell
+search with detection rates, SSB and CSI-RS beam sweeps (P1, P2, P3) with L1-RSRP reports
+(TS 38.214, 38.133), hybrid beamforming (OMP, swept beams, sub-connected arrays, quantised
+phase shifters) and near-field beam focusing with the polar-domain codebook. Link 1.3 adds
+link adaptation and HARQ: the CQI tables and CSI reference resource of TS 38.214, AWGN
+reference curves of every MCS and CQI entry, MIESM, CSI reports with rank, PMI and wideband
+and sub-band CQI, MCS selection with an outer loop, HARQ with chase or incremental-redundancy
+combining and a slot-by-slot closed loop with delayed CSI over any Propagon channel. Link 1.4
+adds hardware impairments: the phase noise models of TR 38.803 and TR 38.808, the four PA
+models of TR 38.803 with digital predistortion, IQ imbalance, LO leakage, ADC/DAC resolution,
+frequency, clock and timing errors; EVM and ACLR measured as TS 38.104 defines them, and coded
+links through the whole front end with PT-RS phase tracking. Link 2.0.0 completes Link 2.0 with
+the link-to-system abstraction: MIESM, EESM, capacity and linear effective-SINR mappings, a
+block error model per code block that follows the TS 38.212 rate matching to every resource
+element, fitted to Propagon Link's own decoder on AWGN and calibrated on 70,500 TDL drops, any
+allocation from 1 to 273 PRBs, HARQ with chase combining and incremental redundancy (a
+protograph EXIT analysis of the LDPC base graph), each checked against the decoder, and
+Propagon System's link abstraction interface. Link 2.1, the first module of Link 3.0 (the 6G
+physical layer), adds 6G waveforms: CP-OFDM, DFT-s-OFDM and zero-tail DFT-s-OFDM, OTFS, AFDM
+and OCDM on any Propagon channel with the exact effective channel of each frame, LMMSE,
+one-tap and MMSE-FDE detection, embedded delay-Doppler pilots with a path estimator, PAPR, and
+coded comparisons on high-mobility and sub-THz channels with phase noise. Link 2.2 adds sensing
+waveforms: every frame doubles as a monostatic radar signal, with point targets or TR 38.901
+ISAC channels as echoes, matched, periodic and reciprocal (OFDM radar) range-Doppler
+processing, static clutter removal, ordered-statistic CFAR, maximum-likelihood range, velocity
+and angle estimates that reach the Cramer-Rao bound of the same frame, and the exact ranging
+sidelobes of random data for any waveform and constellation. Link 2.3 adds neural receivers:
+fully convolutional residual networks over the slot that replace channel estimation,
+equalisation and demapping, trained in NumPy on random TDL slots (and running in the browser),
+with a second stage on their own soft decisions; on a channel model they never saw they match
+LMMSE on slow channels and keep decoding at 120 to 500 km/h where LMMSE with the same DM-RS
+stalls. Link 3.0.0 completes Link 3.0 with RIS and satellite links: the PUSCH requirements of a
+satellite access node in TS 38.108 (PUSCH with HARQ, repetition type A over two slots and DM-RS
+bundling over four or eight, on the NTN fading channels; all 32 met), joint estimation over a
+bundle with the residual frequency offset estimated from the DM-RS, the service link along a
+pass with the UE's Doppler and timing pre-compensation, HARQ over long round trips; and the
+wideband channel through a reconfigurable intelligent surface with its configuration in
+continuous or b-bit phases, cascaded-channel training and estimation, beam sweeps, and the
+surface reconfigured in the loop while the user moves.
+
+```python
+from propagon import cdl
+from propagon import link as L
+c = L.Carrier(bandwidth_mhz=100, scs_khz=30)                    # 273 RB
+r = L.run_uncoded(c, "256qam", [20, 25, 30], domain="time")     # BER, EVM vs Es/N0
+r = L.run_coded(L.Carrier(bandwidth_mhz=20, scs_khz=30), 15, "qam64", [6, 8, 10])  # BLER, Mbit/s
+tdl = cdl.TDL.from_3gpp("C", delay_spread=300e-9)
+pdsch = L.SharedChannel(ports=(0, 1), start_symbol=2)          # 2 layers with their DM-RS
+r = L.run_coded(c, 11, "qam64", [6, 8], pdsch=pdsch, estimator="lmmse", detector="kbest",
+                channel_factory=lambda rng: tdl.channel(fc=3.5e9, times=L.channel_times(c),
+                                                        n_rx=2, n_tx=2, rng=rng))
+v = L.validate(L.pusch_requirements("8.2.1.2-1")[0], n_tb=150)   # TS 38.104 PUSCH requirement
+print(v.simulated_snr_db, v.margin_db, v.passed)
+from propagon import AntennaArray
+gnb = AntennaArray(rows=2, cols=4, polarization="X")             # 16 CSI-RS ports, N1 = 4, N2 = 2
+ue = AntennaArray(rows=1, cols=2, polarization="X")
+csi = L.CSIConfig(codebook="etype2", subband_size=16, delay=2,    # PMI measured 2 slots earlier
+                  port_order=tuple(L.port_order(gnb).tolist()))
+cdlc = cdl.CDL.from_3gpp("C", delay_spread=300e-9)
+r = L.run_coded(c, 20, "qam64", [10], pdsch=pdsch, csi=csi, estimator="lmmse",
+                channel_factory=lambda rng: cdlc.channel(3.5e9, tx_array=gnb, rx_array=ue, rng=rng,
+                                                         times=L.channel_times(c, 3)))
+st = L.run_cell_search((-6, -3, 0), trials=100, channel=cdl.TDL.from_3gpp("C", 300e-9), n_rx=2)
+panel, handset = AntennaArray(rows=8, cols=8, element="3gpp"), AntennaArray(rows=1, cols=4)
+ssb = L.grid_beams(panel, 28e9, 8, 2, (-60, 60), (90, 120), active=(4, 4))   # 16 wide SSB beams
+csi = L.grid_beams(panel, 28e9, 32, 8, (-60, 60), (80, 130))                 # 256 narrow beams
+r = L.beam_management(cdl.CDL.from_3gpp("C").channel(28e9, tx_array=panel, rx_array=handset, rng=1),
+                      ssb, csi, L.grid_beams(handset, 28e9, 8), snr_db=-10)
+print(r.gain_db, r.report.rsrp_dbm)                              # P1, P2, P3 vs exhaustive search
+```
+See [docs/link.md](docs/link.md), [docs/link-validation.json](docs/link-validation.json) and
+`examples/link/`.
+
 ## Versioning and API stability
 
 From 1.0.0 Propagon follows semantic versioning. 2.0.0 marks the completed 2.0 roadmap and removes nothing: 1.x code runs unchanged. The public API is every name exported
