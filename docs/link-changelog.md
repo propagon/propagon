@@ -7,6 +7,34 @@ five modules (modulation and OFDM, coding, reference signals, receivers, validat
 Link 2.0 (MIMO and adaptation; its modules shipped as Link 1.1 to 1.4, and Link 2.0.0 completes
 it) and Link 3.0 (6G physical layer).
 
+## Link 2.3.0 - Neural receivers (Link 3.0 module 3)
+- `nn` module (`propagon.link.nn`): a small neural-network toolkit in NumPy for networks over
+  the resource grid, channels last: `Conv2D` (any odd kernel and dilation, "same" padding),
+  `DepthwiseConv2D`, `SeparableConv2D`, `LayerNorm` (over the channels of each element or the
+  whole grid), `ReLU`, `Residual`, `Sequential` with explicit backward passes, `Adam` with
+  gradient clipping, `bce_with_logits` (Propagon's LLR sign), `replica` (weight-sharing copies
+  for training threads), `grad_check`, and JSON storage with base64 float32 or float16 weights.
+- `neural` module (`propagon.link.neural`): `NeuralReceiver`, a fully convolutional residual
+  receiver for one layer on any number of antennas and one modulation, with one stage or two
+  (the second takes soft data symbols and data-aided channel observations from the first);
+  inputs from the received grid, the classical LMMSE or LS estimate, matched-filter outputs, the
+  estimated noise variance and the DM-RS; `llr` in the order of `detect`. `train_receiver`
+  (Adam, warm-up and cosine schedule, threads), `training_batch` and `tdl_grid` (the TDL model
+  of `propagon.cdl` on the grid, 0.5 ms a slot), `bmd_rate` (with the best LLR scaling on
+  request), `classical_llr`, `evaluate_receivers` (all receivers on the same slots, overall and
+  per OFDM symbol), `load_receiver` and the trained receivers `neural_rx_qpsk.json`,
+  `neural_rx_16qam.json`, `neural_rx_64qam.json` (`tools/train_neural_receiver.py`).
+- `run_coded(..., receiver=rx)`: the coded link with a learned receiver in place of estimation
+  and detection, with the same slots as the classical receivers.
+- Checks (17 tests): every layer's backward pass against finite differences; a convolution
+  against the direct sum; float32 and float16 storage round trips; Adam fitting a small rule;
+  the BMD rate of exact BPSK LLRs at the binary-input AWGN capacity and of over-confident LLRs
+  restored by the best scaling; `tdl_grid` equal to `propagon.cdl`'s TDL channel on the grid;
+  training lowering the loss, the features of `training_batch` equal to those of a received
+  slot, the coded link with a receiver; each trained receiver beats LMMSE on TDL-A (never seen
+  in training) at 120 km/h with one DM-RS symbol and matches it within 0.02 at 30 km/h.
+- Example `examples/link/13_neural_receiver.py`.
+
 ## Link 2.2.0 - Sensing waveforms (Link 3.0 module 2)
 - `sensing` module (`propagon.link.sensing`): monostatic radar on the frames of every waveform
   of `waveforms` (the transmitter knows its data). `RadarTarget` (range, range rate, angle,

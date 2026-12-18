@@ -307,7 +307,7 @@ pg.export_ns3_qd(paths, "ns3", scenario="street")      # traces for the ns-3 QdC
 pg.export_ns3_qd(channels, "ns3", scenario="umi")      # 3GPP drops (omni arrays) too
 ```
 
-## Propagon Link: link-level simulator (Link 2.2)
+## Propagon Link: link-level simulator (Link 2.3)
 `propagon.link` turns Propagon channels into bit and block error rates. It has its own version
 line (`propagon.link.__version__`, changelog in [docs/link-changelog.md](docs/link-changelog.md)).
 Module 1 covers NR modulation and OFDM: numerologies and CP lengths of TS 38.211, N_RB of
@@ -354,7 +354,12 @@ waveforms: every frame doubles as a monostatic radar signal, with point targets 
 ISAC channels as echoes, matched, periodic and reciprocal (OFDM radar) range-Doppler
 processing, static clutter removal, ordered-statistic CFAR, maximum-likelihood range, velocity
 and angle estimates that reach the Cramer-Rao bound of the same frame, and the exact ranging
-sidelobes of random data for any waveform and constellation.
+sidelobes of random data for any waveform and constellation. Link 2.3 adds neural receivers:
+fully convolutional residual networks over the slot that replace channel estimation,
+equalisation and demapping, trained in NumPy on random TDL slots (and running in the browser),
+with a second stage on their own soft decisions; on a channel model they never saw they match
+LMMSE on slow channels and keep decoding at 120 to 500 km/h where LMMSE with the same DM-RS
+stalls.
 
 ```python
 from propagon import cdl

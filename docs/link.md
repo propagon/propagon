@@ -1078,6 +1078,106 @@ What it shows (`examples/link/12_sensing.py`, 28 GHz, 120 kHz subcarriers):
   target; a thousand-path ISAC echo 0.05 s; `run_sensing` 2 ms per waveform, frame and SNR on
   64 x 32 frames.
 
+## Neural receivers (Link 3.0 module 3, Link 2.3)
+
+```python
+from propagon import link as L
+from propagon.link import neural as N
+
+rx = N.load_receiver("16qam")                    # trained by tools/train_neural_receiver.py
+llr = rx.llr(y, sg)                              # (n_data_re, 1, Qm), the order of L.detect
+res = L.run_coded(c, 13, "qam64", [8, 10, 12], pdsch=pdsch, channel_factory=drop,
+                  receiver=rx, rng=4)            # the coded link, same slots as estimator=...
+r = N.evaluate_receivers(rx, pdsch=pdsch, model="A", speed=120 / 3.6, snr_db=15)
+r["neural"]["bmd_rate"], r["lmmse"]["per_symbol"]   # BMD rate overall and per OFDM symbol
+
+new = N.NeuralReceiver(n_rx=2, scheme="64qam", channels=32, stages=2)
+hist = N.train_receiver(new, steps=4000, batch=32, workers=4)   # NumPy, four threads
+new.save("my_receiver.json", precision="float16")
+```
+
+The third Link 3.0 module learns the receiver. A neural receiver takes the received slot of one
+layer and returns the LLRs of its coded bits, replacing channel estimation, equalisation and
+demapping with one network that sees the whole slot at once, so it can learn the statistics of
+the channel and follow it between the DM-RS symbols.
+
+- The network (`NeuralReceiver`) is fully convolutional over (subcarrier, symbol), in the line
+  of Aït Aoudia and Hoydis and of DeepRx: a 3 x 3 input convolution to 32 feature maps, four
+  pre-activation residual blocks (layer norm over the grid, ReLU, a dilated 3 x 3 convolution,
+  ReLU, the same again; dilations (1, 1), (2, 2), (4, 2) and (8, 1) reach 31 subcarriers and
+  13 symbols on either side, the whole slot) and a 1 x 1 output convolution to Qm LLRs. Being
+  fully convolutional, a receiver trained on 6 PRBs runs on any allocation.
+- Inputs per resource element, scaled so that the channel estimate has unit power: the
+  received samples of each antenna, the classical channel estimate from the DM-RS (LMMSE with
+  the measured delay profile, as `estimate_channel`; or LS), the matched-filter outputs
+  ``conj(h) y``, ``|h|^2``, the MMSE estimate of the symbol, log10 of the noise variance
+  (estimated from the DM-RS) and of ``|h|^2 / n0``, where the DM-RS and the data are, and the
+  DM-RS values. The classical estimate is a starting point the network can correct, not a
+  constraint: where it holds (slow channels) the network matches the classical receiver, where
+  it does not (fast channels, sparse DM-RS) the network learns what is missing.
+- Two stages (``stages=2``): a second network of the same shape gets, besides the inputs of the
+  first, what the first one decided: the soft data symbol ``E[x]`` of every data resource element
+  from its LLRs (the DM-RS value on DM-RS REs), its variance, the soft bits and the data-aided
+  channel observations ``conj(E[x]) y`` per antenna. The data symbols then work as extra pilots,
+  which a fast channel with one DM-RS symbol needs. Each stage is trained on its own
+  cross-entropy (no gradient flows from the second stage into the first).
+- Training (`train_receiver`): Adam on the binary cross-entropy of the coded bits, whose
+  complement is the BMD rate (`bmd_rate`, the rate of bit-interleaved coded modulation with these
+  LLRs, Aït Aoudia and Hoydis's objective). Every slot is a new TR 38.901 TDL drop (`tdl_grid`,
+  the library's TDL model evaluated on the grid, 0.5 ms a slot) with a random model, delay
+  spread, speed and SNR, random bits and noise; the learning rate warms up and follows a cosine.
+  The networks are NumPy (`propagon.link.nn`: convolutions with dilation, layer norm, residual
+  blocks, Adam, every backward pass checked against finite differences); ``workers`` threads
+  process shares of every batch (with ``OPENBLAS_NUM_THREADS=1`` four threads train 3.7 times
+  faster on four cores). Weights are stored as JSON (base64 float16 or float32), so the same
+  receiver runs in the browser.
+- Evaluation: `evaluate_receivers` scores the neural receiver and the classical ones (perfect
+  CSI, LMMSE or LS with MMSE detection and the exact demapper) on the same slots, overall and per
+  OFDM symbol, every receiver at its best LLR scaling (the generalised mutual information of
+  mismatched decoding); ``run_coded(..., receiver=rx)`` runs the LDPC-coded link
+  with common random numbers, so its BLER compares directly with ``estimator="lmmse"``.
+
+What it shows (`examples/link/13_neural_receiver.py`; one layer, two receive antennas, 30 kHz
+subcarriers at 4 GHz; the comparisons on TDL-A, a model the receiver never saw):
+
+- The 16QAM receiver (two stages, 164,200 weights, 444 kB as float16 JSON) trained in 35 minutes
+  on four cores: 4000 steps of 32 slots (128,000 TDL-B and TDL-C drops, 30 to 300 ns, 0 to
+  500 km/h, -2 to 22 dB, one or two DM-RS symbols), 6 PRBs.
+- BMD rate at 15 dB with one DM-RS symbol (perfect CSI 0.99): 30 km/h 0.972 against LMMSE's
+  0.957, 120 km/h 0.890 against 0.682, 250 km/h 0.678 against 0.302, 500 km/h 0.475 against
+  0.068. With two DM-RS symbols the two are equal up to 120 km/h (0.985 and 0.984); at 250 km/h
+  0.951 against 0.917, at 500 km/h 0.708 against 0.506. On a static channel at 5 dB the neural
+  receiver stays 0.009 below LMMSE (0.636 against 0.645, perfect CSI 0.662). The second stage adds
+  up to 0.02 (most at 250 to 500 km/h): most of the gain is the first stage's, which learns how
+  the channel moves away from its DM-RS estimate.
+- The QPSK and 64QAM receivers, trained the same way (37 and 36 minutes), in the validation tables
+  stored with them (`rx.info["validation"]`, TDL-A 100 ns, 32 slots per point), with one DM-RS
+  symbol: QPSK at 8 dB 0.976 against LMMSE's 0.977 at 30 km/h, 0.897 against 0.827 at 120 km/h,
+  0.551 against 0.089 at 500 km/h; 64QAM at 20 dB 0.936 against 0.899, 0.764 against 0.461 and
+  0.359 against 0.004. With two DM-RS symbols on a slow channel the 64QAM receiver stays 0.010
+  below LMMSE (0.980 against 0.990 at 30 km/h, 20 dB): the densest constellation needs the most
+  precise estimate, and 4000 steps do not quite reach LMMSE's there.
+- Coded link on 24 PRBs (four times the training allocation), MCS 13 (16QAM, rate 0.48), 100
+  slots per point (`--full` for all but the first two): at 30 km/h with one DM-RS symbol LMMSE
+  reaches 10 % BLER at 3.9 dB and the neural receiver at 4.0 dB (perfect CSI 3.4 dB). At 120 km/h
+  with one DM-RS symbol LMMSE stalls at a BLER of 0.33 at 9 dB, the neural receiver reaches 10 %
+  at 7.2 dB (perfect CSI below 4 dB); with two DM-RS symbols both reach it at 3.7 dB, and at
+  250 km/h LMMSE at 4.5 dB and the neural receiver at 4.3 dB. At 500 km/h with two DM-RS symbols
+  LMMSE never gets below a BLER of 0.56 (MCS 13) or 0.27 (MCS 10), the neural receiver reaches
+  10 % at 11.2 and 7.3 dB.
+- LMMSE gets worse at high SNR on fast channels (MCS 13 at 500 km/h: BLER 0.56 at 15 dB, 0.82 at
+  21 dB): its error variance covers the noise, not how far the channel has moved since the DM-RS,
+  so its LLRs grow over-confident. At 15 dB with one DM-RS symbol its best scaling is 0.46 at
+  30 km/h, 0.12 at 120 km/h and 0.02 at 500 km/h. The neural receiver's LLRs are calibrated by
+  its training: best scaling 0.93 to 1.32 (0.97 to 1.52 with two DM-RS symbols, slightly
+  cautious).
+- Limits: one layer (multi-user MIMO needs another structure, such as the graph network of
+  Cammerer et al.); one modulation per receiver; trained at 30 kHz on TDL channels with
+  uncorrelated antennas, the channel per resource element (no inter-carrier interference in
+  training), 14-symbol slots with DM-RS type A on symbol 2 and two CDM groups without data;
+  three DM-RS symbols or another numerology run, but outside what it learned. Training is on
+  the CPU (35 to 37 minutes per receiver on four cores).
+
 ## Conventions
 - Grids are `(ports, subcarriers, symbols)`; subcarrier k sits at `(k - N_sc/2) * scs`.
 - FFTs are unitary: unit-energy resource elements and noise `n0` per time sample give
@@ -1200,5 +1300,17 @@ What it shows (`examples/link/12_sensing.py`, 28 GHz, 120 kHz subcarriers):
   "Radar CFAR thresholding in clutter and multiple target situations", IEEE Trans. Aerosp.
   Electron. Syst. 19(4), 1983, pp. 608-621.
 - 3GPP TR 38.901 V19.5.0 Clause 7.9 (ISAC channels), through `propagon.isac`.
+
+- F. Ait Aoudia, J. Hoydis, "End-to-end learning for OFDM: from neural receivers to pilotless
+  communication", IEEE Trans. Wireless Commun. 21(2), 2022, pp. 1049-1063, arXiv:2009.05261
+  (the fully convolutional neural receiver, BMD-rate training, TDL-B/C training and TDL-A tests).
+- M. Honkala, D. Korpi, J. M. J. Huttunen, "DeepRx: fully convolutional deep learning receiver",
+  IEEE Trans. Wireless Commun. 20(6), 2021, pp. 3925-3940, arXiv:2005.01494.
+- S. Cammerer, F. Ait Aoudia, J. Hoydis, A. Oeldemann, A. Roessler, T. Mayer, A. Keller, "A
+  neural receiver for 5G NR multi-user MIMO", IEEE Globecom Workshops 2023, arXiv:2312.02601.
+- K. He, X. Zhang, S. Ren, J. Sun, "Identity mappings in deep residual networks", ECCV 2016,
+  arXiv:1603.05027 (pre-activation residual blocks); J. L. Ba, J. R. Kiros, G. E. Hinton, "Layer
+  normalization", arXiv:1607.06450; D. P. Kingma, J. Ba, "Adam: a method for stochastic
+  optimization", ICLR 2015, arXiv:1412.6980.
 
 See [link-changelog.md](link-changelog.md) for what each Link release added.
