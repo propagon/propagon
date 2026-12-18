@@ -45,3 +45,29 @@ def test_release_tables_differ():
     a = UMa(release=18).params("NLOS", 15.0, 200.0, 1.5, 25.0)
     b = UMa(release=19).params("NLOS", 15.0, 200.0, 1.5, 25.0)
     assert a.mu["ASD"] != b.mu["ASD"] and b.mu["ASD"] == 1.09
+
+
+def test_angle_spread_25996_definition():
+    """TR 25.996 Annex A: min over shifts of the wrapped rms deviation (brute force)."""
+    from propagon.metrics import angle_spread_25996, circular_angle_spread
+
+    def brute(a, p):
+        p = np.asarray(p, float) / np.sum(p)
+        best = np.inf
+        for d in np.arange(0.0, 360.0, 0.05):
+            th = np.mod(np.asarray(a) + d + 180.0, 360.0) - 180.0
+            dev = np.mod(th - th @ p + 180.0, 360.0) - 180.0
+            best = min(best, np.sqrt((dev ** 2) @ p))
+        return best
+
+    rng = np.random.default_rng(1)
+    for k in range(12):
+        n = int(rng.integers(2, 25))
+        a = rng.uniform(0, 360, n) if k % 2 else rng.normal(170, 60, n)
+        p = rng.random(n)
+        assert abs(angle_spread_25996(a, p) - brute(a, p)) < 1e-9
+    assert abs(angle_spread_25996(np.arange(0, 360.0), np.ones(360)) - 180 / np.sqrt(3)) < 0.01
+    assert angle_spread_25996([0, 180], [1, 1]) == 90.0
+    assert angle_spread_25996([7, 7], [1, 2]) == 0.0
+    small = ([-4.0, 1.0, 6.0], [1.0, 2.0, 1.0])     # small spreads: same as Annex A.1
+    assert abs(angle_spread_25996(*small) - circular_angle_spread(*small)) < 0.01

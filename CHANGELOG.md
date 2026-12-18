@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.1.1 - Calibration angle spreads per TR 25.996, release version check
+- `run_calibration` computes ASD/ASA/ZSD/ZSA with the TR 25.996 Annex A angle spread, as
+  TR 38.901 Table 7.8-2 (metric 3) specifies for the full calibration, via the new
+  `metrics.angle_spread_25996` (exact minimum over wrap points, bounded at about 104 deg). The
+  Annex A.1 circular standard deviation used before is unbounded and put the 95th-percentile ASA
+  about 10 deg above the 3GPP curves (UMa 7 GHz: 97 to 86 deg, 3GPP 89; SMa: 91 to 82 deg,
+  3GPP 81). Channel generation is unchanged.
+- The publish workflow stops when the release tag, `pyproject.toml` and `propagon.__version__`
+  differ. The v2.0.0 GitHub release pointed at a 1.13.0 commit, so 2.0.0 never reached PyPI
+  (the upload was 1.13.0).
+
 ## 2.1.0 - AI/ML datasets (3.0, module 1)
 - New `propagon.ai`: dataset generators for the three use cases of 3GPP TR 38.843 V19.0.0 with
   its evaluation assumptions. `csi_dataset` (Table 6.2.1-1: UMa ISD 200 m, 2 GHz, 32/16 gNB ports,

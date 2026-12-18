@@ -155,13 +155,22 @@ V19 Clause 7.8, extracted by `tools/extract_r19_calibration.py`. Results with 15
 
 | Case | Coupling loss median (Propagon / 3GPP) | Geometry median | DS median | ASA median |
 |---|---|---|---|---|
-| UMa 7 GHz | -122.4 / -122.4 dB | 7.3 / 7.9 dB | 185 / 214 ns | 60.2 / 60.2 deg |
-| UMi 7 GHz | -112.6 / -113.3 dB | 7.0 / 6.6 dB | 145 / 181 ns | 55.2 / 57.7 deg |
-| SMa 7 GHz, ISD 1299 m | -103.6 / -104.3 dB | 5.9 / 5.9 dB | 48 / 59 ns | 39.1 / 38.3 deg |
-| SMa 7 GHz, ISD 1732 m | -108.8 / -111.3 dB | 6.2 / 6.6 dB | 52 / 58 ns | 40.6 / 39.1 deg |
+| UMa 7 GHz | -122.4 / -122.4 dB | 7.3 / 7.9 dB | 185 / 214 ns | 59.8 / 60.2 deg |
+| UMi 7 GHz | -112.6 / -113.3 dB | 7.0 / 6.6 dB | 145 / 181 ns | 55.6 / 57.7 deg |
+| SMa 7 GHz, ISD 1299 m | -103.6 / -104.3 dB | 5.9 / 5.9 dB | 49 / 59 ns | 38.3 / 38.3 deg |
+| SMa 7 GHz, ISD 1732 m | -108.8 / -111.3 dB | 6.2 / 6.6 dB | 53 / 58 ns | 40.2 / 39.1 deg |
 
 ZSA, ZSD and ASA agree within about 5 %. Delay spreads are 10-20 % low, as in the original
 campaign, and UMa ZSD is about 0.6 deg high (a known difference since v0.1).
+
+Angle spreads in the calibration use the TR 25.996 Annex A definition that Table 7.8-2
+(metric 3) asks for, `metrics.angle_spread_25996` (since 2.1.1; before, the Annex A.1
+circular standard deviation, which is unbounded and put the 95th-percentile ASA about
+10 deg above the 3GPP curves). Most of the delay-spread gap comes from the calibration
+drawing the shadow fading that selects the serving cell and the spreads of that link from
+one correlated LSP vector: with DS-SF correlation -0.4 to -0.7, the serving links have the
+lower delay spreads. Drawing the serving link's spreads independently of the selection
+brings the outdoor medians within about 3 % of the 3GPP averages.
 
 ## Non-terrestrial networks, TR 38.811 (v0.8)
 
