@@ -75,6 +75,64 @@ Decoding is vectorised over code blocks (and list paths); filler bits are known 
 block whose systematic bits were never observed (redundancy version 1 or 2 alone) counts as an
 error even when its all-zero guess passes the zero-initialised CRC.
 
+## Reference signals and scrambling (module 3, Link 0.3)
+
+```python
+import numpy as np
+from propagon import link as L
+
+c = L.Carrier(bandwidth_mhz=20, scs_khz=30)         # 51 RB
+pdsch = L.SharedChannel(start_symbol=2, n_symbols=12, ports=(0, 1),
+                        dmrs=L.DMRSConfig(config_type=1, additional_position=1),
+                        ptrs=L.PTRSConfig(time_density=1, frequency_density=2), rnti=0x4601)
+csi = L.csi_rs(c, L.CSIRSConfig(row=4, bitmap="001", l0=13))        # 4 ports, fd-CDM2
+g = L.slot_grid(c, pdsch, slot=3, cell_id=1, reserved=csi.re)      # PDSCH avoids the CSI-RS
+print(g.dmrs_symbols, g.ptrs_symbols, g.n_dmrs_prb, g.n_data_re)   # [2, 11] [3, ..., 13] 24 ...
+tbs = g.tbs(*L.mcs(15))                             # TS 38.214 5.1.3.2 with N_DMRS^PRB = 24
+bits = L.scramble(L.random_bits(2 * g.n_data_re * 4), g.scrambling_cinit)
+grid = g.map(L.modulate(bits, "16qam").reshape(2, -1))   # (layers, subcarriers, symbols)
+data = g.extract(grid)                              # back to (layers, data REs), k first then l
+
+s = L.srs(c, L.SRSConfig(n_ports=2, comb=4, c_srs=12, b_srs=1, b_hop=0, periodicity=5),
+          slot=5)                                   # low-PAPR sequences, cyclic shifts, hopping
+r = L.run_coded(c, 15, "qam64", [8, 10], pdsch=L.SharedChannel(start_symbol=2), n_blocks=20)
+```
+
+- Sequences: `gold_sequence` (TS 38.211 5.2.1, any number of c_init at once; blocks of
+  28 x 2^k bits per step from the squared characteristic polynomial), `qpsk_sequence`,
+  `low_papr_base` / `low_papr_sequence` (5.2.2: Zadoff-Chu for 36 and more subcarriers, the
+  length-30 formula, Tables 5.2.2.2-1..4 below).
+- Scrambling: `scrambling_cinit` (n_RNTI 2^15 + q 2^14 + n_ID; the msgA PUSCH form),
+  `scramble` for bits, `descramble` for LLRs.
+- DM-RS: `DMRSConfig` (types 1 and 2, basic or enhanced multiplexing, single or double
+  symbol, dmrs-AdditionalPosition, dmrs-TypeA-Position, scramblingID0/1, n_SCID, per-CDM-group
+  scrambling), `dmrs_positions` (Tables 7.4.1.1.2-3/-4 and 6.4.1.1.3-3/-4 with their rules),
+  `dmrs_cinit`, `dmrs_parameters`, `supported_ports`. PDSCH ports are 1000 + p, PUSCH ports p;
+  the uplink keeps the first symbol's c_init over a double-symbol pair, as 6.4.1.1.1.1 says.
+- PT-RS (PDSCH): `PTRSConfig`, `ptrs_symbols` (the five-step time algorithm of 7.4.1.2.2),
+  `ptrs_density` (TS 38.214 Tables 5.1.6.3-1/-2 and the defaults without thresholds); the
+  frequency offsets come from Table 7.4.1.2.2-1 and k_ref^RB from the RNTI.
+- Slot: `SharedChannel` + `slot_grid` give DM-RS and PT-RS values with their power ratios
+  (TS 38.214 Tables 4.1-1, 4.1-2, 4.1-2A, 6.2.2-1), the data REs, N_DMRS^PRB (CDM groups
+  without data included; DCI 1_0 / 0_0 default), `tbs()`, `map()` / `extract()` in the order
+  of 7.3.1.5, the scrambling c_init and `kinds()` for plots. A PDSCH carries up to 8 layers
+  and a PUSCH up to 4; from 5 layers the PDSCH has two codewords (`codeword_layers`, Table
+  7.3.1.3-1: 2 + 3, 3 + 3, 3 + 4, 4 + 4 layers), each with its own TBS: `tbs(Qm, R, codeword=q)`.
+- CSI-RS: `CSIRSConfig` / `csi_rs` for rows 1 to 18 of Table 7.4.1.5.3-1 (densities 3, 1,
+  0.5 even or odd PRBs; noCDM, FD-CDM2, CDM4, CDM8; NZP and ZP; ports 3000 + p').
+- SRS: `SRSConfig` / `srs` with 1, 2, 4 or 8 ports, combs 2, 4 and 8, cyclic shifts,
+  Table 6.4.1.4.3-1 bandwidths, frequency hopping (n_b, F_b), group or sequence hopping,
+  repetition, periodic or aperiodic.
+- Link: `run_coded(pdsch=SharedChannel(...))` puts the DM-RS and PT-RS in every slot, takes
+  the TBS from N_DMRS^PRB and scrambles the codeword (receivers still know the channel; channel
+  estimation from these pilots is module 4).
+- Checks: the Gold sequence equals the bit-by-bit recursion; ports of every DM-RS
+  configuration are orthogonal over each pair of RBs; values follow c_init for both n_SCID
+  scrambling rules; position tables, N_DMRS^PRB and power ratios match the specification
+  examples; PT-RS time indices follow the five steps; every CSI-RS row puts N x density REs in
+  each PRB with orthogonal ports; SRS ports on one comb are orthogonal through their cyclic
+  shifts and frequency hopping visits every sub-band once per period.
+
 ## Conventions
 - Grids are `(ports, subcarriers, symbols)`; subcarrier k sits at `(k - N_sc/2) * scs`.
 - FFTs are unitary: unit-energy resource elements and noise `n0` per time sample give
@@ -93,6 +151,12 @@ error even when its all-zero guess passes the zero-initialised CRC.
 - 3GPP TS 38.214 V19.5.0 Tables 5.1.3.1-1..4, 6.1.4.1-1..2 (MCS) and Clause 5.1.3.2 (TBS);
   `propagon/link/data/ts38214_mcs.json` (`tools/extract_38214_tables.py`).
 - 3GPP TS 38.211 V19.5.0 Clauses 6.3.2.5.1 and 6.3.2.6.1 (scrambling of UCI placeholders).
+- 3GPP TS 38.211 V19.5.0 Clauses 5.2.1-5.2.2 (sequences), 6.3.1.1 / 7.3.1.1 (scrambling),
+  6.4.1.1 (PUSCH DM-RS), 6.4.1.4 (SRS), 7.4.1.1 (PDSCH DM-RS), 7.4.1.2 (PT-RS), 7.4.1.5
+  (CSI-RS); TS 38.214 V19.5.0 Tables 4.1-1, 4.1-2, 4.1-2A, 6.2.2-1 (power ratios) and
+  Clauses 5.1.6.2-5.1.6.3 (CDM groups without data, PT-RS density). Tables in
+  `propagon/link/data/ts38211_rs.json` (`tools/extract_38211_rs_tables.py`; table cells that
+  are equation pictures in the docx were rendered and read, and the tool stops on any other).
 - Y. Polyanskiy, H. V. Poor, S. Verdu, "Channel coding rate in the finite blocklength regime",
   IEEE Trans. Inf. Theory 56(5), 2010 (normal approximation).
 

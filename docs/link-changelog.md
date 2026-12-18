@@ -6,6 +6,39 @@ so its releases do not change the channel model's version. Link 1.0 is the NR ph
 five modules (modulation and OFDM, coding, reference signals, receivers, validation), then
 Link 2.0 (MIMO and adaptation) and Link 3.0 (6G physical layer).
 
+## Link 0.3.0 - Reference signals and scrambling (Link 1.0, module 3)
+- Sequences (TS 38.211 5.2): `gold_sequence` for one or many c_init (whole blocks of bits per
+  step; equal to the bit-by-bit recursion), `qpsk_sequence`, `low_papr_base` /
+  `low_papr_sequence` (type 1: Zadoff-Chu from 36 subcarriers, the length-30 formula and
+  Tables 5.2.2.2-1..4 below).
+- Scrambling (6.3.1.1, 7.3.1.1): `scrambling_cinit` (incl. msgA PUSCH), `scramble`,
+  `descramble` (LLRs).
+- DM-RS (7.4.1.1, 6.4.1.1 without transform precoding): `DMRSConfig` (types 1 and 2, basic or
+  enhanced, single or double symbol, additional positions, type A position, scrambling IDs,
+  n_SCID, per-CDM-group scrambling), `dmrs_positions`, `dmrs_cinit`, `dmrs_parameters`,
+  `supported_ports`.
+- PT-RS (7.4.1.2, TS 38.214 5.1.6.3): `PTRSConfig`, `ptrs_symbols`, `ptrs_density`.
+- `SharedChannel` and `slot_grid`: a PDSCH or PUSCH slot with its DM-RS, PT-RS and data REs,
+  power ratios of TS 38.214 Tables 4.1-1, 4.1-2, 4.1-2A and 6.2.2-1, N_DMRS^PRB and the TBS,
+  rate matching around reserved REs, mapping k first then l, scrambling c_init. Up to 8 PDSCH
+  layers (two codewords from 5 layers, `codeword_layers` per Table 7.3.1.3-1, one TBS per
+  codeword) and 4 PUSCH layers.
+- CSI-RS (7.4.1.5): `CSIRSConfig` and `csi_rs` for rows 1 to 18 (NZP and ZP, densities 3, 1
+  and 0.5).
+- SRS (6.4.1.4): `SRSConfig` and `srs` (1 to 8 ports, combs 2, 4, 8, cyclic shifts, Table
+  6.4.1.4.3-1 bandwidths, frequency hopping, group / sequence hopping, repetition,
+  periodicity).
+- `Carrier(n_start=...)`: N_grid^start, so sequence values follow common resource block 0.
+- `run_coded(pdsch=..., cell_id=...)`: DM-RS and PT-RS overhead in every slot, TBS with
+  N_DMRS^PRB, scrambled codewords.
+- Tables: `tools/extract_38211_rs_tables.py` writes `propagon/link/data/ts38211_rs.json` from
+  38211-j50.docx and 38214-j50.docx.
+- Integer arithmetic of every c_init stays in Python integers, so the results are the same on
+  32-bit NumPy (Pyodide in the browser), where the default integer has 32 bits.
+- Checks: 61 tests (Gold recursion, low-PAPR formulas, position tables, port orthogonality for
+  every DM-RS configuration, c_init rules, N_DMRS^PRB and power ratios, PT-RS steps, all 18
+  CSI-RS rows, SRS combs, cyclic shifts and hopping, coded link with reference signals).
+
 ## Link 0.2.0 - Channel coding (Link 1.0, module 2)
 - `crc_parity` / `crc_attach` / `crc_check`: the six CRCs of TS 38.212 Clause 5.1, computed as
   block matrix products (any length, any batch). Equal to long division and to the catalogue
