@@ -307,18 +307,21 @@ pg.export_ns3_qd(paths, "ns3", scenario="street")      # traces for the ns-3 QdC
 pg.export_ns3_qd(channels, "ns3", scenario="umi")      # 3GPP drops (omni arrays) too
 ```
 
-## Propagon Link: link-level simulator (Link 0.1, module 1 of Link 1.0)
-`propagon.link` turns Propagon channels into bit error rates. It has its own version line
-(`propagon.link.__version__`, changelog in [docs/link-changelog.md](docs/link-changelog.md)).
+## Propagon Link: link-level simulator (Link 0.2, modules 1-2 of Link 1.0)
+`propagon.link` turns Propagon channels into bit and block error rates. It has its own version
+line (`propagon.link.__version__`, changelog in [docs/link-changelog.md](docs/link-changelog.md)).
 Module 1 covers NR modulation and OFDM: numerologies and CP lengths of TS 38.211, N_RB of
 TS 38.104, pi/2-BPSK to 1024QAM with exact or max-log LLRs, OFDM with WOLA windowing, any
 Propagon channel per resource element or sample by sample (Doppler, ISI), ZF/MMSE equalisers
-and exact AWGN/Rayleigh BER curves.
+and exact AWGN/Rayleigh BER curves. Module 2 adds NR channel coding (TS 38.212): CRCs, LDPC
+with layered BP / min-sum decoding and rate matching, polar codes with CA-SCL decoding, the DCI
+and UCI chains and small block codes, MCS and TBS (TS 38.214) and the DL-SCH chain with HARQ.
 
 ```python
 from propagon import link as L
 c = L.Carrier(bandwidth_mhz=100, scs_khz=30)                    # 273 RB
 r = L.run_uncoded(c, "256qam", [20, 25, 30], domain="time")     # BER, EVM vs Es/N0
+r = L.run_coded(L.Carrier(bandwidth_mhz=20, scs_khz=30), 15, "qam64", [6, 8, 10])  # BLER, Mbit/s
 ```
 See [docs/link.md](docs/link.md) and `examples/link/`.
 

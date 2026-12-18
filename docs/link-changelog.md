@@ -6,6 +6,49 @@ so its releases do not change the channel model's version. Link 1.0 is the NR ph
 five modules (modulation and OFDM, coding, reference signals, receivers, validation), then
 Link 2.0 (MIMO and adaptation) and Link 3.0 (6G physical layer).
 
+## Link 0.2.0 - Channel coding (Link 1.0, module 2)
+- `crc_parity` / `crc_attach` / `crc_check`: the six CRCs of TS 38.212 Clause 5.1, computed as
+  block matrix products (any length, any batch). Equal to long division and to the catalogue
+  check values (CRC-16/XMODEM, CRC-24/LTE-A, CRC-24/LTE-B).
+- LDPC (Clauses 5.2.2, 5.3.2, 5.4.2): `ldpc_segmentation` (C, K', Z, filler bits, K_b rules),
+  `ldpc_encode` for base graphs 1 and 2 with every lifting size (core parity bits from the sum
+  of the core rows, then row-by-row; every codeword satisfies H x = 0), `ldpc_decode` (layered
+  belief propagation with the tanh rule, normalised / offset / plain min-sum, early stopping,
+  rows of untransmitted parity skipped), `ldpc_rate_match` / `ldpc_rate_recover` (circular
+  buffer, k0 of Table 5.4.2.1-2, limited buffer N_cb, filler skipping, bit interleaving, LLR
+  combining), `parity_check_matrix`, `lifting_sizes`.
+- Polar (Clauses 5.3.1, 5.4.1): `polar_code` (N from n1/n2/n_max, polar sequence, input
+  interleaver, PC bits including the minimum-row-weight one, sub-block interleaver,
+  puncturing / shortening / repetition, triangular interleaver), `polar_encode` (5-bit cyclic
+  register for PC bits), `polar_rate_match`, `polar_rate_recover`, `polar_decode` (CRC-aided
+  successive-cancellation list decoding, vectorised over blocks and paths; frozen subtrees in
+  one step, shown equal to bit-by-bit decoding), `select_path`.
+- Control (Clauses 5.3.3, 6.3.1, 7.3): `dci_encode` / `dci_decode` (padding to 12 bits, CRC24C
+  over 24 ones and the payload, RNTI scrambling, I_IL = 1, n_max = 9; blind detection by RNTI),
+  `uci_encode` / `uci_decode` (CRC6 / CRC11, two segments when A >= 1013 or A >= 360 and
+  E >= 1088, PC bits for 18 <= K <= 25, I_BIL = 1, zero padding of the odd bit; repetition,
+  simplex and (32, K) Reed-Muller codes for 1-11 bits with x / y placeholders and maximum
+  likelihood decoding), `small_block_pattern`, `resolve_placeholders`.
+- Shared channel (TS 38.212 6.2 / 7.2, TS 38.214 5.1.3): `mcs` and `mcs_table` (four PDSCH
+  tables, two PUSCH transform-precoding tables, extracted by `tools/extract_38214_tables.py`),
+  `transport_block_size` (exact arithmetic; 1 277 992 bits at the NR maximum),
+  `tbs_lbrm`, `lbrm_prb`, `base_graph`, `sch_layout`, `sch_encode`, `sch_decode` (TB CRC
+  CRC24A / CRC16, CB CRC24B, E_r split, HARQ soft buffer).
+- `run_coded`: LDPC-coded link over any Propagon channel (MCS, TBS, DL-SCH chain, OFDM,
+  equaliser, demapper): BLER, decoded BER, raw BER, throughput, LDPC iterations versus SNR.
+- `bler`, `bi_awgn_capacity`, `bler_normal_approx` (finite-length normal approximation).
+- Checks (`tests/test_link_coding.py`): CRCs; base graph sizes (316 and 197 entries) and 51
+  lifting sizes; encoder output is a codeword for every lifting size of both graphs and for the
+  dense H; segmentation rules and every TBS of the four MCS tables segments exactly; k0 values
+  and rate recovery; BP / NMS / OMS decoding; the vectorised layered decoder equals a per-check
+  reference; LDPC BLER within 1.3 dB of the normal approximation and never better; polar
+  construction (information set, PC bits, N rule), shortened bits are zero, SCL shortcut equals
+  bit-by-bit SCL (min-sum and exact), DCI and UCI round trips, wrong RNTI rejected, DCI CA-SCL
+  BLER within 1.5 dB of the normal approximation; small block patterns of Tables 5.3.3.1-1 and
+  5.3.3.2-1, RM(1,5) minimum distance 16; MCS values, TBS; multi-block DL-SCH with LBRM, HARQ
+  combining; coded AWGN link.
+- Example `examples/link/02_coding.py`.
+
 ## Link 0.1.0 - Modulation and OFDM (Link 1.0, module 1)
 - `Carrier`: NR numerologies mu = 0..6 with normal and extended cyclic prefix (TS 38.211 Table
   4.2-1, Tables 4.3.2-1/-2), CP lengths of Clause 5.3.1 in T_c units (144 kappa 2^-mu, plus

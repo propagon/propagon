@@ -24,6 +24,48 @@ print(L.ber(bits, llr < 0), L.ber_rayleigh("256qam", 30))
 r = L.run_uncoded(c, "64qam", [10, 15, 20, 25])     # the same chain in one call
 ```
 
+## Channel coding (module 2, Link 0.2)
+
+```python
+from propagon import link as L
+
+qm, R = L.mcs(15, "qam64")                          # TS 38.214 Table 5.1.3.1-1: 16QAM, 616/1024
+A = L.transport_block_size(qm, R, n_prb=51, n_symb=12, n_dmrs_prb=12)   # TS 38.214 5.1.3.2
+G = 51 * 132 * qm                                   # coded bits that fit the allocation
+tb = L.random_bits(A, rng=1)
+f = L.sch_encode(tb, R, G, qm, rv=0)                # CRC, segmentation, LDPC, rate matching
+n0 = L.snr_to_n0(9.0)
+llr = L.demodulate(L.awgn(L.modulate(f, "16qam"), n0=n0, rng=2), "16qam", n0)
+res = L.sch_decode(llr, A, R, qm, rv=0)             # res.tb_ok, res.bits, res.iterations
+# a retransmission with rv=2 is combined by passing buffer=res.buffer
+
+d = L.dci_encode(L.random_bits(40, rng=3), E=216, rnti=0x4601)        # polar, CRC24C + RNTI
+llr = L.demodulate(L.awgn(L.modulate(d, "qpsk"), n0=n0, rng=4), "qpsk", n0)
+bits, ok = L.dci_decode(llr, A=40, rnti=0x4601, list_size=8)          # CA-SCL
+u = L.uci_encode(L.random_bits(100, rng=5), E=400)  # 1-11 bits: block codes; 12+: polar
+r = L.run_coded(L.Carrier(bandwidth_mhz=20, scs_khz=30), 15, "qam64", [6, 8, 10])  # BLER, Mbit/s
+```
+
+- CRC: `crc_attach`, `crc_check`, `crc_parity` for CRC24A/B/C, CRC16, CRC11, CRC6.
+- LDPC: `ldpc_segmentation`, `ldpc_encode` (both base graphs, all 51 lifting sizes),
+  `ldpc_decode` (layered; `algorithm="bp"` exact sum-product, `"nms"`, `"oms"`, `"ms"`; early
+  stopping per block), `ldpc_rate_match` / `ldpc_rate_recover` (k0 per redundancy version,
+  limited buffer `ncb`, filler bits, bit interleaving, LLR combining).
+- Polar: `polar_code` (N, information/frozen/PC sets, interleavers, puncturing / shortening /
+  repetition), `polar_encode`, `polar_rate_match`, `polar_rate_recover`, `polar_decode`
+  (CRC-aided SCL, any list size, min-sum or exact), `select_path`.
+- Control: `dci_encode` / `dci_decode` (12-bit padding, 24-ones CRC24C, RNTI scrambling),
+  `uci_encode` / `uci_decode` (CRC6/CRC11, two segments for long payloads, PC bits; repetition,
+  simplex and (32, K) Reed-Muller codes with their placeholders for 1-11 bits).
+- Shared channel: `mcs`, `mcs_table`, `transport_block_size`, `tbs_lbrm`, `base_graph`,
+  `sch_layout`, `sch_encode`, `sch_decode`.
+- References: `bi_awgn_capacity` and `bler_normal_approx` (finite-length normal approximation
+  of Polyanskiy, Poor and Verdu) to judge any coded BLER curve.
+
+Decoding is vectorised over code blocks (and list paths); filler bits are known zeros. A code
+block whose systematic bits were never observed (redundancy version 1 or 2 alone) counts as an
+error even when its all-zero guess passes the zero-initialised CRC.
+
 ## Conventions
 - Grids are `(ports, subcarriers, symbols)`; subcarrier k sits at `(k - N_sc/2) * scs`.
 - FFTs are unitary: unit-energy resource elements and noise `n0` per time sample give
@@ -36,5 +78,13 @@ r = L.run_uncoded(c, "64qam", [10, 15, 20, 25])     # the same chain in one call
 - 3GPP TS 38.211 V19.5.0 Clauses 4.2-4.4 (numerologies, frame structure), 5.1 (modulation
   mapper), 5.3.1 (OFDM baseband signal).
 - 3GPP TS 38.104 V20.1.0 Tables 5.3.2-1..3 (transmission bandwidth configuration).
+- 3GPP TS 38.212 V19.4.0 Clauses 5.1-5.5 (CRC, segmentation, polar, LDPC and small block
+  codes, rate matching), 6.2-6.3.1 (UL-SCH, UCI on PUCCH), 7.2-7.3 (DL-SCH, DCI); tables in
+  `propagon/link/data/ts38212_coding.json` (`tools/extract_38212_tables.py`).
+- 3GPP TS 38.214 V19.5.0 Tables 5.1.3.1-1..4, 6.1.4.1-1..2 (MCS) and Clause 5.1.3.2 (TBS);
+  `propagon/link/data/ts38214_mcs.json` (`tools/extract_38214_tables.py`).
+- 3GPP TS 38.211 V19.5.0 Clauses 6.3.2.5.1 and 6.3.2.6.1 (scrambling of UCI placeholders).
+- Y. Polyanskiy, H. V. Poor, S. Verdu, "Channel coding rate in the finite blocklength regime",
+  IEEE Trans. Inf. Theory 56(5), 2010 (normal approximation).
 
 See [link-changelog.md](link-changelog.md) for what each Link release added.
