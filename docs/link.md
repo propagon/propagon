@@ -193,6 +193,82 @@ e = L.run_estimation(c, pdsch, [0, 10, 20], channel=ch, n_drops=2)   # NMSE of L
 - Known limit: ports that share a CDM group leak into each other when the channel changes
   across the cover code (an NMSE floor near -22 dB for two layers on TDL-C 300 ns at 30 kHz).
 
+## Validation (module 5, Link 1.0)
+
+```python
+from propagon import link as L
+from propagon.link import conformance as V
+
+reqs = L.pusch_requirements("8.2.1.2-1", n_tx=1, n_rx=2)   # rows of TS 38.104 Table 8.2.1.2-1
+r = reqs[0]
+print(r.label, r.snr_db)          # 1Tx 2Rx TDLB100-400, QPSK 193/1024, type A, 5 MHz 15 kHz  -2.3
+print(V.check_frc(r.frc))         # (spec, Propagon) for the TBS, CRCs, code blocks, bits per slot
+v = L.validate(r, n_tb=150, rng=1)                          # HARQ throughput around the requirement
+print(v.simulated_snr_db, v.margin_db, v.passed)            # SNR at 70 %, requirement minus it
+
+car, pusch = V.pusch_slot(r)                                # the slot of Table 8.2.1.1-1
+t = L.run_harq(car, pusch, r.frc.qm, r.frc.rate, [-8, -7, -6], channel="TDLB100-400", n_rx=2,
+               estimator="perfect", n_tb=100, rng=1)        # any receiver, any SNR grid
+print(t.throughput, t.bler_first, t.snr_at(0.7))
+```
+
+Link 1.0 is checked against the published PUSCH performance requirements of TS 38.104
+(clause 8.2.1): for each fixed reference channel (FRC) of Annex A on a fading channel of
+Annex G, a base station must reach 70 % (in Tables 8.2.1.2-15 to -18, 30 %) of the maximum
+throughput at the SNR the table gives. 3GPP agreed these SNRs from many companies' link-level
+simulations with an implementation margin on top, so a complete, good receiver chain must
+reach the throughput at a lower SNR; a missing piece or an error anywhere in the chain
+(TBS, CRC, segmentation, LDPC, rate matching and HARQ, scrambling, DM-RS, layer mapping,
+OFDM, estimation, detection) shows up as a missed requirement.
+
+- Tables: `pusch_requirements` reads all 348 rows of Tables 8.2.1.2-1 to -20 and `frc` the
+  101 FR1 PUSCH FRCs with transform precoding disabled of Annex A (24 tables, A.3-2 to
+  A.14-1), extracted from the 3GPP Word file by
+  `tools/extract_38104_pusch_tables.py` into `propagon/link/data/ts38104_pusch.json`.
+  `check_frc` recomputes each FRC with Propagon Link (TBS of TS 38.214 6.1.4.2, TB CRC, code
+  blocks, K', coded bits and REs per slot): all 101 match. The only difference is the bits per
+  slot of G-FR1-A4-15, whose Note 4 mutes half of one symbol, which `pusch_slot` does not model.
+- Test setup (Table 8.2.1.1-1, `pusch_slot`): transform precoding off, 14 symbols from
+  symbol 0 (2 symbols for the type B FRCs of Table A.3B-1), DM-RS type 1, single symbol, the
+  FRC's additional position (l0 = 2 and l = 11 for mapping type A, l0 = 0 and l = 10 for
+  type B), two CDM groups without data (PUSCH to DM-RS EPRE -3 dB), ports 0 to layers - 1
+  with TPMI 0 (one transmit antenna per layer), N_ID^0 = 0, n_SCID = 0, the whole bandwidth.
+- HARQ (`run_harq`): incremental redundancy with RV 0, 2, 3, 1 and at most 4 transmissions;
+  the soft buffer keeps the LLRs of all transmissions of a TB. Throughput is the TBs decoded
+  per transmission sent, as a fraction of one TB per slot. TS 38.104 does not fix the HARQ
+  round trip; Propagon sends transmission k at k x 8 slots (`rtt_slots`), so a retransmission
+  sees the channel as far as its Doppler has moved it.
+- Channels (Annex G, `conformance_channel`): TDLA30-10, TDLB100-400 and TDLC300-100, the
+  12-tap delay profiles of Tables G.2.1.1-2 to -4 with a classical Doppler spectrum and the
+  maximum Doppler of Table G.2.2-1; "Low" correlation means independent antennas. Each TB has
+  its own channel realisation. The SNR is per receive antenna, Es/N0 per resource element with
+  unit average channel gain.
+- Receiver: LMMSE channel estimation from the DM-RS with the delay profile measured in the
+  slot; the noise variance from the empty DM-RS CDM group (one or two layers) or from the
+  delay taps beyond the cyclic prefix (three or four layers, both groups in use); MMSE
+  detection with the estimation error added to the noise; layered sum-product LDPC decoding
+  (at most 20 iterations).
+- Search (`validate`): a coarse pass with a quarter of the TBs (at least 20) at 1 dB steps
+  from 7 dB below the requirement, then all TBs at 0.5 dB steps around the crossing and at the
+  required SNR, every pass on the same TBs, channels and noise (common random numbers). The
+  crossing is interpolated linearly; `passed` means the throughput at the required SNR reaches
+  the fraction.
+- Report (`examples/link/05_validation.py --full`, `docs/link-validation.json`): every row of
+  Tables 8.2.1.2-1, -4, -8 and -15 to -18, 94 requirements (1 to 4 layers, 2, 4 and 8 receive
+  antennas, the three channels, QPSK to 256QAM, 15 and 30 kHz, mapping types A and B) with
+  150 TBs per SNR: **all 94 met, with 1.7 to 4.2 dB margin (median 3.3 dB)**. The smallest
+  margins are on TDLA30-10 with 64QAM and 256QAM (1.7 to 3.4 dB), the largest on TDLB100-400
+  with QPSK (3.2 to 4.2 dB). The other tables repeat these cases at larger bandwidths (run them
+  with `--tables`). The report takes about 35 minutes with 4 processes.
+- Spec quirks the extractor records: Table 8.2.1.2-20 (15 kHz) names 30 kHz FRCs in 6 rows
+  (`frc_mismatch`, refused by `validate`); G-FR1-A4-22 to A4-24 and G-FR1-A5-17 and A5-18 are
+  defined twice with different layers (`frc(name, table=)`); Table A.9-1 writes its code rate
+  as 682/1024 and its title 682.5/1024 (both give the same TBS, and the rate only picks the
+  base graph); footnotes inside cells such as "12 (Note 4)" are kept in `FRC.notes`.
+- Checks: 6 tests (table sizes and known rows, all 101 FRCs, delay spreads within 1 % and the
+  Doppler autocorrelation against J0, HARQ throughput monotone and reproducible, one
+  requirement met in a short run).
+
 ## Conventions
 - Grids are `(ports, subcarriers, symbols)`; subcarrier k sits at `(k - N_sc/2) * scs`.
 - FFTs are unitary: unit-energy resource elements and noise `n0` per time sample give
@@ -217,6 +293,10 @@ e = L.run_estimation(c, pdsch, [0, 10, 20], channel=ch, n_drops=2)   # NMSE of L
   Clauses 5.1.6.2-5.1.6.3 (CDM groups without data, PT-RS density). Tables in
   `propagon/link/data/ts38211_rs.json` (`tools/extract_38211_rs_tables.py`; table cells that
   are equation pictures in the docx were rendered and read, and the tool stops on any other).
+- 3GPP TS 38.104 V20.1.0 Clause 8.2.1 (PUSCH performance requirements, Tables 8.2.1.1-1 and
+  8.2.1.2-1 to -20), Annex A (Tables A.3-2 to A.14-1, FR1 PUSCH FRCs) and Annex G (Tables
+  G.2.1.1-2 to -4, G.2.2-1, G.2.3.1.2-4: delay profiles, Doppler, correlation);
+  `propagon/link/data/ts38104_pusch.json` (`tools/extract_38104_pusch_tables.py`).
 - Y. Li, L. J. Cimini, N. R. Sollenberger, "Robust channel estimation for OFDM systems with
   rapid dispersive fading channels", IEEE Trans. Commun. 46(7), 1998 (frequency Wiener filter,
   uniform delay profile as the robust model).

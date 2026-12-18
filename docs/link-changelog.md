@@ -6,6 +6,29 @@ so its releases do not change the channel model's version. Link 1.0 is the NR ph
 five modules (modulation and OFDM, coding, reference signals, receivers, validation), then
 Link 2.0 (MIMO and adaptation) and Link 3.0 (6G physical layer).
 
+## Link 1.0.0 - Validation (Link 1.0 complete)
+- Link 1.0 is complete: modulation and OFDM, coding, reference signals, receivers and, in this
+  release, validation against the PUSCH performance requirements of TS 38.104 V20.1.0.
+- `pusch_requirements` / `Requirement`: the 348 rows of Tables 8.2.1.2-1 to 8.2.1.2-20;
+  `frc` / `frcs` / `FRC`: the 101 FR1 PUSCH FRCs of Annex A (transform precoding disabled);
+  `check_frc` recomputes an FRC's TBS, CRCs, code blocks, K' and bits per slot (all 101
+  match). Tables extracted from the 3GPP Word file by `tools/extract_38104_pusch_tables.py`
+  into `data/ts38104_pusch.json`, with the spec's footnotes and quirks recorded.
+- `conformance_channel`, `conformance.delay_profile`: TDLA30-10, TDLB100-400, TDLC300-100 of
+  Annex G (Tables G.2.1.1-2..4, G.2.2-1).
+- `pusch_slot`: the test setup of Table 8.2.1.1-1 for a requirement or FRC.
+- `run_harq` / `ThroughputResult`: PUSCH throughput with HARQ incremental redundancy (RV 0, 2,
+  3, 1, at most 4 transmissions, retransmissions `rtt_slots` apart through the fading), a
+  channel realisation per transport block, any estimator and detector, common random numbers
+  per transport block; `snr_at(fraction)`.
+- `validate` / `ValidationResult`: SNR at the required throughput (coarse and fine passes on
+  the same blocks), margin to the requirement, pass or fail.
+- `examples/link/05_validation.py` and the report `docs/link-validation.json`: all 94
+  requirements of Tables 8.2.1.2-1, -4, -8 and -15 to -18 met with 1.7 to 4.2 dB margin
+  (median 3.3 dB), 150 transport blocks per SNR, LMMSE channel estimation and MMSE detection.
+- Checks: 6 tests (requirement and FRC tables, all FRCs reproduced, delay spreads and Doppler
+  autocorrelation of the Annex G channels, HARQ throughput, one requirement met).
+
 ## Link 0.4.0 - Receivers (Link 1.0, module 4)
 - Channel estimation from the DM-RS (`estimate_channel`, `ChannelEstimate`): least squares per
   CDM block (despreading of the cover codes of TS 38.211 7.4.1.1.2 / 6.4.1.1.3 for every DM-RS

@@ -307,7 +307,7 @@ pg.export_ns3_qd(paths, "ns3", scenario="street")      # traces for the ns-3 QdC
 pg.export_ns3_qd(channels, "ns3", scenario="umi")      # 3GPP drops (omni arrays) too
 ```
 
-## Propagon Link: link-level simulator (Link 0.4, modules 1-4 of Link 1.0)
+## Propagon Link: link-level simulator (Link 1.0)
 `propagon.link` turns Propagon channels into bit and block error rates. It has its own version
 line (`propagon.link.__version__`, changelog in [docs/link-changelog.md](docs/link-changelog.md)).
 Module 1 covers NR modulation and OFDM: numerologies and CP lengths of TS 38.211, N_RB of
@@ -320,7 +320,10 @@ Module 3 adds the reference signals of TS 38.211 (Gold and low-PAPR sequences, s
 DM-RS of both types, PT-RS, all CSI-RS rows, SRS with hopping) and slot grids with their
 overhead and TBS. Module 4 adds receivers: channel and noise estimation from the DM-RS (least
 squares, LMMSE with the measured delay profile) and soft MIMO detection (ZF, MMSE, K-best, ML)
-for coded links with up to four layers.
+for coded links with up to four layers. Module 5 validates the whole chain against the PUSCH
+performance requirements of TS 38.104: every FR1 PUSCH reference channel of Annex A is
+recomputed and the HARQ throughput over the Annex G fading channels is compared with the
+required SNRs: all 94 requirements of seven tables are met, with 1.7 to 4.2 dB margin.
 
 ```python
 from propagon import cdl
@@ -333,8 +336,11 @@ pdsch = L.SharedChannel(ports=(0, 1), start_symbol=2)          # 2 layers with t
 r = L.run_coded(c, 11, "qam64", [6, 8], pdsch=pdsch, estimator="lmmse", detector="kbest",
                 channel_factory=lambda rng: tdl.channel(fc=3.5e9, times=L.channel_times(c),
                                                         n_rx=2, n_tx=2, rng=rng))
+v = L.validate(L.pusch_requirements("8.2.1.2-1")[0], n_tb=150)   # TS 38.104 PUSCH requirement
+print(v.simulated_snr_db, v.margin_db, v.passed)
 ```
-See [docs/link.md](docs/link.md) and `examples/link/`.
+See [docs/link.md](docs/link.md), [docs/link-validation.json](docs/link-validation.json) and
+`examples/link/`.
 
 ## Versioning and API stability
 
