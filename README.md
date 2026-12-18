@@ -274,6 +274,26 @@ Delay spreads are calibrated to the medians the parameter papers report (`ds_cal
 keeps the published procedure unscaled). Indoor channels below 28 GHz use the lobe angular
 spreads measured at 6.75 and 16.95 GHz.
 
+## AI/ML datasets (3.0, module 1)
+
+Datasets for the three AI/ML use cases of 3GPP TR 38.843, built with its evaluation assumptions
+(Tables 6.2.1-1, 6.3.1-1 and 6.4.1-1), with the study's metrics:
+
+```python
+from propagon import ai
+csi = ai.csi_dataset(1000)                          # H (U, T, PRB, rx, 32 ports), eigenvectors W per subband
+pred = ai.csi_dataset(500, purpose="prediction", speed_kmh=[30, 60])   # CSI every 5 ms
+bm = ai.beam_dataset(1000)                          # L1-RSRP of 32 Tx x 8 Rx beams at 30 GHz, Set A / Set B
+bmt = ai.beam_dataset(500, mode="temporal")         # UE trajectories (Clause 6.3.1 options 1-3)
+pos = ai.positioning_dataset(1000)                  # InF-DH, 18 TRPs, CIRs with absolute time of arrival
+csi.save("csi.npz"); ai.load_dataset("csi.npz"); csi.split(0.2); csi.to_torch("H", "W")
+ai.sgcs(W_hat, csi["W"]); ai.beam_metrics(scores, bm["rsrp_dbm"][:, 0])   # SGCS, Top-1, Top-K/1
+```
+
+```bash
+propagon dataset beam -n 1000 --out beams.npz      # csi, csi-prediction, beam, beam-temporal, positioning
+```
+
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
 ```bash

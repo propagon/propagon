@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.1.0 - AI/ML datasets (3.0, module 1)
+- New `propagon.ai`: dataset generators for the three use cases of 3GPP TR 38.843 V19.0.0 with
+  its evaluation assumptions. `csi_dataset` (Table 6.2.1-1: UMa ISD 200 m, 2 GHz, 32/16 gNB ports,
+  4/2 UE antennas; compression with 80 % indoor UEs, prediction with CSI every 5 ms; channel per
+  PRB, subband eigenvectors), `beam_dataset` (Table 6.3.1-1: 30 GHz, (4, 8, 2) gNB with 32/64 DFT
+  beams, two-panel UE with 4/8 beams per panel; L1-RSRP of every beam pair, spatial or temporal
+  with the Clause 6.3.1 trajectory options) and `positioning_dataset` (Table 6.4.1-1 and TR 38.857
+  Table 6-1: InF-DH, 18 TRPs, CIRs with absolute time of arrival, FR1 or FR2).
+- `Dataset` container (`save`/`load_dataset` as `.npz` with metadata, `split`, `subset`,
+  `to_torch`), `trajectory` (options 1-3), `dft_beams`, `inf_trp_positions`.
+- Metrics: `sgcs` and `beam_metrics` (Top-1, Top-K/1, average L1-RSRP difference).
+- Command line: `propagon dataset csi|csi-prediction|beam|beam-temporal|positioning -n N --out F`.
+- Example 27 (datasets and non-AI baselines), `tests/test_ai_datasets.py`.
+
 ## 2.0.1 - Statistical model: delay-spread calibration and FR3 indoor angles
 - `TCSLModel(ds_calibration=True)` (new default): delays of each time-cluster parameter set are
   scaled so the median omnidirectional delay spread equals the one its paper reports for its own
