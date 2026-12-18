@@ -463,6 +463,22 @@ def test_sch_chain_with_lbrm_and_harq():
     assert not alone.tb_ok.any()
 
 
+def test_sch_erasure_rule_and_high_snr():
+    # an all-zero block sent as rv 2 alone decodes to zeros that pass the CRC, but bits no
+    # channel information reaches are guesses: the block fails
+    rng = np.random.default_rng(3)
+    A, R, G = 640, Fraction(602, 1024), 1056
+    zero = sch_decode(_bpsk_llr(sch_encode(np.zeros((4, A), np.int8), R, G, 2, rv=2), 10.0, rng), A, R, 2, rv=2)
+    assert not zero.tb_ok.any() and not zero.bits.any()
+    # at very high SNR, saturated check messages can cancel to an exact zero on a punctured
+    # bit of a decoded block; it is still observed (6 of these 280 code blocks once failed)
+    qm, R = mcs(28, "qam64")
+    A, G = 57376, 59202
+    tb = np.random.default_rng(5).integers(0, 2, (40, A)).astype(np.int8)
+    res = sch_decode((1 - 2.0 * sch_encode(tb, R, G, qm)) * 1000, A, R, qm)
+    assert res.tb_ok.all() and np.array_equal(res.bits, tb)
+
+
 def test_capacity_and_normal_approximation():
     assert abs(float(bi_awgn_capacity(0.0)) - 0.7215) < 1e-3
     assert abs(float(bi_awgn_capacity(-3.0)) - 0.4867) < 1e-3

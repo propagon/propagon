@@ -72,8 +72,10 @@ r = L.run_coded(L.Carrier(bandwidth_mhz=20, scs_khz=30), 15, "qam64", [6, 8, 10]
   decoder equals bit-by-bit decoding; all 10,170 transport block sizes segment cleanly.
 
 Decoding is vectorised over code blocks (and list paths); filler bits are known zeros. A code
-block whose systematic bits were never observed (redundancy version 1 or 2 alone) counts as an
-error even when its all-zero guess passes the zero-initialised CRC.
+block with systematic bits that no channel information reaches (redundancy version 1 or 2
+alone) counts as an error even when its all-zero guess passes the zero-initialised CRC; which
+bits those are comes from erasure decoding (`ldpc_observable`), not from an exact zero in the
+decoder's output, which saturated messages can also produce at high SNR (fixed in Link 1.4).
 
 ## Reference signals and scrambling (module 3, Link 0.3)
 

@@ -32,6 +32,14 @@ Link 2.0 (MIMO and adaptation; its modules ship as Link 1.x) and Link 3.0 (6G ph
   values, generated PSDs, OFDM EVM against the CPE / ICI theory, Max's quantizers and the
   Bussgang SNDR, CFO inter-carrier interference, EVM measurement, PT-RS tracking in the coded
   link).
+- Fixed: `sch_decode` counted a correctly decoded code block as failed when a bit's decoder
+  output was exactly zero, which at very high SNR also happens when two saturated check
+  messages cancel on a punctured bit (about 2 % of code blocks with noiseless LLRs; it showed
+  as a block error floor far above the operating point, e.g. 1 of 4 blocks at MCS 28 and
+  30 dB). The rule for blocks with unobserved bits (redundancy version 1 or 2 alone) now uses
+  erasure decoding, `ldpc_observable`. Block error rates near the 10 % points are unchanged
+  (checked on seven of the shipped AWGN reference curves, 200 blocks at four SNRs each), so
+  the shipped curves and the validation report stand. New test in `tests/test_link_coding.py`.
 
 ## Link 1.3.0 - Link adaptation and HARQ (Link 2.0 module 3)
 - `adaptation` module (`propagon.link.adaptation`): `cqi_table`, `cqi_bler_target`,
