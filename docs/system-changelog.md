@@ -3,6 +3,28 @@
 Propagon System has its own version line; it ships inside the `propagon` package
 (`propagon.system.__version__`).
 
+## System 1.0.0 - Calibration (System 1.0, module 5; System 1.0 complete)
+- `propagon.system.imt2020`: the IMT-2020 self-evaluation calibration of 3GPP (RP-180524, TR 37.910
+  Annex A). `calibrate_imt2020(case)` rebuilds the ten sub-6 GHz configurations of channel model B
+  (`IMT2020_CASES`: Indoor Hotspot with 12 or 36 TRxPs, Dense Urban with the analog beam set,
+  Rural A/B/C, mMTC at 500 / 1732 m, URLLC at 4 GHz / 700 MHz) with sub-array BS antennas
+  (`bs_array_imt2020`, 2D DFT weights of RP-180524 Appendix 1), the UE arrays
+  (`ue_array_imt2020`), attachment by port-0 RSRP (TR 36.873 eq. 8.1-1) and the coupling gain and
+  DL geometry; `IMT2020Calibration` with `table()`, `summary()`, `errors()`, `within_spread()`.
+  Geometry within 1.1 dB of the company average at the median in all ten cases.
+- `propagon/data/calibration_imt2020.json`: statistics (mean, median, min, max, std, number of
+  companies) of the company curves for all 25 configurations of the 3GPP workbooks, from
+  `tools/extract_imt2020_calibration.py`; `reference_imt2020`, `reference_sheets`.
+- `RMaLMLC` (`"RMa-LMLC"`): the LMLC NLOS path loss of Report ITU-R M.2412-0 Table A1-5;
+  `resolve_scenario` finds System-only scenarios.
+- M.2412 presets fixed: Indoor Hotspot uses the open-office LOS probability (InH_x of M.2412-0),
+  Rural-C the LMLC path loss; URLLC users are 80 % outdoor at 30 km/h with low-loss buildings and
+  both URLLC configurations use ISD 500 m; mMTC users are at 1.5 m; rural indoor distance at most
+  10 m; 10 m minimum distance and the electrical tilts of RP-180524 Tables 3 to 5.
+- `site_rays`: the clusters and rays of one UE-site link (used by `NetworkChannel`; same channels
+  as before). `PortPattern` is about 2.5 times faster for arrays whose elements share one pattern.
+- Tests `tests/test_system_imt2020.py`, example `examples/system/05_calibration.py`.
+
 ## System 0.4.0 - KPIs (System 1.0, module 4)
 - `kpis` and `KPIReport` (`propagon.system.kpi`): average and 5th percentile user spectral
   efficiency, user experienced data rate and area traffic capacity (Report ITU-R M.2410-0

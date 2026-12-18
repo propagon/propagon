@@ -3,7 +3,7 @@
 Propagon System is the system-level simulator built on Propagon channels. It is a separate
 product line with its own versions (System 1.0 multi-cell networks, 2.0 mobility and advanced
 RAN, 3.0 6G network digital twin). It ships in the `propagon` package as `propagon.system`;
-`propagon.system.__version__` is the System version (0.4.0: modules 1 to 4). Release notes: [system-changelog.md](system-changelog.md).
+`propagon.system.__version__` is the System version (1.0.0: modules 1 to 5, System 1.0 complete). Release notes: [system-changelog.md](system-changelog.md).
 
 ## Module 1: layouts (System 0.1)
 
@@ -28,16 +28,18 @@ in every macro sector).
 | Preset | Source | Layout |
 |---|---|---|
 | `38.901-UMa`, `38.901-UMi`, `38.901-InH` | TR 38.901 V19.5.0 Table 7.8-1 | 19 x 3 at ISD 500 / 200 m, InH 12 sites x 3 sectors on 120 m x 50 m; (10, 1, 1) column, 102 / 110 degree tilt; 49 / 44 / 24 dBm (35 dBm above 10 GHz); 20 / 100 MHz; UT NF 9 dB; 80 % indoor, 50 % high-loss |
-| `M.2412-InH-A/B/C` | Report ITU-R M.2412-0 Table 5a, Sec. 8.3.1 | 12 ceiling TRxPs 20 m apart; 4 / 30 / 70 GHz; 24 / 23 / 21 dBm; 5 dBi elements; UE NF 7 / 10 / 10 dB |
+| `M.2412-InH-A/B/C` | Report ITU-R M.2412-0 Table 5a, Sec. 8.3.1 | 12 ceiling TRxPs 20 m apart; 4 / 30 / 70 GHz; 24 / 23 / 21 dBm; 5 dBi elements; UE NF 7 / 10 / 10 dB; LOS probability of the open office (M.2412-0 InH_x) |
 | `M.2412-DenseUrban-A/B/C` | Table 5b, Sec. 8.3.2 | macro ISD 200 m, 25 m; 4 / 30 GHz; C adds 3 micro sites per macro TRxP (10 m, 33 dBm) with UEs clustered around them |
-| `M.2412-Rural-A/B/C` | Table 5c, Sec. 8.3.3 | ISD 1732 m (C: 6000 m), 35 m, 0.7 / 4 GHz, 49 dBm, RMa |
-| `M.2412-UMa-mMTC-A/B`, `M.2412-UMa-URLLC-A/B` | Table 5d/e, Sec. 8.3.4 | ISD 500 / 1732 m, 25 m |
+| `M.2412-Rural-A/B/C` | Table 5c, Sec. 8.3.3 | ISD 1732 m (C: 6000 m), 35 m, 0.7 / 4 GHz, 49 dBm, RMa (C: LMLC NLOS path loss of Table A1-5, `"RMa-LMLC"`); indoor distance up to 10 m; tilt 100 degrees (C: 96) |
+| `M.2412-UMa-mMTC-A/B` | Table 5d, Sec. 8.3.4 | ISD 500 / 1732 m, 25 m, 700 MHz; 80 % indoor (20 % high loss), UEs at 1.5 m; tilt 99 / 93 degrees |
+| `M.2412-UMa-URLLC-A/B` | Table 5e, Sec. 8.3.4 | ISD 500 m, 25 m, 4 GHz / 700 MHz; 80 % outdoor at 30 km/h, 20 % indoor (low loss); tilt 99 degrees |
 
 Choices the sources leave open are Propagon's and are listed in `net.info["source"]`: the
 micro-site placement (uniform in the macro sector's third of the hexagon, 40 m from the macro
 site and 20 m apart), one TRxP per micro site with a 5 dBi omni antenna (as in TR 36.872) on the
-macro carrier, the 40 m UE cluster radius, and electrical tilts
-for the large rural and URLLC cells.
+macro carrier and the 40 m UE cluster radius. The electrical tilts of the rural, mMTC and URLLC
+presets and the 10 m minimum distance between UE and BS follow the 3GPP IMT-2020 calibration
+(RP-180524 Tables 3 to 5, see module 5).
 
 **Users.** `DropRule` sets the indoor share, the in-car share of outdoor users, the high-loss
 share, the building height N_fl ~ U(4, 8) and floor n_fl ~ U(1, N_fl) with height 3 (n_fl - 1)
@@ -294,8 +296,97 @@ and 33 Mbps. XR cloud gaming on 100 MHz (PDB 15 ms, one drop, 300 slots):
 
 The last column is what TR 38.838 V17.0.0 Clause 7.3.1.1.3.2 reports for FR1 urban macro downlink
 with 100 MHz and base stations with 64 transceiver units; this network has 4 antenna ports, so it
-is not a like-for-like comparison (that is module 5). With 30 Mbps about a tenth of the UEs are
+is not a like-for-like comparison (massive MIMO arrays with multi-user MIMO are System 2.0). With 30 Mbps about a tenth of the UEs are
 unsatisfied even at light load: at the cell edge 4 ports cannot carry a 62.5 kB frame within
 15 ms. The proportional-fair scheduler is not delay-aware, which costs XR capacity at high load.
 
 Example: `examples/system/04_kpis.py`. Tests: `tests/test_system_kpi.py`.
+
+## Module 5: calibration (System 1.0)
+
+```python
+from propagon.system import calibrate_imt2020, reference_imt2020, IMT2020_CASES
+
+res = calibrate_imt2020("UMa-URLLC-A", drops=3, seed=1)    # about 1 minute
+print(res.table())                       # 5 / 50 / 95 %: Propagon, 3GPP mean, company range
+res.summary()                            # median error, largest error over 5..95 %, share in range
+res.errors("geometry"), res.within_spread("coupling_gain"), res.percentiles("geometry")
+reference_imt2020("Rural-C", "geometry")  # 3GPP mean, median, min, max, std at 0..100 %
+```
+
+Before 3GPP submitted 5G NR to ITU-R as an IMT-2020 technology, the companies that evaluated it
+calibrated their system-level simulators against each other on the test environments of Report
+ITU-R M.2412-0: same layouts, antennas and user attachment, and two metrics, the coupling gain
+and the downlink geometry (wideband SINR with white noise). 12 to 20 companies reported curves
+for each configuration; the parameters are in 3GPP RP-180524 and the company averages in TR 37.910 Annex A. Propagon bundles
+the statistics of every company curve for all 25 configurations of the 3GPP workbooks (channel
+models A and B, 0.7 to 70 GHz) in `propagon/data/calibration_imt2020.json`
+(`tools/extract_imt2020_calibration.py`, which also checks that its means equal the workbooks'
+mean columns); `reference_imt2020(case or sheet, metric)` and `reference_sheets()` read them.
+
+`calibrate_imt2020(case)` rebuilds one of the ten sub-6 GHz configurations of channel model B
+(the TR 38.901 based variant of M.2412-0) from RP-180524 Tables 1 to 5:
+
+| Case | Configuration |
+|---|---|
+| `InH-A-12`, `InH-A-36` | Indoor Hotspot eMBB, 4 GHz, 21 dBm, 12 ceiling TRxPs (facing down) or 12 sites x 3 TRxPs (20 degree downtilt); (4, 4, 2) array, one TXRU per element; open-office LOS |
+| `DenseUrban-A` | 4 GHz macro layer, ISD 200 m, 41 dBm; (8, 8, 2) array with 4 TXRUs of 4 x 8 elements that steer the 12 analog beams of RP-180524 Table 2 |
+| `Rural-A`, `Rural-B`, `Rural-C` | 700 MHz / 4 GHz, ISD 1732 m; C: 700 MHz, ISD 6000 m, LMLC path loss; 46 dBm, 35 m, tilt 100 (C: 96) degrees |
+| `UMa-mMTC-A`, `UMa-mMTC-B` | 700 MHz, ISD 500 / 1732 m, (8, 1, 2) array, single-element UEs at 1.5 m, 80 % indoor |
+| `UMa-URLLC-A`, `UMa-URLLC-B` | ISD 500 m; 4 GHz with an (8, 4, 2) array / 700 MHz with (8, 1, 2); 80 % outdoor |
+
+The BS arrays use the M.2412-0 element patterns (65 degree, 8 dBi sector element; 90 degree,
+5 dBi ceiling element) and polarized antenna model 2, split into TXRU sub-arrays with the 2D DFT
+weights of RP-180524 Appendix 1 (`bs_array_imt2020(case)`; `ue_array_imt2020(case)`). Every
+user gets the TR 38.901 fast-fading channel of every site (`release=18`, the tables channel
+model B was taken from). Users attach to the TRxP (and Dense Urban beam) with the largest RSRP
+of port 0 (TR 36.873 eq. 8.1-1: ray powers through the port-0 pattern, averaged over the UE
+antennas). Coupling gain is that RSRP over the TRxP power; geometry is the serving RSRP over the
+sum of all other TRxPs' RSRP plus noise in 10 MHz, with the full power on port 0 (TR 36.873:
+"wideband SINR before receiver, determined from RSRP from CRS port 0"). An interfering Dense
+Urban TRxP uses a random beam per user. All 57 TRxPs of the wrapped layout are explicit; `n_sites`
+limits the explicit sites per user (the others then add their line-of-sight RSRP), which is
+faster and is what the web demo uses.
+
+**Results** (`examples/system/05_calibration.py`: 3 drops of 10 users per TRxP, seed 1, about
+8 minutes). Error = Propagon minus the mean of the companies, at the median and the largest over
+the 5th to 95th percentiles; "in range" = share of those percentiles that lie between the lowest
+and the highest company; spread = how far the farthest company is from the mean at the median.
+
+| Case | Coupling gain error at median (dB) | in range | Geometry error at median (dB) | largest | in range | Company spread (geometry) |
+|---|---|---|---|---|---|---|
+| InH-A-12 | -0.03 | 100 % | +0.38 | 1.20 | 95 % | 0.93 |
+| InH-A-36 | +0.09 | 100 % | -0.07 | 0.57 | 100 % | 0.41 |
+| DenseUrban-A | -1.00 | 74 % | -1.06 | 2.18 | 53 % | 1.25 |
+| Rural-A | +1.02 | 100 % | -0.16 | 0.59 | 100 % | 1.17 |
+| Rural-B | +0.33 | 100 % | -0.53 | 0.87 | 95 % | 0.90 |
+| Rural-C | +0.40 | 100 % | -0.78 | 0.89 | 95 % | 1.07 |
+| UMa-mMTC-A | -1.97 | 32 % | -0.12 | 0.74 | 100 % | 0.60 |
+| UMa-mMTC-B | -0.74 | 100 % | -0.07 | 0.91 | 100 % | 0.59 |
+| UMa-URLLC-A | +0.42 | 100 % | -0.24 | 0.51 | 100 % | 0.95 |
+| UMa-URLLC-B | +0.12 | 100 % | +0.49 | 0.60 | 100 % | 1.34 |
+
+TR 37.910 Annex A notes that the companies' geometry curves are typically within 1 to 2 dB of
+their average. Propagon's geometry is within 1.1 dB of it at the median in all ten cases and within
+0.9 dB at every percentile from 5 to 95 % in eight. Known deviations:
+
+* Dense Urban: both metrics about 1 dB low (geometry up to 2.2 dB in the upper half). The
+  analog beam selection is the part of the setup the companies' descriptions leave most open
+  (beam choice for the attachment and for interfering TRxPs).
+* mMTC at 500 m: coupling gain 2 dB low at the median while the geometry matches. The companies
+  are unusually close together there (-96.1 to -99.5 dB at the median), and Propagon's 20 %
+  high-loss buildings pull the median down more than theirs; without high-loss users the median
+  matches (-98.7 against -98.6 dB). Rural-A coupling gain is 1 dB high, within the company range.
+* With one drop the median moves by about 0.5 dB from run to run, more in the tails.
+* Not covered: channel model A (the IMT-Advanced based variant, not implemented in Propagon; its
+  3GPP curves are bundled) and the 30 / 70 GHz configurations (analog beams at both ends).
+
+The calibration found and fixed five differences in the module 1 presets: Indoor Hotspot uses
+the open-office LOS probability of M.2412-0 (InH_x), Rural-C the LMLC NLOS path loss
+(`"RMa-LMLC"`, `RMaLMLC` in `propagon.system.budget`, `resolve_scenario` resolves it), URLLC users
+are 80 % outdoor and indoor users have low-loss walls, mMTC users are at 1.5 m, and the rural
+indoor distance is at most 10 m. Other changes: `site_rays` (the clusters of one UE-site link,
+used by `NetworkChannel` and the calibration) and a faster `PortPattern` for arrays whose
+elements share one pattern.
+
+Example: `examples/system/05_calibration.py`. Tests: `tests/test_system_imt2020.py`.

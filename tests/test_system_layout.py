@@ -26,7 +26,15 @@ def test_m2412_parameters():
     assert du.ue_noise_figure_db == 10.0 and du.ue_antenna_gain_db == 5.0
     assert du.area[2] == 200.0
     r = Network.preset("M.2412-Rural-C")
-    assert r.area[2] == 6000.0 and r.cells[0].scenario == "RMa"
+    assert r.area[2] == 6000.0 and r.cells[0].scenario == "RMa-LMLC" and r.ue_rule.d_in_max == 10.0
+    # Table 5e: URLLC is 80 % outdoor, low loss, ISD 500 m in both configurations
+    for conf, fc in (("A", 4e9), ("B", 0.7e9)):
+        u = Network.preset(f"M.2412-UMa-URLLC-{conf}")
+        assert u.area[2] == 500.0 and u.cells[0].fc == fc
+        assert u.ue_rule.indoor == 0.2 and u.ue_rule.high_loss == 0.0
+    m = Network.preset("M.2412-UMa-mMTC-B")
+    assert m.area[2] == 1732.0 and m.ue_rule.indoor == 0.8 and m.ue_rule.floors == (1, 1)
+    assert Network.preset("M.2412-InH-A").cells[0].scenario == "InH-Office-Open"
 
 
 def test_drop_rule_and_wraparound():
