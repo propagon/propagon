@@ -307,7 +307,7 @@ pg.export_ns3_qd(paths, "ns3", scenario="street")      # traces for the ns-3 QdC
 pg.export_ns3_qd(channels, "ns3", scenario="umi")      # 3GPP drops (omni arrays) too
 ```
 
-## Propagon Link: link-level simulator (Link 2.3)
+## Propagon Link: link-level simulator (Link 3.0)
 `propagon.link` turns Propagon channels into bit and block error rates. It has its own version
 line (`propagon.link.__version__`, changelog in [docs/link-changelog.md](docs/link-changelog.md)).
 Module 1 covers NR modulation and OFDM: numerologies and CP lengths of TS 38.211, N_RB of
@@ -359,7 +359,14 @@ fully convolutional residual networks over the slot that replace channel estimat
 equalisation and demapping, trained in NumPy on random TDL slots (and running in the browser),
 with a second stage on their own soft decisions; on a channel model they never saw they match
 LMMSE on slow channels and keep decoding at 120 to 500 km/h where LMMSE with the same DM-RS
-stalls.
+stalls. Link 3.0.0 completes Link 3.0 with RIS and satellite links: the PUSCH requirements of a
+satellite access node in TS 38.108 (PUSCH with HARQ, repetition type A over two slots and DM-RS
+bundling over four or eight, on the NTN fading channels; all 32 met), joint estimation over a
+bundle with the residual frequency offset estimated from the DM-RS, the service link along a
+pass with the UE's Doppler and timing pre-compensation, HARQ over long round trips; and the
+wideband channel through a reconfigurable intelligent surface with its configuration in
+continuous or b-bit phases, cascaded-channel training and estimation, beam sweeps, and the
+surface reconfigured in the loop while the user moves.
 
 ```python
 from propagon import cdl

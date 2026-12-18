@@ -1178,6 +1178,221 @@ subcarriers at 4 GHz; the comparisons on TDL-A, a model the receiver never saw):
   three DM-RS symbols or another numerology run, but outside what it learned. Training is on
   the CPU (35 to 37 minutes per receiver on four cores).
 
+## Satellite links (Link 3.0 module 4, Link 3.0.0)
+
+```python
+from propagon import link as L
+from propagon.link import ntn
+
+reqs = ntn.pusch_requirements(kind="bundling", n_rx=2)    # TS 38.108 V20.0.0 clause 8.2, 32 rows
+v = ntn.validate(reqs[0], n_tb=200)                       # simulated SNR, margin, passed
+link = ntn.service_link(600e3, fc=2e9)                    # a 600 km pass, every second above 10 deg
+link.doppler_hz, link.doppler_rate_hz_s, link.rtt_s
+pc = ntn.precompensate(link, update_interval_s=0.1, frequency_error_ppm=0.1)
+pc.summary()                                              # what the UE leaves: frequency, timing
+ntn.harq_round_trip(600e3, elevation_deg=30, payload="transparent")   # HARQ processes needed
+
+q = reqs[0]                                               # G-FR1-NTN-A3-7, a bundle of 4 slots
+car, ch = L.conformance.pusch_slot(q.frc)
+res = L.run_harq(car, ch, q.frc.qm, q.frc.rate, [-10, -9], channel=ntn.ntn_channel("NTN-TDLC5-200"),
+                 aggregation=q.aggregation, bundling=True, cfo_hz=200, frequency_offset="estimate")
+```
+
+The fourth Link 3.0 module takes the link to a satellite. NR's non-terrestrial networks keep
+the terrestrial physical layer and move the differences to where they can be handled: the user
+equipment pre-compensates the Doppler shift and the delay of its service link from its GNSS
+position and the satellite's ephemeris (TS 38.300 16.14.2.2), long round trips change HARQ
+(16.14.2.1), and the tight link budget repeats transport blocks over slots and bundles their
+DM-RS (16.14.9). The satellite access node then sees a residual frequency offset and the
+channel's own fading.
+
+- Requirements: the conducted PUSCH requirements of a satellite access node in FR1-NTN, TS
+  38.108 V20.0.0 clause 8.2, all 32 rows (`pusch_requirements`; extracted from the 3GPP docx
+  by `tools/extract_38108_pusch_tables.py`, with the 8 FRCs of Annex A, every one recomputed by
+  `check_frc`, and the NTN-TDLA100 and NTN-TDLC5 delay profiles and channels of Annex D):
+  PUSCH with HARQ (8.2.1, 70 % of the maximum throughput, 16 rows), PUSCH repetition type A
+  over two slots (8.2.4, 1 % residual BLER, 8 rows) and DM-RS bundling over four slots at
+  15 kHz or eight at 30 kHz (8.2.5, 70 %, 8 rows). They run on `run_harq` with the
+  requirement's FRC, channel, aggregation factor and redundancy versions; the test parameters
+  give the RV sequence per transmission occasion ("0,3,0,3" for repetition, "0,0,0,0" for
+  bundling), whose effective sequence 0, 2, 3, 1 runs across the occasions of a transmission.
+  NTN-TDLC5 has a line-of-sight tap; TS 38.108 does not give its Doppler, Propagon takes TR
+  38.901's 0.7 f_D.
+- Slot aggregation (`run_harq(aggregation=K)`): every HARQ transmission is K consecutive slots
+  that the receiver combines in its soft buffer (`sch_combine`) and decodes once; the next
+  transmission starts max(RTT, K) slots later.
+- DM-RS bundling (`bundling=True`, `estimate_bundle`): the channel of every slot is estimated
+  from the DM-RS of all K slots of the bundle, a Wiener filter over frequency and time with the
+  delay profile measured from the DM-RS and the classical Doppler correlation J0(2 pi f_D dt)
+  (the UE keeps phase continuity over the bundle, TS 38.214 6.1.7). A residual frequency offset
+  f_o turns the time correlation into J0(2 pi f_D dt) e^{j 2 pi f_o dt}: the filter takes it
+  as known, as a value, or estimated from the DM-RS (`estimate_frequency_offset`: a coarse
+  value from the phase advance between the DM-RS symbols of a slot, unambiguous to about
+  780 Hz with DM-RS symbols 2 and 11 at 15 kHz, then refined by the advance from one slot to
+  the next, which needs the coarse value within half the slot rate, 500 Hz at 15 kHz).
+- The service link (`service_link`): position, velocity and acceleration of the satellite on
+  the circular orbit of `propagon.ntn.satellite_pass` over a user (who may move), and from them
+  the distance, its rate and acceleration exactly: the delay, the round trip, the Doppler
+  shift -f_c (dr/dt)/c of the uplink carrier and its rate.
+- Pre-compensation (`precompensate`): the UE recomputes Doppler and timing advance every
+  `update_interval_s` and holds them (or extrapolates them with the computed rates) in
+  between; its GNSS position, the ephemeris and the satellite's velocity carry errors; its own
+  carrier is off by up to 0.1 ppm against the ideally pre-compensated carrier (TS 38.101-5
+  6.4.1); its own motion may be left out. The result is the residual frequency offset and
+  timing error at the satellite, worst case of every update interval.
+- HARQ over a long round trip (`harq_round_trip`): the round trip of the service link (and of
+  the feeder link for a transparent payload, gateway at 10 degrees, a Propagon assumption)
+  from TR 38.811's slant range, the processes a continuous transmission needs (round trip in
+  slots plus 8 slots of terrestrial processing) and the share of slots one user fills with 16
+  or 32 processes (TS 38.214 6.1: 16 uplink processes, up to 32 with the UE capability).
+
+What it shows (`examples/link/14_ntn.py`; `--full` for the report
+`docs/link-ntn-validation.json`; LMMSE estimation, MMSE detection, 20 LDPC iterations, the
+same blocks at every SNR):
+
+- All 32 requirements are met, and every FRC is recomputed exactly. PUSCH with HARQ (8.2.1,
+  200 blocks per SNR): margins of 2.4 to 3.5 dB on the 16 rows (median 2.8 dB), close to the 1.7
+  to 4.2 dB of the terrestrial requirements (Validation above), the implementation margin 3GPP
+  usually leaves.
+- Repetition type A (8.2.4, 1000 blocks): margins of 5.0 to 5.5 dB on all 8 rows (median
+  5.3 dB). The residual BLER counts after up to four transmissions of two slots each, eight
+  slots in all, and near the required SNR the first transmission already succeeds most of the
+  time, so 1 % residual BLER comes about 5 dB lower. The terrestrial counterpart in TS 38.104
+  (Table 8.2.7.2-1, repetition type A over two slots, TDLB100-400, required -8.4 dB) comes out
+  the same way: Propagon Link needs -14.24 dB there (1000 blocks), a margin of 5.84 dB.
+- DM-RS bundling (8.2.5, 200 blocks): margins of 4.7 to 5.7 dB on all 8 rows (median 5.2 dB).
+  The terrestrial counterpart (TS 38.104 Table 8.2.13.2-1, eight slots on TDLA30-10, required
+  -9.9 dB) leaves 1.6 dB (-11.47 dB simulated, 200 blocks): the NTN requirement leaves 3 to
+  4 dB more room, although its test applies no frequency offset or other satellite impairment.
+- What bundling gains (150 blocks): on the 8.2.5.2-1 row with one receive antenna (QPSK
+  308/1024, 6 PRBs, four slots, NTN-TDLA100 at 200 Hz), 70 % throughput at -6.2 dB with the
+  bundled estimator against -5.95 dB slot by slot (perfect CSI -7.05 dB); with two antennas -9.3
+  against -8.9 dB (perfect -10.5 dB). On the terrestrial row with eight slots, -11.3 against
+  -10.9 dB.
+- A residual frequency offset against bundling (the same row on NTN-TDLC5 with f_D = 10 Hz, 150
+  blocks): slot by slot, 200 Hz changes nothing (-5.52 against -5.53 dB); the bundle gains
+  0.6 dB without offset (-6.14 dB), loses that gain at 50 Hz (-5.58 dB) and never reaches 70 %
+  at 200 Hz (34 % at -2 dB), because a filter that assumes no offset averages slots whose
+  phases turn by up to 260 degrees over the bundle. Estimating the offset from the DM-RS
+  restores the gain (-6.15 dB; known offset -6.20 dB), and estimating it when there is none
+  costs 0.08 dB.
+  The UE's own 0.1 ppm is 200 Hz at 2 GHz: a bundling receiver has to track the offset.
+- The pass (600 km, closest approach overhead, 2 GHz, above 10 degrees for 508 s): Doppler up to
+  45.4 kHz (22.7 ppm; TR 38.811's formula gives 45.40 kHz at 10 degrees), Doppler rate up to
+  581 Hz/s overhead, round trip 4.0 to 12.9 ms. Pre-compensation held for 10 ms leaves 5.8 Hz
+  and 0.45 us at worst, held for 100 ms 58 Hz and 4.5 us (the cyclic prefix at 15 kHz is
+  4.7 us), held for 1 s 581 Hz and 45 us; extrapolated with the rates for 1 s, 3.0 Hz and
+  0.29 us. GNSS and ephemeris errors of 10 m and 0.1 m/s leave 0.7 Hz and 0.06 us; the UE's
+  0.1 ppm 200 Hz; a UE at 120 km/h that leaves its own motion out 219 Hz.
+- HARQ (user at 30 degrees, 15 kHz): a regenerative satellite at 600 km has a 7.2 ms round trip
+  and needs 16 processes, which NR has; a transparent one (feeder link at 10 degrees) 20.1 ms
+  and 29 processes: 16 processes fill 55 % of the slots, 32 all. At 1200 km 34.2 ms and 43
+  processes (37 % and 74 %), at GEO 528 ms and 537 processes (3 % and 6 %): disabling HARQ
+  feedback, or HARQ mode B, is the only way to fill the slots there.
+- Limits: the service link only (the feeder link's Doppler and the transponder are the
+  network's, as in NR); a spherical Earth without rotation; the frequency offset as a common
+  phase (no inter-carrier interference, below -20 dB for offsets under 5 % of the subcarrier
+  spacing) and no timing drift within a bundle; one PUSCH layer, no PUCCH or PRACH
+  requirements (TS 38.108 8.3, 8.4) and no radiated requirements.
+
+## RIS-assisted links (Link 3.0 module 4, Link 3.0.0)
+
+```python
+import numpy as np
+from propagon import link as L
+from propagon.link import ris as R
+from propagon.link.numerology import Carrier
+from propagon.ris import RIS
+
+car = Carrier(n_rb=24, scs_khz=120)
+surface = RIS(position=[0, 0, 3.0], rows=32, cols=32, fc=28e9)
+rc = R.ris_channel(surface, [30, -20, 10], [5, 4, 1.5], car, direct_loss_db=30, n_rx=2)
+v = R.configure(rc, bits=2)                     # most power over the band, 2-bit phases
+rc.gain_db(v)                                   # dB against the best continuous configuration
+est = R.estimate_cascaded(rc, snr_db=10, kind="dft", group=(4, 4))   # 65 pilot symbols
+v_hat = est.configure(bits=2)
+res = L.run_coded(car, 10, "qam64", [0, 2, 4], channel=rc.channel(v_hat), normalize=False)
+
+t = np.arange(0, 2, 0.01)                       # a UE walking at 1.5 m/s, in steps of 10 ms
+ue_track = np.stack([np.full_like(t, 5.0), 2 + 1.5 * t, np.full_like(t, 1.5)], 1)
+track = R.ris_channel(surface, [30, -20, 10], ue_track, car, times=t, direct_loss_db=30, n_rx=2)
+R.run_loop(track, 10, period=5, method="estimate", group=(4, 4),
+           symbols_per_step=14 * 80).summary()   # retrained every 50 ms; 80 slots per step
+```
+
+A reconfigurable intelligent surface adds one path per unit cell to a link, so the channel is
+linear in the cells' reflection coefficients: H(f) = h_d(f) + sum_m c_m(f) v_m with
+c_m(f) = g_m e^{-j 2 pi f tau_m}. `propagon.ris` gives every cell's cascaded gain g_m (the path
+loss model of Tang et al., exact spherical distances, the cells' pattern); this module adds the
+delays across the band and everything a link does with the surface.
+
+- The channel (`ris_channel`, `RISChannel`): the direct path (free space, weakened by a
+  blockage, or removed) or any Propagon channel as the direct part, plus every cell, on the
+  subcarriers of a carrier, for a receiver with several antennas or along a track. `response`
+  gives the frequency response of any configuration, `channel` a `propagon.Channel` (one tap
+  per cell) for the coded link of `run_coded`; responses are scaled so that the best
+  configuration has unit gain, so an SNR is the SNR of the configured link.
+- Configuration (`configure`): the configuration with the most received power over the band
+  and the receive antennas. It starts from co-phasing every cell with the direct path, then
+  updates cells in parallel rounds and finally one at a time, each update exact (the best
+  phase of one cell with the others fixed has a closed form for continuous phases and is a
+  search over 2^b values for b-bit phases). `quantise` and `quantisation_loss_db` give b-bit
+  phases and Wu and Zhang's large-surface loss ((2^b / pi) sin(pi / 2^b))^2.
+- Training (`training_patterns`, `estimate_cascaded`): the transmitter sends one pilot OFDM
+  symbol per surface configuration and the receiver solves for the direct channel and every
+  cell's (or cell group's) cascaded channel by least squares on every subcarrier and antenna,
+  then keeps the delays the cyclic prefix covers. DFT patterns (or Hadamard ones, which 1-bit
+  surfaces can set) reach the error variance n0 / T for every unknown with T symbols, against
+  n0 for the direct path and 2 n0 for the cells when the cells are switched on one at a time
+  (Jensen and De Carvalho); cells grouped into tiles share a reflection (Zheng and Zhang), so a
+  32 x 32 surface in tiles of 4 x 4 needs 65 symbols instead of 1025.
+- Beam sweeps (`steering_codebook`, `sweep`): far-field beams from the transmitter towards a
+  grid of directions, one pilot symbol each; the receiver keeps the strongest. No channel
+  estimate is needed, and the codebook's resolution limits the gain.
+- The surface in the loop (`run_loop`): the receiver moves along its track while the surface
+  is reconfigured every few slots from fresh training, a sweep or ideal knowledge; it reports
+  the SNR and rate of every slot against the best configuration of that instant, and the rate
+  after the training overhead.
+
+What it shows (`examples/link/15_ris.py`, three minutes; a 32 x 32 surface of half-wavelength
+cells at 28 GHz, the base station 37 m away, a two-antenna UE 6.6 m away, 24 PRBs of 120 kHz,
+the direct path blocked by 30 dB):
+
+- The surface's gain matches Tang et al.'s far-field formula to 0.01 dB for 16 x 16, 32 x 32 and
+  64 x 64 surfaces in the far field (-135.69, -123.65 and -111.61 dB) and grows with the square
+  of the number of cells (12 dB per doubling of the side). On the link: blocked direct path
+  -122.4 dB, configured surface -102.2 dB (20 dB better; the unblocked direct path would be
+  -92.4 dB), a random configuration -122.2 dB, no better than without the surface.
+- b-bit phases: 3.87, 0.91 and 0.22 dB of loss for 1, 2 and 3 bits, against Wu and Zhang's
+  3.92, 0.91 and 0.22 dB for a large surface. A small surface loses less with 1 bit (1.25 dB at
+  8 x 8 cells on this link): the phases it needs spread over less of the circle, so one common
+  rotation lines them up with the two levels.
+- Training, as the loss of the configuration it gives against the ideal one: at 10 dB pilot
+  SNR, DFT over 4 x 4 tiles (65 symbols) 0.33 dB, 8 x 8 tiles (17 symbols) 1.25 dB, every cell
+  (1025 symbols) 0.52 dB, Hadamard over 4 x 4 tiles (128 symbols) 0.31 dB, switching tiles on
+  one at a time 18.9 dB (each tile alone is buried in the noise: 21 dB more error variance than
+  DFT training, as the theory says). At 0 dB, 0.75, 1.36, 7.24 and 0.41 dB; at -10 dB everything
+  loses (8 x 8 DFT 6.5 dB, Hadamard over 4 x 4 tiles 3.9 dB, every cell 17.7 dB). Tiles trade
+  the configuration's resolution against the training's noise: at low SNR fewer, larger
+  unknowns win. A beam sweep over 512 far-field beams (32 x 16 directions) finds the best of
+  them at 10 dB, 3.5 dB below the ideal configuration because the grid is coarser than the
+  beams (2048 beams lose 0.3 dB; a beam steered exactly at the UE 0.1 dB, so focusing gains
+  little over steering 6.6 m away), and a wrong one at -10 dB (20 dB).
+- Coded link (MCS 10, 16QAM rate 0.33, DM-RS and LMMSE, 40 slots): 10 % BLER at 1.0 dB with the
+  ideal configuration, 2.0 dB with 2 bits, 5.0 dB with 1 bit, 1.0 dB trained over 4 x 4 tiles
+  at 10 dB, 2.0 dB over 8 x 8 tiles at 0 dB, 4.0 dB after a beam sweep, 21 dB with the surface
+  off.
+- In the loop (the UE walks at 1.5 m/s for 2 s, 10 dB with the ideal configuration): configured
+  once, the link loses 17.2 dB (0.61 bit/s/Hz); reconfigured ideally every 10 ms it keeps
+  3.98 bit/s/Hz, every 50 ms 3.94, every 200 ms 3.50 (1.6 dB lost: the focus of a 17 cm surface
+  6.6 m away moves off a walking user within a few tenths of a second). Trained over 4 x 4 tiles
+  every 50 ms 3.68 bit/s/Hz after 1.2 % overhead (0.8 dB loss), over 8 x 8 tiles 3.06 (0.3 %
+  overhead, 3.1 dB loss), beam sweeps every 50 ms 2.03 (9.1 % overhead, 6.5 dB loss).
+- Limits: no mutual coupling between cells and no angle-dependent reflection; every cell
+  reflects the whole band with the same coefficient (no frequency response of the surface);
+  no control delay; one transmit antenna (no joint beamforming at the base station); the
+  surface's own channel to the direct part's scatterers is not modelled.
+
 ## Conventions
 - Grids are `(ports, subcarriers, symbols)`; subcarrier k sits at `(k - N_sc/2) * scs`.
 - FFTs are unitary: unit-energy resource elements and noise `n0` per time sample give
@@ -1312,5 +1527,38 @@ subcarriers at 4 GHz; the comparisons on TDL-A, a model the receiver never saw):
   arXiv:1603.05027 (pre-activation residual blocks); J. L. Ba, J. R. Kiros, G. E. Hinton, "Layer
   normalization", arXiv:1607.06450; D. P. Kingma, J. Ba, "Adam: a method for stochastic
   optimization", ICLR 2015, arXiv:1412.6980.
+
+- 3GPP TS 38.108 V20.0.0 Table 5.3.2-1, Clause 8.2 (Tables 8.2.1.1-1, 8.2.1.2-1 to -4,
+  8.2.4.1-1, 8.2.4.2-1 to -4, 8.2.5.1-1, 8.2.5.2-1 to -4: PUSCH, repetition type A and DM-RS
+  bundling requirements of the satellite access node), Annex A (Tables A.3-1, A.3-3, A.3A-1:
+  FR1-NTN PUSCH FRCs) and Annex D (Tables D.2.1.1-1 to -3 and D.2.2-1: NTN-TDLA100,
+  NTN-TDLC5); `propagon/link/data/ts38108_pusch.json` (`tools/extract_38108_pusch_tables.py`).
+- 3GPP TS 38.300 V19.5.0 Clauses 16.14.2.1 (HARQ in NTN: feedback disabled, HARQ modes A and B),
+  16.14.2.2 (UE pre-compensation of timing and frequency from GNSS and ephemeris) and 16.14.9
+  (DM-RS bundling); TS 38.214 V19.5.0 Clauses 6.1 (number of uplink HARQ processes) and 6.1.7
+  (time domain windows for DM-RS bundling, phase continuity); TS 38.101-5 V20.1.0 Clause 6.4.1
+  (NTN UE frequency error); TS 38.104 V20.1.0 Tables 8.2.7.2-1 and 8.2.13.2-1 (terrestrial
+  repetition type A and DM-RS bundling requirements, the cross-check); TR 38.811 V15.4.0
+  (slant range, Doppler of a LEO satellite); TR 38.901 V19.5.0 Clause 7.7.2 (Doppler of the
+  line-of-sight tap).
+- W. Tang, M. Z. Chen, X. Chen, J. Y. Dai, Y. Han, M. Di Renzo, Y. Zeng, S. Jin, Q. Cheng,
+  T. J. Cui, "Wireless communications with reconfigurable intelligent surface: path loss
+  modeling and experimental measurement", IEEE Trans. Wireless Commun. 20(1), 2021, pp. 421-439
+  (the cascaded gain, through `propagon.ris`).
+- Q. Wu, R. Zhang, "Beamforming optimization for wireless network aided by intelligent
+  reflecting surface with discrete phase shifts", IEEE Trans. Commun. 68(3), 2020,
+  pp. 1838-1851, arXiv:1906.03165 (Proposition 1: the loss of b-bit phases).
+- Q. Wu, R. Zhang, "Intelligent reflecting surface enhanced wireless network via joint active
+  and passive beamforming", IEEE Trans. Wireless Commun. 18(11), 2019, pp. 5394-5409,
+  arXiv:1810.03961.
+- T. L. Jensen, E. De Carvalho, "An optimal channel estimation scheme for intelligent
+  reflecting surfaces based on a minimum variance unbiased estimator", IEEE ICASSP 2020,
+  pp. 5000-5004, arXiv:1909.09440 (DFT training, its variance against on/off training).
+- B. Zheng, R. Zhang, "Intelligent reflecting surface-enhanced OFDM: channel estimation and
+  reflection optimization", IEEE Wireless Commun. Lett. 9(4), 2020, pp. 518-522,
+  arXiv:1909.03272 (OFDM training, cell grouping).
+- E. Bjornson, O. Ozdogan, E. G. Larsson, "Intelligent reflecting surface versus
+  decode-and-forward: how large surfaces are needed to beat relaying?", IEEE Wireless Commun.
+  Lett. 9(2), 2020, pp. 244-248, arXiv:1906.03949 (N^2 growth of the surface's gain).
 
 See [link-changelog.md](link-changelog.md) for what each Link release added.

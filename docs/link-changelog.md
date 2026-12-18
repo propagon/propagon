@@ -5,7 +5,61 @@ Propagon Link is the link-level simulator built on Propagon channels. It ships i
 so its releases do not change the channel model's version. Link 1.0 is the NR physical layer in
 five modules (modulation and OFDM, coding, reference signals, receivers, validation), then
 Link 2.0 (MIMO and adaptation; its modules shipped as Link 1.1 to 1.4, and Link 2.0.0 completes
-it) and Link 3.0 (6G physical layer).
+it) and Link 3.0 (the 6G physical layer; its modules shipped as Link 2.1 to 2.3, and Link 3.0.0
+completes it).
+
+## Link 3.0.0 - RIS and NTN links (Link 3.0 module 4, completing Link 3.0)
+- `ntn` module (`propagon.link.ntn`): the conducted PUSCH requirements of a satellite access
+  node in FR1-NTN, TS 38.108 V20.0.0 clause 8.2 (32 rows of Tables 8.2.1.2-1 to -4, 8.2.4.2-1
+  to -4 and 8.2.5.2-1 to -4: PUSCH with HARQ, repetition type A, DM-RS bundling), the 8 FRCs of
+  Annex A and the NTN-TDLA100 and NTN-TDLC5 channels of Annex D, extracted from the 3GPP docx
+  by `tools/extract_38108_pusch_tables.py` into `data/ts38108_pusch.json`;
+  `pusch_requirements`, `frc`, `ntn_profile`, `ntn_channel`, `run`, `validate` (residual BLER
+  for the repetition rows). The service link along a pass (`service_link`, `ServiceLink`:
+  delay, round trip, Doppler shift and rate from the exact range rate and acceleration of
+  `propagon.ntn.satellite_pass`'s orbit, a moving user, `visible_time`); the UE's
+  pre-compensation (`precompensate`, `Precompensation`: update interval, held or extrapolated,
+  GNSS and ephemeris errors, the UE's carrier error, unknown own motion); HARQ over the long
+  round trip (`harq_round_trip`: transparent or regenerative payload, processes needed, the
+  share of slots 16 or 32 processes fill).
+- HARQ simulator (`run_harq`): `aggregation=K` (every transmission K slots, combined in the
+  soft buffer and decoded once, redundancy versions per occasion), `bundling=True` (joint
+  estimation over the K slots), `cfo_hz` (a residual carrier frequency offset per block) and
+  `frequency_offset` (what the bundled estimator assumes: none, known, a value or estimated).
+- Estimation: `estimate_bundle` (an LMMSE filter over the DM-RS of several slots with the
+  measured delay profile, the Doppler correlation J0 and a frequency offset),
+  `estimate_frequency_offset` (coarse from the DM-RS symbols of a slot, refined from slot to
+  slot), `estimate_channel(occasions=True)` keeps the per-occasion estimates,
+  `ChannelEstimate.frequency_offset`. `sch_combine` adds a slot's soft bits to the HARQ buffer
+  without decoding.
+- `ris` module (`propagon.link.ris`): the wideband channel of a link through a reconfigurable
+  intelligent surface (`ris_channel`, `RISChannel`: per-cell gains of `propagon.ris` and path
+  delays over the band, a free-space, blocked or any Propagon direct part, several receive
+  antennas, receiver tracks; `response`, `gain_db`, `channel` for `run_coded`); `configure`
+  (most power over the band, continuous or b-bit phases, exact element-wise updates),
+  `quantise`, `quantisation_loss_db`; `training_patterns` (DFT, Hadamard, on/off),
+  `cell_groups`, `estimate_cascaded` (least squares per subcarrier in closed form, by FFT for
+  DFT training; delay-domain denoising; `CascadedEstimate.configure`); `steering_codebook` and
+  `sweep` (beam training);
+  `run_loop` and `LoopResult` (the surface reconfigured while the receiver moves, with the
+  training overhead).
+- Checks (23 tests): the 32 requirements parsed and all 8 FRCs recomputed; the NTN-TDLC5 K
+  factor and delay spreads; the pass against `propagon.ntn.satellite_pass` and its rates
+  against finite differences, the Doppler at 10 degrees against TR 38.811's formula;
+  pre-compensation residuals against their closed forms; the round trips; the frequency offset
+  estimate (within 6 Hz from four slots); the bundled filter with a known offset equal to the
+  offset-free filter on de-rotated slots (to 1e-10), and a 200 Hz offset left out making the
+  bundled estimate more than 3 dB worse than per-slot estimation; aggregation and the offset in
+  `run_harq`; one TS 38.108 row validated; the RIS response against `RIS.cascade` at the carrier,
+  the gain against Tang et al.'s far-field formula and its N^2 growth, the b-bit loss against
+  Wu and Zhang, the training patterns' orthogonality and the estimate's variance against
+  Jensen and De Carvalho (n0/T, n0, 2 n0 within 10 %), the closed-form least squares against
+  the general solution, the exported channel against the response, the sweep and the loop.
+- Results (`examples/link/14_ntn.py --full`, `docs/link-ntn-validation.json`): all 32 TS
+  38.108 requirements met; PUSCH with HARQ 2.4 to 3.5 dB margin, repetition 5.0 to 5.5 dB,
+  bundling 4.7 to 5.7 dB; the terrestrial TS 38.104 repetition and bundling rows 5.8 and 1.6 dB.
+  A 200 Hz residual offset breaks DM-RS bundling unless the receiver estimates it. Examples
+  `examples/link/14_ntn.py` and `examples/link/15_ris.py`.
 
 ## Link 2.3.0 - Neural receivers (Link 3.0 module 3)
 - `nn` module (`propagon.link.nn`): a small neural-network toolkit in NumPy for networks over
