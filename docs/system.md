@@ -213,7 +213,8 @@ Proportional fair gains over round robin in the average and at the cell edge, an
 loop holds first transmissions near the 10 % target. Each run takes 30 to 50 s on one CPU core.
 With bursty traffic (FTP, XR) the interference changes from slot to slot with the neighbours'
 load, so short runs see first-transmission BLERs above the target until the outer loop settles.
-The comparison with published 3GPP and IMT-2020 system-level results is module 5.
+Module 5 checks the network model itself against the 3GPP IMT-2020 calibration (coupling gain and
+geometry).
 
 **Limits of this module.** One layer per user (no rank adaptation or multi-user MIMO, which
 come with System 2.0), no PMI codebook, the placeholder BLER model above, no control-channel or
