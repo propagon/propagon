@@ -1,0 +1,920 @@
+{
+ "source": "TR 37.910 V19.0.0 Annex B.4.1 workbooks; Bjornson, Demir, Sanguinetti, Foundations of User-Centric Cell-Free Massive MIMO (2021), Section 5.3",
+ "cellfree": {
+  "L=100, N=4": {
+   "setups": 30,
+   "n_real": 200,
+   "mean_serving_aps": 25.0,
+   "se": {
+    "UL centralized P-MMSE": {
+     "mean": 8.20555437878593,
+     "median": 7.849088084733294,
+     "p10": 6.394224277028521
+    },
+    "UL centralized MR": {
+     "mean": 4.143521521638369,
+     "median": 3.755398832239414,
+     "p10": 1.302756737529988
+    },
+    "UL distributed LP-MMSE n-opt LSFD": {
+     "mean": 5.938831296903412,
+     "median": 5.540495995974538,
+     "p10": 3.994874403687425
+    },
+    "UL distributed LP-MMSE opt LSFD": {
+     "mean": 5.940729099566799,
+     "median": 5.541006526743535,
+     "p10": 3.997440271117835
+    },
+    "UL distributed MR opt LSFD": {
+     "mean": 2.5715848227029463,
+     "median": 2.581190766129316,
+     "p10": 2.055167794635473
+    },
+    "UL small cells": {
+     "mean": 5.888032388059295,
+     "median": 5.579063792728947,
+     "p10": 3.2134277586047197
+    },
+    "DL centralized P-MMSE": {
+     "mean": 7.158226986221401,
+     "median": 7.078097665138306,
+     "p10": 6.405846168609789
+    },
+    "DL distributed LP-MMSE": {
+     "mean": 5.343422660324588,
+     "median": 5.060709941811702,
+     "p10": 3.567518465014993
+    },
+    "DL distributed MR": {
+     "mean": 1.9599948154127094,
+     "median": 1.960813878789789,
+     "p10": 1.4061645156668166
+    }
+   },
+   "p10_gain_distributed_over_small_cells_percent": 24.31816439595369,
+   "book_percent": 24,
+   "mr_closed_form_mean_abs_diff": 0.061331222382690044,
+   "mr_closed_form_max_diff": 0.2923426973777903
+  },
+  "L=400, N=1": {
+   "setups": 30,
+   "n_real": 200,
+   "mean_serving_aps": 100.0,
+   "se": {
+    "UL centralized P-MMSE": {
+     "mean": 8.717912011552196,
+     "median": 8.606806803619646,
+     "p10": 7.265341049502512
+    },
+    "UL centralized MR": {
+     "mean": 4.7193171165529915,
+     "median": 4.5509667199715205,
+     "p10": 2.016597266859941
+    },
+    "UL distributed LP-MMSE n-opt LSFD": {
+     "mean": 4.953493192128538,
+     "median": 4.806745485849015,
+     "p10": 3.3602306806499698
+    },
+    "UL distributed LP-MMSE opt LSFD": {
+     "mean": 4.954927132257058,
+     "median": 4.808202013833958,
+     "p10": 3.3610184632226208
+    },
+    "UL distributed MR opt LSFD": {
+     "mean": 3.057610853684631,
+     "median": 3.079466509410783,
+     "p10": 2.506737210634148
+    },
+    "UL small cells": {
+     "mean": 4.886427634338043,
+     "median": 4.863953145591171,
+     "p10": 1.7115621516932833
+    },
+    "DL centralized P-MMSE": {
+     "mean": 7.87799834426698,
+     "median": 7.951355153353374,
+     "p10": 7.161300689974141
+    },
+    "DL distributed LP-MMSE": {
+     "mean": 3.9578497387864644,
+     "median": 3.9868217890096487,
+     "p10": 2.693122774108804
+    },
+    "DL distributed MR": {
+     "mean": 2.021652719707257,
+     "median": 2.0365939844957497,
+     "p10": 1.4514568617376984
+    }
+   },
+   "p10_gain_distributed_over_small_cells_percent": 96.32536728658232,
+   "book_percent": 86,
+   "mr_closed_form_mean_abs_diff": 0.0700817442286355,
+   "mr_closed_form_max_diff": 0.43822026555995697
+  }
+ },
+ "imt2020": {
+  "settings": {
+   "seed": 1,
+   "drops": 1,
+   "ues_per_trxp": 10,
+   "n_slots": 300,
+   "warmup": 100
+  },
+  "rows": [
+   {
+    "case": "InH-A-12-32T",
+    "users": 120,
+    "drops": 1,
+    "avg_se": 12.359,
+    "ref_avg_mean": 11.665,
+    "ref_avg_range": [
+     10.72,
+     13.021
+    ],
+    "avg_error_percent": 5.9,
+    "p5_se": 0.4436,
+    "ref_p5_mean": 0.4078,
+    "ref_p5_range": [
+     0.356,
+     0.4808
+    ],
+    "p5_error_percent": 8.8,
+    "companies": 4,
+    "within_range": {
+     "avg": true,
+     "p5": true
+    },
+    "requirement": {
+     "avg": 9.0,
+     "p5": 0.3
+    },
+    "overhead_percent": 38.0,
+    "ref_overhead_percent": [
+     35.33,
+     38.81
+    ],
+    "mean_layers": 10.6,
+    "mean_users": 5.3,
+    "initial_bler": 0.0964,
+    "dmrs_re_per_prb": 23.45,
+    "srs_nmse_db": [
+     -27.68,
+     -25.05,
+     -22.83
+    ],
+    "seconds": 30.6,
+    "srs_interference": "none"
+   },
+   {
+    "case": "InH-A-12-32T",
+    "users": 120,
+    "drops": 1,
+    "avg_se": 11.124,
+    "ref_avg_mean": 11.665,
+    "ref_avg_range": [
+     10.72,
+     13.021
+    ],
+    "avg_error_percent": -4.6,
+    "p5_se": 0.3705,
+    "ref_p5_mean": 0.4078,
+    "ref_p5_range": [
+     0.356,
+     0.4808
+    ],
+    "p5_error_percent": -9.1,
+    "companies": 4,
+    "within_range": {
+     "avg": true,
+     "p5": true
+    },
+    "requirement": {
+     "avg": 9.0,
+     "p5": 0.3
+    },
+    "overhead_percent": 37.76,
+    "ref_overhead_percent": [
+     35.33,
+     38.81
+    ],
+    "mean_layers": 10.06,
+    "mean_users": 5.03,
+    "initial_bler": 0.0978,
+    "dmrs_re_per_prb": 23.07,
+    "srs_nmse_db": [
+     -10.45,
+     -7.54,
+     -5.46
+    ],
+    "seconds": 29.7,
+    "srs_interference": "other-sites"
+   },
+   {
+    "case": "InH-A-12-32T",
+    "users": 120,
+    "drops": 1,
+    "avg_se": 11.124,
+    "ref_avg_mean": 11.665,
+    "ref_avg_range": [
+     10.72,
+     13.021
+    ],
+    "avg_error_percent": -4.6,
+    "p5_se": 0.3705,
+    "ref_p5_mean": 0.4078,
+    "ref_p5_range": [
+     0.356,
+     0.4808
+    ],
+    "p5_error_percent": -9.1,
+    "companies": 4,
+    "within_range": {
+     "avg": true,
+     "p5": true
+    },
+    "requirement": {
+     "avg": 9.0,
+     "p5": 0.3
+    },
+    "overhead_percent": 37.76,
+    "ref_overhead_percent": [
+     35.33,
+     38.81
+    ],
+    "mean_layers": 10.06,
+    "mean_users": 5.03,
+    "initial_bler": 0.0978,
+    "dmrs_re_per_prb": 23.07,
+    "srs_nmse_db": [
+     -10.45,
+     -7.54,
+     -5.46
+    ],
+    "seconds": 30.4,
+    "srs_interference": "all"
+   },
+   {
+    "case": "DenseUrban-A-32T",
+    "users": 570,
+    "drops": 1,
+    "avg_se": 12.86,
+    "ref_avg_mean": 13.066,
+    "ref_avg_range": [
+     12.648,
+     13.445
+    ],
+    "avg_error_percent": -1.6,
+    "p5_se": 0.3995,
+    "ref_p5_mean": 0.4518,
+    "ref_p5_range": [
+     0.3923,
+     0.486
+    ],
+    "p5_error_percent": -11.6,
+    "companies": 4,
+    "within_range": {
+     "avg": true,
+     "p5": true
+    },
+    "requirement": {
+     "avg": 7.8,
+     "p5": 0.225
+    },
+    "overhead_percent": 38.03,
+    "ref_overhead_percent": [
+     34.75,
+     37.67
+    ],
+    "mean_layers": 11.08,
+    "mean_users": 5.54,
+    "initial_bler": 0.0983,
+    "dmrs_re_per_prb": 23.51,
+    "srs_nmse_db": [
+     -22.38,
+     -18.23,
+     -14.69
+    ],
+    "seconds": 188.1,
+    "srs_interference": "none"
+   },
+   {
+    "case": "DenseUrban-A-32T",
+    "users": 570,
+    "drops": 1,
+    "avg_se": 10.633,
+    "ref_avg_mean": 13.066,
+    "ref_avg_range": [
+     12.648,
+     13.445
+    ],
+    "avg_error_percent": -18.6,
+    "p5_se": 0.3038,
+    "ref_p5_mean": 0.4518,
+    "ref_p5_range": [
+     0.3923,
+     0.486
+    ],
+    "p5_error_percent": -32.8,
+    "companies": 4,
+    "within_range": {
+     "avg": false,
+     "p5": false
+    },
+    "requirement": {
+     "avg": 7.8,
+     "p5": 0.225
+    },
+    "overhead_percent": 37.8,
+    "ref_overhead_percent": [
+     34.75,
+     37.67
+    ],
+    "mean_layers": 10.58,
+    "mean_users": 5.3,
+    "initial_bler": 0.0988,
+    "dmrs_re_per_prb": 23.13,
+    "srs_nmse_db": [
+     -10.55,
+     -6.07,
+     -3.49
+    ],
+    "seconds": 185.6,
+    "srs_interference": "other-sites"
+   },
+   {
+    "case": "DenseUrban-A-32T",
+    "users": 570,
+    "drops": 1,
+    "avg_se": 10.226,
+    "ref_avg_mean": 13.066,
+    "ref_avg_range": [
+     12.648,
+     13.445
+    ],
+    "avg_error_percent": -21.7,
+    "p5_se": 0.2962,
+    "ref_p5_mean": 0.4518,
+    "ref_p5_range": [
+     0.3923,
+     0.486
+    ],
+    "p5_error_percent": -34.4,
+    "companies": 4,
+    "within_range": {
+     "avg": false,
+     "p5": false
+    },
+    "requirement": {
+     "avg": 7.8,
+     "p5": 0.225
+    },
+    "overhead_percent": 37.77,
+    "ref_overhead_percent": [
+     34.75,
+     37.67
+    ],
+    "mean_layers": 10.47,
+    "mean_users": 5.24,
+    "initial_bler": 0.099,
+    "dmrs_re_per_prb": 23.09,
+    "srs_nmse_db": [
+     -9.5,
+     -5.3,
+     -2.8
+    ],
+    "seconds": 190.2,
+    "srs_interference": "all"
+   },
+   {
+    "case": "DenseUrban-A-64T",
+    "users": 570,
+    "drops": 1,
+    "avg_se": 16.693,
+    "ref_avg_mean": 16.228,
+    "ref_avg_range": [
+     15.835,
+     16.62
+    ],
+    "avg_error_percent": 2.9,
+    "p5_se": 0.5987,
+    "ref_p5_mean": 0.5216,
+    "ref_p5_range": [
+     0.484,
+     0.5592
+    ],
+    "p5_error_percent": 14.8,
+    "companies": 2,
+    "within_range": {
+     "avg": false,
+     "p5": false
+    },
+    "requirement": {
+     "avg": 7.8,
+     "p5": 0.225
+    },
+    "overhead_percent": 38.01,
+    "ref_overhead_percent": [
+     35.33,
+     37.64
+    ],
+    "mean_layers": 11.42,
+    "mean_users": 5.7,
+    "initial_bler": 0.0942,
+    "dmrs_re_per_prb": 23.48,
+    "srs_nmse_db": [
+     -22.97,
+     -19.12,
+     -15.62
+    ],
+    "seconds": 274.2,
+    "srs_interference": "none"
+   },
+   {
+    "case": "DenseUrban-A-64T",
+    "users": 570,
+    "drops": 1,
+    "avg_se": 14.707,
+    "ref_avg_mean": 16.228,
+    "ref_avg_range": [
+     15.835,
+     16.62
+    ],
+    "avg_error_percent": -9.4,
+    "p5_se": 0.4961,
+    "ref_p5_mean": 0.5216,
+    "ref_p5_range": [
+     0.484,
+     0.5592
+    ],
+    "p5_error_percent": -4.9,
+    "companies": 2,
+    "within_range": {
+     "avg": false,
+     "p5": true
+    },
+    "requirement": {
+     "avg": 7.8,
+     "p5": 0.225
+    },
+    "overhead_percent": 38.0,
+    "ref_overhead_percent": [
+     35.33,
+     37.64
+    ],
+    "mean_layers": 11.35,
+    "mean_users": 5.67,
+    "initial_bler": 0.0971,
+    "dmrs_re_per_prb": 23.46,
+    "srs_nmse_db": [
+     -11.47,
+     -7.05,
+     -4.22
+    ],
+    "seconds": 270.0,
+    "srs_interference": "other-sites"
+   },
+   {
+    "case": "DenseUrban-A-64T",
+    "users": 570,
+    "drops": 1,
+    "avg_se": 14.447,
+    "ref_avg_mean": 16.228,
+    "ref_avg_range": [
+     15.835,
+     16.62
+    ],
+    "avg_error_percent": -11.0,
+    "p5_se": 0.4811,
+    "ref_p5_mean": 0.5216,
+    "ref_p5_range": [
+     0.484,
+     0.5592
+    ],
+    "p5_error_percent": -7.8,
+    "companies": 2,
+    "within_range": {
+     "avg": false,
+     "p5": false
+    },
+    "requirement": {
+     "avg": 7.8,
+     "p5": 0.225
+    },
+    "overhead_percent": 37.99,
+    "ref_overhead_percent": [
+     35.33,
+     37.64
+    ],
+    "mean_layers": 11.32,
+    "mean_users": 5.66,
+    "initial_bler": 0.097,
+    "dmrs_re_per_prb": 23.45,
+    "srs_nmse_db": [
+     -10.99,
+     -6.29,
+     -3.62
+    ],
+    "seconds": 270.3,
+    "srs_interference": "all"
+   },
+   {
+    "case": "Rural-A-8T",
+    "users": 570,
+    "drops": 1,
+    "avg_se": 7.32,
+    "ref_avg_mean": 6.474,
+    "ref_avg_range": [
+     5.072,
+     7.747
+    ],
+    "avg_error_percent": 13.1,
+    "p5_se": 0.1668,
+    "ref_p5_mean": 0.18,
+    "ref_p5_range": [
+     0.1472,
+     0.1962
+    ],
+    "p5_error_percent": -7.3,
+    "companies": 4,
+    "within_range": {
+     "avg": true,
+     "p5": true
+    },
+    "requirement": {
+     "avg": 3.3,
+     "p5": 0.12
+    },
+    "overhead_percent": 28.77,
+    "ref_overhead_percent": [
+     28.09,
+     35.33
+    ],
+    "mean_layers": 5.7,
+    "mean_users": 3.05,
+    "initial_bler": 0.1039,
+    "dmrs_re_per_prb": 14.78,
+    "srs_nmse_db": [
+     -24.79,
+     -20.81,
+     -14.19
+    ],
+    "seconds": 68.5,
+    "srs_interference": "none"
+   },
+   {
+    "case": "Rural-A-8T",
+    "users": 570,
+    "drops": 1,
+    "avg_se": 7.064,
+    "ref_avg_mean": 6.474,
+    "ref_avg_range": [
+     5.072,
+     7.747
+    ],
+    "avg_error_percent": 9.1,
+    "p5_se": 0.1481,
+    "ref_p5_mean": 0.18,
+    "ref_p5_range": [
+     0.1472,
+     0.1962
+    ],
+    "p5_error_percent": -17.7,
+    "companies": 4,
+    "within_range": {
+     "avg": true,
+     "p5": true
+    },
+    "requirement": {
+     "avg": 3.3,
+     "p5": 0.12
+    },
+    "overhead_percent": 28.66,
+    "ref_overhead_percent": [
+     28.09,
+     35.33
+    ],
+    "mean_layers": 5.62,
+    "mean_users": 3.02,
+    "initial_bler": 0.1049,
+    "dmrs_re_per_prb": 14.61,
+    "srs_nmse_db": [
+     -20.61,
+     -15.68,
+     -9.15
+    ],
+    "seconds": 70.4,
+    "srs_interference": "other-sites"
+   },
+   {
+    "case": "Rural-A-8T",
+    "users": 570,
+    "drops": 1,
+    "avg_se": 6.674,
+    "ref_avg_mean": 6.474,
+    "ref_avg_range": [
+     5.072,
+     7.747
+    ],
+    "avg_error_percent": 3.1,
+    "p5_se": 0.1392,
+    "ref_p5_mean": 0.18,
+    "ref_p5_range": [
+     0.1472,
+     0.1962
+    ],
+    "p5_error_percent": -22.7,
+    "companies": 4,
+    "within_range": {
+     "avg": true,
+     "p5": false
+    },
+    "requirement": {
+     "avg": 3.3,
+     "p5": 0.12
+    },
+    "overhead_percent": 28.47,
+    "ref_overhead_percent": [
+     28.09,
+     35.33
+    ],
+    "mean_layers": 5.49,
+    "mean_users": 2.97,
+    "initial_bler": 0.105,
+    "dmrs_re_per_prb": 14.3,
+    "srs_nmse_db": [
+     -16.68,
+     -11.79,
+     -5.66
+    ],
+    "seconds": 68.3,
+    "srs_interference": "all"
+   },
+   {
+    "case": "Rural-B-32T",
+    "users": 570,
+    "drops": 1,
+    "avg_se": 14.434,
+    "ref_avg_mean": 14.303,
+    "ref_avg_range": [
+     13.186,
+     15.228
+    ],
+    "avg_error_percent": 0.9,
+    "p5_se": 0.4141,
+    "ref_p5_mean": 0.4427,
+    "ref_p5_range": [
+     0.377,
+     0.4808
+    ],
+    "p5_error_percent": -6.5,
+    "companies": 4,
+    "within_range": {
+     "avg": true,
+     "p5": true
+    },
+    "requirement": {
+     "avg": 3.3,
+     "p5": 0.12
+    },
+    "overhead_percent": 38.04,
+    "ref_overhead_percent": [
+     32.64,
+     36.1
+    ],
+    "mean_layers": 10.45,
+    "mean_users": 5.23,
+    "initial_bler": 0.0982,
+    "dmrs_re_per_prb": 23.52,
+    "srs_nmse_db": [
+     -21.75,
+     -18.51,
+     -11.6
+    ],
+    "seconds": 170.7,
+    "srs_interference": "none"
+   },
+   {
+    "case": "Rural-B-32T",
+    "users": 570,
+    "drops": 1,
+    "avg_se": 13.744,
+    "ref_avg_mean": 14.303,
+    "ref_avg_range": [
+     13.186,
+     15.228
+    ],
+    "avg_error_percent": -3.9,
+    "p5_se": 0.3906,
+    "ref_p5_mean": 0.4427,
+    "ref_p5_range": [
+     0.377,
+     0.4808
+    ],
+    "p5_error_percent": -11.8,
+    "companies": 4,
+    "within_range": {
+     "avg": true,
+     "p5": true
+    },
+    "requirement": {
+     "avg": 3.3,
+     "p5": 0.12
+    },
+    "overhead_percent": 37.96,
+    "ref_overhead_percent": [
+     32.64,
+     36.1
+    ],
+    "mean_layers": 10.21,
+    "mean_users": 5.12,
+    "initial_bler": 0.099,
+    "dmrs_re_per_prb": 23.4,
+    "srs_nmse_db": [
+     -13.46,
+     -10.0,
+     -4.1
+    ],
+    "seconds": 172.8,
+    "srs_interference": "other-sites"
+   },
+   {
+    "case": "Rural-B-32T",
+    "users": 570,
+    "drops": 1,
+    "avg_se": 13.639,
+    "ref_avg_mean": 14.303,
+    "ref_avg_range": [
+     13.186,
+     15.228
+    ],
+    "avg_error_percent": -4.6,
+    "p5_se": 0.383,
+    "ref_p5_mean": 0.4427,
+    "ref_p5_range": [
+     0.377,
+     0.4808
+    ],
+    "p5_error_percent": -13.5,
+    "companies": 4,
+    "within_range": {
+     "avg": true,
+     "p5": true
+    },
+    "requirement": {
+     "avg": 3.3,
+     "p5": 0.12
+    },
+    "overhead_percent": 37.96,
+    "ref_overhead_percent": [
+     32.64,
+     36.1
+    ],
+    "mean_layers": 10.18,
+    "mean_users": 5.11,
+    "initial_bler": 0.0984,
+    "dmrs_re_per_prb": 23.4,
+    "srs_nmse_db": [
+     -12.46,
+     -9.19,
+     -3.47
+    ],
+    "seconds": 171.6,
+    "srs_interference": "all"
+   },
+   {
+    "case": "Rural-C-8T",
+    "users": 570,
+    "drops": 1,
+    "avg_se": 6.992,
+    "ref_avg_mean": 7.662,
+    "ref_avg_range": [
+     6.215,
+     8.487
+    ],
+    "avg_error_percent": -8.7,
+    "p5_se": 0.1695,
+    "ref_p5_mean": 0.2599,
+    "ref_p5_range": [
+     0.1814,
+     0.3532
+    ],
+    "p5_error_percent": -34.8,
+    "companies": 4,
+    "within_range": {
+     "avg": true,
+     "p5": false
+    },
+    "requirement": {
+     "avg": 3.3,
+     "p5": 0.12
+    },
+    "overhead_percent": 29.1,
+    "ref_overhead_percent": [
+     31.28,
+     35.33
+    ],
+    "mean_layers": 5.84,
+    "mean_users": 3.05,
+    "initial_bler": 0.1004,
+    "dmrs_re_per_prb": 15.3,
+    "srs_nmse_db": [
+     -19.26,
+     -14.71,
+     -6.33
+    ],
+    "seconds": 80.0,
+    "srs_interference": "none"
+   },
+   {
+    "case": "Rural-C-8T",
+    "users": 570,
+    "drops": 1,
+    "avg_se": 6.377,
+    "ref_avg_mean": 7.662,
+    "ref_avg_range": [
+     6.215,
+     8.487
+    ],
+    "avg_error_percent": -16.8,
+    "p5_se": 0.1196,
+    "ref_p5_mean": 0.2599,
+    "ref_p5_range": [
+     0.1814,
+     0.3532
+    ],
+    "p5_error_percent": -54.0,
+    "companies": 4,
+    "within_range": {
+     "avg": true,
+     "p5": false
+    },
+    "requirement": {
+     "avg": 3.3,
+     "p5": 0.12
+    },
+    "overhead_percent": 28.89,
+    "ref_overhead_percent": [
+     31.28,
+     35.33
+    ],
+    "mean_layers": 5.58,
+    "mean_users": 2.97,
+    "initial_bler": 0.0988,
+    "dmrs_re_per_prb": 14.98,
+    "srs_nmse_db": [
+     -10.67,
+     -5.98,
+     -1.14
+    ],
+    "seconds": 79.7,
+    "srs_interference": "other-sites"
+   },
+   {
+    "case": "Rural-C-8T",
+    "users": 570,
+    "drops": 1,
+    "avg_se": 6.25,
+    "ref_avg_mean": 7.662,
+    "ref_avg_range": [
+     6.215,
+     8.487
+    ],
+    "avg_error_percent": -18.4,
+    "p5_se": 0.116,
+    "ref_p5_mean": 0.2599,
+    "ref_p5_range": [
+     0.1814,
+     0.3532
+    ],
+    "p5_error_percent": -55.4,
+    "companies": 4,
+    "within_range": {
+     "avg": true,
+     "p5": false
+    },
+    "requirement": {
+     "avg": 3.3,
+     "p5": 0.12
+    },
+    "overhead_percent": 28.84,
+    "ref_overhead_percent": [
+     31.28,
+     35.33
+    ],
+    "mean_layers": 5.53,
+    "mean_users": 2.96,
+    "initial_bler": 0.0977,
+    "dmrs_re_per_prb": 14.89,
+    "srs_nmse_db": [
+     -9.31,
+     -5.14,
+     -0.92
+    ],
+    "seconds": 80.5,
+    "srs_interference": "all"
+   }
+  ]
+ }
+}
