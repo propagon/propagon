@@ -3,6 +3,48 @@
 Propagon System has its own version line; it ships inside the `propagon` package
 (`propagon.system.__version__`).
 
+## System 1.3.0 - Duplex evolution and cross-link interference (System 2.0, module 3)
+- `propagon.system.duplex`: the deployments and node-to-node links of the 3GPP study on NR
+  duplex evolution, TR 38.858 V18.2.0: `network_38858` and `drop_38858` (urban macro and indoor
+  office of Table A.1.1-1 and Table C.2-1; `cluster_drop` with the UE clustering of Table
+  A.1.2-1 NOTE 1, `uniform_drop`), `gnb_gnb_links` (Table A.3-2) and `ue_ue_links` (Table A.3-3
+  with the TR 38.802 penetration losses and the NOTE 1-3 changes), and `calibrate_38858`, the
+  coupling-loss calibration of Annex C next to every company's CDF (`reference_38858`, from
+  R1-2304212 in `data/duplex_38858.json`, built by `tools/extract_38858_calibration.py`). All
+  gNB-UE and UE-UE percentiles from 5 to 95 % and 18 of 19 (urban macro) and 19 of 19 (indoor)
+  gNB-gNB percentiles lie inside the company range.
+- `propagon.system.duplex_sim`: `DuplexSimulation`, downlink and uplink in one slot loop with
+  cross-link interference. `FrameConfig` for legacy TDD, the SBFD alternatives of Table A.7-1
+  (`FrameConfig.sbfd(alt)` with subband configuration #1, resource ratios exactly as in the
+  table) and dynamic TDD (`FrameConfig.dynamic`, flexible slots decided from the queues by every
+  cell, every site or the whole network: `flex_group`); `CLIConfig` with gNB self-interference,
+  co-site and inter-site gNB-gNB CLI, UE-UE CLI with the TS 38.101-1 in-band emission (`ibe_db`)
+  and in-channel selectivity, and optionally the piecewise noise figure (A-14) with receiver
+  blocking; SU-MIMO with rank adaptation in both directions (up to 4 DL and 2 UL layers, UEs
+  with 4 receive and 2 transmit ports); HARQ-ACK, scheduling-request and grant timing that
+  follows the frame; one uplink interference estimate per kind of uplink slot (U, X, F), since
+  cross-link interference differs between them; the Annex A.4 metrics (`DuplexResult`,
+  `upt_metrics`: Average-, Median- and Tail-UPT, packet latency, Type-1 and Type-2 resource
+  utilization, unfinished packets) and `ftp3_traffic`.
+- The companies' SBFD results of the Annex B.2 workbook (390 urban macro and 295 indoor office
+  results of 20 companies each) in `data/duplex_38858_sbfd.json`
+  (`tools/extract_38858_results.py`), read by `reference_sbfd` and `sbfd_range`; `sbfd_scenario`,
+  `SBFD_LOADS` and `compare_sbfd` rebuild the evaluation. Urban macro, three loads: 66 of the 72
+  values (throughput gains, latency changes and legacy TDD throughput) lie inside the companies'
+  range, all 36 of Alt 2 among them (mean uplink user throughput +109 to +134 %, downlink -11 to
+  -43 %); the six outside are the downlink gains of Alt 4 at the low and medium load (+2 to +10 %
+  against at most +0.5 to +4.9 % for the companies).
+- Dynamic TDD at the medium load (`examples/system/08_duplex.py --part dynamic`): decided by every
+  cell alone, the uplink slot share rises from 20 to 43 %, but inter-site cross-link interference
+  (-68 dBm per PRB) leaves the uplink user throughput where legacy TDD has it (37.5 against
+  39.1 Mbit/s) while the downlink loses 26 %; decided for the whole network, without cross-link
+  interference, the uplink reaches 113.8 Mbit/s and its packet latency falls from 124 to 42 ms.
+- `Network.hexagonal(rotation=...)` turns the site lattice (30 degrees gives the clover-leaf
+  layout of TR 38.858 Figure A.1.1-2, where every sector points at a neighbouring site);
+  `Network.cell_polygon` and `Network.lattice_rotation`. The default layout is unchanged.
+- Example `examples/system/08_duplex.py` (writes `docs/system-duplex.json`); tests
+  `tests/test_system_duplex.py` and `tests/test_system_duplex_sim.py`.
+
 ## System 1.2.0 - Multi-user MIMO, massive MIMO and cell-free (System 2.0, module 2)
 - `propagon.system.mimo`: `MUMIMOSimulation`, downlink single- and multi-user MIMO with
   reciprocity channel knowledge on top of `SystemSimulation`: TDD frames (`frame="DDDSU"`,

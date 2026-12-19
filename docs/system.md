@@ -738,4 +738,218 @@ Example: `examples/system/07_mimo.py` (`--quick`, `--part imt2020`, `--part cell
 `docs/system-mimo.json`, about 45 minutes in full). Tests: `tests/test_system_mimo.py`,
 `tests/test_system_cellfree.py`.
 
-Next (System 2.0, module 3): interference and spectrum.
+## System 2.0, module 3: duplex evolution and cross-link interference (System 1.3)
+
+```python
+from propagon.system import (DuplexSimulation, FrameConfig, calibrate_38858, compare_sbfd, ftp3_traffic,
+                             sbfd_scenario)
+
+# The coupling-loss calibration of TR 38.858 Annex C: gNB-UE, gNB-gNB and UE-UE
+cal = calibrate_38858("UMa-FR1", drops=10, seed=1)            # about 3 s
+print(cal.table())                    # Propagon, 3GPP mean and the range of the companies
+
+# Legacy TDD and SBFD Alt 2 with the same users, channels and FTP packets
+sc = sbfd_scenario("UMa-FR1", per_cell=10, seed=1)           # urban macro, 21 cells, 4 GHz, 100 MHz
+pk = ftp3_traffic(len(sc["lb"].ues), 1.0, 3.2, 0.4, seed=2)  # packets per user and second, DL and UL
+tdd = DuplexSimulation(frame=FrameConfig.tdd(), traffic=pk, n_slots=2000, seed=3, **sc).run()
+sbfd = DuplexSimulation(frame=FrameConfig.sbfd(2), traffic=pk, n_slots=2000, seed=3, **sc).run()
+sbfd.gains(tdd)                       # UPT and latency changes (%) against legacy TDD
+for row in compare_sbfd(tdd, sbfd, alt=2, load="medium"):
+    print(row)                        # every gain next to the companies' range (TR 38.858 Annex B.2)
+
+# Dynamic TDD: the cells of a site choose the direction of the flexible slots together
+dyn = DuplexSimulation(frame=FrameConfig.dynamic("DFFFU"), flex_group="site", traffic=pk,
+                       n_slots=2000, seed=3, **sc).run()
+dyn.summary()["cli_dbm_per_prb"]      # mean interference per PRB of every CLI type
+```
+
+In legacy TDD all cells of a network transmit in the same slots and receive in the same
+slots. Subband non-overlapping full duplex (SBFD, 3GPP Rel-18 study, Rel-19 work item) lets a
+base station receive in an uplink subband in the middle of the carrier while it transmits in
+the two downlink subbands around it, and dynamic TDD lets neighbouring cells use a slot in
+different directions. Both create cross-link interference (CLI): from base station to base
+station and from user to user. `propagon.system.duplex` and `propagon.system.duplex_sim`
+follow the 3GPP study, TR 38.858 V18.2.0 (Study on evolution of NR duplex operation): its
+evaluation methodology (Annex A), its calibration (Annex C, with the companies' results in
+R1-2304212) and its system-level results (the Annex B.2 workbook with every company's
+result).
+
+* **Deployments** (`network_38858`, `drop_38858`, Table A.1.1-1 and Table C.2-1). Urban macro
+  (`"UMa-FR1"`): 7 sites with 3 sectors and wrap-around, ISD 500 m, 4 GHz, 100 MHz at 30 kHz
+  (273 PRBs), 53 dBm, 32-port arrays (8 x 8 x 2 elements, 2 x 8 TXRUs per polarization,
+  electrical tilt 102 degrees); 20 users per cell with the clustering of Table A.1.2-1 NOTE 1 (`cluster_drop`:
+  two discs of 25 m radius per cell holding 80 % of the users indoors, one building per disc,
+  the rest in cars). Indoor office (`"InH-FR1"`): 12 ceiling TRPs on a 120 m x 50 m floor, 24
+  dBm, 10 users per TRP. Users have 4 receive and 2 transmit ports at 0 / 90 degree
+  polarization (Table C.2-1).
+* **Node-to-node links.** `gnb_gnb_links`: every pair of cells of different sites with the
+  models of Table A.3-2 (UMa between gNBs with the receiver at 25 m and LOS probability 0.75
+  up to one ISD; InH TRP to TRP), both ends' antenna patterns in the LOS direction.
+  `ue_ue_links`: every pair of users within a distance with the UMi street-canyon model of
+  Table A.3-3 (both ends at 1.5 m), LOS by its NOTE 4 and the penetration losses of TR 38.802
+  with the changes of NOTES 1 to 3 (users of one cluster share a building).
+* **Frames** (`FrameConfig`). Legacy TDD `DDDSU` with S = [12D:2G:0U]; the SBFD alternatives
+  of Table A.7-1 (`FrameConfig.sbfd(alt)`: Alt 1 DXXXU, Alt 2 XXXXU, Alt 3 XXXXU against legacy
+  DDSUU, Alt 4 XXXXX) with the subband configuration <ND, NU, NG> = <104, 55, 5> PRBs (<98, 67,
+  5> for Alt 3), so the uplink and downlink resource ratios are those of the table (Alt 2:
+  36.12 % UL and 60.95 % DL against 20 % and 77.14 % for legacy TDD); dynamic TDD
+  (`FrameConfig.dynamic`) with flexible slots F that turn into D or U from the queues. Every
+  cell can have its own frame. Who decides the direction of a flexible slot is `flex_group`:
+  every cell alone (`"cell"`), the cells of a site together (`"site"`) or the whole network
+  (`"network"`), the simplest form of the coordination between gNBs of TR 38.858 clause 8.3.2.
+* **Cross-link interference** (`CLIConfig`, Annex A.2 with the RF parameters of Annex E and
+  Table 10.2-1). gNB self-interference (A-2) with the ratio alpha_SI that desenses the receiver
+  by 1 dB when the downlink subbands are fully used; co-site CLI between the sectors of a site
+  (A-3, A-4: 100 dB spatial and 10 dB digital isolation and the BS ACLR / ACS of 45 / 50 dBc);
+  inter-site gNB-gNB CLI (A-5) on the gNB-gNB coupling, through the adjacent-subband leakage
+  1/ACLR + 1/ACS in SBFD slots or co-channel where a neighbour transmits downlink on the PRBs
+  a cell receives; UE-UE CLI (A-8) on the UE-UE coupling, through the in-band emission of TS
+  38.101-1 Table 6.4.2.3-1 (`ibe_db`, with the EVM of the aggressor's modulation) and the 33
+  dB in-channel selectivity of the victim, or co-channel. Optionally the BS noise figure follows
+  the total received power, formula (A-14), with receiver blocking. gNB-gNB and UE-UE CLI use
+  the large-scale coupling, the Annex A.2 option without small-scale fading.
+* **Transmission.** Both directions run on the machinery of `SystemSimulation`: fast-fading
+  channels to the strongest cells, delayed CSI, proportional-fair scheduling on resource block
+  groups aligned with the subbands, MCS selection with outer loop, HARQ with chase combining,
+  open-loop uplink power control (P0 -80 dBm and alpha 0.8 in urban macro). SU-MIMO with rank
+  adaptation: up to 4 downlink layers with eigen-beamforming from the CSI report, up to 2
+  uplink layers precoded from the last SRS, MMSE-IRC receivers, one codeword per user. The gNB
+  averages the uplink interference separately for every kind of uplink slot (legacy U, SBFD X,
+  flexible F), since the cross-link interference differs between them.
+* **Timing.** Downlink HARQ-ACK in the first uplink-capable slot at least k1 slots after the
+  data; uplink data waits for a scheduling request in an uplink-capable slot, a grant in the
+  next downlink-capable slot and the PUSCH k2 slots later. With uplink in every slot (SBFD)
+  these waits shrink: with k1 = k2 = k3 = 1 a retransmission comes 5 slots (2.5 ms) after the
+  first transmission in legacy DDDSU and 2 slots (1 ms) after it in SBFD Alt 2, in both
+  directions, and an uplink packet that arrives in the first slot of a period can first be sent
+  4.5 ms later in legacy TDD and 1.5 ms later in SBFD.
+* **Metrics** (Annex A.4, `DuplexResult`): Average-, Median- and Tail-UPT per user (packets
+  still unfinished at the end count their served bits over the served time), packet latency,
+  Type-1 and Type-2 resource utilization, unfinished packet rate, and the mean CLI level of
+  every type. `DuplexResult.gains(ref)` gives the changes against a reference run in the units
+  of the Annex B.2 workbook, and `compare_sbfd` puts them next to the companies' results
+  (`reference_sbfd`, `sbfd_range`, bundled in `propagon/data/duplex_38858_sbfd.json` by
+  `tools/extract_38858_results.py`: 390 urban macro and 295 indoor office results of 20
+  companies each).
+
+**Calibration** (`calibrate_38858`, Annex C: coupling loss with large-scale fading only,
+attachment by the port-0 RSRP, users within 50 m for UE-UE; 10 drops, seed 1). Coupling loss
+in dB (as a gain, as in the 3GPP sheets) at the 5th, 50th and 95th percentile, against the
+mean and the range of the companies of R1-2304212:
+
+| Case and metric (companies) | 5 %: Propagon / mean (range) | 50 % | 95 % |
+|---|---|---|---|
+| Urban macro, gNB-UE (21) | -139.5 / -140.6 (-145.9 to -137.3) | -116.9 / -117.1 (-121.4 to -114.5) | -90.6 / -89.3 (-91.6 to -84.9) |
+| Urban macro, gNB-gNB (20) | -160.7 / -161.0 (-173.2 to -153.0) | -130.4 / -129.5 (-135.2 to -123.0) | -98.1 / -97.3 (-100.6 to -94.3) |
+| Urban macro, UE-UE (21) | -127.2 / -121.7 (-130.8 to -106.3) | -82.0 / -79.3 (-82.8 to -74.4) | -63.3 / -60.3 (-64.6 to -56.0) |
+| Indoor office, gNB-UE (18) | -77.5 / -77.0 (-79.1 to -75.3) | -69.6 / -69.4 (-70.5 to -68.2) | -57.2 / -56.9 (-59.5 to -55.4) |
+| Indoor office, gNB-gNB (18) | -126.0 / -128.4 (-138.5 to -123.6) | -94.3 / -95.2 (-102.0 to -91.1) | -82.4 / -82.1 (-87.3 to -77.6) |
+| Indoor office, UE-UE (18) | -102.1 / -101.6 (-104.9 to -98.9) | -73.9 / -73.5 (-74.4 to -70.9) | -62.1 / -61.7 (-62.7 to -59.1) |
+
+Of the percentiles 5 to 95 in steps of 5, all lie inside the companies' range except one of
+the urban macro gNB-gNB CDF (18 of 19). The serving coupling is within 0.3 dB of the company
+mean at the median in both cases. The urban macro UE-UE coupling is the exception: 2.7 dB
+weaker than the company mean at the median (up to 5.5 dB at the 5th percentile), at the weak
+end of the range, so Propagon's UE-UE CLI in urban macro is on the low side.
+
+**SBFD against legacy TDD** (`examples/system/08_duplex.py --part sbfd`: urban macro, 20 users
+per cell, FTP model 3 in both directions with 0.5 / 0.125 Mbyte packets (packet option 2), the
+three loads of Table A.6-1, 16000 slots (8 s) per run, one drop, seeds 1 to 3). Legacy TDD
+reaches a Type-2 resource utilization (DL / UL) of 7.2 / 11.9 % at the low load, 26.8 / 31.5 % at
+the medium and 59.0 / 63.2 % at the high load, inside the companies' ranges for the same load
+(4.7 to 9.7 / 6.4 to 14.2 %, 19.8 to 39.4 / 20.6 to 39.8 % and 46.6 to 73.4 / 43.8 to 73.3 %).
+Every value is shown next to the companies' results for the same alternative, load and packet
+option (36 results per load for Alt 2 and 34 for Alt 4, from up to 20 companies) as Propagon
+(lowest to highest company, median); values outside the range carry an asterisk.
+
+SBFD Alt 2 {XXXXU} against legacy TDD {DDDSU}:
+
+| Metric | Low load | Medium load | High load |
+|---|---|---|---|
+| Downlink Average-UPT gain, mean | -11 % (-44 to -1.7, median -28) | -22 % (-60 to -5.2, median -37) | -43 % (-82 to -5.5, median -49) |
+| Downlink, 5 % user | -19 % (-84 to 0.0, median -33) | -42 % (-100 to -4.5, median -64) | -89 % (-100 to -4.1, median -86) |
+| Downlink, median user | -11 % (-48 to -1.7, median -28) | -21 % (-70 to -5.0, median -42) | -52 % (-94 to -5.5, median -58) |
+| Downlink, 95 % user | -10 % (-41 to +4.2, median -21) | -17 % (-47 to -4.8, median -27) | -27 % (-64 to -6.0, median -35) |
+| Uplink Average-UPT gain, mean | +114 % (-27 to +148, median +62) | +109 % (-47 to +139, median +48) | +134 % (-48 to +134, median +33) |
+| Uplink, 5 % user | +240 % (-100 to +534, median +74) | +130 % (-100 to +527, median +52) | +105 % (-100 to +178, median +30) |
+| Uplink, median user | +140 % (-36 to +383, median +63) | +133 % (-76 to +364, median +63) | +143 % (-79 to +399, median +49) |
+| Uplink, 95 % user | +89 % (-17 to +131, median +55) | +93 % (-40 to +126, median +47) | +106 % (-33 to +107, median +38) |
+| Downlink packet latency change, mean | +27 % (+1.8 to +478, median +59) | +188 % (+3.8 to +516, median +123) | +327 % (+3.0 to +1765, median +180) |
+| Uplink packet latency change, mean | -64 % (-82 to +34, median -41) | -45 % (-83 to +23, median -35) | -47 % (-77 to +74, median -24) |
+| Legacy TDD downlink UPT, mean (Mbit/s) | 598 (240 to 1035, median 458) | 474 (141 to 902, median 359) | 348 (60.2 to 603, median 278) |
+| Legacy TDD uplink UPT, mean (Mbit/s) | 42.5 (13.7 to 115, median 31.7) | 39.6 (13.2 to 112, median 28.4) | 32.3 (9.9 to 87.4, median 22.4) |
+
+SBFD Alt 4 {XXXXX} against legacy TDD {DDDSU}:
+
+| Metric | Low load | Medium load | High load |
+|---|---|---|---|
+| Downlink Average-UPT gain, mean | +10 % * (-39 to +3.9, median -17) | +2.2 % * (-66 to +1.8, median -30) | -20 % (-72 to +0.8, median -33) |
+| Downlink, 5 % user | +3.1 % (-94 to +5.2, median -32) | -19 % (-100 to -4.5, median -80) | -76 % (-100 to -4.1, median -94) |
+| Downlink, median user | +8.3 % * (-47 to +2.8, median -13) | +1.4 % * (-79 to +0.5, median -31) | -29 % (-91 to -0.9, median -44) |
+| Downlink, 95 % user | +10 % * (-22 to +4.8, median -1.9) | +8.0 % * (-34 to +4.9, median -6.1) | -0.4 % (-65 to +7.8, median -6.3) |
+| Uplink Average-UPT gain, mean | +57 % (-68 to +102, median +20) | +42 % (-97 to +93, median -10) | +37 % (-100 to +89, median -37) |
+| Uplink, 5 % user | +179 % (-100 to +437, median +55) | +73 % (-100 to +493, median -67) | -18 % (-100 to +223, median -90) |
+| Uplink, median user | +111 % (-81 to +412, median +21) | +72 % (-100 to +524, median -12) | +51 % (-100 to +375, median -48) |
+| Uplink, 95 % user | +20 % (-54 to +82, median +1.8) | +20 % (-94 to +102, median -18) | +25 % (-100 to +72, median -28) |
+| Downlink packet latency change, mean | -0.8 % (-1.4 to +551, median +55) | +40 % (+1.0 to +1179, median +115) | +210 % (-4.3 to +2286, median +129) |
+| Uplink packet latency change, mean | -59 % (-78 to +160, median -29) | -27 % (-68 to +483, median -6.2) | -5.6 % (-71 to +749, median +25) |
+| Legacy TDD downlink UPT, mean (Mbit/s) | 598 (240 to 747, median 458) | 474 (141 to 570, median 359) | 348 (60.2 to 383, median 252) |
+| Legacy TDD uplink UPT, mean (Mbit/s) | 42.5 (13.7 to 115, median 25.3) | 39.6 (13.2 to 112, median 23.4) | 32.3 (9.5 to 87.4, median 20.2) |
+
+66 of the 72 values lie inside the companies' range, all 36 of Alt 2 among them. Propagon finds
+the trade-off the companies found: SBFD Alt 2 roughly doubles the uplink user throughput (+109 to
++134 %, companies' median +33 to +62 %) and cuts the mean uplink packet latency by 45 to 64 %,
+while the downlink loses 11 to 43 % (companies' median -28 to -49 %), more as the load grows.
+Propagon's uplink gains lie in the upper part of the companies' range and its downlink losses
+in the milder part. The six values outside the range are the downlink gains of Alt 4 at the low
+and medium load: +2 to +10 % in Propagon against at most +0.5 to +4.9 % for the companies
+(median -13 to -31 %). Alt 4 keeps the downlink share of legacy TDD (76.19 % against 77.14 %)
+and has no special slot. In Propagon the special slot of DDDSU costs legacy TDD about 10 % of
+its downlink UPT at the low load (a run with a full downlink slot in its place), and
+cross-link interference costs Alt 4 only about 1 % of its downlink UPT (a run without any).
+Most companies found larger downlink losses for Alt 4, which points to SBFD costs that Propagon
+does not model or models more mildly, for example stronger UE-UE interference (Propagon's urban
+macro UE-UE coupling is at the weak end of the calibration) or control and guard overheads in
+SBFD slots.
+
+**Dynamic TDD** (`examples/system/08_duplex.py --part dynamic`: the same urban macro network
+with 10 users per cell at the medium load, 2 s per run, seed 1). The frame DFFFU keeps one
+downlink and one uplink slot and lets the other three follow the queues: a flexible slot becomes
+an uplink slot when the uplink queue would take longer to drain at the recent rate than the
+downlink queue, summed over the cells that decide together (`flex_group`):
+
+| Medium load | Legacy TDD DDDSU | Every cell decides | Per site | Whole network |
+|---|---|---|---|---|
+| Uplink slots | 20 % | 42 % | 56 % | 63 % |
+| Downlink Average-UPT, mean (Mbit/s) | 506 | 376 | 280 | 238 |
+| Uplink Average-UPT, mean (Mbit/s) | 39.1 | 37.5 | 40.8 | 113.8 |
+| Packet latency, mean, DL / UL (ms) | 14.7 / 124 | 42.6 / 114 | 61.4 / 121 | 55.5 / 42.4 |
+| gNB-gNB CLI, inter-site / co-site (dBm per PRB) | none | -68.3 / -85.2 | -70.7 / none | none |
+| UE-UE CLI (dBm per PRB) | none | -83.8 | -87.4 | none |
+
+The CLI levels are the mean power per uplink PRB (linear average) in the slots where it occurs;
+the noise is -113.4 dBm per PRB at the gNB and -109.4 dBm at the UE. When every cell decides alone, the uplink of one cell often
+meets the downlink of its neighbours, about 45 dB above the noise: the uplink gains nothing from
+twice as many uplink slots, and the downlink loses a quarter of its throughput. Deciding per site
+removes the co-site CLI but not the inter-site CLI. Deciding for the whole network removes the
+gNB-gNB and UE-UE CLI: the uplink UPT nearly triples and its latency falls by two thirds, while
+the queue rule gives the uplink 63 % of the slots and the downlink UPT halves, a balance that the
+rule sets, not the interference. The gNB keeps one uplink interference estimate per kind of
+uplink slot; with a single estimate for all slots, the uplink of uncoordinated dynamic TDD
+collapsed (the clean slots paid for the slots hit by CLI).
+
+Known limits:
+
+* SU-MIMO only (some companies used MU-MIMO); eigen precoding instead of Type I / II codebooks;
+  gNB-gNB and UE-UE CLI with large-scale fading only (white over the PRBs); no PUCCH, PRACH or
+  SRS resources; the same antenna panel for downlink and uplink; uplink in whole resource block
+  groups.
+* One user drop per load; the companies used several drops and longer runs.
+* Carrier aggregation and frequency-domain interference coordination, which the roadmap listed
+  next to dynamic TDD, are not part of this module.
+
+Example: `examples/system/08_duplex.py` (`--quick`, `--jobs`; writes `docs/system-duplex.json`,
+about 40 minutes on 4 cores in full). Tests: `tests/test_system_duplex.py`,
+`tests/test_system_duplex_sim.py`.
+
+Next (System 2.0, module 4): NTN and ISAC networks.
