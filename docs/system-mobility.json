@@ -24,12 +24,12 @@
     "config": "Set 1, 3 km/h",
     "set": 1,
     "speed": 3,
-    "propagon": 1.1764705882352942,
+    "propagon": 1.1235955056179776,
     "average": 7.506,
     "min": 0.0,
     "max": 36.7601,
     "n": 11,
-    "n_ho": 84,
+    "n_ho": 88,
     "n_hof": 1
    },
    {
@@ -37,12 +37,12 @@
     "config": "Set 1, 3 km/h",
     "set": 1,
     "speed": 3,
-    "propagon": 1.1764705882352942,
+    "propagon": 1.1235955056179776,
     "average": 7.448,
     "min": 0.0,
     "max": 36.7601,
     "n": 11,
-    "n_ho": 84,
+    "n_ho": 88,
     "n_hof": 1
    },
    {
@@ -55,7 +55,7 @@
     "min": 0.0,
     "max": 0.5,
     "n": 11,
-    "n_ho": 84,
+    "n_ho": 88,
     "n_hof": 1
    },
    {
@@ -68,7 +68,7 @@
     "min": 0.0,
     "max": 0.900900900900901,
     "n": 11,
-    "n_ho": 84,
+    "n_ho": 88,
     "n_hof": 1
    },
    {
@@ -81,7 +81,7 @@
     "min": 0.0,
     "max": 0.00093452380952381,
     "n": 13,
-    "n_ho": 84,
+    "n_ho": 88,
     "n_hof": 1
    },
    {
@@ -94,7 +94,7 @@
     "min": 0.0,
     "max": 0.000428571428571429,
     "n": 13,
-    "n_ho": 84,
+    "n_ho": 88,
     "n_hof": 1
    },
    {
@@ -102,12 +102,12 @@
     "config": "Set 2, 3 km/h",
     "set": 2,
     "speed": 3,
-    "propagon": 0.7936507936507936,
+    "propagon": 0.7575757575757576,
     "average": 3.818,
     "min": 0.0,
     "max": 22.3333333333333,
     "n": 11,
-    "n_ho": 125,
+    "n_ho": 131,
     "n_hof": 1
    },
    {
@@ -115,12 +115,12 @@
     "config": "Set 2, 3 km/h",
     "set": 2,
     "speed": 3,
-    "propagon": 0.7936507936507936,
+    "propagon": 0.7575757575757576,
     "average": 3.705,
     "min": 0.0,
     "max": 21.8333333333333,
     "n": 11,
-    "n_ho": 125,
+    "n_ho": 131,
     "n_hof": 1
    },
    {
@@ -133,7 +133,7 @@
     "min": 0.0,
     "max": 0.5,
     "n": 11,
-    "n_ho": 125,
+    "n_ho": 131,
     "n_hof": 1
    },
    {
@@ -146,7 +146,7 @@
     "min": 0.0,
     "max": 5.47,
     "n": 11,
-    "n_ho": 125,
+    "n_ho": 131,
     "n_hof": 1
    },
    {
@@ -159,7 +159,7 @@
     "min": 0.0,
     "max": 0.000607142857142857,
     "n": 13,
-    "n_ho": 125,
+    "n_ho": 131,
     "n_hof": 1
    },
    {
@@ -172,7 +172,7 @@
     "min": 0.0,
     "max": 8.92857142857143e-05,
     "n": 13,
-    "n_ho": 125,
+    "n_ho": 131,
     "n_hof": 1
    },
    {
@@ -185,7 +185,7 @@
     "min": 0.0,
     "max": 20.2777777777778,
     "n": 11,
-    "n_ho": 354,
+    "n_ho": 352,
     "n_hof": 0
    },
    {
@@ -198,7 +198,7 @@
     "min": 0.0,
     "max": 20.1111111111111,
     "n": 11,
-    "n_ho": 354,
+    "n_ho": 352,
     "n_hof": 0
    },
    {
@@ -211,7 +211,7 @@
     "min": 0.0,
     "max": 1.17489986648865,
     "n": 11,
-    "n_ho": 354,
+    "n_ho": 352,
     "n_hof": 0
    },
    {
@@ -219,12 +219,12 @@
     "config": "Set 3, 3 km/h",
     "set": 3,
     "speed": 3,
-    "propagon": 18.361581920903955,
+    "propagon": 19.03409090909091,
     "average": 14.386,
     "min": 0.0,
     "max": 39.79,
     "n": 11,
-    "n_ho": 354,
+    "n_ho": 352,
     "n_hof": 0
    },
    {
@@ -237,7 +237,7 @@
     "min": 0.0,
     "max": 0.00025,
     "n": 13,
-    "n_ho": 354,
+    "n_ho": 352,
     "n_hof": 0
    },
    {
@@ -250,7 +250,7 @@
     "min": 0.0,
     "max": 1.19047619047619e-05,
     "n": 13,
-    "n_ho": 354,
+    "n_ho": 352,
     "n_hof": 0
    },
    {
@@ -263,7 +263,7 @@
     "min": 0.0,
     "max": 8.37837837837838,
     "n": 11,
-    "n_ho": 986,
+    "n_ho": 990,
     "n_hof": 0
    },
    {
@@ -276,7 +276,7 @@
     "min": 0.0,
     "max": 8.02702702702703,
     "n": 11,
-    "n_ho": 986,
+    "n_ho": 990,
     "n_hof": 0
    },
    {
@@ -289,7 +289,7 @@
     "min": 0.0,
     "max": 1.52199148716626,
     "n": 11,
-    "n_ho": 986,
+    "n_ho": 990,
     "n_hof": 0
    },
    {
@@ -297,12 +297,12 @@
     "config": "Set 4, 3 km/h",
     "set": 4,
     "speed": 3,
-    "propagon": 47.3630831643002,
+    "propagon": 48.686868686868685,
     "average": 31.661,
     "min": 0.0,
     "max": 61.774,
     "n": 11,
-    "n_ho": 986,
+    "n_ho": 990,
     "n_hof": 0
    },
    {
@@ -315,7 +315,7 @@
     "min": 0.0,
     "max": 0.00023366,
     "n": 13,
-    "n_ho": 986,
+    "n_ho": 990,
     "n_hof": 0
    },
    {
@@ -328,7 +328,7 @@
     "min": 0.0,
     "max": 3.125e-05,
     "n": 13,
-    "n_ho": 986,
+    "n_ho": 990,
     "n_hof": 0
    },
    {
@@ -336,52 +336,52 @@
     "config": "Set 5, 3 km/h",
     "set": 5,
     "speed": 3,
-    "propagon": 0.41894353369763204,
+    "propagon": 0.36062026685899745,
     "average": 0.647,
     "min": 0.0,
     "max": 2.97858507050266,
     "n": 11,
-    "n_ho": 5467,
-    "n_hof": 23
+    "n_ho": 5526,
+    "n_hof": 20
    },
    {
     "metric": "HOF rate state 2 %",
     "config": "Set 5, 3 km/h",
     "set": 5,
     "speed": 3,
-    "propagon": 0.1092896174863388,
+    "propagon": 0.0721240533717995,
     "average": 0.192,
     "min": 0.0,
     "max": 0.716666666666667,
     "n": 11,
-    "n_ho": 5467,
-    "n_hof": 23
+    "n_ho": 5526,
+    "n_hof": 20
    },
    {
     "metric": "HOF rate state 3 %",
     "config": "Set 5, 3 km/h",
     "set": 5,
     "speed": 3,
-    "propagon": 0.30965391621129323,
+    "propagon": 0.288496213487198,
     "average": 0.455,
     "min": 0.0,
     "max": 2.48689503840059,
     "n": 11,
-    "n_ho": 5467,
-    "n_hof": 23
+    "n_ho": 5526,
+    "n_hof": 20
    },
    {
     "metric": "ping-pong rate %",
     "config": "Set 5, 3 km/h",
     "set": 5,
     "speed": 3,
-    "propagon": 76.73312602890067,
+    "propagon": 77.50633369525877,
     "average": 79.96,
     "min": 60.5752212389381,
     "max": 97.424512,
     "n": 11,
-    "n_ho": 5467,
-    "n_hof": 23
+    "n_ho": 5526,
+    "n_hof": 20
    },
    {
     "metric": "RLF/UE/s state 1",
@@ -393,8 +393,8 @@
     "min": 0.0,
     "max": 0.000136,
     "n": 13,
-    "n_ho": 5467,
-    "n_hof": 23
+    "n_ho": 5526,
+    "n_hof": 20
    },
    {
     "metric": "RLF/UE/s state 2",
@@ -406,34 +406,34 @@
     "min": 0.0,
     "max": 7.45921938203564e-05,
     "n": 13,
-    "n_ho": 5467,
-    "n_hof": 23
+    "n_ho": 5526,
+    "n_hof": 20
    },
    {
     "metric": "HOF rate overall %",
     "config": "Set 1, 30 km/h",
     "set": 1,
     "speed": 30,
-    "propagon": 40.74074074074074,
+    "propagon": 38.60182370820669,
     "average": 37.225,
     "min": 7.65217391304348,
     "max": 56.734548052876,
     "n": 11,
-    "n_ho": 192,
-    "n_hof": 132
+    "n_ho": 202,
+    "n_hof": 127
    },
    {
     "metric": "HOF rate state 2 %",
     "config": "Set 1, 30 km/h",
     "set": 1,
     "speed": 30,
-    "propagon": 40.74074074074074,
+    "propagon": 38.60182370820669,
     "average": 36.357,
     "min": 7.65217391304348,
     "max": 56.5559128260093,
     "n": 11,
-    "n_ho": 192,
-    "n_hof": 132
+    "n_ho": 202,
+    "n_hof": 127
    },
    {
     "metric": "HOF rate state 3 %",
@@ -445,8 +445,8 @@
     "min": 0.0,
     "max": 5.86256607400288,
     "n": 11,
-    "n_ho": 192,
-    "n_hof": 132
+    "n_ho": 202,
+    "n_hof": 127
    },
    {
     "metric": "ping-pong rate %",
@@ -458,8 +458,8 @@
     "min": 0.0,
     "max": 7.5294,
     "n": 11,
-    "n_ho": 192,
-    "n_hof": 132
+    "n_ho": 202,
+    "n_hof": 127
    },
    {
     "metric": "RLF/UE/s state 1",
@@ -471,8 +471,8 @@
     "min": 0.0,
     "max": 0.00254761904761905,
     "n": 13,
-    "n_ho": 192,
-    "n_hof": 132
+    "n_ho": 202,
+    "n_hof": 127
    },
    {
     "metric": "RLF/UE/s state 2",
@@ -484,34 +484,34 @@
     "min": 0.0,
     "max": 0.00658333333333333,
     "n": 13,
-    "n_ho": 192,
-    "n_hof": 132
+    "n_ho": 202,
+    "n_hof": 127
    },
    {
     "metric": "HOF rate overall %",
     "config": "Set 2, 30 km/h",
     "set": 2,
     "speed": 30,
-    "propagon": 15.895953757225433,
+    "propagon": 17.663817663817664,
     "average": 19.334,
     "min": 0.741839762611276,
     "max": 45.3333333333333,
     "n": 11,
-    "n_ho": 291,
-    "n_hof": 55
+    "n_ho": 289,
+    "n_hof": 62
    },
    {
     "metric": "HOF rate state 2 %",
     "config": "Set 2, 30 km/h",
     "set": 2,
     "speed": 30,
-    "propagon": 15.895953757225433,
+    "propagon": 17.663817663817664,
     "average": 19.146,
     "min": 0.741839762611276,
     "max": 44.3684210526316,
     "n": 11,
-    "n_ho": 291,
-    "n_hof": 55
+    "n_ho": 289,
+    "n_hof": 62
    },
    {
     "metric": "HOF rate state 3 %",
@@ -523,21 +523,21 @@
     "min": 0.0,
     "max": 0.964912280701754,
     "n": 11,
-    "n_ho": 291,
-    "n_hof": 55
+    "n_ho": 289,
+    "n_hof": 62
    },
    {
     "metric": "ping-pong rate %",
     "config": "Set 2, 30 km/h",
     "set": 2,
     "speed": 30,
-    "propagon": 0.3436426116838488,
+    "propagon": 0.0,
     "average": 3.37,
     "min": 0.0,
     "max": 13.95,
     "n": 11,
-    "n_ho": 291,
-    "n_hof": 55
+    "n_ho": 289,
+    "n_hof": 62
    },
    {
     "metric": "RLF/UE/s state 1",
@@ -549,8 +549,8 @@
     "min": 0.0,
     "max": 0.00203571428571429,
     "n": 13,
-    "n_ho": 291,
-    "n_hof": 55
+    "n_ho": 289,
+    "n_hof": 62
    },
    {
     "metric": "RLF/UE/s state 2",
@@ -562,34 +562,34 @@
     "min": 0.0,
     "max": 0.00111904761904762,
     "n": 13,
-    "n_ho": 291,
-    "n_hof": 55
+    "n_ho": 289,
+    "n_hof": 62
    },
    {
     "metric": "HOF rate overall %",
     "config": "Set 3, 30 km/h",
     "set": 3,
     "speed": 30,
-    "propagon": 4.964539007092198,
+    "propagon": 4.481132075471698,
     "average": 8.859,
     "min": 0.0,
     "max": 29.05,
     "n": 11,
-    "n_ho": 402,
-    "n_hof": 21
+    "n_ho": 405,
+    "n_hof": 19
    },
    {
     "metric": "HOF rate state 2 %",
     "config": "Set 3, 30 km/h",
     "set": 3,
     "speed": 30,
-    "propagon": 4.964539007092198,
+    "propagon": 4.481132075471698,
     "average": 8.393,
     "min": 0.0,
     "max": 27.0,
     "n": 11,
-    "n_ho": 402,
-    "n_hof": 21
+    "n_ho": 405,
+    "n_hof": 19
    },
    {
     "metric": "HOF rate state 3 %",
@@ -601,21 +601,21 @@
     "min": 0.0,
     "max": 2.05,
     "n": 11,
-    "n_ho": 402,
-    "n_hof": 21
+    "n_ho": 405,
+    "n_hof": 19
    },
    {
     "metric": "ping-pong rate %",
     "config": "Set 3, 30 km/h",
     "set": 3,
     "speed": 30,
-    "propagon": 7.213930348258707,
+    "propagon": 7.160493827160494,
     "average": 10.345,
     "min": 0.0,
     "max": 21.886571818359,
     "n": 11,
-    "n_ho": 402,
-    "n_hof": 21
+    "n_ho": 405,
+    "n_hof": 19
    },
    {
     "metric": "RLF/UE/s state 1",
@@ -627,8 +627,8 @@
     "min": 0.0,
     "max": 0.00055906,
     "n": 13,
-    "n_ho": 402,
-    "n_hof": 21
+    "n_ho": 405,
+    "n_hof": 19
    },
    {
     "metric": "RLF/UE/s state 2",
@@ -640,60 +640,60 @@
     "min": 0.0,
     "max": 0.000791666666666667,
     "n": 13,
-    "n_ho": 402,
-    "n_hof": 21
+    "n_ho": 405,
+    "n_hof": 19
    },
    {
     "metric": "HOF rate overall %",
     "config": "Set 4, 30 km/h",
     "set": 4,
     "speed": 30,
-    "propagon": 0.746268656716418,
+    "propagon": 0.9063444108761329,
     "average": 3.453,
     "min": 0.0,
     "max": 14.25,
     "n": 11,
-    "n_ho": 665,
-    "n_hof": 5
+    "n_ho": 656,
+    "n_hof": 6
    },
    {
     "metric": "HOF rate state 2 %",
     "config": "Set 4, 30 km/h",
     "set": 4,
     "speed": 30,
-    "propagon": 0.44776119402985076,
+    "propagon": 0.6042296072507553,
     "average": 2.935,
     "min": 0.0,
     "max": 11.7666666666667,
     "n": 11,
-    "n_ho": 665,
-    "n_hof": 5
+    "n_ho": 656,
+    "n_hof": 6
    },
    {
     "metric": "HOF rate state 3 %",
     "config": "Set 4, 30 km/h",
     "set": 4,
     "speed": 30,
-    "propagon": 0.29850746268656714,
+    "propagon": 0.3021148036253776,
     "average": 0.519,
     "min": 0.0,
     "max": 2.48333333333333,
     "n": 11,
-    "n_ho": 665,
-    "n_hof": 5
+    "n_ho": 656,
+    "n_hof": 6
    },
    {
     "metric": "ping-pong rate %",
     "config": "Set 4, 30 km/h",
     "set": 4,
     "speed": 30,
-    "propagon": 29.022556390977442,
+    "propagon": 27.896341463414632,
     "average": 20.517,
     "min": 0.0,
     "max": 40.6219630709427,
     "n": 11,
-    "n_ho": 665,
-    "n_hof": 5
+    "n_ho": 656,
+    "n_hof": 6
    },
    {
     "metric": "RLF/UE/s state 1",
@@ -705,8 +705,8 @@
     "min": 0.0,
     "max": 0.00051917,
     "n": 13,
-    "n_ho": 665,
-    "n_hof": 5
+    "n_ho": 656,
+    "n_hof": 6
    },
    {
     "metric": "RLF/UE/s state 2",
@@ -718,60 +718,60 @@
     "min": 0.0,
     "max": 0.000208333333333333,
     "n": 13,
-    "n_ho": 665,
-    "n_hof": 5
+    "n_ho": 656,
+    "n_hof": 6
    },
    {
     "metric": "HOF rate overall %",
     "config": "Set 5, 30 km/h",
     "set": 5,
     "speed": 30,
-    "propagon": 0.6473888649115235,
+    "propagon": 0.5967604433077579,
     "average": 1.72,
     "min": 0.011,
     "max": 6.53333333333333,
     "n": 11,
-    "n_ho": 2302,
-    "n_hof": 15
+    "n_ho": 2332,
+    "n_hof": 14
    },
    {
     "metric": "HOF rate state 2 %",
     "config": "Set 5, 30 km/h",
     "set": 5,
     "speed": 30,
-    "propagon": 0.3021148036253776,
+    "propagon": 0.29838022165387895,
     "average": 0.87,
     "min": 0.0,
     "max": 3.62727505767752,
     "n": 11,
-    "n_ho": 2302,
-    "n_hof": 15
+    "n_ho": 2332,
+    "n_hof": 14
    },
    {
     "metric": "HOF rate state 3 %",
     "config": "Set 5, 30 km/h",
     "set": 5,
     "speed": 30,
-    "propagon": 0.3452740612861459,
+    "propagon": 0.29838022165387895,
     "average": 0.851,
     "min": 0.0,
     "max": 3.71666666666667,
     "n": 11,
-    "n_ho": 2302,
-    "n_hof": 15
+    "n_ho": 2332,
+    "n_hof": 14
    },
    {
     "metric": "ping-pong rate %",
     "config": "Set 5, 30 km/h",
     "set": 5,
     "speed": 30,
-    "propagon": 65.85577758470895,
+    "propagon": 65.69468267581475,
     "average": 64.489,
     "min": 48.848378997926,
     "max": 81.24,
     "n": 11,
-    "n_ho": 2302,
-    "n_hof": 15
+    "n_ho": 2332,
+    "n_hof": 14
    },
    {
     "metric": "RLF/UE/s state 1",
@@ -783,8 +783,8 @@
     "min": 0.0,
     "max": 0.00030285,
     "n": 13,
-    "n_ho": 2302,
-    "n_hof": 15
+    "n_ho": 2332,
+    "n_hof": 14
    },
    {
     "metric": "RLF/UE/s state 2",
@@ -796,34 +796,34 @@
     "min": 0.0,
     "max": 0.000223776581461069,
     "n": 13,
-    "n_ho": 2302,
-    "n_hof": 15
+    "n_ho": 2332,
+    "n_hof": 14
    },
    {
     "metric": "HOF rate overall %",
     "config": "Set 1, 60 km/h",
     "set": 1,
     "speed": 60,
-    "propagon": 63.681592039801,
+    "propagon": 63.32236842105263,
     "average": 54.809,
     "min": 17.4871418074945,
     "max": 73.0982567353407,
     "n": 11,
-    "n_ho": 219,
-    "n_hof": 384
+    "n_ho": 223,
+    "n_hof": 385
    },
    {
     "metric": "HOF rate state 2 %",
     "config": "Set 1, 60 km/h",
     "set": 1,
     "speed": 60,
-    "propagon": 63.681592039801,
+    "propagon": 63.32236842105263,
     "average": 52.261,
     "min": 17.4871418074945,
     "max": 72.7416798732171,
     "n": 11,
-    "n_ho": 219,
-    "n_hof": 384
+    "n_ho": 223,
+    "n_hof": 385
    },
    {
     "metric": "HOF rate state 3 %",
@@ -835,8 +835,8 @@
     "min": 0.0,
     "max": 24.7985120892746,
     "n": 11,
-    "n_ho": 219,
-    "n_hof": 384
+    "n_ho": 223,
+    "n_hof": 385
    },
    {
     "metric": "ping-pong rate %",
@@ -848,8 +848,8 @@
     "min": 0.0,
     "max": 5.1724,
     "n": 11,
-    "n_ho": 219,
-    "n_hof": 384
+    "n_ho": 223,
+    "n_hof": 385
    },
    {
     "metric": "RLF/UE/s state 1",
@@ -861,8 +861,8 @@
     "min": 0.0,
     "max": 0.00256547619047619,
     "n": 13,
-    "n_ho": 219,
-    "n_hof": 384
+    "n_ho": 223,
+    "n_hof": 385
    },
    {
     "metric": "RLF/UE/s state 2",
@@ -874,60 +874,60 @@
     "min": 0.0,
     "max": 0.0152619047619048,
     "n": 13,
-    "n_ho": 219,
-    "n_hof": 384
+    "n_ho": 223,
+    "n_hof": 385
    },
    {
     "metric": "HOF rate overall %",
     "config": "Set 2, 60 km/h",
     "set": 2,
     "speed": 60,
-    "propagon": 42.42424242424242,
+    "propagon": 42.17791411042945,
     "average": 34.945,
     "min": 2.4025974025974,
     "max": 60.0166666666667,
     "n": 11,
-    "n_ho": 380,
-    "n_hof": 280
+    "n_ho": 377,
+    "n_hof": 275
    },
    {
     "metric": "HOF rate state 2 %",
     "config": "Set 2, 60 km/h",
     "set": 2,
     "speed": 60,
-    "propagon": 42.27272727272727,
+    "propagon": 42.17791411042945,
     "average": 34.502,
     "min": 2.4025974025974,
     "max": 59.4333333333333,
     "n": 11,
-    "n_ho": 380,
-    "n_hof": 280
+    "n_ho": 377,
+    "n_hof": 275
    },
    {
     "metric": "HOF rate state 3 %",
     "config": "Set 2, 60 km/h",
     "set": 2,
     "speed": 60,
-    "propagon": 0.15151515151515152,
+    "propagon": 0.0,
     "average": 0.445,
     "min": 0.0,
     "max": 1.5516,
     "n": 11,
-    "n_ho": 380,
-    "n_hof": 280
+    "n_ho": 377,
+    "n_hof": 275
    },
    {
     "metric": "ping-pong rate %",
     "config": "Set 2, 60 km/h",
     "set": 2,
     "speed": 60,
-    "propagon": 2.1052631578947367,
+    "propagon": 1.3262599469496021,
     "average": 4.671,
     "min": 0.0,
     "max": 20.6989,
     "n": 11,
-    "n_ho": 380,
-    "n_hof": 280
+    "n_ho": 377,
+    "n_hof": 275
    },
    {
     "metric": "RLF/UE/s state 1",
@@ -939,8 +939,8 @@
     "min": 0.0,
     "max": 0.00225,
     "n": 13,
-    "n_ho": 380,
-    "n_hof": 280
+    "n_ho": 377,
+    "n_hof": 275
    },
    {
     "metric": "RLF/UE/s state 2",
@@ -952,60 +952,60 @@
     "min": 0.0,
     "max": 0.002625,
     "n": 13,
-    "n_ho": 380,
-    "n_hof": 280
+    "n_ho": 377,
+    "n_hof": 275
    },
    {
     "metric": "HOF rate overall %",
     "config": "Set 3, 60 km/h",
     "set": 3,
     "speed": 60,
-    "propagon": 16.337285902503293,
+    "propagon": 16.099476439790575,
     "average": 15.683,
     "min": 0.0,
     "max": 33.9,
     "n": 11,
-    "n_ho": 635,
-    "n_hof": 124
+    "n_ho": 641,
+    "n_hof": 123
    },
    {
     "metric": "HOF rate state 2 %",
     "config": "Set 3, 60 km/h",
     "set": 3,
     "speed": 60,
-    "propagon": 16.073781291172594,
+    "propagon": 15.968586387434556,
     "average": 14.959,
     "min": 0.0,
     "max": 32.5271,
     "n": 11,
-    "n_ho": 635,
-    "n_hof": 124
+    "n_ho": 641,
+    "n_hof": 123
    },
    {
     "metric": "HOF rate state 3 %",
     "config": "Set 3, 60 km/h",
     "set": 3,
     "speed": 60,
-    "propagon": 0.2635046113306983,
+    "propagon": 0.13089005235602094,
     "average": 0.727,
     "min": 0.0,
     "max": 2.9940119760479,
     "n": 11,
-    "n_ho": 635,
-    "n_hof": 124
+    "n_ho": 641,
+    "n_hof": 123
    },
    {
     "metric": "ping-pong rate %",
     "config": "Set 3, 60 km/h",
     "set": 3,
     "speed": 60,
-    "propagon": 6.929133858267717,
+    "propagon": 7.644305772230889,
     "average": 11.222,
     "min": 0.297619,
     "max": 29.2823,
     "n": 11,
-    "n_ho": 635,
-    "n_hof": 124
+    "n_ho": 641,
+    "n_hof": 123
    },
    {
     "metric": "RLF/UE/s state 1",
@@ -1017,8 +1017,8 @@
     "min": 0.0,
     "max": 0.00090228,
     "n": 13,
-    "n_ho": 635,
-    "n_hof": 124
+    "n_ho": 641,
+    "n_hof": 123
    },
    {
     "metric": "RLF/UE/s state 2",
@@ -1030,60 +1030,60 @@
     "min": 0.0,
     "max": 0.0004375,
     "n": 13,
-    "n_ho": 635,
-    "n_hof": 124
+    "n_ho": 641,
+    "n_hof": 123
    },
    {
     "metric": "HOF rate overall %",
     "config": "Set 4, 60 km/h",
     "set": 4,
     "speed": 60,
-    "propagon": 4.564315352697095,
+    "propagon": 3.850156087408949,
     "average": 7.273,
     "min": 0.0,
     "max": 18.93,
     "n": 11,
-    "n_ho": 920,
-    "n_hof": 44
+    "n_ho": 924,
+    "n_hof": 37
    },
    {
     "metric": "HOF rate state 2 %",
     "config": "Set 4, 60 km/h",
     "set": 4,
     "speed": 60,
-    "propagon": 4.356846473029045,
+    "propagon": 3.850156087408949,
     "average": 6.227,
     "min": 0.0,
     "max": 17.5084,
     "n": 11,
-    "n_ho": 920,
-    "n_hof": 44
+    "n_ho": 924,
+    "n_hof": 37
    },
    {
     "metric": "HOF rate state 3 %",
     "config": "Set 4, 60 km/h",
     "set": 4,
     "speed": 60,
-    "propagon": 0.2074688796680498,
+    "propagon": 0.0,
     "average": 1.046,
     "min": 0.0,
     "max": 3.75,
     "n": 11,
-    "n_ho": 920,
-    "n_hof": 44
+    "n_ho": 924,
+    "n_hof": 37
    },
    {
     "metric": "ping-pong rate %",
     "config": "Set 4, 60 km/h",
     "set": 4,
     "speed": 60,
-    "propagon": 17.391304347826086,
+    "propagon": 16.883116883116884,
     "average": 19.733,
     "min": 1.639344,
     "max": 34.287,
     "n": 11,
-    "n_ho": 920,
-    "n_hof": 44
+    "n_ho": 924,
+    "n_hof": 37
    },
    {
     "metric": "RLF/UE/s state 1",
@@ -1095,8 +1095,8 @@
     "min": 0.0,
     "max": 0.00081318,
     "n": 13,
-    "n_ho": 920,
-    "n_hof": 44
+    "n_ho": 924,
+    "n_hof": 37
    },
    {
     "metric": "RLF/UE/s state 2",
@@ -1108,20 +1108,20 @@
     "min": 0.0,
     "max": 0.0001875,
     "n": 13,
-    "n_ho": 920,
-    "n_hof": 44
+    "n_ho": 924,
+    "n_hof": 37
    },
    {
     "metric": "HOF rate overall %",
     "config": "Set 5, 60 km/h",
     "set": 5,
     "speed": 60,
-    "propagon": 1.2667946257197698,
+    "propagon": 1.2677679600461007,
     "average": 3.718,
     "min": 0.0,
     "max": 12.4,
     "n": 11,
-    "n_ho": 2572,
+    "n_ho": 2570,
     "n_hof": 33
    },
    {
@@ -1129,12 +1129,12 @@
     "config": "Set 5, 60 km/h",
     "set": 5,
     "speed": 60,
-    "propagon": 0.4990403071017274,
+    "propagon": 0.5378409527468305,
     "average": 2.04,
     "min": 0.0,
     "max": 7.33618233618234,
     "n": 11,
-    "n_ho": 2572,
+    "n_ho": 2570,
     "n_hof": 33
    },
    {
@@ -1142,12 +1142,12 @@
     "config": "Set 5, 60 km/h",
     "set": 5,
     "speed": 60,
-    "propagon": 0.7677543186180422,
+    "propagon": 0.7299270072992701,
     "average": 1.68,
     "min": 0.0,
     "max": 8.25,
     "n": 11,
-    "n_ho": 2572,
+    "n_ho": 2570,
     "n_hof": 33
    },
    {
@@ -1155,12 +1155,12 @@
     "config": "Set 5, 60 km/h",
     "set": 5,
     "speed": 60,
-    "propagon": 55.40435458786936,
+    "propagon": 55.525291828793776,
     "average": 53.256,
     "min": 39.788,
     "max": 73.05,
     "n": 11,
-    "n_ho": 2572,
+    "n_ho": 2570,
     "n_hof": 33
    },
    {
@@ -1173,7 +1173,7 @@
     "min": 0.0,
     "max": 0.00047189,
     "n": 13,
-    "n_ho": 2572,
+    "n_ho": 2570,
     "n_hof": 33
    },
    {
@@ -1186,7 +1186,7 @@
     "min": 0.0,
     "max": 0.000428905114467049,
     "n": 13,
-    "n_ho": 2572,
+    "n_ho": 2570,
     "n_hof": 33
    },
    {
@@ -1194,39 +1194,39 @@
     "config": "Set 1, 120 km/h",
     "set": 1,
     "speed": 120,
-    "propagon": 74.41441441441441,
+    "propagon": 74.23423423423424,
     "average": 64.26,
     "min": 32.2427440633245,
     "max": 86.0345,
     "n": 11,
-    "n_ho": 284,
-    "n_hof": 826
+    "n_ho": 286,
+    "n_hof": 824
    },
    {
     "metric": "HOF rate state 2 %",
     "config": "Set 1, 120 km/h",
     "set": 1,
     "speed": 120,
-    "propagon": 73.96396396396396,
+    "propagon": 73.6036036036036,
     "average": 57.158,
     "min": 21.7501815541031,
     "max": 85.1724,
     "n": 11,
-    "n_ho": 284,
-    "n_hof": 826
+    "n_ho": 286,
+    "n_hof": 824
    },
    {
     "metric": "HOF rate state 3 %",
     "config": "Set 1, 120 km/h",
     "set": 1,
     "speed": 120,
-    "propagon": 0.45045045045045046,
+    "propagon": 0.6306306306306306,
     "average": 7.2,
     "min": 0.0,
     "max": 53.1953522149601,
     "n": 11,
-    "n_ho": 284,
-    "n_hof": 826
+    "n_ho": 286,
+    "n_hof": 824
    },
    {
     "metric": "ping-pong rate %",
@@ -1238,8 +1238,8 @@
     "min": 0.0,
     "max": 15.9420289855072,
     "n": 11,
-    "n_ho": 284,
-    "n_hof": 826
+    "n_ho": 286,
+    "n_hof": 824
    },
    {
     "metric": "RLF/UE/s state 1",
@@ -1251,8 +1251,8 @@
     "min": 0.0,
     "max": 0.00338690476190476,
     "n": 13,
-    "n_ho": 284,
-    "n_hof": 826
+    "n_ho": 286,
+    "n_hof": 824
    },
    {
     "metric": "RLF/UE/s state 2",
@@ -1264,60 +1264,60 @@
     "min": 0.0,
     "max": 0.0417083333333333,
     "n": 13,
-    "n_ho": 284,
-    "n_hof": 826
+    "n_ho": 286,
+    "n_hof": 824
    },
    {
     "metric": "HOF rate overall %",
     "config": "Set 2, 120 km/h",
     "set": 2,
     "speed": 120,
-    "propagon": 66.19483763530391,
+    "propagon": 66.3582842724979,
     "average": 49.196,
     "min": 4.13589364844904,
     "max": 74.1414835164835,
     "n": 11,
-    "n_ho": 406,
-    "n_hof": 795
+    "n_ho": 400,
+    "n_hof": 789
    },
    {
     "metric": "HOF rate state 2 %",
     "config": "Set 2, 120 km/h",
     "set": 2,
     "speed": 120,
-    "propagon": 65.86178184845961,
+    "propagon": 66.27417998317914,
     "average": 48.127,
     "min": 4.13589364844904,
     "max": 74.1414835164835,
     "n": 11,
-    "n_ho": 406,
-    "n_hof": 795
+    "n_ho": 400,
+    "n_hof": 789
    },
    {
     "metric": "HOF rate state 3 %",
     "config": "Set 2, 120 km/h",
     "set": 2,
     "speed": 120,
-    "propagon": 0.33305578684429643,
+    "propagon": 0.08410428931875526,
     "average": 1.115,
     "min": 0.0,
     "max": 3.3606,
     "n": 11,
-    "n_ho": 406,
-    "n_hof": 795
+    "n_ho": 400,
+    "n_hof": 789
    },
    {
     "metric": "ping-pong rate %",
     "config": "Set 2, 120 km/h",
     "set": 2,
     "speed": 120,
-    "propagon": 2.70935960591133,
+    "propagon": 2.25,
     "average": 9.911,
     "min": 2.88617886178862,
     "max": 18.3128,
     "n": 11,
-    "n_ho": 406,
-    "n_hof": 795
+    "n_ho": 400,
+    "n_hof": 789
    },
    {
     "metric": "RLF/UE/s state 1",
@@ -1329,8 +1329,8 @@
     "min": 0.0,
     "max": 0.00297,
     "n": 13,
-    "n_ho": 406,
-    "n_hof": 795
+    "n_ho": 400,
+    "n_hof": 789
    },
    {
     "metric": "RLF/UE/s state 2",
@@ -1342,20 +1342,20 @@
     "min": 0.0,
     "max": 0.00575,
     "n": 13,
-    "n_ho": 406,
-    "n_hof": 795
+    "n_ho": 400,
+    "n_hof": 789
    },
    {
     "metric": "HOF rate overall %",
     "config": "Set 3, 120 km/h",
     "set": 3,
     "speed": 120,
-    "propagon": 38.208955223880594,
+    "propagon": 37.730287398673546,
     "average": 30.708,
     "min": 0.0825934338220112,
     "max": 53.0179445350734,
     "n": 11,
-    "n_ho": 828,
+    "n_ho": 845,
     "n_hof": 512
    },
    {
@@ -1363,12 +1363,12 @@
     "config": "Set 3, 120 km/h",
     "set": 3,
     "speed": 120,
-    "propagon": 37.985074626865675,
+    "propagon": 37.43551952837141,
     "average": 29.121,
     "min": 0.0619450753665084,
     "max": 48.6,
     "n": 11,
-    "n_ho": 828,
+    "n_ho": 845,
     "n_hof": 512
    },
    {
@@ -1376,12 +1376,12 @@
     "config": "Set 3, 120 km/h",
     "set": 3,
     "speed": 120,
-    "propagon": 0.22388059701492538,
+    "propagon": 0.2947678703021371,
     "average": 1.61,
     "min": 0.0,
     "max": 5.48123980424144,
     "n": 11,
-    "n_ho": 828,
+    "n_ho": 845,
     "n_hof": 512
    },
    {
@@ -1389,12 +1389,12 @@
     "config": "Set 3, 120 km/h",
     "set": 3,
     "speed": 120,
-    "propagon": 6.642512077294686,
+    "propagon": 6.863905325443787,
     "average": 16.802,
     "min": 9.469,
     "max": 28.1652892561983,
     "n": 11,
-    "n_ho": 828,
+    "n_ho": 845,
     "n_hof": 512
    },
    {
@@ -1407,7 +1407,7 @@
     "min": 0.0,
     "max": 0.0014,
     "n": 13,
-    "n_ho": 828,
+    "n_ho": 845,
     "n_hof": 512
    },
    {
@@ -1420,7 +1420,7 @@
     "min": 0.0,
     "max": 0.00075,
     "n": 13,
-    "n_ho": 828,
+    "n_ho": 845,
     "n_hof": 512
    },
    {
@@ -1428,52 +1428,52 @@
     "config": "Set 4, 120 km/h",
     "set": 4,
     "speed": 120,
-    "propagon": 15.748031496062993,
+    "propagon": 14.93421052631579,
     "average": 16.498,
     "min": 0.0,
     "max": 35.1303838265456,
     "n": 11,
-    "n_ho": 1284,
-    "n_hof": 240
+    "n_ho": 1293,
+    "n_hof": 227
    },
    {
     "metric": "HOF rate state 2 %",
     "config": "Set 4, 120 km/h",
     "set": 4,
     "speed": 120,
-    "propagon": 14.89501312335958,
+    "propagon": 14.210526315789474,
     "average": 13.749,
     "min": 0.0,
     "max": 30.0029299736302,
     "n": 11,
-    "n_ho": 1284,
-    "n_hof": 240
+    "n_ho": 1293,
+    "n_hof": 227
    },
    {
     "metric": "HOF rate state 3 %",
     "config": "Set 4, 120 km/h",
     "set": 4,
     "speed": 120,
-    "propagon": 0.8530183727034121,
+    "propagon": 0.7236842105263158,
     "average": 2.764,
     "min": 0.0,
     "max": 10.5169971671388,
     "n": 11,
-    "n_ho": 1284,
-    "n_hof": 240
+    "n_ho": 1293,
+    "n_hof": 227
    },
    {
     "metric": "ping-pong rate %",
     "config": "Set 4, 120 km/h",
     "set": 4,
     "speed": 120,
-    "propagon": 13.629283489096574,
+    "propagon": 13.534416086620263,
     "average": 24.724,
     "min": 14.96,
     "max": 43.7407,
     "n": 11,
-    "n_ho": 1284,
-    "n_hof": 240
+    "n_ho": 1293,
+    "n_hof": 227
    },
    {
     "metric": "RLF/UE/s state 1",
@@ -1485,8 +1485,8 @@
     "min": 0.0,
     "max": 0.0011,
     "n": 13,
-    "n_ho": 1284,
-    "n_hof": 240
+    "n_ho": 1293,
+    "n_hof": 227
    },
    {
     "metric": "RLF/UE/s state 2",
@@ -1498,60 +1498,60 @@
     "min": 0.0,
     "max": 0.00075,
     "n": 13,
-    "n_ho": 1284,
-    "n_hof": 240
+    "n_ho": 1293,
+    "n_hof": 227
    },
    {
     "metric": "HOF rate overall %",
     "config": "Set 5, 120 km/h",
     "set": 5,
     "speed": 120,
-    "propagon": 4.042847270214236,
+    "propagon": 3.9510489510489513,
     "average": 8.219,
     "min": 0.0431098804529854,
     "max": 19.9095809424448,
     "n": 11,
-    "n_ho": 2777,
-    "n_hof": 117
+    "n_ho": 2747,
+    "n_hof": 113
    },
    {
     "metric": "HOF rate state 2 %",
     "config": "Set 5, 120 km/h",
     "set": 5,
     "speed": 120,
-    "propagon": 1.8313752591568764,
+    "propagon": 1.6783216783216783,
     "average": 4.863,
     "min": 0.0,
     "max": 12.5195618153365,
     "n": 11,
-    "n_ho": 2777,
-    "n_hof": 117
+    "n_ho": 2747,
+    "n_hof": 113
    },
    {
     "metric": "HOF rate state 3 %",
     "config": "Set 5, 120 km/h",
     "set": 5,
     "speed": 120,
-    "propagon": 2.21147201105736,
+    "propagon": 2.272727272727273,
     "average": 3.37,
     "min": 0.0,
     "max": 8.1,
     "n": 11,
-    "n_ho": 2777,
-    "n_hof": 117
+    "n_ho": 2747,
+    "n_hof": 113
    },
    {
     "metric": "ping-pong rate %",
     "config": "Set 5, 120 km/h",
     "set": 5,
     "speed": 120,
-    "propagon": 40.40331292761973,
+    "propagon": 39.89807062249727,
     "average": 45.651,
     "min": 28.34,
     "max": 65.22,
     "n": 11,
-    "n_ho": 2777,
-    "n_hof": 117
+    "n_ho": 2747,
+    "n_hof": 113
    },
    {
     "metric": "RLF/UE/s state 1",
@@ -1563,8 +1563,8 @@
     "min": 0.0,
     "max": 0.00066843,
     "n": 13,
-    "n_ho": 2777,
-    "n_hof": 117
+    "n_ho": 2747,
+    "n_hof": 113
    },
    {
     "metric": "RLF/UE/s state 2",
@@ -1576,8 +1576,8 @@
     "min": 0.0,
     "max": 0.00025,
     "n": 13,
-    "n_ho": 2777,
-    "n_hof": 117
+    "n_ho": 2747,
+    "n_hof": 113
    }
   ]
  },
@@ -1588,25 +1588,25 @@
     "metric": "HOF rate %",
     "config": "macro-pico",
     "type": "macro-pico",
-    "propagon": 2.6666666666666665,
+    "propagon": 0.6896551724137931,
     "average": 4.675501,
     "min": 0.27359781121751,
     "max": 12.362637362637363,
     "n": 16,
-    "n_ho": 146,
-    "n_hof": 4
+    "n_ho": 144,
+    "n_hof": 1
    },
    {
     "metric": "HOF rate state 2 %",
     "config": "macro-pico",
     "type": "macro-pico",
-    "propagon": 2.6666666666666665,
+    "propagon": 0.6896551724137931,
     "average": 3.718587,
     "min": 0.27359781121751,
     "max": 11.8387909319899,
     "n": 16,
-    "n_ho": 146,
-    "n_hof": 4
+    "n_ho": 144,
+    "n_hof": 1
    },
    {
     "metric": "HOF rate state 3 %",
@@ -1617,32 +1617,32 @@
     "min": 0.0,
     "max": 10.073260073260073,
     "n": 16,
-    "n_ho": 146,
-    "n_hof": 4
+    "n_ho": 144,
+    "n_hof": 1
    },
    {
     "metric": "HO/UE/s",
     "config": "macro-pico",
     "type": "macro-pico",
-    "propagon": 0.020277777777777777,
+    "propagon": 0.02,
     "average": 0.013475,
     "min": 0.00463158,
     "max": 0.033473684210526315,
     "n": 16,
-    "n_ho": 146,
-    "n_hof": 4
+    "n_ho": 144,
+    "n_hof": 1
    },
    {
     "metric": "HOF/UE/s",
     "config": "macro-pico",
     "type": "macro-pico",
-    "propagon": 0.0005555555555555556,
+    "propagon": 0.0001388888888888889,
     "average": 0.000735,
     "min": 2.49672482312764e-05,
     "max": 0.004736842105263157,
     "n": 16,
-    "n_ho": 146,
-    "n_hof": 4
+    "n_ho": 144,
+    "n_hof": 1
    },
    {
     "metric": "HOF rate %",
@@ -1708,24 +1708,24 @@
     "metric": "HOF rate %",
     "config": "macro-macro",
     "type": "macro-macro",
-    "propagon": 1.7543859649122806,
+    "propagon": 1.7341040462427746,
     "average": 3.461802,
     "min": 0.96002,
     "max": 12.2194806720714,
     "n": 16,
-    "n_ho": 504,
+    "n_ho": 510,
     "n_hof": 9
    },
    {
     "metric": "HOF rate state 2 %",
     "config": "macro-macro",
     "type": "macro-macro",
-    "propagon": 1.7543859649122806,
+    "propagon": 1.7341040462427746,
     "average": 2.681814,
     "min": 0.5596294866846777,
     "max": 6.51399,
     "n": 16,
-    "n_ho": 504,
+    "n_ho": 510,
     "n_hof": 9
    },
    {
@@ -1737,19 +1737,19 @@
     "min": 0.0,
     "max": 8.87087298789801,
     "n": 16,
-    "n_ho": 504,
+    "n_ho": 510,
     "n_hof": 9
    },
    {
     "metric": "HO/UE/s",
     "config": "macro-macro",
     "type": "macro-macro",
-    "propagon": 0.07,
+    "propagon": 0.07083333333333333,
     "average": 0.072154,
     "min": 0.0242,
     "max": 0.17392982456140352,
     "n": 16,
-    "n_ho": 504,
+    "n_ho": 510,
     "n_hof": 9
    },
    {
@@ -1761,7 +1761,7 @@
     "min": 0.000640813,
     "max": 0.00980153650959727,
     "n": 16,
-    "n_ho": 504,
+    "n_ho": 510,
     "n_hof": 9
    },
    {
@@ -1828,25 +1828,25 @@
     "metric": "HOF rate %",
     "config": "overall",
     "type": "overall",
-    "propagon": 2.595797280593325,
+    "propagon": 2.2222222222222223,
     "average": 4.629233,
     "min": 1.13247300500395,
     "max": 12.4412441244124,
     "n": 16,
-    "n_ho": 788,
-    "n_hof": 21
+    "n_ho": 792,
+    "n_hof": 18
    },
    {
     "metric": "HOF rate state 2 %",
     "config": "overall",
     "type": "overall",
-    "propagon": 2.595797280593325,
+    "propagon": 2.2222222222222223,
     "average": 3.747914,
     "min": 1.12369414450004,
     "max": 7.94643,
     "n": 16,
-    "n_ho": 788,
-    "n_hof": 21
+    "n_ho": 792,
+    "n_hof": 18
    },
    {
     "metric": "HOF rate state 3 %",
@@ -1857,80 +1857,80 @@
     "min": 0.0,
     "max": 8.65086508650865,
     "n": 16,
-    "n_ho": 788,
-    "n_hof": 21
+    "n_ho": 792,
+    "n_hof": 18
    },
    {
     "metric": "HO/UE/s",
     "config": "overall",
     "type": "overall",
-    "propagon": 0.10944444444444444,
+    "propagon": 0.11,
     "average": 0.098603,
     "min": 0.042971,
     "max": 0.2391578947368421,
     "n": 16,
-    "n_ho": 788,
-    "n_hof": 21
+    "n_ho": 792,
+    "n_hof": 18
    },
    {
     "metric": "HOF/UE/s",
     "config": "overall",
     "type": "overall",
-    "propagon": 0.002916666666666667,
+    "propagon": 0.0025,
     "average": 0.004617,
     "min": 0.00102923976608187,
     "max": 0.016385964912280702,
     "n": 16,
-    "n_ho": 788,
-    "n_hof": 21
+    "n_ho": 792,
+    "n_hof": 18
    },
    {
     "metric": "short ToS rate %",
     "config": "overall",
     "type": "overall",
-    "propagon": 21.446700507614214,
+    "propagon": 22.474747474747474,
     "average": 16.851251,
     "min": 1.60039,
     "max": 48.151408450704224,
     "n": 16,
-    "n_ho": 788,
-    "n_hof": 21
+    "n_ho": 792,
+    "n_hof": 18
    },
    {
     "metric": "short ToS/UE/s",
     "config": "overall",
     "type": "overall",
-    "propagon": 0.02347222222222222,
+    "propagon": 0.024722222222222222,
     "average": 0.016113,
     "min": 0.0005208333333333333,
     "max": 0.11515789473684211,
     "n": 16,
-    "n_ho": 788,
-    "n_hof": 21
+    "n_ho": 792,
+    "n_hof": 18
    },
    {
     "metric": "RLF/UE/s",
     "config": "overall",
     "type": "overall",
-    "propagon": 0.0011111111111111111,
+    "propagon": 0.0015277777777777779,
     "average": 0.003477,
     "min": 0.000706841575211341,
     "max": 0.0151929824561404,
     "n": 16,
-    "n_ho": 788,
-    "n_hof": 21
+    "n_ho": 792,
+    "n_hof": 18
    },
    {
     "metric": "RLF/UE/s state 2 HOF",
     "config": "overall",
     "type": "overall",
-    "propagon": 0.0011111111111111111,
+    "propagon": 0.0015277777777777779,
     "average": 0.00346,
     "min": 0.000687992466539039,
     "max": 0.0151929824561404,
     "n": 16,
-    "n_ho": 788,
-    "n_hof": 21
+    "n_ho": 792,
+    "n_hof": 18
    }
   ]
  },
@@ -1941,48 +1941,48 @@
     "metric": "HOF rate %",
     "config": "macro-macro",
     "type": "macro-macro",
-    "propagon": 1.6467065868263473,
+    "propagon": 1.6152716593245227,
     "average": 2.446505,
     "min": 0.0549396,
     "max": 8.47,
     "n": 16,
-    "n_ho": 657,
+    "n_ho": 670,
     "n_hof": 11
    },
    {
     "metric": "HOF rate state 2 %",
     "config": "macro-macro",
     "type": "macro-macro",
-    "propagon": 1.4970059880239521,
+    "propagon": 1.6152716593245227,
     "average": 2.048109,
     "min": 0.0549396,
     "max": 6.76655,
     "n": 16,
-    "n_ho": 657,
+    "n_ho": 670,
     "n_hof": 11
    },
    {
     "metric": "HOF rate state 3 %",
     "config": "macro-macro",
     "type": "macro-macro",
-    "propagon": 0.1497005988023952,
+    "propagon": 0.0,
     "average": 0.507133,
     "min": 0.0,
     "max": 6.39,
     "n": 16,
-    "n_ho": 657,
+    "n_ho": 670,
     "n_hof": 11
    },
    {
     "metric": "HO/UE/s",
     "config": "macro-macro",
     "type": "macro-macro",
-    "propagon": 0.09125,
+    "propagon": 0.09305555555555556,
     "average": 0.087906,
     "min": 0.028081,
     "max": 0.2111578947368421,
     "n": 16,
-    "n_ho": 657,
+    "n_ho": 670,
     "n_hof": 11
    },
    {
@@ -1994,55 +1994,55 @@
     "min": 3.46985e-05,
     "max": 0.00768551211098787,
     "n": 16,
-    "n_ho": 657,
+    "n_ho": 670,
     "n_hof": 11
    },
    {
     "metric": "short ToS rate %",
     "config": "overall",
     "type": "overall",
-    "propagon": 18.264840182648403,
+    "propagon": 20.597014925373134,
     "average": 14.221092,
     "min": 1.4367816091954022,
     "max": 47.65702891326022,
     "n": 16,
-    "n_ho": 657,
+    "n_ho": 670,
     "n_hof": 11
    },
    {
     "metric": "short ToS/UE/s",
     "config": "overall",
     "type": "overall",
-    "propagon": 0.016666666666666666,
+    "propagon": 0.019166666666666665,
     "average": 0.013471,
     "min": 0.0003125,
     "max": 0.10063157894736842,
     "n": 16,
-    "n_ho": 657,
+    "n_ho": 670,
     "n_hof": 11
    },
    {
     "metric": "RLF/UE/s",
     "config": "overall",
     "type": "overall",
-    "propagon": 0.0008333333333333334,
+    "propagon": 0.0006944444444444445,
     "average": 0.001236,
     "min": 4.41617e-05,
     "max": 0.00487719,
     "n": 16,
-    "n_ho": 657,
+    "n_ho": 670,
     "n_hof": 11
    },
    {
     "metric": "RLF/UE/s state 2 HOF",
     "config": "overall",
     "type": "overall",
-    "propagon": 0.0008333333333333334,
+    "propagon": 0.0006944444444444445,
     "average": 0.001223,
     "min": 3.46985e-05,
     "max": 0.00487719,
     "n": 16,
-    "n_ho": 657,
+    "n_ho": 670,
     "n_hof": 11
    }
   ]
@@ -2053,15 +2053,15 @@
    "hysteresis_db": null,
    "name": "NR, A3 3 dB / 160 ms",
    "ue_time_s": 1800.0,
-   "ho": 176,
-   "hof": 170,
-   "hof_rate": 49.133,
-   "hof_rate_state2": 38.439,
-   "hof_rate_state3": 10.694,
-   "pingpong_rate": 3.977,
-   "rlf_per_ue_s": 0.03611111111111111,
-   "ho_per_ue_s": 0.09777777777777778,
-   "short_tos_rate": 6.818
+   "ho": 175,
+   "hof": 171,
+   "hof_rate": 49.422,
+   "hof_rate_state2": 38.15,
+   "hof_rate_state3": 11.272,
+   "pingpong_rate": 4.0,
+   "rlf_per_ue_s": 0.035555555555555556,
+   "ho_per_ue_s": 0.09722222222222222,
+   "short_tos_rate": 6.286
   },
   {
    "beams": true,
@@ -2090,16 +2090,16 @@
    "hysteresis_db": 3.0,
    "name": "NR, A3 3 dB / 160 ms",
    "ue_time_s": 1800.0,
-   "ho": 259,
+   "ho": 260,
    "hof": 81,
-   "hof_rate": 23.824,
-   "hof_rate_state2": 18.529,
-   "hof_rate_state3": 5.294,
-   "pingpong_rate": 7.722,
+   "hof_rate": 23.754,
+   "hof_rate_state2": 18.475,
+   "hof_rate_state3": 5.279,
+   "pingpong_rate": 7.692,
    "rlf_per_ue_s": 0.026111111111111113,
-   "ho_per_ue_s": 0.1438888888888889,
-   "short_tos_rate": 13.9,
-   "beam_switch_per_ue_s": 0.9755555555555555,
+   "ho_per_ue_s": 0.14444444444444443,
+   "short_tos_rate": 14.231,
+   "beam_switch_per_ue_s": 0.975,
    "beam_failure_per_ue_s": 0.07833333333333334,
    "bfr_success_rate": 60.993,
    "rlf_reasons": {
@@ -2112,15 +2112,15 @@
    "hysteresis_db": 6.0,
    "name": "NR, A3 3 dB / 160 ms",
    "ue_time_s": 1800.0,
-   "ho": 259,
+   "ho": 260,
    "hof": 82,
-   "hof_rate": 24.047,
-   "hof_rate_state2": 18.768,
-   "hof_rate_state3": 5.279,
-   "pingpong_rate": 7.722,
+   "hof_rate": 23.977,
+   "hof_rate_state2": 18.713,
+   "hof_rate_state3": 5.263,
+   "pingpong_rate": 7.692,
    "rlf_per_ue_s": 0.026111111111111113,
-   "ho_per_ue_s": 0.1438888888888889,
-   "short_tos_rate": 13.514,
+   "ho_per_ue_s": 0.14444444444444443,
+   "short_tos_rate": 13.846,
    "beam_switch_per_ue_s": 0.29555555555555557,
    "beam_failure_per_ue_s": 0.08,
    "bfr_success_rate": 61.806,

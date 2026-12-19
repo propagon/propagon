@@ -83,4 +83,4 @@ from .mobility import (Beams, Calibration36839, Handover, HetNet36814, Hotspot, 
                        MobilitySimulation, NetworkPropagation, Path, RadioLinkMonitoring, TapFading,
                        WrapAround, calibrate_36839, network_36839, reference_36839)
 
-__version__ = "1.1.0"
+__version__ = "1.1.1"

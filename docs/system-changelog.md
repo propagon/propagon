@@ -3,6 +3,21 @@
 Propagon System has its own version line; it ships inside the `propagon` package
 (`propagon.system.__version__`).
 
+## System 1.1.1 - Mobility results identical on every platform
+- `MobilitySimulation` ranks the cells it tracks for every user by RSRP rounded to 1e-4 dB with a
+  stable sort. Co-sited sectors often tie exactly (both back lobes at the maximum attenuation), and
+  NumPy's default sort orders ties differently on different CPUs, while different BLAS builds
+  change the last bits of the coupling. Either changed the tracked cells and so every fading draw
+  after them, so macOS (Accelerate) and Linux (OpenBLAS) gave different results for the same seed
+  (the CI test of common random numbers saw no handover on macOS). New test
+  `test_results_identical_across_platforms` perturbs the coupling in its last bits.
+- The TR 36.839 report (`docs/system-mobility.json`, tables in `docs/system.md`) is rerun: the
+  draws differ, the conclusions do not. Still 117 of 120 hotspot values in the company range
+  (the same three 120 km/h ping-pong rates below the lowest company), all 26 defined large-area
+  values and all 9 macro-only values; large-area handover failures 2.2 % (was 2.6 %; companies
+  4.6 % on average); NR without beams 49.4 % (was 49.1 %), with beams unchanged.
+- `LinkAbstraction.bler`: `n_re` counts the data REs of all layers (the docstring said per layer).
+
 ## System 1.1.0 - Mobility (System 2.0, module 1)
 - `propagon.system.mobility`: users moving through a network with handover, radio link failure
   and NR beam management. `MobilitySimulation(net, handover, mobility, propagation, ...)` runs one
@@ -24,8 +39,8 @@ Propagon System has its own version line; it ships inside the `propagon` package
   (hotspot: 5 parameter sets x 4 speeds; large area with 57 picos and macro only) against every
   company result of the RAN2 workbooks R2-116122 and R2-121706 (`propagon/data/mobility_36839.json`
   from `tools/extract_36839_calibration.py`; `reference_36839`, `network_36839`,
-  `Handover.set_36839`). 117 of 120 hotspot values and all 38 large-area values lie within the
-  company range.
+  `Handover.set_36839`). 117 of 120 hotspot values and all 35 defined large-area values lie within
+  the company range.
 - Tests `tests/test_system_mobility.py`, example `examples/system/06_mobility.py` (report
   `docs/system-mobility.json`).
 
