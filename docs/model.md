@@ -879,7 +879,8 @@ points, reflection points, the ITU-R P.2040 Fresnel coefficients (eq. 31-32) wit
 permittivity eps_r - j sigma / (2 pi f eps0), the polarization matrices, the lambda / (4 pi L)
 spreading, the array phases and the OFDM response. The result is a differentiable function of the
 transmitter and receiver positions, of eps_r and sigma per material, of the element positions and
-of the bearing and downtilt of a TR 38.901 Table 7.3-1 element. `check()` compares it with the ray
+of the bearing and downtilt of a TR 38.901 Table 7.3-1 element; each path carries its carrier
+phase exp(-j 2 pi fc tau), as in `Paths.to_channel`. `check()` compares it with the ray
 tracer (relative gain error about 1e-16; the downtilted element ignores the polarization tilt, a
 difference of about 2 % at 10 deg).
 
@@ -894,8 +895,11 @@ Inverse problems:
   c / bandwidth, so an optional grid search (`search_radius`, `search_step`) scores candidates
   with profiles smoothed over `search_step` metres, the descent then runs from the `n_starts` best
   candidates with the smoothing narrowed to zero over the retrace blocks, and the run with the
-  lowest final loss wins. In the 3 x 3 city grid at 28 GHz with 400 MHz, starts 6-8 m away end
-  within 3 cm (example 28, about 15 s on a CPU).
+  lowest final loss wins. By default (`coherent="never"`) the model profile adds the paths in
+  power: the coherent profile swings with the carrier phase of paths that share a delay tap (here
+  the direct path and its ground reflection), which puts local minima a centimetre apart. In the
+  3 x 3 city grid at 28 GHz with 400 MHz, starts 6-8 m away all end 16 cm from the true position
+  (the bias of the power sum where paths overlap; example 28, about 15 s on a CPU).
 * `calibrate_materials` fits log eps_r and log sigma of the named materials by the mean squared
   error of the frequency responses at known positions; with four positions it recovers a changed
   concrete exactly in 300 Adam steps (about 1 s).

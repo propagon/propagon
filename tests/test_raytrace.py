@@ -141,6 +141,9 @@ def test_paths_in_a_street_and_channel():
     assert np.sum(np.abs(ch.coeff) ** 2) == pytest.approx(p.path_gain()[0].sum(), rel=1e-6)
     H = ch.frequency_response(20e6, 64)
     assert 64 in H.shape
+    # coefficients carry the carrier phase: the narrowband sum is the coherent gain
+    g_coh = 10 * np.log10(np.abs(ch.coeff[0, 0, 0].sum()) ** 2)
+    assert g_coh == pytest.approx(p.gain_db(coherent=True)[0], abs=1e-6)
     cov = rt.coverage(tx, np.linspace(lo[0] - 10, hi[0] + 10, 12), np.linspace(lo[1] - 10, hi[1] + 10, 12), fc=fc)
     assert cov["gain_db"].shape == (12, 12) and np.isnan(cov["gain_db"]).any()
     assert np.nanmax(cov["gain_db"]) < 0

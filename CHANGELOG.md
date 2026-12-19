@@ -7,9 +7,15 @@
   sector bearing and downtilt. Matches the ray tracer to about 1e-16 and passes
   `torch.autograd.gradcheck`.
 - `locate`: receiver position from a measured channel (delay-profile loss, grid search, smoothed
-  coarse-to-fine descent from several starts). `calibrate_materials`: eps_r and sigma from
-  measured channels. Helpers `fresnel`, `permittivity`, `element_3gpp`, `delay_profile`.
+  coarse-to-fine descent from several starts; about 16 cm from 6-8 m starts in the test city).
+  `calibrate_materials`: eps_r and sigma from measured channels. Helpers `fresnel`,
+  `permittivity`, `element_3gpp`, `delay_profile`.
 - Example 28.
+- Fix: `Paths.to_channel` (ray tracer, hybrid model) left out the carrier phase exp(-j 2 pi fc
+  tau) of each path, so paths in the same delay tap added without interfering and narrowband
+  fading of ray-traced channels was missing. The coefficients now carry it; their narrowband
+  sum equals `Paths.gain_db(coherent=True)`. Path powers, delay spreads and coverage maps (power
+  sums) are unchanged.
 
 ## 2.1.1 - Calibration angle spreads per TR 25.996, release version check
 - `run_calibration` computes ASD/ASA/ZSD/ZSA with the TR 25.996 Annex A angle spread, as

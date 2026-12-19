@@ -237,7 +237,7 @@ class DiffChannel:
     # ------------------------------------------------------------------ #
     def frequency_response(self, freqs, tx=None, rx=None, eps_r=None, sigma=None, tx_array=None,
                            rx_array=None, tx_pattern=None, tx_pol=(1.0, 0.0), rx_pol=(1.0, 0.0),
-                           excess_delay: bool = False):
+                           excess_delay: bool = False, per_path: bool = False):
         """OFDM channel ``H`` (N_rx, F, n_rx_elements, n_tx_elements), complex torch.
 
         ``freqs``: baseband frequencies (Hz) relative to ``fc``. ``tx_array`` /
@@ -246,7 +246,9 @@ class DiffChannel:
         (isotropic) or ``(bearing_deg, downtilt_deg)`` for the TR 38.901
         sector element (tensors to learn them). ``tx_pol`` / ``rx_pol``: field
         weights on (theta, phi), default vertical. ``excess_delay`` removes
-        the earliest delay of each receiver."""
+        the earliest delay of each receiver. ``per_path=True`` returns the
+        response of every path (P, F, Er, Et) and the receiver index of each
+        path instead of their sum."""
         torch = _torch()
         p = self.paths(tx, rx, eps_r, sigma)
         f = torch.as_tensor(np.asarray(freqs, float) if not torch.is_tensor(freqs) else freqs,
@@ -267,8 +269,11 @@ class DiffChannel:
             tmin = torch.full((N,), float("inf"), dtype=self.dtype, device=self.device)
             tmin = tmin.scatter_reduce(0, p["rx"], tau, reduce="amin")
             tau = tau - tmin[p["rx"]]
+        g = g * torch.exp(-2j * math.pi * self.fc * p["delay"].to(self.cdtype))   # carrier phase
         e = torch.exp(-2j * math.pi * f[None, :].to(self.cdtype) * tau[:, None].to(self.cdtype))   # (P, F)
         term = g[:, None, None, None] * e[:, :, None, None] * ph_r[:, None, :, None] * ph_t[:, None, None, :]
+        if per_path:
+            return term, p["rx"]
         H = torch.zeros((N,) + term.shape[1:], dtype=self.cdtype, device=self.device)
         return H.index_add(0, p["rx"], term)
 
@@ -324,7 +329,8 @@ def _adam(params, loss_fn, steps, lr):
 
 def locate(rt: RayTracer, tx, H_meas, freqs, fc: float, rx0, steps: int = 200, lr: float = 0.1,
            retrace_every: int = 50, z_fixed: bool = True, tx_array=None, rx_array=None,
-           search_radius: float = 0.0, search_step: float = 1.0, n_starts: int = 3) -> dict:
+           search_radius: float = 0.0, search_step: float = 1.0, n_starts: int = 3,
+           coherent: str = "never") -> dict:
     """Find a receiver position from its measured frequency response by
     gradient descent through :class:`DiffChannel`.
 
@@ -334,8 +340,15 @@ def locate(rt: RayTracer, tx, H_meas, freqs, fc: float, rx0, steps: int = 200, l
     be within a few multiples of that, or give ``search_radius`` (m) for a
     grid search (spacing ``search_step``) around ``rx0`` before the descent.
     The descent then runs from the ``n_starts`` best grid points and keeps
-    the one with the lowest final (unsmoothed) loss. Returns the found position, the loss history and the track of the
-    estimate."""
+    the one with the lowest final (unsmoothed) loss.
+
+    ``coherent``: how the model's delay profile is formed. ``"never"``
+    (default) adds the paths' profiles in power, so the loss does not swing
+    with the carrier phase of paths that share a delay tap (it moves on the
+    centimetre scale and traps the descent); the price is a small bias where
+    paths overlap. ``"always"`` uses the coherent sum throughout,
+    ``"final"`` only in the last block. Returns the found position, the
+    loss history, the track of the estimate and the final loss."""
     torch = _torch()
     rx0 = np.asarray(rx0, float)
     dc = DiffChannel(rt, tx, rx0[None], fc)
@@ -358,11 +371,17 @@ def locate(rt: RayTracer, tx, H_meas, freqs, fc: float, rx0, steps: int = 200, l
             kern[width_m] = torch.fft.fft(torch.as_tensor(g / g.sum(), dtype=dc.dtype))
         return torch.fft.ifft(torch.fft.fft(x) * kern[width_m]).real
 
-    state = dict(width=0.0)
+    if coherent not in ("always", "final", "never"):
+        raise ValueError("coherent must be 'always', 'final' or 'never'")
+    state = dict(width=0.0, coh=coherent == "always")
 
     def pdp_loss(r):
-        H = dc.frequency_response(freqs, rx=r, tx_array=tx_array, rx_array=rx_array)
-        pdp = delay_profile(H)[0]
+        if state.get("coh", True):
+            H = dc.frequency_response(freqs, rx=r, tx_array=tx_array, rx_array=rx_array)
+            pdp = delay_profile(H)[0]
+        else:
+            Hp, _ = dc.frequency_response(freqs, rx=r, tx_array=tx_array, rx_array=rx_array, per_path=True)
+            pdp = delay_profile(Hp, n_fft=4 * Hp.shape[1]).sum(0) if Hp.shape[0] else torch.zeros(4 * len(fr), dtype=dc.dtype)
         if not bool(pdp.sum() > 0):
             return None
         pdp = smooth(pdp / pdp.sum(), state["width"])
@@ -410,6 +429,7 @@ def locate(rt: RayTracer, tx, H_meas, freqs, fc: float, rx0, steps: int = 200, l
         for b, s in enumerate(blocks):
             n = min(int(retrace_every), int(steps) - s)
             state["width"] = widths[min(len(widths) - 1, b * len(widths) // max(len(blocks), 1))]
+            state["coh"] = coherent == "always" or (coherent == "final" and b == len(blocks) - 1)
             hist += _adam(params, loss_fn, n, lr)
             dc.rx = torch.cat([xy, z]).detach()[None].clone()
             dc.retrace()
@@ -417,6 +437,7 @@ def locate(rt: RayTracer, tx, H_meas, freqs, fc: float, rx0, steps: int = 200, l
                 break
         pos = torch.cat([xy, z]).detach().cpu().numpy()
         state["width"] = 0.0
+        state["coh"] = coherent != "never"
         with torch.no_grad():
             final = pdp_loss(dc.rx) if dc.n_paths else None
         final = float(final) if final is not None else np.inf

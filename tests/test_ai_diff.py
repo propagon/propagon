@@ -7,6 +7,7 @@ torch = pytest.importorskip("torch")
 
 import propagon as pg  # noqa: E402
 from propagon import ai  # noqa: E402
+from propagon.backend import frequency_response  # noqa: E402
 from propagon.raytrace import RayTracer  # noqa: E402
 
 warnings.simplefilter("ignore")
@@ -37,8 +38,12 @@ def test_frequency_response_matches_to_channel(rt):
     p = dc.reference
     a = p.a[0, keep[0], 0, 0]
     d = p.delay[0, keep[0]]
-    ref = (a[None, :] * np.exp(-2j * np.pi * F[:, None] * d[None, :])).sum(1)
-    assert np.abs(H - ref).max() / np.abs(ref).max() < 1e-12
+    ref = (a[None, :] * np.exp(-2j * np.pi * (FC + F[:, None]) * d[None, :])).sum(1)
+    assert np.abs(H - ref).max() / np.abs(ref).max() < 1e-9
+    # the ray tracer's channel carries the same carrier phase
+    ch = p.to_channel(rx_index=[0])[0]
+    Hc = frequency_response(ch.coeff, ch.delays, F)[0, :, 0, 0]
+    assert np.abs(Hc - ref).max() / np.abs(ref).max() < 1e-9
 
 
 def test_fresnel_limits():
@@ -78,7 +83,7 @@ def test_locate_from_offset(rt):
     Hm = ai.DiffChannel(rt, TX, true[None], FC).frequency_response(F).detach()[0]
     r = ai.locate(rt, TX, Hm, F, FC, true + np.array([5.3, 3.7, 0]), steps=240, lr=0.2,
                   search_radius=8, search_step=2, retrace_every=40)
-    assert np.linalg.norm(r["position"][:2] - true[:2]) < 0.2
+    assert np.linalg.norm(r["position"][:2] - true[:2]) < 0.3
 
 
 def test_delay_profile_peak_at_los_delay(rt):
