@@ -1,0 +1,353 @@
+{
+ "source": "3GPP TR 38.843 V19.0.0 clause 6.3 and the BM-Case1 / BM-Case2 evaluation workbooks (Tx beam, basic)",
+ "setup": {
+  "set_a": 32,
+  "scenario": "UMa, TR 38.843 Table 6.3.1-1",
+  "quantize_db": 1.0,
+  "model": "MLP 2 x 256, Adam, cross-entropy",
+  "quick": false
+ },
+ "results": [
+  {
+   "case": "BM-Case1",
+   "set_a": 32,
+   "set_b": 8,
+   "ai": {
+    "top1": 75.46,
+    "top2/1": 89.64,
+    "rsrp_diff_db": 1.166
+   },
+   "nonai": {
+    "top1": 41.78,
+    "top2/1": 42.06,
+    "rsrp_diff_db": 3.534
+   },
+   "rs_overhead_reduction": 0.75,
+   "n_train": 20000,
+   "n_test": 5000,
+   "n_params": 76576,
+   "config": {
+    "set_b": [
+     0,
+     2,
+     4,
+     6,
+     16,
+     18,
+     20,
+     22
+    ],
+    "quantize_db": 1.0,
+    "error_db": 0.0,
+    "hidden": [
+     256,
+     256
+    ],
+    "epochs": 30,
+    "seed": 1
+   },
+   "compare": [
+    {
+     "kpi": "Top-1 (%)",
+     "value": 75.46000000000001,
+     "min": 46.4,
+     "median": 79.5,
+     "max": 96.9,
+     "n": 75,
+     "within": true
+    },
+    {
+     "kpi": "Top-2/1 (%)",
+     "value": 89.64,
+     "min": 70.72,
+     "median": 94.8,
+     "max": 99.6,
+     "n": 61,
+     "within": true
+    },
+    {
+     "kpi": "L1-RSRP diff (dB)",
+     "value": 1.1660750770568848,
+     "min": 0.064,
+     "median": 0.41500000000000004,
+     "max": 3.007,
+     "n": 20,
+     "within": true
+    },
+    {
+     "kpi": "non-AI Top-1 (%)",
+     "value": 41.78,
+     "min": 22.7,
+     "median": 24.8,
+     "max": 37.9,
+     "n": 57,
+     "within": false
+    }
+   ]
+  },
+  {
+   "case": "BM-Case1",
+   "set_a": 32,
+   "set_b": 4,
+   "ai": {
+    "top1": 54.48,
+    "top2/1": 74.18,
+    "rsrp_diff_db": 4.622
+   },
+   "nonai": {
+    "top1": 24.18,
+    "top2/1": 24.28,
+    "rsrp_diff_db": 7.806
+   },
+   "rs_overhead_reduction": 0.875,
+   "n_train": 20000,
+   "n_test": 5000,
+   "n_params": 75552,
+   "config": {
+    "set_b": [
+     1,
+     5,
+     17,
+     21
+    ],
+    "quantize_db": 1.0,
+    "error_db": 0.0,
+    "hidden": [
+     256,
+     256
+    ],
+    "epochs": 30,
+    "seed": 1
+   },
+   "compare": [
+    {
+     "kpi": "Top-1 (%)",
+     "value": 54.48,
+     "min": 33.1,
+     "median": 60.45,
+     "max": 76.4,
+     "n": 58,
+     "within": true
+    },
+    {
+     "kpi": "Top-2/1 (%)",
+     "value": 74.18,
+     "min": 50.3,
+     "median": 79.95,
+     "max": 88.8,
+     "n": 56,
+     "within": true
+    },
+    {
+     "kpi": "L1-RSRP diff (dB)",
+     "value": 4.6220259208679195,
+     "min": 0.493,
+     "median": 2.62,
+     "max": 4.37,
+     "n": 8,
+     "within": false
+    },
+    {
+     "kpi": "non-AI Top-1 (%)",
+     "value": 24.18,
+     "min": 10.58,
+     "median": 17.7,
+     "max": 34.92,
+     "n": 52,
+     "within": true
+    }
+   ]
+  },
+  {
+   "case": "BM-Case2",
+   "set_a": 32,
+   "set_b": 32,
+   "ai": {
+    "top1": 79.425,
+    "top2/1": 93.675,
+    "rsrp_diff_db": 0.34
+   },
+   "nonai": {
+    "top1": 80.25,
+    "top2/1": 93.25,
+    "rsrp_diff_db": 0.328
+   },
+   "rs_overhead_reduction": 0.0,
+   "n_train": 16000,
+   "n_test": 4000,
+   "n_params": 107296,
+   "config": {
+    "set_b": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26,
+     27,
+     28,
+     29,
+     30,
+     31
+    ],
+    "instances": 4,
+    "horizon": 1,
+    "period_ms": 80.0,
+    "prediction_ms": 80.0,
+    "speed_kmh": 30.0,
+    "quantize_db": 1.0,
+    "error_db": 0.0,
+    "hidden": [
+     256,
+     256
+    ],
+    "epochs": 30,
+    "seed": 1
+   },
+   "compare": [
+    {
+     "kpi": "Top-1 (%)",
+     "value": 79.425,
+     "min": 47.2,
+     "median": 72.3,
+     "max": 96.6,
+     "n": 83,
+     "within": true
+    },
+    {
+     "kpi": "Top-2/1 (%)",
+     "value": 93.675,
+     "min": 56.9,
+     "median": 81.1,
+     "max": 99.55,
+     "n": 65,
+     "within": true
+    },
+    {
+     "kpi": "L1-RSRP diff (dB)",
+     "value": 0.33986406803131103,
+     "min": 0.21,
+     "median": 0.47,
+     "max": 2.4,
+     "n": 75,
+     "within": true
+    },
+    {
+     "kpi": "non-AI Top-1 (%)",
+     "value": 80.25,
+     "min": 32.8,
+     "median": 63.61,
+     "max": 98.75,
+     "n": 83,
+     "within": true
+    }
+   ]
+  },
+  {
+   "case": "BM-Case2",
+   "set_a": 32,
+   "set_b": 8,
+   "ai": {
+    "top1": 61.725,
+    "top2/1": 80.95,
+    "rsrp_diff_db": 1.903
+   },
+   "nonai": {
+    "top1": 37.7,
+    "top2/1": 39.25,
+    "rsrp_diff_db": 3.667
+   },
+   "rs_overhead_reduction": 0.75,
+   "n_train": 16000,
+   "n_test": 4000,
+   "n_params": 82720,
+   "config": {
+    "set_b": [
+     0,
+     2,
+     4,
+     6,
+     16,
+     18,
+     20,
+     22
+    ],
+    "instances": 4,
+    "horizon": 1,
+    "period_ms": 80.0,
+    "prediction_ms": 80.0,
+    "speed_kmh": 30.0,
+    "quantize_db": 1.0,
+    "error_db": 0.0,
+    "hidden": [
+     256,
+     256
+    ],
+    "epochs": 30,
+    "seed": 1
+   },
+   "compare": [
+    {
+     "kpi": "Top-1 (%)",
+     "value": 61.724999999999994,
+     "min": 55.6,
+     "median": 73.53,
+     "max": 93.4,
+     "n": 36,
+     "within": true
+    },
+    {
+     "kpi": "Top-2/1 (%)",
+     "value": 80.95,
+     "min": 73.9,
+     "median": 78.69999999999999,
+     "max": 95.12,
+     "n": 20,
+     "within": true
+    },
+    {
+     "kpi": "L1-RSRP diff (dB)",
+     "value": 1.9033011207580566,
+     "min": 0.3,
+     "median": 1.01,
+     "max": 2.632,
+     "n": 28,
+     "within": true
+    },
+    {
+     "kpi": "non-AI Top-1 (%)",
+     "value": 37.7,
+     "min": 8.8,
+     "median": 20.04,
+     "max": 70.4,
+     "n": 36,
+     "within": true
+    }
+   ]
+  }
+ ],
+ "within": 14,
+ "n": 16,
+ "seconds": 287.2
+}

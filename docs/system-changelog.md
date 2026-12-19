@@ -3,6 +3,27 @@
 Propagon System has its own version line; it ships inside the `propagon` package
 (`propagon.system.__version__`).
 
+## System 2.1.0 - energy and AI-RAN (System 3.0, module 1)
+System 3.0 (6G network digital twin) ships module by module as System 2.1, 2.2, 2.3 and 3.0.
+- `propagon.system.energy`: the BS power model of TR 38.864 V18.1.0 clause 5.1 (`PowerModel`:
+  Tables 5.1-1 to 5.1-5, Categories 1 and 2, Sets 1 to 3, baseline and optional scaling, deepest
+  allowed sleep state), common signals with SSB positions from TS 38.213 (`CommonSignals`),
+  symbol-level energy of a `DuplexSimulation` run with the cheapest feasible sleep state in every
+  idle stretch (`energy`, `EnergyReport` with a per-symbol `trace`), and the TR's Set 1
+  system-level evaluation (`nes_scenario`, `nes_run`, `evaluate_38864`, `case_values`):
+  `compare_38864` puts Propagon next to 235 company results of Tables 6.1.1.2-2, 6.1.1.2-3,
+  6.3.1.2-1 and 6.4.1.2-1 (`reference_38864`, `data/nes_38864.json`, built by
+  `tools/extract_38864.py`); 160 are in the companies' range or within 2 points / 25 % of the
+  company's value. Cell DTX patterns (`cell_dtx`) and TxRU subsets (`txru_subset`).
+- `propagon.system.ai_ran`: TR 38.843 V19.0.0 AI beam management, spatial (`bm_case1`) and
+  temporal (`bm_case2`) Tx beam prediction with a NumPy MLP (`BeamPredictor`) on
+  `propagon.ai.beam_dataset`, the TR's KPIs and the non-AI baseline (`BeamResult`);
+  `compare_38843` against the companies' workbooks (`reference_38843`, `data/ai_bm_38843.json`,
+  built by `tools/extract_38843_bm.py`). 14 of 16 values inside the companies' range (Top-1 75.5 % from 8 of 32 beams against 41.8 % without AI).
+- `DuplexSimulation`: `cell_active`, `tx_ports`, `port_power`, `dl_power_offset_db`, and
+  `DuplexResult.activity` (PRBs per slot, cell and direction); uplink and first downlink CSI use
+  the kept ports.
+
 ## System 2.0.0 - ISAC and satellite networks (System 2.0, module 4)
 System 2.0 is complete with this module: mobility (1.1), multi-user MIMO, massive MIMO and
 cell-free (1.2), duplex evolution and cross-link interference (1.3), ISAC and satellite
