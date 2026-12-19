@@ -1,0 +1,76 @@
+{
+ "cores": 4,
+ "quick": false,
+ "abstraction": {
+  "n": 20000,
+  "eff_max_rel_err": 2.220446049250313e-15,
+  "bler_max_abs_err": 3.0531133177191805e-14,
+  "mcs_agree": 1.0,
+  "eff_speedup": 46.1,
+  "bler_speedup": 5.3,
+  "mcs_speedup": 19.9,
+  "snapshot_users": 1000000,
+  "snapshot_s": 5.85,
+  "snapshot_median_mbps": 14.23
+ },
+ "campaign": {
+  "slots": 400,
+  "grid": {
+   "txru": [
+    64,
+    32
+   ],
+   "load": [
+    "low",
+    "light"
+   ]
+  },
+  "replicas": 2,
+  "root_seed": 7,
+  "scaling": [
+   {
+    "workers": 1,
+    "jobs": 8,
+    "wall_s": 69.8,
+    "identical": true,
+    "job_s": 8.7,
+    "speedup": 1.0
+   },
+   {
+    "workers": 2,
+    "jobs": 8,
+    "wall_s": 37.8,
+    "identical": true,
+    "job_s": 9.1,
+    "speedup": 1.85
+   },
+   {
+    "workers": 4,
+    "jobs": 8,
+    "wall_s": 28.0,
+    "identical": true,
+    "job_s": 9.7,
+    "speedup": 2.49
+   }
+  ],
+  "resume": {
+   "cached": 4,
+   "ran": 4,
+   "wall_s": 15.3,
+   "identical": true
+  },
+  "slurm": {
+   "script": "#!/bin/bash\n#SBATCH --job-name=propagon-slurm\n#SBATCH --array=0-7%50\n#SBATCH --cpus-per-task=1\n#SBATCH --mem=4G\n#SBATCH --time=02:00:00\n#SBATCH --output=/tmp/propagon-campaign-5i173q7m/slurm/logs/%A_%a.out\n#SBATCH --partition=compute\n\nmkdir -p /tmp/propagon-campaign-5i173q7m/slurm/logs\nexport OPENBLAS_NUM_THREADS=1\npython -m propagon.system.run_job run /tmp/propagon-campaign-5i173q7m/slurm/campaign.json $SLURM_ARRAY_TASK_ID\n",
+   "tasks_run": [
+    0,
+    5
+   ],
+   "collected": [
+    0,
+    5
+   ],
+   "identical": true
+  }
+ },
+ "seconds": 185.5
+}

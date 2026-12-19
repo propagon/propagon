@@ -3,6 +3,14 @@
 Propagon System has its own version line; it ships inside the `propagon` package
 (`propagon.system.__version__`).
 
+## System 2.2.0 - scale (System 3.0, module 2)
+- `propagon.system.scale`: `BatchedAbstraction` (MIESM effective SINR, BLER and link adaptation
+  for whole arrays on the NumPy / PyTorch / CuPy backends; identical to `MIESMAbstraction` on
+  NumPy), `snapshot_throughput` (full-buffer rates of very many users), `drop_geometry` (one
+  drop of a preset network), `Campaign` (parameter grids x replicas, serial or local processes,
+  SLURM job arrays through `write_slurm` and `python -m propagon.system.run_job`, resumable result
+  cache) with order- and worker-independent seeds (`job_seed`). A million users in 5.9 s on one core; 8 network runs bit-identical on 1, 2 and 4 processes (2.5x faster on 4).
+
 ## System 2.1.0 - energy and AI-RAN (System 3.0, module 1)
 System 3.0 (6G network digital twin) ships module by module as System 2.1, 2.2, 2.3 and 3.0.
 - `propagon.system.energy`: the BS power model of TR 38.864 V18.1.0 clause 5.1 (`PowerModel`:

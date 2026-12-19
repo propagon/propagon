@@ -3,8 +3,8 @@
 Propagon System is the system-level simulator built on Propagon channels. It is a separate
 product line with its own versions (System 1.0 multi-cell networks, 2.0 mobility and advanced
 RAN, 3.0 6G network digital twin). It ships in the `propagon` package as `propagon.system`;
-`propagon.system.__version__` is the System version (2.1.0: System 1.0 and System 2.0 complete,
-System 3.0 module 1; System 2.0 shipped module by module as System 1.1 to 2.0, System 3.0 ships
+`propagon.system.__version__` is the System version (2.2.0: System 1.0 and System 2.0 complete,
+System 3.0 modules 1 and 2; System 2.0 shipped module by module as System 1.1 to 2.0, System 3.0 ships
 as System 2.1, 2.2, 2.3 and 3.0). Release notes: [system-changelog.md](system-changelog.md).
 
 ## Module 1: layouts (System 0.1)
@@ -1353,3 +1353,71 @@ signals, and sleep chosen with knowledge of the future.
 Examples: `examples/system/11_energy.py` (`--quick`, `--jobs`, `--reuse`; writes
 `docs/system-energy.json`) and `examples/system/12_ai_ran.py` (`--quick`; writes
 `docs/system-ai-ran.json`). Tests: `tests/test_system_energy.py`, `tests/test_system_ai_ran.py`.
+
+## System 3.0, module 2: scale (System 2.2)
+
+```python
+from propagon.system import BatchedAbstraction, Campaign, snapshot_throughput
+
+# The MIESM abstraction for whole arrays: same numbers as MIESMAbstraction, on NumPy, PyTorch or CuPy
+B = BatchedAbstraction()                         # uses the active backend (propagon.set_backend)
+eff = B.effective_sinr(sinr, qm)                 # sinr (B, N) linear, qm (B,): (B,) linear
+p = B.bler(eff, mcs, tbs, n_re)                  # (B,)
+mcs, tbs, eff_db = B.select_mcs(sinr, n_prb=24)  # link adaptation for every row
+th = snapshot_throughput(sinr_prb)               # full-buffer rates of very many users
+
+# A campaign: every combination of the grid, 4 seeds each, cached and resumable
+c = Campaign("propagon.system.energy:nes_run", dict(load=["low", "light"], txru=[64, 32]),
+             replicas=4, root_seed=7, fixed=dict(n_slots=4000), cache="results/")
+res = c.run("process", workers=4)                # same results with any number of workers
+c.write_slurm("cluster/", partition="compute")   # campaign.json + campaign.sbatch (job array)
+# on the cluster: sbatch cluster/campaign.sbatch; later: c.collect()
+```
+
+The second module of System 3.0 is about running large evaluations: many users, many drops,
+many configurations, on a laptop or a cluster, with results that do not depend on how the work
+was split.
+
+* **Batched abstraction** (`BatchedAbstraction`): the MIESM effective SINR, the
+  finite-blocklength BLER per code block and link adaptation of `MIESMAbstraction`, evaluated
+  for whole arrays of transport blocks or users at once (ragged allocations through a mask). The
+  BICM capacity and dispersion curves sit on a uniform SNR grid, so the lookup is index
+  arithmetic, and the inverse uses `searchsorted`; the same code runs on the Propagon compute
+  backends (NumPy; PyTorch or CuPy on a GPU through `propagon.set_backend`). The NumPy path is
+  checked against the scalar abstraction; the PyTorch and CuPy paths are written but were not
+  run here (no GPU or PyTorch in the test environment).
+* **Snapshots** (`snapshot_throughput`): full-buffer rates from the per-PRB SINR of every user,
+  in chunks, for coverage and capacity maps of whole cities. `drop_geometry` is one drop of a
+  preset network with geometry, coupling gain and rates: a cheap campaign job.
+* **Campaigns** (`Campaign`, `Job`, `job_seed`): a grid (every combination of parameter
+  lists, or a list of keyword sets) times replicas, for any importable function. Each job's seed
+  is NumPy `SeedSequence(root_seed)` spawned with a hash of the job's sorted parameters and its
+  replica number: it does not depend on the job's position, the other jobs or the number of
+  workers. Backends: serial or local processes; for clusters, `write_slurm` writes the campaign
+  as JSON and a SLURM job-array script that runs `python -m propagon.system.run_job run
+  campaign.json $SLURM_ARRAY_TASK_ID`, one result file per job. Result files are written
+  atomically, so an interrupted campaign resumes where it stopped (`done`, `collect`).
+
+Result (`examples/system/13_scale.py`, 4 cores):
+
+* Batched abstraction against the scalar one, 20,000 random transmissions: effective SINR equal
+  to 2e-15 (relative), BLER to 3e-14, the same MCS for every one of 2,000 link adaptations;
+  46 times faster for the effective SINR, 5 times for the BLER (its code-block segmentation stays
+  scalar per distinct TBS), 20 times for link adaptation, all on one CPU core with NumPy.
+* A million users with 24 PRBs each: link adaptation, BLER and rate in 5.9 s.
+* A campaign of 8 TR 38.864 network runs (System 2.1 `nes_run`: two loads x 64 / 32 TxRUs x 2
+  replicas, 400 slots each): 69.8 s on one process, 37.8 s on two (1.85x), 28.0 s on four
+  (2.5x; each run slows from 8.7 to 9.7 s when four share the memory bandwidth, and 8 jobs on 4
+  workers leave the last round half idle). The PRB activity and throughput of every run are
+  bit-identical on 1, 2 and 4 processes.
+* Resume: with half the jobs in the cache the campaign runs only the other half (15.3 s) and
+  returns the same results. SLURM: the job-array script is written, two array tasks run through
+  the command line give the same results as the local runs, and `collect` finds them.
+
+Known limits: the slot-level simulators still decode one transport block at a time (the
+abstraction is a small part of their run time; channel generation and CSI dominate); no Dask or
+Ray backend (a SLURM array or local processes); results must be picklable; the GPU paths of the
+batched abstraction are untested here.
+
+Examples: `examples/system/13_scale.py` (`--quick`; writes `docs/system-scale.json`). Tests:
+`tests/test_system_scale.py`.
