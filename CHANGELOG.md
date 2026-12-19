@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+- Tracks: `Track.random_walk` (random-direction mobility in legs of `leg_time` seconds, turn
+  angle uniform in `[-max_turn, max_turn]`, speed fixed or drawn per leg, optional rectangular
+  area with reflection at the edges) and `Track.random_waypoint` (straight legs to uniformly drawn
+  waypoints with a speed per leg and optional pauses). Both take `rng` for reproducible walks.
+  Tests in `tests/test_tracks_layouts.py`.
+
 ## 2.1.1 - Calibration angle spreads per TR 25.996, release version check
 - `run_calibration` computes ASD/ASA/ZSD/ZSA with the TR 25.996 Annex A angle spread, as
   TR 38.901 Table 7.8-2 (metric 3) specifies for the full calibration, via the new
