@@ -3,6 +3,32 @@
 Propagon System has its own version line; it ships inside the `propagon` package
 (`propagon.system.__version__`).
 
+## System 1.1.0 - Mobility (System 2.0, module 1)
+- `propagon.system.mobility`: users moving through a network with handover, radio link failure
+  and NR beam management. `MobilitySimulation(net, handover, mobility, propagation, ...)` runs one
+  or more `Handover` configurations (event A3 or A5, time-to-trigger, L1 and layer-3 filtering of
+  TS 38.331 clause 5.5.3.2 with the weight scaled to the input period, RSRP errors, preparation
+  and execution) on the same channels, with `RadioLinkMonitoring` (Qout / Qin, N310 / N311 /
+  T310), the handover states and failure definitions of TR 36.839 clause 5.2.1, ping-pong and
+  time-of-stay statistics (`MobilityResult`). Trajectories `Hotspot`, `WrapAround`, `Path`;
+  large scale `HetNet36814` (TR 36.814 model 1 with spatially consistent shadowing maps) or
+  `NetworkPropagation` (any network through `link_budget` with spatial consistency); fast fading
+  `TapFading` (tapped delay lines with Jakes processes per tap and antenna, band-averaged gains).
+- `Beams`: NR SSB beams per cell (array factor over an azimuth spread), cell quality from the
+  L1-filtered beams (TS 38.331 clause 5.5.3.3, `consolidate_beams`), L1-RSRP reports and
+  serving-beam switching, beam failure detection and recovery (TS 38.213 clause 6, TS 38.321
+  clause 5.17, TS 38.133 Tables 8.5.2.2-1 and 9.5.4.1-1) and radio link failure after a random
+  access problem; `MobilityResult.beam_switch_per_ue_s`, `beam_failure_per_ue_s`,
+  `bfr_success_rate`, `rlf_reasons`.
+- `calibrate_36839(case)` and `Calibration36839`: the TR 36.839 HetNet mobility calibration
+  (hotspot: 5 parameter sets x 4 speeds; large area with 57 picos and macro only) against every
+  company result of the RAN2 workbooks R2-116122 and R2-121706 (`propagon/data/mobility_36839.json`
+  from `tools/extract_36839_calibration.py`; `reference_36839`, `network_36839`,
+  `Handover.set_36839`). 117 of 120 hotspot values and all 38 large-area values lie within the
+  company range.
+- Tests `tests/test_system_mobility.py`, example `examples/system/06_mobility.py` (report
+  `docs/system-mobility.json`).
+
 ## System 1.0.0 - Calibration (System 1.0, module 5; System 1.0 complete)
 - `propagon.system.imt2020`: the IMT-2020 self-evaluation calibration of 3GPP (RP-180524, TR 37.910
   Annex A). `calibrate_imt2020(case)` rebuilds the ten sub-6 GHz configurations of channel model B

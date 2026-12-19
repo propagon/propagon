@@ -3,7 +3,8 @@
 Propagon System is the system-level simulator built on Propagon channels. It is a separate
 product line with its own versions (System 1.0 multi-cell networks, 2.0 mobility and advanced
 RAN, 3.0 6G network digital twin). It ships in the `propagon` package as `propagon.system`;
-`propagon.system.__version__` is the System version (1.0.0: modules 1 to 5, System 1.0 complete). Release notes: [system-changelog.md](system-changelog.md).
+`propagon.system.__version__` is the System version (1.1.0: System 1.0 complete, and module 1 of System 2.0;
+System 2.0 ships module by module as System 1.1 to 2.0). Release notes: [system-changelog.md](system-changelog.md).
 
 ## Module 1: layouts (System 0.1)
 
@@ -391,3 +392,155 @@ used by `NetworkChannel` and the calibration) and a faster `PortPattern` for arr
 elements share one pattern.
 
 Example: `examples/system/05_calibration.py`. Tests: `tests/test_system_imt2020.py`.
+
+## System 2.0, module 1: mobility (System 1.1)
+
+```python
+from propagon.cdl import TDL
+from propagon.system import (Beams, Handover, MobilitySimulation, Network, NetworkPropagation, TapFading,
+                             calibrate_36839, reference_36839)
+
+# TR 36.839 hotspot: one pico on a macro boresight, UEs bouncing around it, the 5 parameter sets
+cal = calibrate_36839("hotspot", speeds=(30,), n_ues=20, duration=60.0, seed=1)    # about 7 s
+print(cal.table())          # HOF, ping-pong and RLF rates: Propagon, 3GPP average, company range
+cal.within_range("HOF rate overall %")      # share of the values inside the company range
+
+# NR: users at 60 km/h through a TR 38.901 UMa network at 3.5 GHz, 8 SSB beams per cell
+net = Network.preset("38.901-UMa", fc=3.5e9)
+fading = TapFading(TDL.from_3gpp("C", delay_spread=300e-9), subcarrier_spacing=30e3, bands=(240, 612))
+ho = Handover(a3_offset_db=3.0, ttt=0.16, filter_k=4, rsrp_period=0.02)
+sim = MobilitySimulation(net, ho, propagation=NetworkPropagation(net, seed=1), speed_kmh=60,
+                         duration=30, n_ues=8, fading=fading, subcarrier_spacing=30e3,
+                         beams=Beams(), seed=1)
+res = sim.run()
+res.summary()     # handovers, failures by state, ping-pongs, RLFs, beam switches, failures, recoveries
+res.hof_rate(("macro-macro",)), res.rlf_reasons(), res.tos_cdf()
+```
+
+`MobilitySimulation` moves users along trajectories through a `Network` and follows, every
+10 ms, what the UE measures and how the network reacts: handover, radio link failure and, in NR,
+beam management. Trajectories: `Hotspot` (TR 36.839 clause 5.3.1: straight lines inside a
+circle, turning back within 45 degrees of the inward radius), `WrapAround` (clause 5.4.4:
+straight lines through the wrap-around layout) or `Path` (a polyline). One or more `Handover`
+configurations run on the same channels (common random numbers), so parameter sets are compared
+on identical user paths and fading.
+
+* **Signals.** Large scale from `HetNet36814` (the TR 36.839 Table 5.2.3.1 assumptions: TR 36.814
+  macro and pico path loss, 3D macro pattern with 15 degree tilt, 20 dB penetration, shadowing of
+  8 / 10 dB as spatially consistent maps with 0.5 correlation at 25 m and between sites) or
+  `NetworkPropagation` (Propagon's link budget for any network, TR 38.901 for the 38.901 and
+  M.2412 presets, with spatially consistent LOS state and shadowing). Fast fading (`TapFading`)
+  for the strongest cells of each path: a tapped delay line (ETU, EVA, TDL-A to E ...) with one
+  Jakes process per tap and receive antenna, averaged over the RSRP band and the full band.
+* **Measurements.** RSRP samples every 40 ms (`rsrp_period`; 20 ms SSBs in the NR example),
+  averaged over the 200 ms L1 period, with the 1.216 dB RSRP error of TR 36.839 Table 5.2.4.1,
+  then the layer-3 filter of TS 38.331 clause 5.5.3.2 every 40 ms with its weight scaled to keep
+  the time constant it has at a 200 ms input period (TR 36.839 clause 5.2.4). Event A3 (or A5)
+  with time-to-trigger, 50 ms preparation and 40 ms execution.
+* **Radio link monitoring.** Wideband SINR with 2-branch MRC, averaged over 200 ms (Qout,
+  -8 dB) and 100 ms (Qin, -6 dB); N310 / N311 / T310 of TS 38.331 clause 5.3.10.
+* **Failures.** The three handover states and the failure definitions of TR 36.839 clause 5.2.1:
+  a handover fails when T310 runs at the handover command or expires in state 2 (state 2), or
+  when the target SINR is below Qout at the end of the execution (state 3). Ping-pong: A to B to
+  A with less than 1 s in B. Short time of stay: less than 1 s in a cell. `mode="hotspot"` drops a
+  user after a failure (a new call starts), `"large-area"` keeps it on the source cell after a
+  state-2 failure until it recovers (Qin) or its link fails.
+* **NR beams** (`Beams`). Each cell sweeps 8 SSB beams over 120 degrees (array factor of an
+  8-column array, averaged over a 5 degree azimuth spread; interferers count at their
+  beam-averaged power). The cell quality is the best L1-filtered beam, or the average of the
+  best `n_average` above `abs_thresh_dbm` (TS 38.331 clause 5.5.3.3); the UE reports the serving
+  cell's beams every 40 ms (L1-RSRP over 60 ms, TS 38.133 Table 9.5.4.1-1) and the gNB switches
+  when a beam is 3 dB better. Beam failure detection every 20 ms on the serving beam's SINR over
+  100 ms (TS 38.133 Table 8.5.2.2-1, Qout,LR -8 dB), beamFailureInstanceMaxCount 3,
+  beamFailureDetectionTimer 3 periods (TS 38.321 clause 5.17), then random access on the
+  strongest SSB (40 ms per attempt, up to 10 attempts; after that a random access problem is a
+  radio link failure, TS 38.331 clause 5.3.10.3).
+
+**Calibration** (`examples/system/06_mobility.py`, seed 1; hotspot 40 user slots of 300 s at
+3 km/h and 120 s at 30 to 120 km/h, large area 60 slots of 120 s).
+`calibrate_36839(case)` rebuilds the HetNet mobility calibration of TR 36.839 (19 sites of 3
+macro cells, ISD 500 m, 10 MHz at 2 GHz, ETU fading) and compares it with every company result
+of the RAN2 calibration workbooks (R2-116122 for the hotspot, R2-121706 for the large area),
+bundled in `propagon/data/mobility_36839.json` (`tools/extract_36839_calibration.py`, which also
+checks the workbook averages against TR 36.839) and read by `reference_36839()`. The parameter
+sets of Table 5.3.2.1 (`Handover.set_36839(n)`): time-to-trigger 480 / 160 / 160 / 80 / 40 ms,
+A3 offset 3 / 3 / 2 / 1 / -1 dB, filter coefficient 4 / 4 / 1 / 1 / 0.
+
+Hotspot handover failure rate (%), Propagon (3GPP average of 11 companies):
+
+| Speed | Set 1 | Set 2 | Set 3 | Set 4 | Set 5 |
+|---|---|---|---|---|---|
+| 3 km/h | 1.2 (7.5) | 0.8 (3.8) | 0.0 (2.5) | 0.0 (1.2) | 0.4 (0.6) |
+| 30 km/h | 40.7 (37.2) | 15.9 (19.3) | 5.0 (8.9) | 0.7 (3.5) | 0.6 (1.7) |
+| 60 km/h | 63.7 (54.8) | 42.4 (34.9) | 16.3 (15.7) | 4.6 (7.3) | 1.3 (3.7) |
+| 120 km/h | 74.4 (64.3) | 66.2 (49.2) | 38.2 (30.7) | 15.7 (16.5) | 4.0 (8.2) |
+
+Hotspot ping-pong rate (%), Propagon (3GPP average):
+
+| Speed | Set 1 | Set 2 | Set 3 | Set 4 | Set 5 |
+|---|---|---|---|---|---|
+| 3 km/h | 0.0 (0.1) | 0.0 (1.8) | 18.4 (14.4) | 47.4 (31.7) | 76.7 (80.0) |
+| 30 km/h | 0.0 (1.0) | 0.3 (3.4) | 7.2 (10.3) | 29.0 (20.5) | 65.9 (64.5) |
+| 60 km/h | 0.0 (1.4) | 2.1 (4.7) | 6.9 (11.2) | 17.4 (19.7) | 55.4 (53.3) |
+| 120 km/h | 0.0 (3.4) | 2.7 (9.9) | 6.6 (16.8) | 13.6 (24.7) | 40.4 (45.7) |
+
+117 of the 120 hotspot values (handover failure overall, state 2 and state 3, ping-pong, radio
+link failures in states 1 and 2 for 5 sets at 4 speeds) lie within the range of the companies,
+all 80 failure values among them. The three outside are ping-pong rates at 120 km/h (sets 2 to 4:
+2.7, 6.6 and 13.6 % against the lowest company's 2.9, 9.5 and 15.0 %). Propagon's handover
+failure rates are above the average at 120 km/h, and in the hotspot a user that fails is
+dropped before it can return to its first cell, which likely explains part of it.
+
+Large area (set 3, 30 km/h), Propagon (3GPP average of 16 companies, range):
+
+| Metric | HetNet (57 picos) | Macro only |
+|---|---|---|
+| Handover failure rate, all handovers | 2.6 % (4.6, 1.1 to 12.4) | 1.6 % (2.4, 0.05 to 8.5) |
+| macro-pico / pico-macro / macro-macro | 2.7 / 5.5 / 1.8 % (4.7 / 10.5 / 3.5) | - |
+| Handovers per UE per second | 0.109 (0.099) | 0.091 (0.088) |
+| Short time-of-stay rate | 21.4 % (16.9) | 18.3 % (14.2) |
+| Radio link failures per UE per second | 0.0011 (0.0035) | 0.0008 (0.0012) |
+
+All 29 large-area and 9 macro-only values lie within the company range.
+
+**NR beams** (38.901 UMa at 3.5 GHz, ISD 500 m, outdoor users at 60 km/h, TDL-C 300 ns,
+30 kHz subcarriers, A3 3 dB / 160 ms, 30 slots of 60 s):
+
+| Configuration | Handovers /UE/s | HOF | Ping-pong | RLF /UE/s | Beam switches /UE/s | Beam failures /UE/s | Recovered |
+|---|---|---|---|---|---|---|---|
+| Cell-level signals (no beams) | 0.098 | 49.1 % | 4.0 % | 0.036 | - | - | - |
+| 8 beams, switch hysteresis 1 dB | 0.144 | 23.8 % | 8.1 % | 0.026 | 2.50 | 0.080 | 62 % |
+| 8 beams, 3 dB (default) | 0.144 | 23.8 % | 7.7 % | 0.026 | 0.98 | 0.078 | 61 % |
+| 8 beams, 6 dB | 0.144 | 24.0 % | 7.7 % | 0.026 | 0.30 | 0.080 | 62 % |
+
+The beams raise the serving SINR (up to 9 dB of array gain against interference at its
+beam-averaged power), which halves the handover failures. The best-beam cell quality varies more
+along the path than the cell-level RSRP, so there are about 50 % more handovers and twice the
+ping-pongs. 61 % of the beam failures are recovered by random access on another beam; nearly all
+remaining radio link failures (43 of 47 at 3 dB) are random access problems, the other 4 are
+T310 expiries. The switch hysteresis sets how often the serving beam changes (with 1.2 dB
+measurement errors a 1 dB hysteresis switches between neighbouring beams 2.5 times a second)
+and hardly changes the failures.
+
+Known limits:
+
+* The NR results are not calibrated against 3GPP company results. Their failure rates are high
+  because the TR 38.901 LOS state switches hard: crossing a LOS / NLOS boundary changes a link by
+  10 to 30 dB within a metre. The state is a threshold on an exponentially correlated random field
+  (clause 7.6.3.1), which flips back and forth near the threshold: along a straight line more than
+  half of a link's LOS and NLOS stretches are shorter than 5 m (median 2 to 4 m), so a user at
+  60 km/h sees bursts of 20 dB jumps. The optional soft LOS of clause 7.6.3.3 is not implemented
+  (at 3.5 GHz its transition is only about 1 to 2 m wide).
+* Beams are analog azimuth beams of one array per cell, with the fast fading common to the beams
+  of a cell; no elevation beams, no CSI-RS beam refinement. The random access uplink is not
+  modelled: an attempt succeeds when the downlink SINR of the chosen beam is above Qout,LR.
+* Handover failures in state 3 are rare in Propagon (0 in the large area, companies average
+  0.8 %) and there are no radio link failures in the hotspot runs (companies average at most
+  0.006 per UE per second, lowest 0).
+* Not yet modelled: conditional handover, dual active protocol stack, L1/L2-triggered mobility,
+  and handover interruption time.
+
+Example: `examples/system/06_mobility.py` (`--quick`, `--part nr`; writes
+`docs/system-mobility.json`). Tests: `tests/test_system_mobility.py`.
+
+Next (System 2.0, module 2): multi-user MIMO and massive MIMO.
