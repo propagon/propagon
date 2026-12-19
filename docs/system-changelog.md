@@ -3,6 +3,139 @@
 Propagon System has its own version line; it ships inside the `propagon` package
 (`propagon.system.__version__`).
 
+## System 2.0.0 - ISAC and satellite networks (System 2.0, module 4)
+System 2.0 is complete with this module: mobility (1.1), multi-user MIMO, massive MIMO and
+cell-free (1.2), duplex evolution and cross-link interference (1.3), ISAC and satellite
+networks (2.0).
+- `propagon.system.sensing`: `SensingSimulation`, drone (UAV) detection by gNB monostatic sensing
+  as in the Rel-20 NR sensing study TR 38.765 V20.0.0 (`SensingConfig`, `BASELINE_1` at 52 dBm,
+  `BASELINE_2` at 37 dBm): UMa-AV with 7 sites and 21 TRPs, antenna configuration A, five small
+  UAVs per sector of the centre site; one sensing symbol per slot on every second subcarrier
+  over a 40 ms CPI with one wide Tx beam; range-Doppler maps per TXRU port (Hann windows, closed
+  form per path), moving-target indication, detection on 2x oversampled DFT beams, Bartlett
+  angles with the elevation alias chosen by the RCS it implies, a point-target test, clustering
+  per TRP and a multipath gate; fusion over one, 9 or 21 TRPs (two votes within 10 m, velocity
+  by least squares over the radial velocities); the metrics of Clause 4.1 (`SensingResult`).
+  `compare_38765` puts them next to every company's result (`reference_38765`; R1-2601668, 21
+  sources, 127 results in `data/isac_38765.json`, built by `tools/extract_38765_results.py`; the
+  number of results per case matches Tables 6.3-1/-2). 18 of the 24 values of the four baseline
+  cases lie inside the companies' range; four of the six outside are better than every company,
+  two worse (one TRP at 37 dBm: 25 % missed detection against 13 to 23 %, horizontal error 4.6 m
+  against at most 2.7 m).
+- `propagon.system.satellite`: `SatelliteSimulation`, the single-satellite multi-beam downlink of
+  TR 38.821 V16.2.0 Sec. 6.1.1 (`SatelliteConfig`, study cases 1, 2, 6, 7, 9, 10, 14, 15): 19
+  beams and two or four wrap tiers with the geometry of `propagon.ntn_calibration`, TR 38.811
+  rural LOS probability, shadow fading, clutter loss and fast fading, the per-beam bandwidths
+  proposed by Nomor Research (R1-1913244), FTP model 3 at a target resource utilization
+  (`calibrate`), proportional fair, CSI and HARQ feedback one round trip (Table 4.2-2) late,
+  chase combining with RTT / T_slot or a fixed number of HARQ processes, an outer loop whose step
+  is scaled to the round trip, interference that follows the beams' load (`"load"`) or is always
+  on (`"full"`), and `sinr_map`. `compare_38821_sls` puts the UE throughput (bits delivered per
+  user over the run; per-file throughput is reported too) next to Huawei's Table 6.1.1.3-1 and
+  Nomor's Table 6.1.1.3-2 (`reference_38821_sls`, `data/ntn_38821_sls.json`, built by
+  `tools/extract_38821_sls.py`). 34 of Huawei's 48 values are within a factor of 1.5 with load
+  interference (all eight medians at about 50 % RU within 30 %), 33 with full interference.
+- Channel model: UAV targets of `propagon.isac.ISACSimulation` get the TR 36.777 aerial links
+  (before: `NotImplementedError`), from the new `propagon.scenarios.tr36777` (UMa-AV, UMi-AV,
+  RMa-AV: LOS probability, path loss and shadow fading for aerial UEs, `aerial_scenario`).
+- Examples `examples/system/09_sensing.py` (writes `docs/system-sensing.json`) and
+  `examples/system/10_satellite.py` (writes `docs/system-satellite.json`); tests
+  `tests/test_system_sensing.py`, `tests/test_system_satellite.py` and `tests/test_tr36777.py`.
+
+## System 1.3.0 - Duplex evolution and cross-link interference (System 2.0, module 3)
+- `propagon.system.duplex`: the deployments and node-to-node links of the 3GPP study on NR
+  duplex evolution, TR 38.858 V18.2.0: `network_38858` and `drop_38858` (urban macro and indoor
+  office of Table A.1.1-1 and Table C.2-1; `cluster_drop` with the UE clustering of Table
+  A.1.2-1 NOTE 1, `uniform_drop`), `gnb_gnb_links` (Table A.3-2) and `ue_ue_links` (Table A.3-3
+  with the TR 38.802 penetration losses and the NOTE 1-3 changes), and `calibrate_38858`, the
+  coupling-loss calibration of Annex C next to every company's CDF (`reference_38858`, from
+  R1-2304212 in `data/duplex_38858.json`, built by `tools/extract_38858_calibration.py`). All
+  gNB-UE and UE-UE percentiles from 5 to 95 % and 18 of 19 (urban macro) and 19 of 19 (indoor)
+  gNB-gNB percentiles lie inside the company range.
+- `propagon.system.duplex_sim`: `DuplexSimulation`, downlink and uplink in one slot loop with
+  cross-link interference. `FrameConfig` for legacy TDD, the SBFD alternatives of Table A.7-1
+  (`FrameConfig.sbfd(alt)` with subband configuration #1, resource ratios exactly as in the
+  table) and dynamic TDD (`FrameConfig.dynamic`, flexible slots decided from the queues by every
+  cell, every site or the whole network: `flex_group`); `CLIConfig` with gNB self-interference,
+  co-site and inter-site gNB-gNB CLI, UE-UE CLI with the TS 38.101-1 in-band emission (`ibe_db`)
+  and in-channel selectivity, and optionally the piecewise noise figure (A-14) with receiver
+  blocking; SU-MIMO with rank adaptation in both directions (up to 4 DL and 2 UL layers, UEs
+  with 4 receive and 2 transmit ports); HARQ-ACK, scheduling-request and grant timing that
+  follows the frame; one uplink interference estimate per kind of uplink slot (U, X, F), since
+  cross-link interference differs between them; the Annex A.4 metrics (`DuplexResult`,
+  `upt_metrics`: Average-, Median- and Tail-UPT, packet latency, Type-1 and Type-2 resource
+  utilization, unfinished packets) and `ftp3_traffic`.
+- The companies' SBFD results of the Annex B.2 workbook (390 urban macro and 295 indoor office
+  results of 20 companies each) in `data/duplex_38858_sbfd.json`
+  (`tools/extract_38858_results.py`), read by `reference_sbfd` and `sbfd_range`; `sbfd_scenario`,
+  `SBFD_LOADS` and `compare_sbfd` rebuild the evaluation. Urban macro, three loads: 66 of the 72
+  values (throughput gains, latency changes and legacy TDD throughput) lie inside the companies'
+  range, all 36 of Alt 2 among them (mean uplink user throughput +109 to +134 %, downlink -11 to
+  -43 %); the six outside are the downlink gains of Alt 4 at the low and medium load (+2 to +10 %
+  against at most +0.5 to +4.9 % for the companies).
+- Dynamic TDD at the medium load (`examples/system/08_duplex.py --part dynamic`): decided by every
+  cell alone, the uplink slot share rises from 20 to 43 %, but inter-site cross-link interference
+  (-68 dBm per PRB) leaves the uplink user throughput where legacy TDD has it (37.5 against
+  39.1 Mbit/s) while the downlink loses 26 %; decided for the whole network, without cross-link
+  interference, the uplink reaches 113.8 Mbit/s and its packet latency falls from 124 to 42 ms.
+- `Network.hexagonal(rotation=...)` turns the site lattice (30 degrees gives the clover-leaf
+  layout of TR 38.858 Figure A.1.1-2, where every sector points at a neighbouring site);
+  `Network.cell_polygon` and `Network.lattice_rotation`. The default layout is unchanged.
+- Example `examples/system/08_duplex.py` (writes `docs/system-duplex.json`); tests
+  `tests/test_system_duplex.py` and `tests/test_system_duplex_sim.py`.
+
+## System 1.2.0 - Multi-user MIMO, massive MIMO and cell-free (System 2.0, module 2)
+- `propagon.system.mimo`: `MUMIMOSimulation`, downlink single- and multi-user MIMO with
+  reciprocity channel knowledge on top of `SystemSimulation`: TDD frames (`frame="DDDSU"`,
+  `frame_timing`) with HARQ feedback in the U slot; SRS channel estimates with the error of a
+  DFT-based estimator (open-loop SRS power control, noise, and the SRS of other cells:
+  `srs_interference` `"all"`, `"other-sites"` or `"none"`), aged until the next sounding;
+  CSI-IM interference reports; regularized zero forcing per resource block group over the
+  users' dominant eigenmodes; greedy proportional-fair user pairing with SU/MU switching (up to
+  `max_layers` 12 per cell, `mu_max_rank` 2, `su_max_rank` 4); MMSE-IRC receivers that see the
+  co-scheduled layers and the precoded layers of the strongest other cells.
+- `propagon.system.imt2020_se`: the IMT-2020 spectral efficiency evaluation of TR 37.910 V19.0.0
+  (every company's result, assumptions and overhead from the Annex B.4.1 workbooks in
+  `data/se_imt2020.json`, built by `tools/extract_imt2020_se.py`): `evaluate_se(case)`,
+  `reference_se(case)`, `nr_overhead()` and `SE_CASES` for Indoor Hotspot, Dense Urban (32 and
+  64 TXRUs) and Rural A, B and C with channel model B. With noise-limited sounding 9 of the 12
+  values lie within the company range, with the SRS of every other cell 6 (tables in
+  `docs/system.md`).
+- `propagon.system.cellfree`: user-centric cell-free massive MIMO after Demir, Bjornson and
+  Sanguinetti (2021): `cellfree_network` (local scattering or TR 38.901 Urban Micro correlation),
+  `assign_pilots_and_clusters` (Algorithm 4.1), `CellFreeEvaluation` (MMSE estimation;
+  centralized MMSE, P-MMSE, P-RZF and MR; distributed L-MMSE, LP-MMSE and MR with optimal, n-opt
+  or no large-scale fading decoding; small cells; downlink with the fractional power allocations
+  (7.43) and (7.47); MR closed forms) and `local_scattering_R`. The book's running example gives
+  a 24 % higher 90 % likely uplink SE than small cells with 100 APs of 4 antennas (the book:
+  around 24 %) and 96 % with 400 single-antenna APs (around 86 %).
+- `NetworkChannel(cache=True)` keeps every user's ray coefficients, so several simulations on one
+  channel (single- against multi-user MIMO) compute the antenna responses once.
+- `NetworkChannel` binds a BS array without a carrier frequency to the carrier once per channel
+  instead of once per link. The antenna-pattern cache is keyed by the array, so before, almost
+  every link built a new pattern (about 35 MB for a 16-element panel; results unchanged).
+- `SystemSimulation`: the packet buffers moved into a class shared with `MUMIMOSimulation`, and
+  the per-slot channel sums of equal-size delay groups run as one batched product (results
+  unchanged up to rounding). `bs_array_imt2020`, `ue_array_imt2020` and `network_imt2020` also
+  accept a case dict.
+- Example `examples/system/07_mimo.py` (writes `docs/system-mimo.json`); tests
+  `tests/test_system_mimo.py` and `tests/test_system_cellfree.py`.
+
+## System 1.1.1 - Mobility results identical on every platform
+- `MobilitySimulation` ranks the cells it tracks for every user by RSRP rounded to 1e-4 dB with a
+  stable sort. Co-sited sectors often tie exactly (both back lobes at the maximum attenuation), and
+  NumPy's default sort orders ties differently on different CPUs, while different BLAS builds
+  change the last bits of the coupling. Either changed the tracked cells and so every fading draw
+  after them, so macOS (Accelerate) and Linux (OpenBLAS) gave different results for the same seed
+  (the CI test of common random numbers saw no handover on macOS). New test
+  `test_results_identical_across_platforms` perturbs the coupling in its last bits.
+- The TR 36.839 report (`docs/system-mobility.json`, tables in `docs/system.md`) is rerun: the
+  draws differ, the conclusions do not. Still 117 of 120 hotspot values in the company range
+  (the same three 120 km/h ping-pong rates below the lowest company), all 26 defined large-area
+  values and all 9 macro-only values; large-area handover failures 2.2 % (was 2.6 %; companies
+  4.6 % on average); NR without beams 49.4 % (was 49.1 %), with beams unchanged.
+- `LinkAbstraction.bler`: `n_re` counts the data REs of all layers (the docstring said per layer).
+
 ## System 1.1.0 - Mobility (System 2.0, module 1)
 - `propagon.system.mobility`: users moving through a network with handover, radio link failure
   and NR beam management. `MobilitySimulation(net, handover, mobility, propagation, ...)` runs one
@@ -24,8 +157,8 @@ Propagon System has its own version line; it ships inside the `propagon` package
   (hotspot: 5 parameter sets x 4 speeds; large area with 57 picos and macro only) against every
   company result of the RAN2 workbooks R2-116122 and R2-121706 (`propagon/data/mobility_36839.json`
   from `tools/extract_36839_calibration.py`; `reference_36839`, `network_36839`,
-  `Handover.set_36839`). 117 of 120 hotspot values and all 38 large-area values lie within the
-  company range.
+  `Handover.set_36839`). 117 of 120 hotspot values and all 35 defined large-area values lie within
+  the company range.
 - Tests `tests/test_system_mobility.py`, example `examples/system/06_mobility.py` (report
   `docs/system-mobility.json`).
 

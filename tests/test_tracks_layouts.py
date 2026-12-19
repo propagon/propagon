@@ -107,3 +107,44 @@ def test_wgs84_round_trip():
     p = np.array([[1200.0, -800.0, 35.0], [-50.0, 20.0, 0.0]])
     lat, lon, h = enu_to_geodetic(p, ref)
     assert np.allclose(geodetic_to_enu(lat, lon, h, ref), p, atol=1e-4)
+
+
+def test_random_walk_track():
+    tr = pg.Track.random_walk(start=(0, 0, 1.5), duration=120, speed=1.4, leg_time=10,
+                              area=((-30, 30), (-30, 30)), spacing=0.1, rng=1)
+    assert tr.times[0] == 0 and abs(tr.times[-1] - 120) < 1e-6
+    assert np.all(np.diff(tr.times) > 0)
+    xy = tr.positions[:, :2]
+    assert xy.min() >= -30 - 1e-9 and xy.max() <= 30 + 1e-9          # reflected at the edges
+    assert np.allclose(tr.positions[:, 2], 1.5)
+    step = np.linalg.norm(np.diff(tr.positions, axis=0), axis=1)
+    assert step.max() <= 0.1 + 1e-9
+    # the same seed gives the same walk; another seed a different one
+    again = pg.Track.random_walk(start=(0, 0, 1.5), duration=120, area=((-30, 30), (-30, 30)), rng=1)
+    assert np.allclose(again.positions, tr.positions)
+    other = pg.Track.random_walk(start=(0, 0, 1.5), duration=120, area=((-30, 30), (-30, 30)), rng=2)
+    assert not np.allclose(other.positions[-1], tr.positions[-1])
+    # max_turn=0 walks in a straight line
+    line = pg.Track.random_walk(duration=30, max_turn=0, rng=3)
+    d = line.positions[-1] - line.positions[0]
+    assert abs(np.linalg.norm(d) - 1.4 * 30) < 1e-6
+    # speed ranges and heading
+    v = pg.Track.random_walk(duration=60, speed=(1.0, 2.0), leg_time=5, rng=4)
+    sp = np.diff(v.distances) / np.diff(v.times)
+    assert sp.min() >= 1.0 - 1e-9 and sp.max() <= 2.0 + 1e-9 and np.ptp(sp) > 0.1
+    with pytest.raises(ValueError):
+        pg.Track.random_walk(start=(50, 0, 1.5), area=((-30, 30), (-30, 30)))
+
+
+def test_random_waypoint_track():
+    tr = pg.Track.random_waypoint(area=((-50, 50), (0, 80)), n_waypoints=4, speed=1.5,
+                                  pause=5.0, start=(0, 10, 1.5), rng=2)
+    wps = tr.par["waypoints"]
+    assert wps.shape == (4, 3)
+    for w in wps:                                        # every waypoint is visited
+        assert np.min(np.linalg.norm(tr.positions - w, axis=1)) < 1e-9
+    assert np.all(np.diff(tr.times) > 0)
+    moving = tr.length / 1.5
+    assert abs(tr.times[-1] - (moving + 4 * 5.0)) < 1e-6   # walking time plus four pauses
+    ch = pg.Simulation("UMi", fc=3.5e9, seed=1).run(pg.Transmitter([0, 0, 10]), pg.Receiver(tr))
+    assert ch.shape[0] == tr.n_snapshots and np.all(np.isfinite(ch.coeff))

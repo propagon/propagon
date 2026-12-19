@@ -227,11 +227,43 @@ def test_common_random_numbers_across_configurations():
     h = M.Handover.set_36839(4)
     h2 = M.Handover.set_36839(4, name="copy")
     sim = M.MobilitySimulation(net, [h, h2], M.Hotspot(net.cells[pico].position[:2]), speed_kmh=60,
-                               duration=10, n_ues=2, mode="hotspot", seed=5)
+                               duration=10, n_ues=4, mode="hotspot", seed=5)
     res = sim.run()
     a, b = res["Set 4"].events, res["copy"].events
-    assert len(a) > 0 and [(e["t"], e["kind"], e["src"], e["dst"]) for e in a] == \
+    assert len(a) > 4 and [(e["t"], e["kind"], e["src"], e["dst"]) for e in a] == \
         [(e["t"], e["kind"], e["src"], e["dst"]) for e in b]
+
+
+class _LastBits:
+    """Propagation whose coupling differs from ``base`` in the last bits, like
+    the same model under another BLAS build (macOS Accelerate vs OpenBLAS)."""
+
+    def __init__(self, base, eps):
+        self.base, self.eps, self.rng = base, eps, np.random.default_rng(1)
+
+    def coupling_db(self, xy, h_ue=1.5):
+        c = self.base.coupling_db(xy, h_ue)
+        return c * (1.0 + self.eps * self.rng.standard_normal(c.shape))
+
+
+def test_results_identical_across_platforms():
+    # co-sited sectors often tie exactly (both back lobes at the maximum attenuation): the order
+    # of those ties and last-bit differences of the coupling must not change the tracked cells and
+    # so every fading draw after them (macOS CI once saw no handover where Linux saw two)
+    net = M.network_36839("hotspot")
+    pico = net.cells_in("pico")[0]
+
+    def events(eps):
+        kw = dict(speed_kmh=60, duration=10, n_ues=2, mode="hotspot", seed=5)
+        sim = M.MobilitySimulation(net, M.Handover.set_36839(4), M.Hotspot(net.cells[pico].position[:2]), **kw)
+        if eps:
+            sim.propagation = _LastBits(sim.propagation, eps)
+        return [(e["t"], e["kind"], e["src"], e["dst"]) for e in sim.run().events]
+
+    ref = events(0.0)
+    assert len(ref) > 0
+    for eps in (1e-15, 1e-12):
+        assert events(eps) == ref
 
 
 def test_calibration_smoke():
