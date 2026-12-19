@@ -3,6 +3,43 @@
 Propagon System has its own version line; it ships inside the `propagon` package
 (`propagon.system.__version__`).
 
+## System 1.2.0 - Multi-user MIMO, massive MIMO and cell-free (System 2.0, module 2)
+- `propagon.system.mimo`: `MUMIMOSimulation`, downlink single- and multi-user MIMO with
+  reciprocity channel knowledge on top of `SystemSimulation`: TDD frames (`frame="DDDSU"`,
+  `frame_timing`) with HARQ feedback in the U slot; SRS channel estimates with the error of a
+  DFT-based estimator (open-loop SRS power control, noise, and the SRS of other cells:
+  `srs_interference` `"all"`, `"other-sites"` or `"none"`), aged until the next sounding;
+  CSI-IM interference reports; regularized zero forcing per resource block group over the
+  users' dominant eigenmodes; greedy proportional-fair user pairing with SU/MU switching (up to
+  `max_layers` 12 per cell, `mu_max_rank` 2, `su_max_rank` 4); MMSE-IRC receivers that see the
+  co-scheduled layers and the precoded layers of the strongest other cells.
+- `propagon.system.imt2020_se`: the IMT-2020 spectral efficiency evaluation of TR 37.910 V19.0.0
+  (every company's result, assumptions and overhead from the Annex B.4.1 workbooks in
+  `data/se_imt2020.json`, built by `tools/extract_imt2020_se.py`): `evaluate_se(case)`,
+  `reference_se(case)`, `nr_overhead()` and `SE_CASES` for Indoor Hotspot, Dense Urban (32 and
+  64 TXRUs) and Rural A, B and C with channel model B. With noise-limited sounding 9 of the 12
+  values lie within the company range, with the SRS of every other cell 6 (tables in
+  `docs/system.md`).
+- `propagon.system.cellfree`: user-centric cell-free massive MIMO after Demir, Bjornson and
+  Sanguinetti (2021): `cellfree_network` (local scattering or TR 38.901 Urban Micro correlation),
+  `assign_pilots_and_clusters` (Algorithm 4.1), `CellFreeEvaluation` (MMSE estimation;
+  centralized MMSE, P-MMSE, P-RZF and MR; distributed L-MMSE, LP-MMSE and MR with optimal, n-opt
+  or no large-scale fading decoding; small cells; downlink with the fractional power allocations
+  (7.43) and (7.47); MR closed forms) and `local_scattering_R`. The book's running example gives
+  a 24 % higher 90 % likely uplink SE than small cells with 100 APs of 4 antennas (the book:
+  around 24 %) and 96 % with 400 single-antenna APs (around 86 %).
+- `NetworkChannel(cache=True)` keeps every user's ray coefficients, so several simulations on one
+  channel (single- against multi-user MIMO) compute the antenna responses once.
+- `NetworkChannel` binds a BS array without a carrier frequency to the carrier once per channel
+  instead of once per link. The antenna-pattern cache is keyed by the array, so before, almost
+  every link built a new pattern (about 35 MB for a 16-element panel; results unchanged).
+- `SystemSimulation`: the packet buffers moved into a class shared with `MUMIMOSimulation`, and
+  the per-slot channel sums of equal-size delay groups run as one batched product (results
+  unchanged up to rounding). `bs_array_imt2020`, `ue_array_imt2020` and `network_imt2020` also
+  accept a case dict.
+- Example `examples/system/07_mimo.py` (writes `docs/system-mimo.json`); tests
+  `tests/test_system_mimo.py` and `tests/test_system_cellfree.py`.
+
 ## System 1.1.1 - Mobility results identical on every platform
 - `MobilitySimulation` ranks the cells it tracks for every user by RSRP rounded to 1e-4 dB with a
   stable sort. Co-sited sectors often tie exactly (both back lobes at the maximum attenuation), and
