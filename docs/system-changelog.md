@@ -3,6 +3,45 @@
 Propagon System has its own version line; it ships inside the `propagon` package
 (`propagon.system.__version__`).
 
+## System 2.0.0 - ISAC and satellite networks (System 2.0, module 4)
+System 2.0 is complete with this module: mobility (1.1), multi-user MIMO, massive MIMO and
+cell-free (1.2), duplex evolution and cross-link interference (1.3), ISAC and satellite
+networks (2.0).
+- `propagon.system.sensing`: `SensingSimulation`, drone (UAV) detection by gNB monostatic sensing
+  as in the Rel-20 NR sensing study TR 38.765 V20.0.0 (`SensingConfig`, `BASELINE_1` at 52 dBm,
+  `BASELINE_2` at 37 dBm): UMa-AV with 7 sites and 21 TRPs, antenna configuration A, five small
+  UAVs per sector of the centre site; one sensing symbol per slot on every second subcarrier
+  over a 40 ms CPI with one wide Tx beam; range-Doppler maps per TXRU port (Hann windows, closed
+  form per path), moving-target indication, detection on 2x oversampled DFT beams, Bartlett
+  angles with the elevation alias chosen by the RCS it implies, a point-target test, clustering
+  per TRP and a multipath gate; fusion over one, 9 or 21 TRPs (two votes within 10 m, velocity
+  by least squares over the radial velocities); the metrics of Clause 4.1 (`SensingResult`).
+  `compare_38765` puts them next to every company's result (`reference_38765`; R1-2601668, 21
+  sources, 127 results in `data/isac_38765.json`, built by `tools/extract_38765_results.py`; the
+  number of results per case matches Tables 6.3-1/-2). 18 of the 24 values of the four baseline
+  cases lie inside the companies' range; four of the six outside are better than every company,
+  two worse (one TRP at 37 dBm: 25 % missed detection against 13 to 23 %, horizontal error 4.6 m
+  against at most 2.7 m).
+- `propagon.system.satellite`: `SatelliteSimulation`, the single-satellite multi-beam downlink of
+  TR 38.821 V16.2.0 Sec. 6.1.1 (`SatelliteConfig`, study cases 1, 2, 6, 7, 9, 10, 14, 15): 19
+  beams and two or four wrap tiers with the geometry of `propagon.ntn_calibration`, TR 38.811
+  rural LOS probability, shadow fading, clutter loss and fast fading, the per-beam bandwidths
+  proposed by Nomor Research (R1-1913244), FTP model 3 at a target resource utilization
+  (`calibrate`), proportional fair, CSI and HARQ feedback one round trip (Table 4.2-2) late,
+  chase combining with RTT / T_slot or a fixed number of HARQ processes, an outer loop whose step
+  is scaled to the round trip, interference that follows the beams' load (`"load"`) or is always
+  on (`"full"`), and `sinr_map`. `compare_38821_sls` puts the UE throughput (bits delivered per
+  user over the run; per-file throughput is reported too) next to Huawei's Table 6.1.1.3-1 and
+  Nomor's Table 6.1.1.3-2 (`reference_38821_sls`, `data/ntn_38821_sls.json`, built by
+  `tools/extract_38821_sls.py`). 34 of Huawei's 48 values are within a factor of 1.5 with load
+  interference (all eight medians at about 50 % RU within 30 %), 33 with full interference.
+- Channel model: UAV targets of `propagon.isac.ISACSimulation` get the TR 36.777 aerial links
+  (before: `NotImplementedError`), from the new `propagon.scenarios.tr36777` (UMa-AV, UMi-AV,
+  RMa-AV: LOS probability, path loss and shadow fading for aerial UEs, `aerial_scenario`).
+- Examples `examples/system/09_sensing.py` (writes `docs/system-sensing.json`) and
+  `examples/system/10_satellite.py` (writes `docs/system-satellite.json`); tests
+  `tests/test_system_sensing.py`, `tests/test_system_satellite.py` and `tests/test_tr36777.py`.
+
 ## System 1.3.0 - Duplex evolution and cross-link interference (System 2.0, module 3)
 - `propagon.system.duplex`: the deployments and node-to-node links of the 3GPP study on NR
   duplex evolution, TR 38.858 V18.2.0: `network_38858` and `drop_38858` (urban macro and indoor

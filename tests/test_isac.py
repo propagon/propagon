@@ -61,8 +61,8 @@ def test_scattering_points():
     assert np.allclose(front, [10, 2.5, 0.8])  # heading +y: front at +L/2 along y
     h, _ = SensingTarget([0, 0, 0], "human").scattering_points()
     assert h[0][2] == 1.5  # Sec. 7.9.3: single scattering point of a human at 1.5 m
-    with pytest.raises(NotImplementedError):
-        ISACSimulation("UMa", 6e9, seed=0).run(SensingNode([0, 0, 25]), None,
+    with pytest.raises(NotImplementedError):  # UAV targets: TRP-UAV links only (TR 36.777), no UE-UAV
+        ISACSimulation("UMa", 6e9, seed=0).run(SensingNode([0, 0, 1.5], "ue"), None,
                                                [SensingTarget([50, 0, 100], "uav-small")],
                                                background=False)
 
