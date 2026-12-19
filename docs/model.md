@@ -871,3 +871,32 @@ Metrics: `sgcs` (squared generalized cosine similarity per layer, mean over subb
 `beam_metrics` (Top-1, Top-K/1 and the average L1-RSRP difference of the Top-1 predicted beam,
 genie Top-1 Tx beam per Option A). Example 27 scores non-AI baselines with them.
 
+## Differentiable channel (`propagon.ai.diff`, 3.0 module 2)
+
+`DiffChannel(rt, tx, rx, fc)` takes the path sets of `RayTracer.trace` (the faces each
+line-of-sight or specular-reflection path hits) and recomputes every path in PyTorch: image
+points, reflection points, the ITU-R P.2040 Fresnel coefficients (eq. 31-32) with complex
+permittivity eps_r - j sigma / (2 pi f eps0), the polarization matrices, the lambda / (4 pi L)
+spreading, the array phases and the OFDM response. The result is a differentiable function of the
+transmitter and receiver positions, of eps_r and sigma per material, of the element positions and
+of the bearing and downtilt of a TR 38.901 Table 7.3-1 element. `check()` compares it with the ray
+tracer (relative gain error about 1e-16; the downtilted element ignores the polarization tilt, a
+difference of about 2 % at 10 deg).
+
+Which faces a path hits is a discrete choice with no gradient, so it is held fixed while gradients
+flow and refreshed by `retrace()` after large moves, as in other differentiable ray tracers.
+Diffraction, diffuse scattering and penetration are not differentiable here.
+
+Inverse problems:
+
+* `locate` finds a receiver from its measured frequency response. The loss is the squared
+  difference of the normalised delay profiles. It has many local minima on the scale of
+  c / bandwidth, so an optional grid search (`search_radius`, `search_step`) scores candidates
+  with profiles smoothed over `search_step` metres, the descent then runs from the `n_starts` best
+  candidates with the smoothing narrowed to zero over the retrace blocks, and the run with the
+  lowest final loss wins. In the 3 x 3 city grid at 28 GHz with 400 MHz, starts 6-8 m away end
+  within 3 cm (example 28, about 15 s on a CPU).
+* `calibrate_materials` fits log eps_r and log sigma of the named materials by the mean squared
+  error of the frequency responses at known positions; with four positions it recovers a changed
+  concrete exactly in 300 Adam steps (about 1 s).
+

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.2.0 - Differentiable channel (3.0, module 2)
+- New `propagon.ai.diff` (exported from `propagon.ai`, needs the `torch` extra): `DiffChannel`
+  recomputes the ray tracer's line-of-sight and reflected paths in PyTorch, differentiable with
+  respect to positions, permittivity and conductivity per material, array geometry and TR 38.901
+  sector bearing and downtilt. Matches the ray tracer to about 1e-16 and passes
+  `torch.autograd.gradcheck`.
+- `locate`: receiver position from a measured channel (delay-profile loss, grid search, smoothed
+  coarse-to-fine descent from several starts). `calibrate_materials`: eps_r and sigma from
+  measured channels. Helpers `fresnel`, `permittivity`, `element_3gpp`, `delay_profile`.
+- Example 28.
+
 ## 2.1.1 - Calibration angle spreads per TR 25.996, release version check
 - `run_calibration` computes ASD/ASA/ZSD/ZSA with the TR 25.996 Annex A angle spread, as
   TR 38.901 Table 7.8-2 (metric 3) specifies for the full calibration, via the new
