@@ -296,6 +296,21 @@ ai.sgcs(W_hat, csi["W"]); ai.beam_metrics(scores, bm["rsrp_dbm"][:, 0])   # SGCS
 propagon dataset beam -n 1000 --out beams.npz      # csi, csi-prediction, beam, beam-temporal, positioning
 ```
 
+## Differentiable channel (3.0, module 2)
+
+A PyTorch copy of the ray tracer's line-of-sight and reflected paths, with gradients with respect
+to positions, material permittivity and conductivity, array geometry and sector orientation
+(`pip install propagon[torch]`):
+
+```python
+from propagon import ai
+dc = ai.DiffChannel(rt, tx, rx, fc=28e9)            # rt = RayTracer(scene); path sets from rt.trace
+dc.check()                                          # same gains and delays as the ray tracer
+H = dc.frequency_response(freqs, rx=r, eps_r=e)     # (N, F, Er, Et), differentiable in r and e
+ai.locate(rt, tx, H_meas, freqs, 28e9, rx0, search_radius=8, search_step=2)   # position from a channel
+ai.calibrate_materials(rt, tx, rx, H_meas, freqs, 28e9, materials=["concrete"])  # eps_r, sigma
+```
+
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
 ```bash

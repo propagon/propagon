@@ -1,6 +1,21 @@
 # Changelog
 
-## Unreleased
+## 2.2.0 - Differentiable channel (3.0, module 2)
+- New `propagon.ai.diff` (exported from `propagon.ai`, needs the `torch` extra): `DiffChannel`
+  recomputes the ray tracer's line-of-sight and reflected paths in PyTorch, differentiable with
+  respect to positions, permittivity and conductivity per material, array geometry and TR 38.901
+  sector bearing and downtilt. Matches the ray tracer to about 1e-16 and passes
+  `torch.autograd.gradcheck`.
+- `locate`: receiver position from a measured channel (delay-profile loss, grid search, smoothed
+  coarse-to-fine descent from several starts; about 16 cm from 6-8 m starts in the test city).
+  `calibrate_materials`: eps_r and sigma from measured channels. Helpers `fresnel`,
+  `permittivity`, `element_3gpp`, `delay_profile`.
+- Example 28.
+- Fix: `Paths.to_channel` (ray tracer, hybrid model) left out the carrier phase exp(-j 2 pi fc
+  tau) of each path, so paths in the same delay tap added without interfering and narrowband
+  fading of ray-traced channels was missing. The coefficients now carry it; their narrowband
+  sum equals `Paths.gain_db(coherent=True)`. Path powers, delay spreads and coverage maps (power
+  sums) are unchanged.
 - Tracks: `Track.random_walk` (random-direction mobility in legs of `leg_time` seconds, turn
   angle uniform in `[-max_turn, max_turn]`, speed fixed or drawn per leg, optional rectangular
   area with reflection at the edges) and `Track.random_waypoint` (straight legs to uniformly drawn
