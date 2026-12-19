@@ -470,24 +470,24 @@ Hotspot handover failure rate (%), Propagon (3GPP average of 11 companies):
 
 | Speed | Set 1 | Set 2 | Set 3 | Set 4 | Set 5 |
 |---|---|---|---|---|---|
-| 3 km/h | 1.2 (7.5) | 0.8 (3.8) | 0.0 (2.5) | 0.0 (1.2) | 0.4 (0.6) |
-| 30 km/h | 40.7 (37.2) | 15.9 (19.3) | 5.0 (8.9) | 0.7 (3.5) | 0.6 (1.7) |
-| 60 km/h | 63.7 (54.8) | 42.4 (34.9) | 16.3 (15.7) | 4.6 (7.3) | 1.3 (3.7) |
-| 120 km/h | 74.4 (64.3) | 66.2 (49.2) | 38.2 (30.7) | 15.7 (16.5) | 4.0 (8.2) |
+| 3 km/h | 1.1 (7.5) | 0.8 (3.8) | 0.0 (2.5) | 0.0 (1.2) | 0.4 (0.6) |
+| 30 km/h | 38.6 (37.2) | 17.7 (19.3) | 4.5 (8.9) | 0.9 (3.5) | 0.6 (1.7) |
+| 60 km/h | 63.3 (54.8) | 42.2 (34.9) | 16.1 (15.7) | 3.9 (7.3) | 1.3 (3.7) |
+| 120 km/h | 74.2 (64.3) | 66.4 (49.2) | 37.7 (30.7) | 14.9 (16.5) | 4.0 (8.2) |
 
 Hotspot ping-pong rate (%), Propagon (3GPP average):
 
 | Speed | Set 1 | Set 2 | Set 3 | Set 4 | Set 5 |
 |---|---|---|---|---|---|
-| 3 km/h | 0.0 (0.1) | 0.0 (1.8) | 18.4 (14.4) | 47.4 (31.7) | 76.7 (80.0) |
-| 30 km/h | 0.0 (1.0) | 0.3 (3.4) | 7.2 (10.3) | 29.0 (20.5) | 65.9 (64.5) |
-| 60 km/h | 0.0 (1.4) | 2.1 (4.7) | 6.9 (11.2) | 17.4 (19.7) | 55.4 (53.3) |
-| 120 km/h | 0.0 (3.4) | 2.7 (9.9) | 6.6 (16.8) | 13.6 (24.7) | 40.4 (45.7) |
+| 3 km/h | 0.0 (0.1) | 0.0 (1.8) | 19.0 (14.4) | 48.7 (31.7) | 77.5 (80.0) |
+| 30 km/h | 0.0 (1.0) | 0.0 (3.4) | 7.2 (10.3) | 27.9 (20.5) | 65.7 (64.5) |
+| 60 km/h | 0.0 (1.4) | 1.3 (4.7) | 7.6 (11.2) | 16.9 (19.7) | 55.5 (53.3) |
+| 120 km/h | 0.0 (3.4) | 2.2 (9.9) | 6.9 (16.8) | 13.5 (24.7) | 39.9 (45.7) |
 
 117 of the 120 hotspot values (handover failure overall, state 2 and state 3, ping-pong, radio
 link failures in states 1 and 2 for 5 sets at 4 speeds) lie within the range of the companies,
 all 80 failure values among them. The three outside are ping-pong rates at 120 km/h (sets 2 to 4:
-2.7, 6.6 and 13.6 % against the lowest company's 2.9, 9.5 and 15.0 %). Propagon's handover
+2.2, 6.9 and 13.5 % against the lowest company's 2.9, 9.5 and 15.0 %). Propagon's handover
 failure rates are above the average at 120 km/h, and in the hotspot a user that fails is
 dropped before it can return to its first cell, which likely explains part of it.
 
@@ -495,20 +495,21 @@ Large area (set 3, 30 km/h), Propagon (3GPP average of 16 companies, range):
 
 | Metric | HetNet (57 picos) | Macro only |
 |---|---|---|
-| Handover failure rate, all handovers | 2.6 % (4.6, 1.1 to 12.4) | 1.6 % (2.4, 0.05 to 8.5) |
-| macro-pico / pico-macro / macro-macro | 2.7 / 5.5 / 1.8 % (4.7 / 10.5 / 3.5) | - |
-| Handovers per UE per second | 0.109 (0.099) | 0.091 (0.088) |
-| Short time-of-stay rate | 21.4 % (16.9) | 18.3 % (14.2) |
-| Radio link failures per UE per second | 0.0011 (0.0035) | 0.0008 (0.0012) |
+| Handover failure rate, all handovers | 2.2 % (4.6, 1.1 to 12.4) | 1.6 % (2.4, 0.05 to 8.5) |
+| macro-pico / pico-macro / macro-macro | 0.7 / 5.5 / 1.7 % (4.7 / 10.5 / 3.5) | - |
+| Handovers per UE per second | 0.110 (0.099) | 0.093 (0.088) |
+| Short time-of-stay rate | 22.5 % (16.9) | 20.6 % (14.2) |
+| Radio link failures per UE per second | 0.0015 (0.0035) | 0.0007 (0.0012) |
 
-All 29 large-area and 9 macro-only values lie within the company range.
+All 26 large-area values (the 3 pico-pico failure rates are undefined: no pico-pico handover
+happened) and all 9 macro-only values lie within the company range.
 
 **NR beams** (38.901 UMa at 3.5 GHz, ISD 500 m, outdoor users at 60 km/h, TDL-C 300 ns,
 30 kHz subcarriers, A3 3 dB / 160 ms, 30 slots of 60 s):
 
 | Configuration | Handovers /UE/s | HOF | Ping-pong | RLF /UE/s | Beam switches /UE/s | Beam failures /UE/s | Recovered |
 |---|---|---|---|---|---|---|---|
-| Cell-level signals (no beams) | 0.098 | 49.1 % | 4.0 % | 0.036 | - | - | - |
+| Cell-level signals (no beams) | 0.097 | 49.4 % | 4.0 % | 0.036 | - | - | - |
 | 8 beams, switch hysteresis 1 dB | 0.144 | 23.8 % | 8.1 % | 0.026 | 2.50 | 0.080 | 62 % |
 | 8 beams, 3 dB (default) | 0.144 | 23.8 % | 7.7 % | 0.026 | 0.98 | 0.078 | 61 % |
 | 8 beams, 6 dB | 0.144 | 24.0 % | 7.7 % | 0.026 | 0.30 | 0.080 | 62 % |
