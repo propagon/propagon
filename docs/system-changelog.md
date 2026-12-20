@@ -3,6 +3,23 @@
 Propagon System has its own version line; it ships inside the `propagon` package
 (`propagon.system.__version__`).
 
+## System 3.0.0 - 6G evaluation and ns-3 (System 3.0, module 4): System 3.0 complete
+- `propagon.system.imt2030`: the IMT-2030 requirements and deployment scenarios of 3GPP TR 38.914
+  V20.1.0 (`requirements`, `scenario_38914`; `data/imt2030_38914.json` with the TS 38.306 peak-rate
+  constants, built by `tools/extract_38914.py`), 6G system-level cases on the TR 38.914 layouts
+  with 7 GHz and 4 GHz carriers and 64- and 128-port arrays (`IMT2030_CASES`, `evaluate_imt2030`,
+  the IMT-2020 method of System 1.2), the TS 38.306 peak rate (`peak_rate`), `derived_kpis`
+  (5th percentile user data rate, area traffic capacity), `sensing_check`, `relative_energy` and
+  `scorecard`. With 128 ports and 16 layers the dense urban case reaches 19.3 to 19.8 bit/s/Hz/TRxP (23.4 required) and rural 19.1 (9.9); NR's largest peak configuration gives 58.4 bit/s/Hz (60).
+- `propagon.system.ns3`: `export_network` (a link budget's cells, users and radio configuration
+  as a plain-text scenario for ns-3 5G-LENA), `NS3_PROGRAM` / `write_program` (the ns-3.49 +
+  5G-LENA v5.3 program: TR 38.901 channel, initial access, full-buffer downlink, per-user data and
+  control SINR and throughput; works around an ns-3 shadow-fading bug that attached users by a
+  shadowing value the rest of the run does not see), `read_results`, `compare`. On a 21-sector
+  urban macro network the downlink SINR of ns-3 and Propagon agree within 1 dB up to the 75th
+  percentile, with and without shadow fading.
+- `evaluate_se` accepts a case dict with carrier, ISD, heights and noise figures overridden.
+
 ## System 2.3.0 - radio digital twin (System 3.0, module 3)
 - `propagon.system.twin`: `SurfaceModel` (projected GeoTIFF surface model, block maximum, bare
   ground by morphological opening), `RadioTwin` (distance, ITU-R P.526 Bullington diffraction over
