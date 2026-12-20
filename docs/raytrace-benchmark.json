@@ -1,0 +1,148 @@
+{
+ "propagon": "2.4.0",
+ "machine": "x86_64",
+ "python": "3.13.18",
+ "scenes": {
+  "chicago-south-loop": {
+   "triangles": 690,
+   "receivers": 400,
+   "max_depth": 2,
+   "fc": 28000000000.0,
+   "time_s": {
+    "propagon 2.3 engine, NumPy": 2.272138412000004,
+    "propagon 2.4, NumPy": 1.2601778890000332,
+    "propagon 2.4, PyTorch CPU": 0.40694412499988175
+   },
+   "sionna": [
+    {
+     "version": "2.2.1",
+     "variant": "llvm_ad_mono_polarized",
+     "rays": 100000,
+     "time_s": 0.7418898559999434,
+     "first_call_s": 1.124015761999999,
+     "paths": {
+      "matched": 494,
+      "only_propagon": 0,
+      "only_sionna": 0
+     },
+     "max_path_gain_diff_db": 0.8811198224955545,
+     "total_gain_diff_db": {
+      "median": 0.0014098021922520157,
+      "max_abs": 0.10006385327689524
+     }
+    },
+    {
+     "version": "2.2.1",
+     "variant": "llvm_ad_mono_polarized",
+     "rays": 1000000,
+     "time_s": 5.90805439199994,
+     "first_call_s": 7.835270078000121,
+     "paths": {
+      "matched": 494,
+      "only_propagon": 0,
+      "only_sionna": 0
+     },
+     "max_path_gain_diff_db": 0.8811203377270582,
+     "total_gain_diff_db": {
+      "median": 0.0014098021922520157,
+      "max_abs": 0.10006385327689524
+     }
+    }
+   ]
+  },
+  "grid-8x8": {
+   "triangles": 640,
+   "receivers": 1000,
+   "max_depth": 3,
+   "fc": 3500000000.0,
+   "time_s": {
+    "propagon 2.3 engine, NumPy": 3.3567507160000787,
+    "propagon 2.4, NumPy": 1.7236417740000434,
+    "propagon 2.4, PyTorch CPU": 0.9899159450001207
+   },
+   "sionna": [
+    {
+     "version": "2.2.1",
+     "variant": "llvm_ad_mono_polarized",
+     "rays": 100000,
+     "time_s": 2.074147538000034,
+     "first_call_s": 2.5218220660001407,
+     "paths": {
+      "matched": 659,
+      "only_propagon": 0,
+      "only_sionna": 0
+     },
+     "max_path_gain_diff_db": 1.0665896806336188,
+     "total_gain_diff_db": {
+      "median": 0.0013716750062622001,
+      "max_abs": 0.185897324085064
+     }
+    },
+    {
+     "version": "2.2.1",
+     "variant": "llvm_ad_mono_polarized",
+     "rays": 1000000,
+     "time_s": 14.265383082000199,
+     "first_call_s": 17.68032409800003,
+     "paths": {
+      "matched": 659,
+      "only_propagon": 0,
+      "only_sionna": 0
+     },
+     "max_path_gain_diff_db": 1.0665896806336188,
+     "total_gain_diff_db": {
+      "median": 0.0013716750062622001,
+      "max_abs": 0.185897324085064
+     }
+    }
+   ]
+  },
+  "grid-24x24": {
+   "triangles": 5760,
+   "receivers": 2000,
+   "max_depth": 2,
+   "fc": 3500000000.0,
+   "time_s": {
+    "propagon 2.4, NumPy": 10.688944697999887,
+    "propagon 2.4, PyTorch CPU": 6.332685660000152
+   },
+   "sionna": [
+    {
+     "version": "2.2.1",
+     "variant": "llvm_ad_mono_polarized",
+     "rays": 100000,
+     "time_s": 3.5300472819999413,
+     "first_call_s": 4.037840879999976,
+     "paths": {
+      "matched": 241,
+      "only_propagon": 0,
+      "only_sionna": 1
+     },
+     "max_path_gain_diff_db": 1.8573996429457447,
+     "total_gain_diff_db": {
+      "median": 7.311945026221891e-05,
+      "max_abs": 1.1253641939781454
+     }
+    },
+    {
+     "version": "2.2.1",
+     "variant": "llvm_ad_mono_polarized",
+     "rays": 1000000,
+     "time_s": 24.910393771000145,
+     "first_call_s": 35.567424947999825,
+     "paths": {
+      "matched": 241,
+      "only_propagon": 0,
+      "only_sionna": 1
+     },
+     "max_path_gain_diff_db": 1.8573996429457447,
+     "total_gain_diff_db": {
+      "median": 7.311945026221891e-05,
+      "max_abs": 1.1253641939781454
+     }
+    }
+   ]
+  }
+ },
+ "torch": "2.16.0+cu132"
+}
