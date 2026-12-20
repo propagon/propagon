@@ -17,6 +17,16 @@ Physics is set the same in both: line of sight and specular reflections up to
 isotropic vertically polarised antennas, and 20 cm walls of ITU-R P.2040
 concrete (Sionna's single-layer slab and Propagon's ``wall_model="slab"``).
 Sionna RT is studied and run here, never copied.
+
+Since 2.5 two more steps compare the interaction physics on the Chicago and
+8 by 8 grid scenes (``docs/interaction-benchmark.json``):
+
+    SIONNA_PY tools/compare_sionna_rt.py sionna-physics OUT
+    python tools/compare_sionna_rt.py compare-physics OUT
+
+``refraction``: line of sight, reflections and transmission through walls (20 cm
+concrete slabs), up to two interactions. ``diffraction``: edge diffraction
+alone and combined with reflections, up to two interactions.
 """
 
 from __future__ import annotations
@@ -42,8 +52,9 @@ def _scene(builder):
     import propagon as pg
     from propagon.materials import Material, get_material, register_material
 
-    base = get_material("itu-concrete")
-    mat = register_material(Material("itu-concrete-20cm", base.a, base.b, base.c, base.d, base.f_range_ghz,
+    kind = os.environ.get("COMPARE_MATERIAL", "concrete")       # "concrete" or "metal"
+    base = get_material("itu-" + kind)
+    mat = register_material(Material(f"itu-{kind}-20cm", base.a, base.b, base.c, base.d, base.f_range_ghz,
                                      thickness=0.2, bands=base.bands, source=base.source))
     if builder == "chicago":
         path = os.environ.get("PROPAGON_CHICAGO", GEO)
@@ -54,8 +65,9 @@ def _scene(builder):
 
 
 def _write_ply(path, tris):
-    V = tris.reshape(-1, 3)
-    F = np.arange(len(V)).reshape(-1, 3)
+    # shared (welded) vertices: Sionna finds diffraction wedges from shared edges
+    V, F = np.unique(np.round(tris.reshape(-1, 3), 6), axis=0, return_inverse=True)
+    F = F.reshape(-1, 3)
     with open(path, "wb") as f:
         f.write((f"ply\nformat binary_little_endian 1.0\nelement vertex {len(V)}\nproperty float x\n"
                  f"property float y\nproperty float z\nelement face {len(F)}\n"
@@ -80,7 +92,7 @@ def export(out):
         with open(os.path.join(d, "scene.xml"), "w") as f:
             f.write('<scene version="2.1.0">\n'
                     '  <bsdf type="itu-radio-material" id="concrete">\n'
-                    '    <string name="type" value="concrete"/>\n'
+                    f'    <string name="type" value="{os.environ.get("COMPARE_MATERIAL", "concrete")}"/>\n'
                     '    <float name="thickness" value="0.2"/>\n'
                     '  </bsdf>\n'
                     '  <shape type="ply" id="mesh-buildings">\n'
@@ -213,10 +225,148 @@ def compare(out, repeats=3):
     print("wrote", os.path.normpath(path))
 
 
+# --------------------------------------------------------------------------- #
+# 2.5: interaction physics (refraction through walls, diffraction mixed with
+# reflections) on the same exported scenes
+# --------------------------------------------------------------------------- #
+PHYSICS = {
+    # case: (Sionna PathSolver flags, Propagon RayTracer flags, max depth)
+    "refraction": (dict(refraction=True, diffraction=False),
+                   dict(refraction=True, max_transmissions=2, diffraction=False), 2),
+    "diffraction": (dict(refraction=False, diffraction=True, diffraction_lit_region=True),
+                    dict(diffraction=True, mixed=True), 2),
+}
+PHYSICS_SCENES = ("chicago-south-loop", "grid-8x8")
+
+
+def sionna_physics(out, samples=10**6):
+    import mitsuba as mi
+    import sionna.rt as srt
+
+    for name in PHYSICS_SCENES:
+        d = os.path.join(out, name)
+        task = np.load(os.path.join(d, "task.npz"))
+        scene = srt.load_scene(os.path.join(d, "scene.xml"))
+        scene.frequency = float(task["fc"])
+        arr = srt.PlanarArray(num_rows=1, num_cols=1, pattern="iso", polarization="V")
+        scene.tx_array, scene.rx_array = arr, arr
+        scene.add(srt.Transmitter("tx", position=mi.Point3f(*[float(x) for x in task["tx"]])))
+        for i, p in enumerate(task["rx"]):
+            scene.add(srt.Receiver(f"rx{i}", position=mi.Point3f(*[float(x) for x in p])))
+        for case, (flags, _, depth) in PHYSICS.items():
+            solver = srt.PathSolver()
+            kw = dict(max_depth=depth, los=True, specular_reflection=True, diffuse_reflection=False,
+                      synthetic_array=True, samples_per_src=samples, max_num_paths_per_src=10**7, **flags)
+            solver(scene, **kw)                               # compile
+            t = time.perf_counter()
+            paths = solver(scene, **kw)
+            a, tau = paths.cir(normalize_delays=False, out_type="numpy")
+            dt = time.perf_counter() - t
+            a = np.asarray(a)[:, 0, 0, 0, :, 0]
+            tau = np.asarray(tau).reshape(a.shape[0], -1)
+            inter = np.asarray(paths.interactions.numpy() if hasattr(paths.interactions, "numpy")
+                               else paths.interactions)
+            np.savez(os.path.join(d, f"sionna_{case}.npz"), a=a, tau=tau, t=dt, inter=inter,
+                     version=getattr(srt, "__version__", "?"), variant=mi.variant())
+            print(name, case, f"{dt:.2f} s", a.shape)
+
+
+def _grazing_deg(rt, p, tx, i, j):
+    """Angle (deg) between the incident wave and the nearer face of the wedge, for a
+    single-diffraction path ``j`` of receiver ``i``."""
+    E = rt.edges
+    e, Q = p.faces[i, j, 0], p.points[i, j, 0]
+    v = tx - Q
+    u = v - (v @ E.e[e]) * E.e[e]
+    a = np.degrees(np.mod(np.arctan2(u @ E.n0[e], u @ E.t0[e]), 2 * np.pi))
+    return float(min(a, E.n[e] * 180.0 - a))
+
+
+def compare_physics(out):
+    import propagon as pg
+
+    res = dict(propagon=pg.__version__, cases={})
+    for case, (_, flags, depth) in PHYSICS.items():
+        res["cases"][case] = {}
+        for name in PHYSICS_SCENES:
+            builder, fc = SCENES[name][0], SCENES[name][1]
+            d = os.path.join(out, name)
+            task = np.load(os.path.join(d, "task.npz"))
+            S = np.load(os.path.join(d, f"sionna_{case}.npz"))
+            sc = _scene(builder)
+            rx = task["rx"]
+            rt = pg.RayTracer(sc, max_depth=depth, ground=False, wall_model="slab", n_rays=100000, **flags)
+            t = time.perf_counter()
+            p = rt.trace(task["tx"], rx, fc)
+            dt = time.perf_counter() - t
+            g = p.path_gain("V")
+            n_int = (p.interactions > 0).sum(-1) + (p.transmissions if p.transmissions is not None else 0)
+            keep = p.valid & (n_int <= depth)               # Sionna counts every interaction in max_depth
+            tot = dict(matched=0, only_propagon=0, only_sionna=0)
+            by = {}
+            tot_db, diffs = [], []
+            for i in range(len(rx)):
+                v = keep[i]
+                ks = (np.abs(S["a"][i]) > 0) & (S["tau"][i] >= 0)
+                d0, g0 = p.delay[i, v], g[i, v]
+                d1, g1 = S["tau"][i, ks], np.abs(S["a"][i, ks]) ** 2
+                used = np.zeros(len(d1), bool)
+                strong = g0.max() / 1e3 if len(g0) else 0.0       # paths within 30 dB of the strongest
+                for jj, (di, gi, kd) in enumerate(zip(d0, g0, p.kind[i, v])):
+                    j = np.nonzero(~used & (np.abs(d1 - di) < 1e-10))[0]
+                    nm = pg.raytrace.KIND_NAMES[int(kd)]
+                    b = by.setdefault(nm, dict(matched=0, only_propagon=0, diff_db=[], diff_strong_db=[]))
+                    if len(j):
+                        k = j[np.argmin(np.abs(d1[j] - di))]
+                        used[k] = True
+                        tot["matched"] += 1
+                        b["matched"] += 1
+                        b["diff_db"].append(10 * np.log10(gi / g1[k]))
+                        if gi >= strong:
+                            b["diff_strong_db"].append(10 * np.log10(gi / g1[k]))
+                        jp = np.nonzero(v)[0][jj]
+                        if kd == pg.raytrace.KIND_DIFFRACTION and n_int[i, jp] == 1:
+                            gz = _grazing_deg(rt, p, task["tx"], i, jp)
+                            key = "single_grazing" if gz < 10 else "single_not_grazing"
+                            b.setdefault(key, []).append(10 * np.log10(gi / g1[k]))
+                    else:
+                        tot["only_propagon"] += 1
+                        b["only_propagon"] += 1
+                tot["only_sionna"] += int((~used).sum())
+                gp, gs = g0.sum(), g1.sum()
+                if gp > 0 and gs > 0:
+                    tot_db.append(10 * np.log10(gp / gs))
+            for b in by.values():
+                for key, lab in (("single_grazing", "single_diffraction_grazing_db"),
+                                 ("single_not_grazing", "single_diffraction_not_grazing_db")):
+                    if key in b:
+                        x = np.abs(np.array(b.pop(key)))
+                        b[lab] = dict(median=float(np.median(x)), p90=float(np.percentile(x, 90)), n=int(len(x)))
+                for key, lab in (("diff_db", "path_diff_db"), ("diff_strong_db", "strong_path_diff_db")):
+                    x = np.abs(np.array(b.pop(key))) if len(b[key]) else np.zeros(1)
+                    b[lab] = dict(median=float(np.median(x)), p90=float(np.percentile(x, 90)), max=float(x.max()),
+                                  n=int(len(x)))
+            row = dict(paths=tot, by_kind=by, time_s=dict(propagon=dt, sionna=float(S["t"])),
+                       total_gain_diff_db=dict(median=float(np.median(np.abs(tot_db))),
+                                               p90=float(np.percentile(np.abs(tot_db), 90)),
+                                               max=float(np.max(np.abs(tot_db)))))
+            res["cases"][case][name] = row
+            print(case, name, tot, {k: (v["matched"], round(v["path_diff_db"]["median"], 3),
+                                        round(v["strong_path_diff_db"]["median"], 3)) for k, v in by.items()},
+                  "total", {k: round(v, 3) for k, v in row["total_gain_diff_db"].items()})
+    suffix = "" if os.environ.get("COMPARE_MATERIAL", "concrete") == "concrete" else "-" + os.environ["COMPARE_MATERIAL"]
+    path = os.path.join(os.path.dirname(__file__), "..", "docs", f"interaction-benchmark{suffix}.json")
+    with open(path, "w") as f:
+        json.dump(res, f, indent=1)
+    print("wrote", os.path.normpath(path))
+
+
 if __name__ == "__main__":
     step, out = sys.argv[1], sys.argv[2]
     if step == "sionna":
         for n in (sys.argv[3:] or ["1000000"]):
             sionna(out, samples=int(float(n)))
+    elif step == "sionna-physics":
+        sionna_physics(out)
     else:
-        {"export": export, "compare": compare}[step](out)
+        {"export": export, "compare": compare, "compare-physics": compare_physics}[step](out)

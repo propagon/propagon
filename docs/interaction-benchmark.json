@@ -1,0 +1,295 @@
+{
+ "propagon": "2.5.0",
+ "cases": {
+  "refraction": {
+   "chicago-south-loop": {
+    "paths": {
+     "matched": 494,
+     "only_propagon": 31,
+     "only_sionna": 0
+    },
+    "by_kind": {
+     "LOS": {
+      "matched": 239,
+      "only_propagon": 0,
+      "path_diff_db": {
+       "median": 1.1526259754869206e-06,
+       "p90": 3.1814939254188614e-06,
+       "max": 6.075399579058955e-06,
+       "n": 239
+      },
+      "strong_path_diff_db": {
+       "median": 1.1526259754869206e-06,
+       "p90": 3.1814939254188614e-06,
+       "max": 6.075399579058955e-06,
+       "n": 239
+      }
+     },
+     "reflection": {
+      "matched": 255,
+      "only_propagon": 0,
+      "path_diff_db": {
+       "median": 0.015550776156400038,
+       "p90": 0.06868683791215635,
+       "max": 0.8811187920327314,
+       "n": 255
+      },
+      "strong_path_diff_db": {
+       "median": 0.015550776156400038,
+       "p90": 0.06868683791215635,
+       "max": 0.8811187920327314,
+       "n": 255
+      }
+     },
+     "penetration": {
+      "matched": 0,
+      "only_propagon": 31,
+      "diff_db": [],
+      "diff_strong_db": [],
+      "path_diff_db": {
+       "median": 0.0,
+       "p90": 0.0,
+       "max": 0.0,
+       "n": 1
+      },
+      "strong_path_diff_db": {
+       "median": 0.0,
+       "p90": 0.0,
+       "max": 0.0,
+       "n": 1
+      }
+     }
+    },
+    "time_s": {
+     "propagon": 1.3159197989998574,
+     "sionna": 5.973593880000408
+    },
+    "total_gain_diff_db": {
+     "median": 0.0014098021922520157,
+     "p90": 0.011968892751937807,
+     "max": 0.10006385327689524
+    }
+   },
+   "grid-8x8": {
+    "paths": {
+     "matched": 659,
+     "only_propagon": 0,
+     "only_sionna": 0
+    },
+    "by_kind": {
+     "LOS": {
+      "matched": 150,
+      "only_propagon": 0,
+      "path_diff_db": {
+       "median": 1.3396383498047054e-06,
+       "p90": 3.6034070761155306e-06,
+       "max": 6.299776392802304e-06,
+       "n": 150
+      },
+      "strong_path_diff_db": {
+       "median": 1.3396383498047054e-06,
+       "p90": 3.6034070761155306e-06,
+       "max": 6.299776392802304e-06,
+       "n": 150
+      }
+     },
+     "reflection": {
+      "matched": 389,
+      "only_propagon": 0,
+      "path_diff_db": {
+       "median": 0.0038758439191036516,
+       "p90": 0.12978906049015151,
+       "max": 1.0665896806336188,
+       "n": 389
+      },
+      "strong_path_diff_db": {
+       "median": 0.0038758439191036516,
+       "p90": 0.12978906049015151,
+       "max": 1.0665896806336188,
+       "n": 389
+      }
+     },
+     "penetration": {
+      "matched": 120,
+      "only_propagon": 0,
+      "path_diff_db": {
+       "median": 0.004545394880126298,
+       "p90": 0.0191310589223147,
+       "max": 0.024533633087070603,
+       "n": 120
+      },
+      "strong_path_diff_db": {
+       "median": 0.004182087457129976,
+       "p90": 0.01445015939344252,
+       "max": 0.024533633087070603,
+       "n": 103
+      }
+     }
+    },
+    "time_s": {
+     "propagon": 2.063262153999858,
+     "sionna": 11.581319558999894
+    },
+    "total_gain_diff_db": {
+     "median": 0.002914346038210655,
+     "p90": 0.026807963158309044,
+     "max": 0.185897324085064
+    }
+   }
+  },
+  "diffraction": {
+   "chicago-south-loop": {
+    "paths": {
+     "matched": 7145,
+     "only_propagon": 1145,
+     "only_sionna": 14
+    },
+    "by_kind": {
+     "LOS": {
+      "matched": 239,
+      "only_propagon": 0,
+      "path_diff_db": {
+       "median": 1.1526259754869206e-06,
+       "p90": 3.1814939254188614e-06,
+       "max": 6.075399579058955e-06,
+       "n": 239
+      },
+      "strong_path_diff_db": {
+       "median": 1.1526259754869206e-06,
+       "p90": 3.1814939254188614e-06,
+       "max": 6.075399579058955e-06,
+       "n": 239
+      }
+     },
+     "diffraction": {
+      "matched": 6651,
+      "only_propagon": 1145,
+      "single_diffraction_grazing_db": {
+       "median": 21.194402937276173,
+       "p90": 31.087479945131243,
+       "n": 2025
+      },
+      "single_diffraction_not_grazing_db": {
+       "median": 5.638762545444406,
+       "p90": 32.33641235576972,
+       "n": 2939
+      },
+      "path_diff_db": {
+       "median": 12.138577858742428,
+       "p90": 30.715022758379288,
+       "max": 69.43020516086172,
+       "n": 6651
+      },
+      "strong_path_diff_db": {
+       "median": 0.3942829111802779,
+       "p90": 18.163464929243162,
+       "max": 47.58610580959165,
+       "n": 186
+      }
+     },
+     "reflection": {
+      "matched": 255,
+      "only_propagon": 0,
+      "path_diff_db": {
+       "median": 0.015905710197603548,
+       "p90": 0.07005782068352921,
+       "max": 6.556912719455893,
+       "n": 255
+      },
+      "strong_path_diff_db": {
+       "median": 0.015905710197603548,
+       "p90": 0.07005782068352921,
+       "max": 6.556912719455893,
+       "n": 255
+      }
+     }
+    },
+    "time_s": {
+     "propagon": 27.415076139999655,
+     "sionna": 7.405876961000104
+    },
+    "total_gain_diff_db": {
+     "median": 0.002565820800408237,
+     "p90": 0.15848286997523517,
+     "max": 42.481715982708934
+    }
+   },
+   "grid-8x8": {
+    "paths": {
+     "matched": 20643,
+     "only_propagon": 1314,
+     "only_sionna": 45
+    },
+    "by_kind": {
+     "LOS": {
+      "matched": 150,
+      "only_propagon": 0,
+      "path_diff_db": {
+       "median": 1.3396383498047054e-06,
+       "p90": 3.6034070761155306e-06,
+       "max": 6.299776392802304e-06,
+       "n": 150
+      },
+      "strong_path_diff_db": {
+       "median": 1.3396383498047054e-06,
+       "p90": 3.6034070761155306e-06,
+       "max": 6.299776392802304e-06,
+       "n": 150
+      }
+     },
+     "reflection": {
+      "matched": 388,
+      "only_propagon": 1,
+      "path_diff_db": {
+       "median": 0.004298672029509637,
+       "p90": 0.13839655884717725,
+       "max": 7.394415072619261,
+       "n": 388
+      },
+      "strong_path_diff_db": {
+       "median": 0.004298672029509637,
+       "p90": 0.13839655884717725,
+       "max": 7.394415072619261,
+       "n": 388
+      }
+     },
+     "diffraction": {
+      "matched": 20105,
+      "only_propagon": 1313,
+      "single_diffraction_grazing_db": {
+       "median": 11.148372794158107,
+       "p90": 35.918404983976686,
+       "n": 4122
+      },
+      "single_diffraction_not_grazing_db": {
+       "median": 1.7497994741851195,
+       "p90": 22.684983339597625,
+       "n": 4752
+      },
+      "path_diff_db": {
+       "median": 4.603141446852403,
+       "p90": 26.67596977227996,
+       "max": 76.80702756502288,
+       "n": 20105
+      },
+      "strong_path_diff_db": {
+       "median": 5.582764617337903,
+       "p90": 24.63655566720663,
+       "max": 72.7387761375182,
+       "n": 9167
+      }
+     }
+    },
+    "time_s": {
+     "propagon": 42.7591552720005,
+     "sionna": 14.106676054999753
+    },
+    "total_gain_diff_db": {
+     "median": 1.8782938011510761,
+     "p90": 5.349677475487193,
+     "max": 10.976541183824553
+    }
+   }
+  }
+ }
+}

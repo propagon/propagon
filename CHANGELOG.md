@@ -1,5 +1,39 @@
 # Changelog
 
+## 2.5.0 - Full interaction physics (Phase 1, matching Sionna)
+- Refraction: `RayTracer(refraction=True)` lets line-of-sight and reflected paths pass through
+  up to `max_transmissions` walls (default 2), each a thin slab of its material (ITU-R P.2040
+  slab transmission, TE and TM, direction unchanged). Receivers inside buildings get paths. A
+  path through one building equals free space times the slab coefficients exactly.
+- Mixed paths: `mixed=True` adds paths that combine one edge diffraction or one diffuse
+  scattering with a specular reflection before and/or after it (R-D, D-R, R-D-R, R-S, S-R,
+  R-S-R) within `max_depth`, by the image method from the mirrored source or receiver.
+  Candidates come from ray fans from the transmitter, three points on every edge and every
+  receiver, with a low-elevation band (`mixed_band`) for walls seen at grazing angles. With
+  perfectly conducting wedge coefficients the paths are reciprocal (same paths and gains with
+  transmitter and receiver swapped).
+- Scattering patterns: new `propagon.scattering` with `LambertianPattern` (default, as
+  before), `DirectivePattern(alpha_r)` and `BackscatteringPattern(alpha_r, alpha_i, lambda_)`
+  of the effective roughness model, normalised numerically so each conserves the scattered
+  power (to 0.03 %); `scattering_pattern` takes one pattern or `{material: pattern}`;
+  `scattering_xpd` sends a share of the scattered power into the cross polarization.
+- `diffraction_lit_region=False` keeps only diffraction into the shadow region.
+- `Paths.interactions` (type of each interaction point) and `Paths.transmissions` (walls
+  crossed). Defaults are unchanged: with the new options off, paths equal 2.4 exactly.
+- Checks against NVIDIA Sionna RT 2.2.1 on the Chicago and 8 by 8 grid scenes
+  (`tools/compare_sionna_rt.py sionna-physics` / `compare-physics`,
+  `docs/interaction-benchmark.json` and `-metal.json`): refraction finds the same paths with
+  per-path gains within 0.005 dB (median). Diffraction: both find the same paths (28,000
+  matched; 59 only in Sionna, about 2,500 only in Propagon). On metal, single-diffraction
+  paths agree to 0.02 dB (median) unless the incident wave grazes a wall (within 10 degrees);
+  there the tools differ by a median of 1 to 28 dB, and Propagon's coefficients equal the
+  exact solution of the perfectly conducting wedge (new test, 0.01 dB, grazing included). On
+  concrete the tools use different published heuristics for lossy wedges and differ by 1.7
+  to 5.6 dB (median) away from grazing.
+- The edge, face and tile helpers of the tracer were split out (`_utd_field`,
+  `_reflect_at`, `_scatter_field`) so single and mixed paths share one implementation.
+- Example 31, `tests/test_interactions.py`.
+
 ## 2.4.0 - GPU ray-tracing engine (Phase 1, matching Sionna)
 - New `propagon.rtcore.BVH` (also `propagon.BVH`): a bounding volume hierarchy over the scene
   triangles with wavefront traversal, all rays one tree level per step, on the active backend
