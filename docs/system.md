@@ -1529,3 +1529,140 @@ Examples: `examples/system/14_twin.py` (`--data DIR`, `--quick`; downloads the d
 use and writes `docs/system-twin.json`). Tests: `tests/test_system_twin.py` (synthetic city:
 parameter recovery under censoring, kriging, new receivers, shuttles, localization, the dataset
 reader).
+
+## System 3.0, module 4: 6G evaluation and ns-3 (System 3.0)
+
+```python
+from propagon.system import imt2030, ns3
+
+req = imt2030.requirements()                     # TR 38.914 clause 5.1: the IMT-2030 requirements
+r = imt2030.evaluate_imt2030("DenseUrban-7GHz-128T", drops=1, n_slots=300, warmup=100)
+pk = imt2030.peak_rate(layers=8, qm=10, bandwidth_hz=100e6, scs_hz=30e3, direction="DL")
+rows = imt2030.scorecard(se={"DenseUrban-7GHz-128T": dict(avg=r.avg, p5=r.p5)}, peak={"DL": pk})
+
+ns3.export_network(lb, "run/")                   # a link budget's network and users -> run/scenario.txt
+ns3.write_program("ns-3/scratch/")               # the 5G-LENA program, propagon-network.cc
+# in ns-3: ./ns3 run "propagon-network --scenario=run/scenario.txt --output=run/results.txt"
+cmp = ns3.compare(lb, ns3.read_results("run/results.txt"))
+```
+
+The last module of System 3.0 evaluates Propagon networks against the 6G requirements and runs
+them in ns-3.
+
+### IMT-2030 requirements and scorecard
+
+ITU-R's IMT-2030 technical performance requirements (draft Report M.[IMT-2030.TECH PERF REQ]) and
+its evaluation guideline are not public. 3GPP's 6G study report TR 38.914 V20.1.0 (Release 20)
+reproduces the requirements in clause 5.1 and the deployment scenarios in clause 4.
+`tools/extract_38914.py` reads both from the report (and the peak-rate constants from TS 38.306
+V19.5.0 clause 4.1.2) into `data/imt2030_38914.json`; `requirements()` and `scenario_38914()`
+return them. Most are three times the IMT-2020 values: average spectral efficiency 27 / 23.4 / 9.9
+bit/s/Hz/TRxP (indoor hotspot / dense urban / rural, downlink), 5th percentile 0.9 / 0.675 / 0.36
+bit/s/Hz, 5th percentile user data rate 300 Mbit/s (dense urban), area traffic capacity 40
+Mbit/s/m² (indoor hotspot), peak spectral efficiency 60 / 30 bit/s/Hz and peak data rate 36 / 18
+Gbit/s (over 600 MHz), and new sensing requirements (urban macro: detection probability 95 %,
+false alarms 5 %, 5 m horizontal, 8 m vertical, 4 m/s).
+
+The system-level cases (`IMT2030_CASES`) keep the IMT-2020 method of System 1.2
+(`evaluate_se`: full buffer, multi-user MIMO from SRS, Report ITU-R M.2412 normalization and
+overhead) and the TR 38.914 layouts, which are the IMT-2020 ones, with 6G carriers and arrays:
+
+| Case | Layout | Carrier | BS array (ports) | UE | Layers | Bandwidth for rates |
+|---|---|---|---|---|---|---|
+| InH-7GHz-64T | 12 TRxPs, 120 m x 50 m | 7 GHz | 4 x 8 x 2 (64) | 4 ports | 16 | 400 MHz |
+| DenseUrban-7GHz-128T | macro ISD 200 m | 7 GHz | 16 x 8 x 2, TXRUs of 2 elements (128) | 4 ports | 16 | 400 MHz |
+| DenseUrban-4GHz-128T | macro ISD 200 m | 4 GHz | 16 x 8 x 2 (128) | 4 ports | 16 | 300 MHz |
+| Rural-4GHz-128T | ISD 1732 m | 4 GHz | 16 x 8 x 2 (128) | 4 ports | 16 | 300 MHz |
+
+TR 38.914 allows up to 2304 BS elements at 7 GHz and 8 UE elements; 8-port UEs and 24 layers
+did not fit in the 15 GB of the build machine. The simulated band is 20 MHz; spectral efficiency
+does not depend on it, and the data rates and the area traffic capacity use the aggregated
+bandwidth (TR 38.914 forbids scaling from a different bandwidth only for those, NOTE 2 of
+clause 5.1). `peak_rate` is the TS 38.306 formula; `sensing_check` compares the TR 38.765
+drone sensing results of System 2.0 with the sensing requirements; `relative_energy` gives the
+TR 38.864 energy at low loads relative to full load (System 2.1); `scorecard` collects them.
+
+Result (`examples/system/15_imt2030.py`: one drop of 10 users per TRxP, 300 slots after 100 of
+warm-up, downlink, SRS channel estimates). Requirement / Propagon, met in bold:
+
+| Requirement (TR 38.914, DL) | Indoor hotspot, InH-7GHz-64T | Dense urban, DenseUrban-7GHz-128T | Dense urban, DenseUrban-4GHz-128T | Rural, Rural-4GHz-128T |
+|---|---|---|---|---|
+| Average SE (bit/s/Hz/TRxP) | 27 / 16.97 | 23.4 / 19.31 | 23.4 / 19.77 | 9.9 / **19.12** |
+| 5th percentile user SE (bit/s/Hz) | 0.9 / 0.678 | 0.675 / 0.631 | 0.675 / **0.712** | 0.36 / **0.547** |
+| 5th percentile user data rate (Mbit/s) | | 300 / 252 (400 MHz) | 300 / 214 (300 MHz) | |
+| Area traffic capacity (Mbit/s/m², 400 MHz) | 40 / 13.6 | | | |
+| Mean layers per slot | 12.2 | 14.1 | 14.2 | 12.6 |
+
+The NR configurations of the IMT-2020 evaluation (System 1.2, 32 and 64 ports, up to 12 layers)
+reach 12.4 (indoor hotspot), 12.9 and 16.7 (dense urban) and 7.0 to 14.4 bit/s/Hz/TRxP (rural):
+with 128 ports and 16 layers the dense urban spectral efficiency grows by 16 to 18 %, the rural one
+by a third, and only rural meets the IMT-2030 values. The indoor hotspot stays far below 27: its 12
+TRxPs are 20 m apart in an open room, so inter-TRxP interference limits it, which more ports at
+one TRxP do not remove. The requirements assume 6G techniques the IMT-2020 method does not
+include (larger arrays, more layers, multi-TRxP coordination); Propagon's scorecard shows how far
+an NR-style system with 6G carriers and 128 ports gets.
+
+Peak rates by TS 38.306 (100 MHz at 30 kHz, 273 PRBs, R_max 948/1024, overhead 0.14 DL / 0.08
+UL): NR's largest configuration, 8 layers of 1024QAM, gives 58.4 bit/s/Hz (35.1 Gbit/s over 600
+MHz), just under the 60 required; uplink with 4 layers of 256QAM 25.0 (30 required). 12 downlink
+layers (87.6) or 1024QAM in the uplink (31.3) meet them.
+
+Sensing (System 2.0, TR 38.765 Baseline 1 with 9 TRPs fused): detection 99.6 %, false alarms 0,
+horizontal 0.84 m, vertical 0.38 m, velocity 0.62 m/s (90th percentiles): all five urban macro
+sensing requirements are met (one TRP alone misses the detection probability). TR 38.765's drone
+targets and metrics are 3GPP's, not ITU-R's, which has no sensing evaluation method yet.
+
+Energy (System 2.1, TR 38.864 Set 1, Category 1 power model): the network uses 16 % of its
+full-load energy with no traffic, 18 % at 1.8 % resource utilization, 24 % at 7 % and 42 % at 24 %.
+TR 38.914 has no numeric energy requirement.
+
+### ns-3 export
+
+`export_network` writes the cells (position, sector bearing, power), the users (position,
+serving cell) and the radio configuration (carrier, bandwidth, numerology, TR 38.901 scenario,
+antenna panel, noise figures, traffic) of a `LinkBudget` to a plain-text `scenario.txt`.
+`write_program` writes `NS3_PROGRAM`, a program for ns-3 with the 5G-LENA NR module (checked
+with ns-3.49 and 5G-LENA v5.3) that builds the same network on ns-3's own TR 38.901 channel,
+attaches every user (`attach`: 5G-LENA initial access by default, or the strongest cell by
+ns-3's large-scale loss, or the cell Propagon chose), runs full-buffer downlink UDP and writes
+every user's mean downlink data and control SINR and throughput. `read_results` reads them,
+and `compare` puts ns-3's SINR distribution next to Propagon's over many draws of the same users
+(ns-3 draws its own LOS states and fading, so the comparison is statistical).
+
+Result (`examples/system/16_ns3.py`): TR 38.901 urban macro, 7 sites and 21 sectors, ISD 500 m,
+3.5 GHz, 20 MHz, 46 dBm, one 3GPP element per sector (12° downtilt), 10 outdoor users per
+sector, no wrap-around. ns-3: 2 runs of 210 users, control-channel SINR (every cell transmits
+it in every slot, so it is the full-load SINR). Propagon: the same users, 20 link budgets with
+LOS states and shadow fading drawn anew, full-load SINR, strongest-cell attachment.
+
+| DL SINR (dB) | 5 % | 10 % | 25 % | 50 % | 75 % | 90 % | 95 % |
+|---|---|---|---|---|---|---|---|
+| no shadow fading: Propagon | -1.15 | 0.24 | 2.80 | 8.21 | 15.06 | 20.03 | 24.18 |
+| no shadow fading: ns-3 | -1.79 | -0.57 | 2.50 | 7.23 | 15.53 | 24.58 | 28.55 |
+| shadow fading: Propagon | -1.66 | -0.27 | 2.43 | 7.46 | 15.38 | 20.85 | 24.33 |
+| shadow fading: ns-3 | -1.37 | 0.06 | 3.18 | 8.03 | 15.19 | 23.89 | 30.17 |
+
+* Up to the 75th percentile the two agree within 1 dB. Above it ns-3 is 3 to 6 dB higher: ns-3
+  draws the LOS state and shadow fading of every link on its own, so the three sectors of one
+  site differ (median spread of the large-scale loss across a site's sectors 12.4 dB with shadow
+  fading, 90th percentile 21 dB without), and a user near a site can be in LOS of its own sector
+  and out of LOS of the two others. TR 38.901 draws the large-scale parameters per site, as
+  Propagon does.
+* ns-3 bug, worked around: `ThreeGppPropagationLossModel` stores a zero distance with a link's
+  first shadow fading value, so the second evaluation sees a displacement of the whole link
+  length and draws a new, independent value (stable from then on). 5G-LENA's initial access
+  evaluates first, so users were attached by shadow fading the rest of the run does not see, and
+  the 5th percentile SINR was -19.6 dB instead of -1.4 dB. The program evaluates every link twice
+  before the initial access (`dump_pathloss=True` writes the loss at the start and the end of the
+  run to check it is stable).
+* ns-3's throughput (median 0.2 to 0.5 Mbit/s per user, mean 1.8) is reported in
+  `docs/system-ns3.json` but not compared: one antenna element per sector, a 0.2 s measuring
+  window and 5G-LENA's default RLC and scheduling are not a Propagon configuration.
+
+Known limits: one panel per cell and single-panel UEs, one carrier, downlink full buffer;
+ns-3 needs to be installed and built separately (`examples/system/16_ns3.py --ns3 PATH`, about
+20 minutes for the four runs on 2 cores, 2 GB each).
+
+Examples: `examples/system/15_imt2030.py` (writes `docs/system-imt2030.json`, about 30 minutes on
+one core, 8 GB for the 128-port cases; `--quick` 5 minutes), `examples/system/16_ns3.py` (writes
+`docs/system-ns3.json`). Tests: `tests/test_system_imt2030.py`.
