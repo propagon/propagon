@@ -1421,3 +1421,111 @@ batched abstraction are untested here.
 
 Examples: `examples/system/13_scale.py` (`--quick`; writes `docs/system-scale.json`). Tests:
 `tests/test_system_scale.py`.
+
+## System 3.0, module 3: radio digital twin (System 2.3)
+
+```python
+from propagon.system import twin
+
+d = twin.fetch_powder("~/.cache/propagon/powder")            # POWDER outdoor RSS dataset, 292 MB
+data = twin.load_powder(d / "separated_data/all_data/single_tx.json")
+noise = twin.powder_noise_floors(d / "separated_data/all_data/no_tx.json")
+surface = twin.SurfaceModel.from_geotiff(d / "corrected_dsm.tif", west=427300, south=4511270,
+                                         east=430700, north=4514140, step=4)   # 0.5 m LiDAR -> 2 m
+
+tw = twin.RadioTwin(surface, fc=462.7e6, noise=noise)
+tw.fit(train)                          # calibrate on measurements (links at the noise floor censored)
+tw.update(new_measurements)            # live: residual kriging per receiver; new receivers join
+rss = tw.predict(tx, rx, sites)        # dBm, noise floor included
+m = tw.radio_map("cnode-ustar-dd-b210", rx_xy, gx, gy)
+(e, n), cost = tw.localize({"cnode-ustar-dd-b210": -71.5, ...}, maps, gx, gy)
+```
+
+The third module of System 3.0 builds a radio digital twin of a real network and checks it
+against that network's own measurements. Unlike the other System modules there is no 3GPP or
+ITU-R evaluation to compare with: the reference is the measured data.
+
+* **The map** (`SurfaceModel`): any projected GeoTIFF surface model, buildings and trees
+  included. Blocks of cells keep their highest value, so thin buildings survive downsampling;
+  the bare ground is a grey-level opening of the surface (60 m window).
+* **The sites**: every receiver by name, with its position, its antenna height (fixed receivers
+  2 m above the surface at their position, so on the roof or wall the map shows; mobile receivers,
+  the campus shuttles, 3 m above the ground) and its noise floor measured with no transmitter on.
+* **The propagation model** (`RadioTwin`): received power = site offset - slope x log10(distance)
+  - w_diff x Bullington diffraction loss over the surface profile (ITU-R P.526 eqs. 49 to 57,
+  vectorized as `bullington_batch`) - w_clutter x the length of the direct ray that runs below the
+  surface, capped at 200 m. The site offset absorbs the uncalibrated receiver gain. Predictions
+  are power sums with the noise floor.
+* **Calibration** (`fit`): least squares on the links at least 3 dB above their floor; links at
+  the floor are censored (when the model predicts them clearly above the floor they join the fit
+  at the floor). The baseline `model="log-distance"` fits an offset and a slope per site, nothing
+  else.
+* **Live updates** (`update`): the residuals of new measurements go to a Gaussian process per
+  fixed receiver, over the transmitter position, with an exponential covariance fitted to the
+  residuals' variogram (newest 4,000 kept, kriging from the 32 nearest). A receiver that was not
+  there at calibration joins the twin from its first 20 measurements above its floor.
+* **Uses**: radio maps per receiver (`radio_map`), and maximum-likelihood transmitter
+  localization from the RSS at many receivers (`localize`), with the transmitter's power unknown
+  (a common offset estimated at every grid point).
+
+### The network: POWDER, University of Utah
+
+The POWDER outdoor RSS dataset (Mitchell, Baset, Kasera, Bhaskara, Zenodo
+[10.5281/zenodo.10962857](https://doi.org/10.5281/zenodo.10962857), CC BY 4.0): handheld 1 W
+transmitters at 462.7 MHz carried on foot, by bike and by car around the Salt Lake City campus,
+received by up to 25 receivers on rooftops, walls, poles and campus shuttles. RSS values are
+uncalibrated (relative to each device). Propagon uses its 5,006 single-transmitter samples
+(106,371 links, 37 receiver names including the shuttles; April, July and November 2022), the
+46 no-transmitter samples for the noise floors (-97 to -73 dBm), the dataset's own train/test
+splits and its 0.5 m LiDAR surface model (State of Utah), read at 2 m.
+
+Result (`examples/system/14_twin.py`, about 2 minutes on one core). RMSE in dB of the predicted
+RSS on the test links at least 3 dB above the floor; in brackets, all test links:
+
+| Split (train / test samples) | log-distance per receiver | twin (map) | live twin (map + kriging) |
+|---|---|---|---|
+| random (3,301 / 826) | 7.01 (6.42) | 6.36 (5.90) | 5.15 (5.80) |
+| spatial grid (3,461 / 666) | 7.17 (6.63) | 6.46 (6.00) | 5.91 (6.20) |
+| seasonal: April and July / November (4,138 / 351) | 8.06 (7.75) | 7.38 (7.15) | 6.57 (7.17) |
+| transport: on foot or bike / by car (3,248 / 879) | 8.58 (8.02) | 8.21 (7.78) | 7.66 (7.70) |
+
+* The map is worth 0.4 to 0.7 dB over a per-receiver log-distance fit. The fitted weights are
+  small (0.16 of the Bullington loss, 0.045 dB per metre of clutter): at 462.7 MHz the signal
+  diffracts and scatters around most campus buildings, and the samples are weighted to
+  open walkways.
+* The kriged residuals are worth another 0.6 to 1.2 dB on the links above the floor: what is
+  left after the map is mostly location-specific (variogram ranges mostly 10 to 170 m per receiver) and
+  repeats from one walk to the next. On links at the floor the live twin is slightly worse
+  (it learns only from links above the floor, so it pushes predictions up).
+* Seasonal: 1,404 November test links are at receivers not in the training months and are left
+  out. By car the error grows by 1.5 to 2 dB for every model (vehicle body loss and the antenna
+  inside the car are not in the map).
+
+A live network, fitted on April and then fed July and November in time order, 200 samples at a
+time, each batch predicted before it is added: RMSE over the 19 batches 7.9 dB with the April
+twin, 6.7 dB with the live twin on the same receivers, and 5.5 dB on the 25 receivers (6 of them shuttles) that
+only appear from July, which the April twin (12 receivers) cannot predict at all.
+
+Transmitter localization from the 25 fixed receivers (20 m grid, transmitter power unknown),
+error in metres, median / mean / 90th percentile:
+
+| Method | random split | spatial grid split |
+|---|---|---|
+| strongest receiver | 245 / 311 / 637 | 291 / 372 / 753 |
+| weighted centroid | 226 / 283 / 593 | 263 / 343 / 806 |
+| log-distance maps | 148 / 232 / 457 | 170 / 294 / 671 |
+| twin maps | 135 / 209 / 402 | 173 / 274 / 549 |
+| live twin maps | 95 / 163 / 371 | 153 / 204 / 373 |
+
+The dataset's authors published learned localization results on these splits; their paper was
+not reachable from the build environment, so Propagon's numbers are not compared with them here.
+
+Known limits: one frequency (the measurements are at 462.7 MHz only); no antenna patterns
+(receiver antennas differ and are absorbed in the per-site offset and slope); the censoring is
+an approximation (a few percent bias in the fitted weights on synthetic data); the shuttles get
+no residual field (they move); transmitters carried in cars are modelled as on foot.
+
+Examples: `examples/system/14_twin.py` (`--data DIR`, `--quick`; downloads the dataset on first
+use and writes `docs/system-twin.json`). Tests: `tests/test_system_twin.py` (synthetic city:
+parameter recovery under censoring, kriging, new receivers, shuttles, localization, the dataset
+reader).

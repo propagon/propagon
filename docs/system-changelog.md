@@ -3,6 +3,15 @@
 Propagon System has its own version line; it ships inside the `propagon` package
 (`propagon.system.__version__`).
 
+## System 2.3.0 - radio digital twin (System 3.0, module 3)
+- `propagon.system.twin`: `SurfaceModel` (projected GeoTIFF surface model, block maximum, bare
+  ground by morphological opening), `RadioTwin` (distance, ITU-R P.526 Bullington diffraction over
+  the surface (`bullington_batch`) and clutter; `fit` with censored floor links, `update` with
+  per-receiver residual kriging and new receivers, `predict`, `radio_map`, `localize`),
+  `latlon_to_utm`, and the POWDER outdoor RSS dataset reader (`fetch_powder`, `load_powder`,
+  `powder_noise_floors`, `RSSData`). On the dataset's random split the live twin predicts RSS to
+  5.15 dB RMSE (log-distance per receiver 7.01) and localizes with a 95 m median error (148 m).
+
 ## System 2.2.0 - scale (System 3.0, module 2)
 - `propagon.system.scale`: `BatchedAbstraction` (MIESM effective SINR, BLER and link adaptation
   for whole arrays on the NumPy / PyTorch / CuPy backends; identical to `MIESMAbstraction` on
