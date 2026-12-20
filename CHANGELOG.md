@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.3.0 - Generative channel models (3.0, module 3)
+- New `propagon.ai.generative` (NumPy only): `ConditionalDiffusion`, a conditional denoising
+  diffusion model (DDPM, cosine schedule) with an MLP noise predictor, Adam training, sampling
+  and JSON save/load; `ks_distance`.
+- Bundled models in `data/genchan_statistics.json` and `data/genchan_link.json`, trained on
+  the TR 38.901 generator (`tools/train_generative.py`): `statistics_model` (serving-link
+  coupling loss, geometry and five spreads of a Sec. 7.8 calibration drop given scenario and
+  carrier) and `link_model` (path loss with shadowing and spreads given scenario, carrier,
+  distance, UT height and state). Trained without 6, 30 and 70 GHz; `validate_statistics`
+  checks those carriers against the generator (KS 0.02-0.09) and the 3GPP calibration curves.
+- `statistics_training_data`, `link_training_data`; example 29; `tests/test_ai_generative.py`.
+
 ## 2.2.0 - Differentiable channel (3.0, module 2)
 - New `propagon.ai.diff` (exported from `propagon.ai`, needs the `torch` extra): `DiffChannel`
   recomputes the ray tracer's line-of-sight and reflected paths in PyTorch, differentiable with

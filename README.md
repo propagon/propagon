@@ -311,6 +311,21 @@ ai.locate(rt, tx, H_meas, freqs, 28e9, rx0, search_radius=8, search_step=2)   # 
 ai.calibrate_materials(rt, tx, rx, H_meas, freqs, 28e9, materials=["concrete"])  # eps_r, sigma
 ```
 
+## Generative channel models (3.0, module 3)
+
+A conditional diffusion model in NumPy (trains on a CPU, samples in the browser), with two bundled
+models trained on the TR 38.901 generator and checked on carriers they did not see:
+
+```python
+from propagon import ai
+sm = ai.statistics_model()                          # serving-link CL, geometry, DS, ASD, ASA, ZSD, ZSA
+s = sm.sample("UMa", fc_ghz=30.0, n=2000)           # any carrier 2-100 GHz, UMa / UMi / InH
+ai.validate_statistics(sm, "UMa", 30.0)             # KS vs the generator, percentiles vs 3GPP curves
+lm = ai.link_model()                                # path loss + spreads of one link
+lm.sample("UMi", 28.0, d2d=[50, 200], h_ut=1.5, state="NLOS")
+m = ai.ConditionalDiffusion(x_dim, c_dim); m.fit(X, C); m.sample(C_new); m.save("model.json")
+```
+
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
 ```bash

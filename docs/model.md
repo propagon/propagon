@@ -904,3 +904,31 @@ Inverse problems:
   error of the frequency responses at known positions; with four positions it recovers a changed
   concrete exactly in 300 Adam steps (about 1 s).
 
+## Generative channel models (`propagon.ai.generative`, 3.0 module 3)
+
+`ConditionalDiffusion(x_dim, c_dim)` is a denoising diffusion model (DDPM, arXiv:2006.11239) with
+the cosine noise schedule of arXiv:2102.09672 and T = 100 steps. The noise predictor is a
+multilayer perceptron (3 hidden layers of 128 SiLU units) on `[x_t, c, sinusoidal embedding of
+t]`, written in NumPy with its own backward pass and trained with Adam (cosine learning-rate
+decay). Inputs and conditions are standardised; the model, its normalisation and metadata are
+stored as JSON (float32 weights in base64, about 200 kB).
+
+Bundled models (`tools/train_generative.py` rebuilds them in about 5 minutes on a CPU; training
+data from the release-18 TR 38.901 tables):
+
+* `statistics_model`: the seven serving-link statistics of a Sec. 7.8 calibration drop (coupling
+  loss, geometry, DS, ASD, ASA, ZSD, ZSA, spreads in log10) given scenario (UMa, UMi, InH) and
+  log10 carrier. 2000 UEs at each of 12 carriers from 2 to 100 GHz that leave out 6, 30 and
+  70 GHz. On those carriers the two-sample KS distance to a fresh generator drop is 0.02-0.09
+  (0.14 for InH ZSD at 6 GHz), and the median distance of its percentiles to the 3GPP curves is
+  within about 1.3 dB, 1.7 ns or 3 deg of the generator's own (`validate_statistics`). It
+  inherits the generator's known differences from the 3GPP curves (DS 15-20 % low outdoors, InH
+  ASA).
+* `link_model`: path loss minus shadowing (plus O2I loss) and the five spreads of one link given
+  scenario, carrier, log10 2-D distance, UT height and LOS / NLOS / O2I state (Secs. 7.4-7.5, LSPs
+  from the correlated Sec. 7.5 Step 4 draw). On 30 GHz links the KS distance per scenario and
+  state is 0.02-0.10.
+
+`fit` takes any arrays, so the same model learns from measured statistics conditioned on
+whatever the measurement records.
+
