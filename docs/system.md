@@ -3,8 +3,9 @@
 Propagon System is the system-level simulator built on Propagon channels. It is a separate
 product line with its own versions (System 1.0 multi-cell networks, 2.0 mobility and advanced
 RAN, 3.0 6G network digital twin). It ships in the `propagon` package as `propagon.system`;
-`propagon.system.__version__` is the System version (2.0.0: System 1.0 and System 2.0 complete;
-System 2.0 shipped module by module as System 1.1 to 2.0). Release notes: [system-changelog.md](system-changelog.md).
+`propagon.system.__version__` is the System version (2.2.0: System 1.0 and System 2.0 complete,
+System 3.0 modules 1 and 2; System 2.0 shipped module by module as System 1.1 to 2.0, System 3.0 ships
+as System 2.1, 2.2, 2.3 and 3.0). Release notes: [system-changelog.md](system-changelog.md).
 
 ## Module 1: layouts (System 0.1)
 
@@ -1186,4 +1187,237 @@ Examples: `examples/system/09_sensing.py` (`--quick`, `--jobs`; writes
 (writes `docs/system-satellite.json`, about 7 minutes). Tests: `tests/test_system_sensing.py`,
 `tests/test_system_satellite.py`, `tests/test_tr36777.py`.
 
-System 2.0 is complete with this module. Next: System 3.0 (6G network digital twin).
+System 2.0 is complete with this module.
+
+## System 3.0, module 1: energy and AI-RAN (System 2.1)
+
+```python
+from propagon.system import energy as E
+from propagon.system import ai_ran as A
+
+# TR 38.864 power model and the energy of a run
+model = E.PowerModel(category=1)                 # Table 5.1-3 Set 1: deep 1, light 25, micro 55, DL 280, UL 110
+run = E.nes_run("light", txru=32)                # TR 38.864 Set 1 network, 32 of 64 TxRUs, 2 s (~2 min)
+base = E.nes_run("light")                        # same users, channels and files
+e1 = E.energy(run["activity"], run["kinds"], model)
+e0 = E.energy(base["activity"], base["kinds"], model, E.CommonSignals(ssb_period_ms=20))
+print(E.saving(e1, e0), e0.summary())            # energy saving gain, time and energy per power state
+print(E.saving(E.energy(base["activity"], base["kinds"], model, E.CommonSignals(160)), e0))   # SSB every 160 ms
+
+ev = E.evaluate_38864(processes=4)               # the 34 runs of the TR's Set 1 evaluation (~25 min)
+rows = E.compare_38864(E.case_values(ev))        # every company result next to Propagon
+
+# TR 38.843 AI beam management
+res, net = A.bm_case1(n_train=20000, set_b=8, processes=4)    # best of 32 beams from 8 measured
+print(res.summary(), A.compare_38843(res))
+res2, _ = A.bm_case2(set_b=8, processes=4)       # best beam 80 ms ahead from 4 past measurements
+```
+
+The first module of System 3.0 adds what an operator's network digital twin needs beyond
+throughput: how much energy the base stations use, and AI in the RAN. Both rebuild a 3GPP study
+and compare with the companies' results in it.
+
+### Network energy savings (TR 38.864)
+
+`propagon.system.energy` follows the Rel-18 study on network energy savings for NR, TR 38.864
+V18.1.0.
+
+* **Power model** (clause 5.1, `PowerModel`): the relative power of the five BS states (deep,
+  light and micro sleep, active downlink and uplink) of Tables 5.1-2 and 5.1-3 for BS
+  Categories 1 and 2 and reference configurations Sets 1 to 3, the transition times and
+  additional transition energies of light and deep sleep (Table 5.1-4), and the scaling of
+  clause 5.1.2: P_DL = P_static + s_a [A (P_DL,ref - P_static) + s_f s_p / eta (1 - A)(P_DL,ref -
+  P_static)] with A = 0.4 and P_static the micro sleep power (optional forms: A = 0.1 or 0.7,
+  1.5 P3, eta = 0.76 below s_f s_p = 0.5, the multiplicative formula). s_f is the occupied share of
+  the bandwidth in each symbol, s_a the share of active TxRUs, s_p the power ratio per TxRU. The
+  tables are read from the TR's own docx by `tools/extract_38864.py` (`data/nes_38864.json`).
+  `deepest` limits the sleep states, as some companies assume.
+* **Energy of a run** (`energy`): every OFDM symbol of every cell from the slot activity that
+  `DuplexSimulation` now records (PRBs per slot and direction, kept TxRUs, power offset):
+  downlink symbols carry the cell's PRBs plus the common signals, uplink symbols are received
+  when PUSCH is scheduled, for PUCCH HARQ feedback after downlink data and at random-access
+  occasions. Every idle stretch, also across slots, goes to the cheapest sleep state it is long
+  enough for (gap at least T, paying E): the BS is assumed to know the whole timeline, as in the
+  companies' symbol-level evaluations. `EnergyReport` gives energy, mean power, and time and
+  energy per state; `trace` gives one cell's power per symbol.
+* **Common signals** (`CommonSignals`): SSB bursts of 1 to 8 blocks at the TS 38.213 V19.5.0
+  clause 4.1 positions (Case C at 30 kHz: symbols {2, 8} + 14 n), 4 symbols on 20 RBs each, with
+  any period; optional SIB1, CSI-RS / TRS and RACH occasions.
+* **Network** (`nes_scenario`, `nes_run`): Annex B Set 1, urban macro with 7 sites x 3 cells and
+  wrap-around, ISD 500 m, 4 GHz, 100 MHz at 30 kHz, DDDSU with S = 10:2:2, 8 x 8 x 2 elements in
+  4 x 8 TxRUs per polarization at 55 dBm, 80 % indoor users with low-loss walls, 10 users per
+  cell, downlink FTP model 3 with 0.5 Mbyte files. TxRU reduction (`tx_ports`, `txru_subset`)
+  switches off whole rows and columns of the TxRU grid and keeps the power per TxRU (total power
+  scales with the TxRUs, as Table 6.3.1.2-1 assumes); power reduction (`dl_power_offset_db`)
+  lowers every PRB; cell DTX (`cell_dtx`, `cell_active`) masks slots. Loads (`NES_LOADS`) are
+  calibrated to the resource utilizations of the Samsung results, 2, 7.5, 24 and 42 % (Table A-1
+  scenarios very low, low, light and medium).
+* **Comparison** (`evaluate_38864`, `case_values`, `compare_38864`, `reference_38864`): 235
+  company results of Set 1 from Tables 6.1.1.2-2 (number of SSBs, Samsung), 6.1.1.2-3 (SSB / SIB1
+  period: Intel, CATT, Fujitsu, Ericsson, vivo, Nokia, Spreadtrum, Qualcomm), 6.3.1.2-1 (TxRU
+  reduction) and 6.4.1.2-1 (power reduction), each with the baseline and scheme the company
+  describes (for example Intel: one SSB, SIB1 every 40 ms, RACH; Ericsson: SIB1 every 160 ms;
+  CATT: CSI-RS every 10 ms when users are present). A row is *in range* when Propagon lies between
+  the lowest and highest company result for the same technique, parameter, load and category,
+  and *close* when it is within 2 points or 25 % of the company's own value (many results have
+  no other company to compare with).
+
+Result (4000 slots = 2 s per run, seed 1, 34 runs, about 25 minutes on 4 cores):
+
+| Technique | Results | In range | Close | Either | Median difference |
+|---|---|---|---|---|---|
+| SSB / SIB1 period | 71 | 6 | 18 | 20 | 9.5 points |
+| Number of SSBs | 96 | 20 | 87 | 91 | 0.7 points |
+| TxRU reduction | 33 | 16 | 18 | 25 | 6.3 points |
+| Power reduction | 35 | 15 | 17 | 24 | 3.2 points |
+
+160 of the 235 results are in range or close. Where a company states its assumptions in full,
+Propagon matches: at zero load with Category 1, SSB every 80 / 160 ms saves 52 / 74 % against
+Ericsson's 49 / 73 % (one SSB), 76.8 % against vivo's 78.8 %, and Spreadtrum's light-sleep-only
+29.0 % against 23.8 %; Spreadtrum's micro-sleep-only Category 2 gives 8.9 % against 9.3 %.
+Category 1 SSB period results are in range or close for 19 of 27. Category 2 is close for only 1
+of 44: its light sleep needs a 640 ms gap, so with any traffic or a 20 ms SSB baseline Propagon's
+Category 2 BS can only use micro sleep and saves 2 to 10 %, as Spreadtrum's stated assumption
+gives, while Fujitsu (18 to 32 %) and Nokia (40 to 84 %) report much more without saying which
+states they use.
+
+TxRU and power reduction lose more user throughput in Propagon than the companies report (median
+UPT loss 24 % against 6 % over the rows that give one): with 32 TxRUs the beamforming gain and
+the total power both drop by 3 dB, the light-load users are noise-limited at the cell edge, and
+the longer transmissions eat into the sleep time. So the TxRU savings are lower than most
+companies' (for example 18 % against Intel's 26 % at light load), and power reduction saves
+more than some companies at light load (16 % at -6 dB against DCM's 7 %) and less than Intel.
+
+Cell DTX (A-4) is simulated but not compared, since the companies' cell DTX baselines use UE
+C-DRX, which Propagon does not model. With all cells on for 10 of every 20 ms it saves nothing
+(-1 to -2 % at low and light load) and costs 52 to 67 % of the user throughput: light sleep
+already fills the idle gaps without DTX, deep sleep needs 50 ms, and the aligned cells interfere
+more while they are on.
+
+### AI beam management (TR 38.843)
+
+`propagon.system.ai_ran` follows the beam management use cases of the Rel-18 study on AI/ML for
+the NR air interface, TR 38.843 V19.0.0 clause 6.3, on the datasets of
+`propagon.ai.beam_dataset` (Table 6.3.1-1: UMa, ISD 200 m, 30 GHz, 80 MHz at 120 kHz, 32 gNB
+beams in 8 azimuths x 4 zeniths, 8 UE beams; L1-RSRP of each Tx beam with its best Rx beam,
+reported in 1 dB steps).
+
+* **BM-Case1** (`bm_case1`): spatial prediction, the best of the 32 beams (Set A) from the
+  L1-RSRP of 8 or 4 fixed beams (Set B, `set_b_beams`), 80 % indoor static users.
+* **BM-Case2** (`bm_case2`): temporal prediction, the best beam 80 ms ahead from the last 4
+  measurements, 80 ms apart, of all 32 beams or of 8, outdoor users at 30 km/h on the TR's
+  trajectories.
+* **Model** (`BeamPredictor`): a NumPy MLP (two hidden layers of 256, ReLU) built from the
+  `propagon.link.nn` layers, trained with Adam on softmax cross-entropy; input the measured
+  RSRPs relative to the strongest plus its level. KPIs as the TR: Top-1 and Top-2/1 accuracy,
+  average L1-RSRP difference of the predicted beam, the non-AI baseline (option 2: best beam of
+  Set B), reference-signal overhead reduction 1 - N/M.
+* **Comparison** (`reference_38843`, `compare_38843`): every company result of the TR's
+  evaluation workbooks (Tx beam, basic: BM-Case1 220 rows, BM-Case2 231 rows; read by
+  `tools/extract_38843_bm.py` into `data/ai_bm_38843.json`), as the range of the companies with
+  the same Set A and Set B sizes.
+
+Result (BM-Case1: 20,000 training and 5,000 test users; BM-Case2: 4,000 and 1,000 users with
+every window of 5 snapshots a sample; 30 epochs, seed 1, about 5 minutes on 4 cores):
+
+| Case | Set B | Top-1 AI | Top-1 companies (median) | Top-2/1 | L1-RSRP diff | Top-1 non-AI |
+|---|---|---|---|---|---|---|
+| BM-Case1 | 8 | 75.5 % | 46.4 to 96.9 % (79.5) | 89.6 % | 1.17 dB | 41.8 % |
+| BM-Case1 | 4 | 54.5 % | 33.1 to 76.4 % (60.5) | 74.2 % | 4.62 dB | 24.2 % |
+| BM-Case2 | 32 | 79.4 % | 47.2 to 96.6 % (72.3) | 93.7 % | 0.34 dB | 80.3 % |
+| BM-Case2 | 8 | 61.7 % | 55.6 to 93.4 % (73.5) | 81.0 % | 1.90 dB | 37.7 % |
+
+14 of the 16 values lie inside the companies' range. Outside: the non-AI Top-1 of BM-Case1 with 8
+beams (41.8 % against at most 37.9 %: in Propagon's dataset the best beams cluster at the middle
+zeniths, which this Set B measures) and the L1-RSRP difference with 4 beams (4.6 dB against at
+most 4.4 dB, from only 8 companies). AI prediction gains 34 and 30 points of Top-1 over the best
+measured beam in BM-Case1 and 24 points in BM-Case2 with 8 beams. With all 32 beams measured
+(BM-Case2, Set B = Set A) the MLP does not beat simply keeping the last best beam (79.4 against
+80.3 %): at 30 km/h the best beam rarely changes in 80 ms, and 13 of the 83 company results
+(CMCC, Xiaomi and others) show the same.
+
+Known limits: one gNB per dataset sample (no inter-cell interference in the RSRP), no
+measurement error beyond the 1 dB reporting step (`error_db` adds one), fixed Set B patterns,
+a plain MLP (the companies used CNNs and LSTMs of many sizes), no generalization tests across
+scenarios. The energy model sees only what the slot loop schedules: no UE DRX, no wake-up
+signals, and sleep chosen with knowledge of the future.
+
+### Changes elsewhere in System
+
+* `DuplexSimulation`: `cell_active` (slots in which a cell may schedule), `tx_ports` and
+  `port_power` (TxRU subsets with the power per TxRU kept or the total kept),
+  `dl_power_offset_db`; `DuplexResult.activity` records PRBs per slot and cell in both
+  directions. Uplink CSI and the first downlink CSI now use the kept ports (they used the full
+  array).
+
+Examples: `examples/system/11_energy.py` (`--quick`, `--jobs`, `--reuse`; writes
+`docs/system-energy.json`) and `examples/system/12_ai_ran.py` (`--quick`; writes
+`docs/system-ai-ran.json`). Tests: `tests/test_system_energy.py`, `tests/test_system_ai_ran.py`.
+
+## System 3.0, module 2: scale (System 2.2)
+
+```python
+from propagon.system import BatchedAbstraction, Campaign, snapshot_throughput
+
+# The MIESM abstraction for whole arrays: same numbers as MIESMAbstraction, on NumPy, PyTorch or CuPy
+B = BatchedAbstraction()                         # uses the active backend (propagon.set_backend)
+eff = B.effective_sinr(sinr, qm)                 # sinr (B, N) linear, qm (B,): (B,) linear
+p = B.bler(eff, mcs, tbs, n_re)                  # (B,)
+mcs, tbs, eff_db = B.select_mcs(sinr, n_prb=24)  # link adaptation for every row
+th = snapshot_throughput(sinr_prb)               # full-buffer rates of very many users
+
+# A campaign: every combination of the grid, 4 seeds each, cached and resumable
+c = Campaign("propagon.system.energy:nes_run", dict(load=["low", "light"], txru=[64, 32]),
+             replicas=4, root_seed=7, fixed=dict(n_slots=4000), cache="results/")
+res = c.run("process", workers=4)                # same results with any number of workers
+c.write_slurm("cluster/", partition="compute")   # campaign.json + campaign.sbatch (job array)
+# on the cluster: sbatch cluster/campaign.sbatch; later: c.collect()
+```
+
+The second module of System 3.0 is about running large evaluations: many users, many drops,
+many configurations, on a laptop or a cluster, with results that do not depend on how the work
+was split.
+
+* **Batched abstraction** (`BatchedAbstraction`): the MIESM effective SINR, the
+  finite-blocklength BLER per code block and link adaptation of `MIESMAbstraction`, evaluated
+  for whole arrays of transport blocks or users at once (ragged allocations through a mask). The
+  BICM capacity and dispersion curves sit on a uniform SNR grid, so the lookup is index
+  arithmetic, and the inverse uses `searchsorted`; the same code runs on the Propagon compute
+  backends (NumPy; PyTorch or CuPy on a GPU through `propagon.set_backend`). The NumPy path is
+  checked against the scalar abstraction; the PyTorch and CuPy paths are written but were not
+  run here (no GPU or PyTorch in the test environment).
+* **Snapshots** (`snapshot_throughput`): full-buffer rates from the per-PRB SINR of every user,
+  in chunks, for coverage and capacity maps of whole cities. `drop_geometry` is one drop of a
+  preset network with geometry, coupling gain and rates: a cheap campaign job.
+* **Campaigns** (`Campaign`, `Job`, `job_seed`): a grid (every combination of parameter
+  lists, or a list of keyword sets) times replicas, for any importable function. Each job's seed
+  is NumPy `SeedSequence(root_seed)` spawned with a hash of the job's sorted parameters and its
+  replica number: it does not depend on the job's position, the other jobs or the number of
+  workers. Backends: serial or local processes; for clusters, `write_slurm` writes the campaign
+  as JSON and a SLURM job-array script that runs `python -m propagon.system.run_job run
+  campaign.json $SLURM_ARRAY_TASK_ID`, one result file per job. Result files are written
+  atomically, so an interrupted campaign resumes where it stopped (`done`, `collect`).
+
+Result (`examples/system/13_scale.py`, 4 cores):
+
+* Batched abstraction against the scalar one, 20,000 random transmissions: effective SINR equal
+  to 2e-15 (relative), BLER to 3e-14, the same MCS for every one of 2,000 link adaptations;
+  46 times faster for the effective SINR, 5 times for the BLER (its code-block segmentation stays
+  scalar per distinct TBS), 20 times for link adaptation, all on one CPU core with NumPy.
+* A million users with 24 PRBs each: link adaptation, BLER and rate in 5.9 s.
+* A campaign of 8 TR 38.864 network runs (System 2.1 `nes_run`: two loads x 64 / 32 TxRUs x 2
+  replicas, 400 slots each): 69.8 s on one process, 37.8 s on two (1.85x), 28.0 s on four
+  (2.5x; each run slows from 8.7 to 9.7 s when four share the memory bandwidth, and 8 jobs on 4
+  workers leave the last round half idle). The PRB activity and throughput of every run are
+  bit-identical on 1, 2 and 4 processes.
+* Resume: with half the jobs in the cache the campaign runs only the other half (15.3 s) and
+  returns the same results. SLURM: the job-array script is written, two array tasks run through
+  the command line give the same results as the local runs, and `collect` finds them.
+
+Known limits: the slot-level simulators still decode one transport block at a time (the
+abstraction is a small part of their run time; channel generation and CSI dominate); no Dask or
+Ray backend (a SLURM array or local processes); results must be picklable; the GPU paths of the
+batched abstraction are untested here.
+
+Examples: `examples/system/13_scale.py` (`--quick`; writes `docs/system-scale.json`). Tests:
+`tests/test_system_scale.py`.
