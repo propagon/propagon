@@ -1,0 +1,28 @@
+{
+ "propagon": "2.6.0",
+ "sionna": "2.2.1",
+ "sionna_variant": "llvm_ad_mono_polarized",
+ "fc": 28000000000.0,
+ "cars": 24,
+ "receivers": 400,
+ "paths_both": 522,
+ "only_propagon": 0,
+ "only_sionna": 2,
+ "paths_touching_cars": 24,
+ "doppler_diff_hz": {
+  "median": 0.00048235896696269265,
+  "p95": 0.0028503265259502085,
+  "max": 0.0067961803534899445
+ },
+ "doppler_diff_hz_car_paths": {
+  "median": 0.0005919603972870391,
+  "p95": 0.0014165156688704878,
+  "max": 0.004187542380805098
+ },
+ "max_abs_doppler_hz": 5126.881155405351,
+ "time_s": {
+  "propagon": 1.32,
+  "sionna": 5.75
+ },
+ "cpu": "x86_64"
+}

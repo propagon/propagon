@@ -27,6 +27,15 @@ Since 2.5 two more steps compare the interaction physics on the Chicago and
 ``refraction``: line of sight, reflections and transmission through walls (20 cm
 concrete slabs), up to two interactions. ``diffraction``: edge diffraction
 alone and combined with reflections, up to two interactions.
+
+Since 2.6 three steps compare the Doppler shifts of a moving scene
+(``docs/doppler-benchmark.json``): the 8 by 8 grid with 24 metal vehicles (cars,
+vans, buses, trucks) driving along the streets, a moving roadside transmitter at
+6 m and moving receivers, line of sight and reflections up to two bounces:
+
+    python tools/compare_sionna_rt.py export-doppler OUT
+    SIONNA_PY tools/compare_sionna_rt.py sionna-doppler OUT
+    python tools/compare_sionna_rt.py compare-doppler OUT
 """
 
 from __future__ import annotations
@@ -361,6 +370,161 @@ def compare_physics(out):
     print("wrote", os.path.normpath(path))
 
 
+# --------------------------------------------------------------------------- #
+# Doppler of a moving scene (2.6)
+# --------------------------------------------------------------------------- #
+DOPPLER_TX, DOPPLER_TX_V, DOPPLER_FC = [0.0, 0.0, 6.0], [0.0, 2.0, 0.0], 28e9   # roadside unit
+
+
+def _doppler_scene():
+    """The 8 by 8 grid plus 24 cars on the streets (positions, headings and speeds from a fixed seed)."""
+    from propagon import objects as O
+    sc = _scene("grid8")
+    rng = np.random.default_rng(5)
+    pitch = 80.0
+    lanes = (np.arange(-3, 4) * pitch)            # street centre lines between the blocks
+    k = 0
+    while k < 24:
+        along_x = rng.random() < 0.5
+        lane = 0.0 if k < 16 else float(rng.choice(lanes))     # most on the transmitter's two streets
+        c = lane + rng.choice([-1, 1]) * 2.5
+        u = float(rng.uniform(-280, 280))
+        pos = (u, c, 0.0) if along_x else (c, u, 0.0)
+        heading = rng.choice([0.0, 180.0]) + (0.0 if along_x else 90.0)
+        speed = float(rng.uniform(5, 25))
+        v = speed * np.array([np.cos(np.radians(heading)), np.sin(np.radians(heading)), 0.0])
+        make = (O.car, O.van, O.bus, O.truck)[int(rng.integers(4))]
+        car = make(name=f"car{k}", position=pos, orientation=(heading, 0, 0), velocity=v)
+        tris = car.world_triangles()
+        if np.any(sc.inside(tris.reshape(-1, 3) + [0, 0, 0.01]) >= 0):
+            continue
+        if any(np.linalg.norm(o.position - car.position) < 8 for o in sc.objects.values()):
+            continue
+        sc.add_object(car)
+        k += 1
+    # receivers on the sidewalks and streets near the transmitter's two streets and one street over
+    u = rng.uniform(-300, 300, 2000)
+    w = rng.choice([0.0, 80.0, -80.0], 2000) + rng.uniform(-9, 9, 2000)
+    xy = np.where((rng.random(2000) < 0.5)[:, None], np.c_[u, w], np.c_[w, u])
+    rx = np.c_[xy, np.full(2000, 1.5)]
+    rx = rx[sc.inside(rx) < 0]
+    clear = np.array([all(np.max(np.abs(r[:2] - o.position[:2])) > 9.0 for o in sc.objects.values()) for r in rx])
+    rx = rx[clear][:400]
+    vr = np.c_[rng.uniform(-15, 15, (len(rx), 2)), np.zeros(len(rx))]
+    return sc, rx, vr
+
+
+def export_doppler(out):
+    sc, rx, vr = _doppler_scene()
+    d = os.path.join(out, "doppler")
+    os.makedirs(os.path.join(d, "meshes"), exist_ok=True)
+    tris, _, _, _ = sc.triangles()
+    obj = sc.triangle_objects()
+    _write_ply(os.path.join(d, "meshes", "buildings.ply"), tris[obj < 0])
+    shapes = ('  <shape type="ply" id="mesh-buildings">\n    <string name="filename" value="meshes/buildings.ply"/>\n'
+              '    <boolean name="face_normals" value="true"/>\n    <ref id="concrete" name="bsdf"/>\n  </shape>\n')
+    for j, o in enumerate(sc.objects.values()):
+        _write_ply(os.path.join(d, "meshes", f"{o.name}.ply"), o.world_triangles())
+        shapes += (f'  <shape type="ply" id="mesh-{o.name}">\n    <string name="filename" value="meshes/{o.name}.ply"/>\n'
+                   '    <boolean name="face_normals" value="true"/>\n    <ref id="metal" name="bsdf"/>\n  </shape>\n')
+    with open(os.path.join(d, "scene.xml"), "w") as f:
+        f.write('<scene version="2.1.0">\n'
+                '  <bsdf type="itu-radio-material" id="concrete">\n    <string name="type" value="concrete"/>\n'
+                '    <float name="thickness" value="0.2"/>\n  </bsdf>\n'
+                '  <bsdf type="itu-radio-material" id="metal">\n    <string name="type" value="metal"/>\n'
+                '    <float name="thickness" value="0.002"/>\n  </bsdf>\n' + shapes + '</scene>\n')
+    np.savez(os.path.join(d, "task.npz"), tx=np.array(DOPPLER_TX), tx_v=np.array(DOPPLER_TX_V), rx=rx, rx_v=vr,
+             fc=DOPPLER_FC, depth=2, names=np.array([o.name for o in sc.objects.values()]),
+             car_v=np.array([o.velocity for o in sc.objects.values()]))
+    print("doppler:", len(tris), "triangles,", len(sc.objects), "cars,", len(rx), "receivers")
+
+
+def sionna_doppler(out, samples=10**6):
+    import mitsuba as mi
+    import sionna.rt as srt
+
+    d = os.path.join(out, "doppler")
+    task = np.load(os.path.join(d, "task.npz"))
+    scene = srt.load_scene(os.path.join(d, "scene.xml"), merge_shapes=False)
+    scene.frequency = float(task["fc"])
+    arr = srt.PlanarArray(num_rows=1, num_cols=1, pattern="iso", polarization="V")
+    scene.tx_array, scene.rx_array = arr, arr
+    scene.add(srt.Transmitter("tx", position=mi.Point3f(*[float(x) for x in task["tx"]]),
+                              velocity=mi.Vector3f(*[float(x) for x in task["tx_v"]])))
+    for i, (p, v) in enumerate(zip(task["rx"], task["rx_v"])):
+        scene.add(srt.Receiver(f"rx{i}", position=mi.Point3f(*[float(x) for x in p]),
+                               velocity=mi.Vector3f(*[float(x) for x in v])))
+    for n, v in zip(task["names"], task["car_v"]):
+        scene.objects[str(n)].velocity = mi.Vector3f(*[float(x) for x in v])
+    solver = srt.PathSolver()
+    kw = dict(max_depth=int(task["depth"]), los=True, specular_reflection=True, diffuse_reflection=False,
+              refraction=False, diffraction=False, synthetic_array=True, samples_per_src=samples,
+              max_num_paths_per_src=10**7)
+    solver(scene, **kw)
+    t = time.perf_counter()
+    paths = solver(scene, **kw)
+    a, tau = paths.cir(normalize_delays=False, out_type="numpy")
+    fd = paths.doppler.numpy() if hasattr(paths.doppler, "numpy") else np.asarray(paths.doppler)
+    dt = time.perf_counter() - t
+    a = np.asarray(a)[:, 0, 0, 0, :, 0]
+    tau = np.asarray(tau).reshape(a.shape[0], -1)
+    fd = np.asarray(fd).reshape(a.shape[0], -1)
+    np.savez(os.path.join(d, "sionna_doppler.npz"), a=a, tau=tau, fd=fd, t=dt,
+             version=getattr(srt, "__version__", "?"), variant=mi.variant())
+    print("doppler", f"{dt:.2f} s", a.shape)
+
+
+def compare_doppler(out):
+    import propagon as pg
+
+    d = os.path.join(out, "doppler")
+    task = np.load(os.path.join(d, "task.npz"))
+    S = np.load(os.path.join(d, "sionna_doppler.npz"))
+    sc, rx, vr = _doppler_scene()
+    assert np.allclose(rx, task["rx"])
+    rt = pg.RayTracer(sc, max_depth=2, ground=False, wall_model="slab", diffraction=False, n_rays=100000)
+    t = time.perf_counter()
+    p = rt.trace(task["tx"], rx, float(task["fc"]), tx_velocity=task["tx_v"], rx_velocity=vr)
+    dt = time.perf_counter() - t
+    from propagon.raytrace import path_doppler
+    car = path_doppler(p.tx, p.points, p.interactions, p.dod, p.doa, p.valid, p.fc, np.zeros(3), np.zeros(3),
+                       list(sc.objects.values()))
+    both, only_p, only_s, dfd, dfd_car, n_car = 0, 0, 0, [], [], 0
+    for i in range(len(rx)):
+        ok = np.abs(S["a"][i]) > 0
+        ts, fs = S["tau"][i][ok], S["fd"][i][ok]
+        v = p.valid[i]
+        tp, fp, cp = p.delay[i, v], p.doppler[i, v], np.abs(car[i, v]) > 1e-9
+        used = np.zeros(len(ts), bool)
+        for k in range(len(tp)):
+            m = np.nonzero(~used & (np.abs(ts - tp[k]) < 1e-11))[0]
+            if not len(m):
+                only_p += 1
+                continue
+            j = m[np.argmin(np.abs(fs[m] - fp[k]))]        # equal delays: pick the matching Doppler
+            used[j] = True
+            both += 1
+            dfd.append(abs(fs[j] - fp[k]))
+            if cp[k]:
+                n_car += 1
+                dfd_car.append(abs(fs[j] - fp[k]))
+        only_s += int((~used).sum())
+    q = lambda x: dict(median=float(np.median(x)), p95=float(np.percentile(x, 95)), max=float(np.max(x))) \
+        if len(x) else None                                                    # noqa: E731
+    res = dict(propagon=pg.__version__, sionna=str(S["version"]), sionna_variant=str(S["variant"]),
+               fc=float(task["fc"]), cars=len(sc.objects), receivers=len(rx), paths_both=both,
+               only_propagon=only_p, only_sionna=only_s, paths_touching_cars=n_car,
+               doppler_diff_hz=q(dfd), doppler_diff_hz_car_paths=q(dfd_car),
+               max_abs_doppler_hz=float(np.abs(p.doppler).max()),
+               time_s=dict(propagon=round(dt, 2), sionna=round(float(S["t"]), 2)),
+               cpu=platform.processor() or platform.machine())
+    print(json.dumps(res, indent=1))
+    path = os.path.join(os.path.dirname(__file__), "..", "docs", "doppler-benchmark.json")
+    with open(path, "w") as f:
+        json.dump(res, f, indent=1)
+    print("wrote", os.path.normpath(path))
+
+
 if __name__ == "__main__":
     step, out = sys.argv[1], sys.argv[2]
     if step == "sionna":
@@ -368,5 +532,8 @@ if __name__ == "__main__":
             sionna(out, samples=int(float(n)))
     elif step == "sionna-physics":
         sionna_physics(out)
+    elif step == "sionna-doppler":
+        sionna_doppler(out)
     else:
-        {"export": export, "compare": compare, "compare-physics": compare_physics}[step](out)
+        {"export": export, "compare": compare, "compare-physics": compare_physics,
+         "export-doppler": export_doppler, "compare-doppler": compare_doppler}[step](out)
