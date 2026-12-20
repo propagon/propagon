@@ -1,5 +1,36 @@
 # Changelog
 
+## 2.4.0 - GPU ray-tracing engine (Phase 1, matching Sionna)
+- New `propagon.rtcore.BVH` (also `propagon.BVH`): a bounding volume hierarchy over the scene
+  triangles with wavefront traversal, all rays one tree level per step, on the active backend
+  (NumPy, PyTorch on CUDA, Apple MPS or CPU, or CuPy). `any_hit` (segment blockage) and
+  `closest_hit` (ray casting) give the same hits and distances as the brute-force tests of 2.3
+  (single precision: distances within about 5 mm at kilometre range).
+- `RayTracer(engine="bvh")` is the new default; `engine="brute"` keeps the 2.3 tests. Every
+  ray query of the tracer runs through it: segment blockage, the shoot-and-bounce launch (now
+  bounded by the ground hit) and edge and tile visibility.
+- The image-method refinement traces all (face sequence, receiver) pairs of one order at once
+  (`_trace_sequences`), and diffraction all (edge, receiver) pairs at once, each with one
+  blockage query; the UTD transition function is vectorised. Paths are identical to 2.3 (to
+  about 1e-19 in the coefficients on the test scenes).
+- `RayTracer.trace_many(txs, rx, fc)`: many transmitters in one call, their ray launches in
+  one batch of `M * n_rays` rays; one `Paths` per transmitter, equal to separate `trace` calls.
+  `coverage_map(method="raytrace")` uses it for all sites.
+- Speed (CPU, 4 cores, see `docs/raytrace-benchmark.json`): 1.8-2.0x faster with NumPy and
+  3.4-5.6x faster with PyTorch CPU threads on 640-690 triangle scenes; on a 2560-triangle city
+  with diffraction 67 s became 25 s (NumPy) and 8 s (PyTorch CPU). No GPU was available for
+  these runs, so GPU timings are not yet measured.
+- `tools/compare_sionna_rt.py`: the same scenes and task (LOS and specular reflections up to
+  depth 2-3, 20 cm ITU concrete slabs, isotropic V antennas) in Propagon and NVIDIA Sionna RT
+  2.2.1. Both find the same paths (1,394 matched, 0 only in Propagon, 1 only in Sionna) with
+  the same delays (within 0.1 ps); total received power per receiver agrees to a median of
+  0.001 dB. Per-path gains differ up to about 1.9 dB on reflections near the Brewster angle,
+  where the TM coefficient is close to zero. Timing on the same CPU (Sionna on its LLVM CPU
+  variant, 1e5 rays, after the first call): Propagon with PyTorch CPU took 0.41 / 0.99 / 6.3 s
+  and Sionna 0.74 / 2.1 / 3.5 s on the three scenes, so Sionna is still faster on the
+  5760-triangle scene; closing that gap is part of the next releases.
+- Example 30, `tests/test_rtcore.py`.
+
 ## 2.3.0 - Generative channel models (3.0, module 3)
 - New `propagon.ai.generative` (NumPy only): `ConditionalDiffusion`, a conditional denoising
   diffusion model (DDPM, cosine schedule) with an MLP noise predictor, Adam training, sampling
