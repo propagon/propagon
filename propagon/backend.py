@@ -31,8 +31,6 @@ import numpy as np
 _PRECISIONS = ("double", "single")
 
 
-@dataclass
-
 class _TorchToNumpy(dict):
     """torch dtype -> NumPy dtype (filled on first use, so torch stays optional)."""
 
@@ -45,6 +43,8 @@ class _TorchToNumpy(dict):
 
 _TORCH_NP = _TorchToNumpy()
 
+
+@dataclass
 class Backend:
     name: str = "numpy"
     device: str | None = None
