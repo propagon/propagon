@@ -1,0 +1,50 @@
+{
+ "propagon": "2.7.0",
+ "sionna": "2.2.1",
+ "sionna_variant": "llvm_ad_mono_polarized",
+ "sionna_samples": 10000000,
+ "fc": 3500000000.0,
+ "cells": 10000,
+ "cell_m": 4.0,
+ "cases": {
+  "isotropic": {
+   "cells_both": 1177,
+   "only_propagon": 0,
+   "only_sionna": 18,
+   "diff_db": {
+    "median": 0.0669251685598482,
+    "p90": 0.45942496607680433,
+    "mean_signed": 0.04404635357181893
+   },
+   "diff_db_within_60db": {
+    "median": 0.0669251685598482,
+    "p90": 0.45942496607680433,
+    "mean_signed": 0.04404635357181893
+   },
+   "time_s": {
+    "propagon": 30.97,
+    "sionna": 0.48
+   }
+  },
+  "precoded 4x4": {
+   "cells_both": 1177,
+   "only_propagon": 0,
+   "only_sionna": 18,
+   "diff_db": {
+    "median": 0.08939148491454318,
+    "p90": 0.5404000463948538,
+    "mean_signed": 0.004167359696505229
+   },
+   "diff_db_within_60db": {
+    "median": 0.08824306427447937,
+    "p90": 0.5175180132504352,
+    "mean_signed": 0.005610430474853958
+   },
+   "time_s": {
+    "propagon": 32.54,
+    "sionna": 0.79
+   }
+  }
+ },
+ "time_one_point_per_cell_s": 3.81
+}
