@@ -1,0 +1,128 @@
+{
+ "propagon": "2.7.0",
+ "scene": "grid-8x8",
+ "receivers": 300,
+ "cases": {
+  "reflection": {
+   "receivers_with_paths": 52,
+   "receivers_same_paths": 52,
+   "gradients": {
+    "relative_permittivity": {
+     "nrmse": 1.603553100994706e-05,
+     "median_rel": 6.470390467383242e-05,
+     "p90_rel": 0.0002681368576346844
+    },
+    "conductivity": {
+     "nrmse": 2.8934563568803317e-05,
+     "median_rel": 2.6136784162656577e-05,
+     "p90_rel": 6.591154525645331e-05
+    },
+    "thickness": {
+     "nrmse": 1.6378102738327307e-05,
+     "median_rel": 5.577719416962447e-06,
+     "p90_rel": 3.202646617571149e-05
+    },
+    "tx0": {
+     "nrmse": 8.248339404313866e-06,
+     "median_rel": 2.737771278582224e-06,
+     "p90_rel": 4.952763205772983e-05
+    },
+    "tx1": {
+     "nrmse": 1.5108920414132377e-05,
+     "median_rel": 7.841564491760263e-06,
+     "p90_rel": 5.972490457917949e-05
+    },
+    "tx2": {
+     "nrmse": 2.0043126656534102e-06,
+     "median_rel": 5.570686672544473e-07,
+     "p90_rel": 5.254936478588341e-06
+    },
+    "rx0": {
+     "nrmse": 4.301411714176586e-06,
+     "median_rel": 5.655953566846115e-06,
+     "p90_rel": 5.3268059532872195e-05
+    },
+    "rx1": {
+     "nrmse": 8.319516065718941e-06,
+     "median_rel": 5.714246963948105e-06,
+     "p90_rel": 2.6773619192042917e-05
+    },
+    "rx2": {
+     "nrmse": 1.8462006878672142e-06,
+     "median_rel": 4.992190839711287e-07,
+     "p90_rel": 7.721274952029341e-06
+    }
+   },
+   "gain_diff_db_median": 8.993220262709656e-06,
+   "time_s": {
+    "propagon_trace_and_all_gradients": 2.81,
+    "sionna_all_passes": 38.5
+   },
+   "sionna": {
+    "version": "2.2.1",
+    "variant": "llvm_ad_mono_polarized"
+   }
+  },
+  "refraction": {
+   "receivers_with_paths": 100,
+   "receivers_same_paths": 26,
+   "gradients": {
+    "relative_permittivity": {
+     "nrmse": 0.00014058334670036365,
+     "median_rel": 3.8802680825656904e-05,
+     "p90_rel": 0.00029750823305072665
+    },
+    "conductivity": {
+     "nrmse": 2.0743256358769663e-05,
+     "median_rel": 1.5207524532025228e-05,
+     "p90_rel": 3.22250808214791e-05
+    },
+    "thickness": {
+     "nrmse": 9.83564031018057e-06,
+     "median_rel": 5.522034677174135e-06,
+     "p90_rel": 1.2802973019292855e-05
+    },
+    "tx0": {
+     "nrmse": 2.824559812750959e-06,
+     "median_rel": 4.7596168675280277e-07,
+     "p90_rel": 0.00011611301903921944
+    },
+    "tx1": {
+     "nrmse": 6.036900199073536e-06,
+     "median_rel": 4.426224617349448e-07,
+     "p90_rel": 0.00013564847060196992
+    },
+    "tx2": {
+     "nrmse": 7.086998758314596e-07,
+     "median_rel": 5.061675204427647e-07,
+     "p90_rel": 8.164113831118143e-07
+    },
+    "rx0": {
+     "nrmse": 3.4300239636522573e-06,
+     "median_rel": 4.980044896953459e-07,
+     "p90_rel": 3.7332878096926315e-05
+    },
+    "rx1": {
+     "nrmse": 2.7283485189308844e-06,
+     "median_rel": 3.4954177745133365e-07,
+     "p90_rel": 0.00012888708724752586
+    },
+    "rx2": {
+     "nrmse": 4.6125226765586417e-07,
+     "median_rel": 2.878340242885655e-07,
+     "p90_rel": 6.575488181837112e-07
+    }
+   },
+   "gain_diff_db_median": 6.7309748601473984e-06,
+   "time_s": {
+    "propagon_trace_and_all_gradients": 0.86,
+    "sionna_all_passes": 20.02
+   },
+   "sionna": {
+    "version": "2.2.1",
+    "variant": "llvm_ad_mono_polarized"
+   }
+  }
+ },
+ "quantity": "log path gain per receiver, vertically polarised isotropic antennas"
+}

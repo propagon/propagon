@@ -1,5 +1,43 @@
 # Changelog
 
+## 2.8.0 - Gradients through the ray tracer (Phase 1, matching Sionna)
+- New `propagon.difftrace` with `DiffTracer(rt, fc)`: differentiable ray tracing with
+  PyTorch. Every `trace(tx, rx)` runs the full ray tracer first, so the set of paths always
+  belongs to the current geometry (unlike the fixed path set of `ai.DiffChannel`, 2.2). Each
+  path is then rebuilt in PyTorch from its record, for every path kind: line of sight,
+  reflections (half-space or layered slab, roughness), refraction through walls, UTD edge
+  diffraction, diffuse scattering (all three patterns, cross polarization) and all mixed paths.
+- The interaction points come from one Newton step on the path length (Fermat's principle)
+  in the local coordinates of their faces and edges. The value does not change, but its
+  derivative is the exact derivative of the stationary points, so gradients include how
+  reflection and diffraction points slide.
+- Gradients with respect to: transmitter and receiver positions and velocities; the pose,
+  velocity and turn rate of every scene object; per material `eps_r`, `sigma`, `thickness`,
+  `roughness`, `scattering_coefficient`, the pattern exponents `alpha_r`, `alpha_i`,
+  `lambda_`, and `xpd`; antennas through `DiffArray` (orientation, element positions, slants,
+  TR 38.901 pattern parameters or any PyTorch pattern) and precoders.
+- `DiffPaths`: `a`, `delay`, `dod`, `doa`, `doppler`, `points` as tensors, `gain`,
+  `gain_db`, and `channel(freqs, tx_array=, rx_array=, ..., times=)`, the frequency response
+  with antennas, carrier phase and Doppler, as `Paths.to_channel`.
+- `diff_radio_map`: differentiable radio maps on any `MapSurface` (path gain, received power,
+  SINR, best beam with an optional soft maximum), equal to `radio_map` to 1e-14.
+- `Paths` records `tiles`, `crossings` and `scatter_phase` (which tile, which walls, which
+  random phase), so every path can be rebuilt exactly.
+- Checks: the rebuilt paths equal the ray tracer for every kind (largest relative difference
+  about 1e-11). Gradients agree with finite differences of the ray tracer to about 1e-7 for
+  every parameter above. Against NVIDIA Sionna RT 2.2.1 (`tools/compare_sionna_rt.py
+  sionna-gradients` / `compare-gradients`, `docs/gradient-benchmark.json`; 8 by 8 grid,
+  receivers where both tools find the same paths): derivatives of each receiver's log gain
+  with respect to transmitter and receiver positions and wall permittivity, conductivity and
+  thickness agree to 3e-5 (normalised RMS) with reflections up to three bounces and to
+  1.4e-4 with refraction, the single precision limit of Sionna. Diffraction gradients are not
+  compared, because the two tools' diffraction values differ (2.5).
+- Example 34 (tune two sites from 78 % to 94 % coverage, learn a wall material and the
+  scattering of the walls from measurements), `tests/test_difftrace.py`.
+- Limits: whether a path exists has no gradient (the next trace finds the new set), nor does
+  the choice of scattering tiles or their random phases. Layered walls keep their layers
+  fixed. Paths of the legacy `penetration=True` model keep their loss fixed.
+
 ## 2.7.0 - Radio maps 2.0 (Phase 1, matching Sionna)
 - New `propagon.radiomap` with `radio_map(sites, surface, fc, ...)` and `RadioMap`. A map
   can be on any surface, as a `MapSurface`:
