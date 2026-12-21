@@ -1,5 +1,47 @@
 # Changelog
 
+## 2.13.0 - City pipeline (Phase 2, scenario library)
+- New `propagon.atlas.city`: `city_scenario(name, lat, lon, ...)` builds a ready scenario for
+  any place on Earth: Overture buildings with ITU-R P.2040 materials (glass above 40 m),
+  Copernicus GLO-30 terrain cleaned of buildings and trees (`ground_from_dsm`; the DEM is a
+  surface model), three rooftop base stations on the roof corner nearest the centre
+  (`place_base_stations`), a user grid at 1.5 m (`user_grid`), base station to user and base
+  station to base station links at 3.5, 7, 15, 28, 60 and 140 GHz, and optional drone, vehicle
+  route, moving traffic and satellite device sets.
+- `build_cities(cities, out)` traces a whole list with resume, logs and an `index.json` with
+  SHA-256 hashes; `tools/build_atlas.py` runs it from the command line (`--library 1|2`,
+  `--backend torch`). City lists: `atlas/data/cities_v1.json` (100 cities, 6 continents) and
+  `cities_v2.json` (508 places in 136 countries, incl. suburbs and towns).
+- `propagon.atlas.special`: TR 38.901 office and factory scenes with ceiling access points,
+  drone grids, vehicle routes, moving traffic and satellites.
+- `propagon.atlas.library`: `search(...)`, `download(name)` (resumable, hash-checked, cached)
+  and `atlas.load("city-name")`; `make_library_index` for published libraries.
+- Backend: torch on Apple MPS now converts float64 inputs to float32, and the BVH miss
+  value fits float32.
+- Releases whose tag does not start with `v` (data releases) no longer publish to PyPI.
+
+## 2.12.0 - Dataset tools (Phase 2, scenario library)
+- New `propagon.atlas.Dataset`: per-link line of sight, path count, gain, delay spread and
+  angles; `select`, `sample` (uniform, random, by power or LOS), `grid_select`, `within`,
+  `along(route)`, `active`, `coverage`, `filter_paths`, `with_velocity` and `doppler`,
+  `time_series`, `stats`, coverage/ray/PDP plots, `save`/`load_dataset` (NPZ), `merge` and
+  `to_torch`.
+
+## 2.11.0 - Dataset generator (Phase 2, scenario library)
+- New `propagon.atlas.generate(scenario, params)`: one parameter file (TOML, JSON, YAML or
+  dict) turns a stored scenario into channels: antenna arrays at both ends (any
+  `AntennaArray` or `arrayant` kind) and their orientation, OFDM frequency responses,
+  sampled impulse responses or raw paths, path filters (kinds, order, power, field of view).
+  Matches `Paths.to_channel` to 1e-15.
+
+## 2.10.0 - Scenario files (Phase 2, scenario library)
+- New `propagon.atlas` with the `.pgs` scenario file: a ZIP of a JSON manifest and NumPy
+  arrays holding the exact scene (buildings, meshes, terrain, objects, materials), the tracer
+  settings, every device set and the traced paths of every link and carrier (polarimetric
+  gains, delays, angles, Doppler, interaction points and faces). SHA-256 per array, lazy
+  reads, `Scenario.retrace(fc)` repeats the trace exactly, `prune_paths`,
+  `trace_scenario(...)` traces receivers in chunks.
+
 ## 2.9.0 - Scene files, 3D viewer and radar targets (Phase 1, matching Sionna)
 - New `propagon.sceneio` with `load_scene(path)` and `save_scene(scene, path)`:
   - Mitsuba XML, the format of Sionna RT scenes and of Blender's Mitsuba add-on: `ply`, `obj`
