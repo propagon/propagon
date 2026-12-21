@@ -1393,6 +1393,120 @@ the direct path blocked by 30 dB):
   no control delay; one transmit antenna (no joint beamforming at the base station); the
   surface's own channel to the direct part's scatterers is not modelled.
 
+## The PyTorch engine (Link 3.1)
+
+Link 3.1 is the first of four releases that bring Propagon Link to parity with Sionna PHY. It
+puts the link blocks on PyTorch tensors: batched over any leading axes, on any device PyTorch
+supports and differentiable, with the names, arguments and conventions of the NumPy blocks. A
+function takes NumPy arrays or tensors and returns tensors; in double precision its results
+equal the NumPy block's (the tests check every one). Install PyTorch with
+`pip install propagon[torch]`; `import propagon.link` does not import it.
+
+```python
+import torch
+import propagon.link as L
+from propagon.link import engine as E
+
+dev = "cuda" if torch.cuda.is_available() else "cpu"
+bits = torch.randint(0, 2, (64, 4 * 1000), device=dev)        # 64 frames of 1000 16QAM symbols
+x = E.modulate(bits, "16qam")
+y = E.awgn(x, snr_db=8.0)
+llr = E.demodulate(y, "16qam", noise_var=10 ** -0.8)           # (64, 4000), ln P(0)/P(1)
+
+# the DL-SCH chain for a batch of transport blocks, decoded on the device
+A = L.transport_block_size(4, 0.5, n_re=4000)
+tb = torch.randint(0, 2, (64, A), device=dev)
+cw = E.sch_encode(tb, 0.5, 16000, 4)                           # same bits as L.sch_encode
+y = E.awgn(E.modulate(cw, "16qam"), snr_db=7.0)
+res = E.sch_decode(E.demodulate(y, "16qam", 10 ** -0.7), A, 0.5, 4, schedule="flooding")
+print(res.tb_ok.float().mean())                                # res.bits, res.llr (differentiable)
+```
+
+What the engine has:
+
+| Block | Functions and modules | Differentiable in |
+|---|---|---|
+| Mapping | `modulate`, `demodulate` (exact, max-log), `Mapper`, `Demapper` | symbols, noise variance |
+| OFDM | `ofdm_modulate`, `ofdm_demodulate` (NR CPs, WOLA, FFT window) | grid / signal |
+| Channels | `awgn`, `apply_channel_freq`, `apply_channel_time`, `frequency_channel`, `TDLChannel` | signal, channel |
+| Detection | `equalize` (ZF, MMSE), `detect` (ZF, MMSE, ML, K-best) | y, H, n0 |
+| Estimation | `PilotPattern`, `ls_estimate`, `interpolate` (linear, LMMSE), `LSEstimator` | received grid |
+| Coding | CRCs, `scramble` / `descramble`, `ldpc_encode`, `ldpc_decode` (layered, flooding), rate matching, `sch_encode` / `sch_decode`, polar encoding and SCL | LLRs, min-sum `alpha` / `beta` |
+| Simulation | `run_coded`, `CodedLink` | everything above |
+
+Blocks that are not ported yet (DM-RS estimation with CDM despreading, precoding codebooks,
+the 6G waveforms, impairments) run on tensors through `E.numpy_block(fn)`, on the CPU and
+without gradients.
+
+### LDPC decoding schedules
+
+`ldpc_decode(..., schedule="layered")` is the NumPy decoder on tensors: same LLRs, iterations
+and early stopping. `schedule="flooding"` updates every check at once (one check update per
+distinct row degree, no padding), which suits a GPU best and is what Sionna's decoder does;
+it needs more iterations for the same BLER. Both are differentiable in the LLRs and in
+`alpha` / `beta` of the min-sum variants. Under autograd the extrinsic tanh product is formed
+from prefix and suffix products instead of a division, so punctured bits (LLR exactly 0) keep
+finite gradients; without gradients the decoder divides, as NumPy does.
+
+### Batched simulation and training
+
+`E.run_coded` is `L.run_coded` for the data-only slot (one layer, perfect channel knowledge,
+ZF/MMSE, LDPC) with all slots and SNRs of a batch in one pass. Given a `channel_factory` it
+uses the NumPy simulator's random streams and returns the same result for the same `rng`;
+given `fading=E.TDLChannel(...)` it draws bits, channels and noise on the device.
+
+```python
+drop = lambda r: TDL.from_3gpp("C", 300e-9).channel(n_rx=2, max_doppler=50,
+                                                     times=L.channel_times(car, 1), rng=r)
+a = L.run_coded(car, 16, "qam64", [4, 6, 8], n_blocks=40, channel_factory=drop, rng=1)
+b = E.run_coded(car, 16, "qam64", [4, 6, 8], n_blocks=40, channel_factory=drop, rng=1)
+assert (a.bler == b.bler).all()
+
+fad = E.TDLChannel("C", 300e-9, max_doppler=50, n_rx=2).to(dev)
+c = E.run_coded(car, 16, "qam64", [4, 6, 8], n_blocks=2000, fading=fad, device=dev, batch=200)
+```
+
+`E.CodedLink` is the same chain as a module. Its forward pass draws a batch on the module's
+device and returns the decoder's a-posteriori LLRs and their binary cross-entropy against the
+code block bits, so its LLR scale, the min-sum factors or a neural detector passed as
+`detector=` train with any PyTorch optimiser:
+
+```python
+model = E.CodedLink(L.Carrier(n_rb=6, scs_khz=30), 14, fading=E.TDLChannel("C", 300e-9, 100, n_rx=2),
+                    max_iter=6, algorithm="nms", alpha=1.0, schedule="flooding").to(dev)
+opt = torch.optim.Adam([model.alpha, model.llr_scale], lr=0.02)
+for step in range(150):
+    loss = model(32, torch.tensor([6.0, 8.0]))["loss"]
+    opt.zero_grad(); loss.backward(); opt.step()
+```
+
+In `examples/link/16_pytorch_engine.py` this takes the factor from 1.0 to 0.78 in 150 steps
+(23 s on a laptop CPU) and the BLER at 6 / 7 / 8 dB from 0.47 / 0.083 / 0.022 to
+0.39 / 0.055 / 0.017.
+
+### Against Sionna PHY
+
+`tools/compare_sionna_link.py` runs both libraries on the same inputs (Sionna 2.2.1, PyTorch
+on the CPU; results in `docs/link-sionna-compare.json`):
+
+* QPSK to 1024QAM: identical constellation points; exact and max-log LLRs equal to 4e-16
+  (relative), with Sionna's LLR sign flipped.
+* LDPC encoding with rate matching and bit interleaving: bit-exact for six codes (k = 100 to
+  8448, both base graphs, 2 to 6 bits per symbol), with the same lifting sizes.
+* Decoding the same channel LLRs (BPSK, AWGN, 2000 blocks per point, 20 iterations): the
+  flooding decoder gives Sionna's BLER (11 of 12 points equal, one differs by one block); the
+  layered decoder needs 0.25 dB or more less.
+
+| k = 500, n = 1000 | 1.0 dB | 1.5 dB | 2.0 dB | 2.5 dB |
+|---|---|---|---|---|
+| Sionna (flooding) | 0.456 | 0.073 | 0.004 | 0.0005 |
+| Propagon (flooding) | 0.456 | 0.0725 | 0.004 | 0.0005 |
+| Propagon (layered) | 0.234 | 0.024 | 0.001 | 0 |
+
+* Speed, 256 blocks of k = 8448, n = 12672, 20 iterations, float32 on four CPU threads:
+  Sionna 16.2 s, Propagon flooding 1.1 s, layered 0.84 s (the NumPy decoder: 2.7 s). The
+  test machine has no GPU, so GPU timings are not measured here.
+
 ## Conventions
 - Grids are `(ports, subcarriers, symbols)`; subcarrier k sits at `(k - N_sc/2) * scs`.
 - FFTs are unitary: unit-energy resource elements and noise `n0` per time sample give

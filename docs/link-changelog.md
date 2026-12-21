@@ -6,7 +6,69 @@ so its releases do not change the channel model's version. Link 1.0 is the NR ph
 five modules (modulation and OFDM, coding, reference signals, receivers, validation), then
 Link 2.0 (MIMO and adaptation; its modules shipped as Link 1.1 to 1.4, and Link 2.0.0 completes
 it) and Link 3.0 (the 6G physical layer; its modules shipped as Link 2.1 to 2.3, and Link 3.0.0
-completes it).
+completes it). Link 3.1 to 3.4 bring Propagon Link to parity with Sionna PHY: the PyTorch
+engine, more codes, iterative receivers, end-to-end learning and other channels.
+
+## Link 3.1.0 - The PyTorch engine (first Link release matching Sionna PHY)
+- `engine` subpackage (`propagon.link.engine`, needs PyTorch: `pip install propagon[torch]`; not
+  imported by `import propagon.link`): the link blocks on tensors, batched over any leading
+  axes, on any PyTorch device (CUDA, Apple MPS, CPU) and differentiable, with the NumPy
+  blocks' names, arguments and conventions (bit order, LLR sign `ln P(0)/P(1)`, grid layouts).
+  Functions take NumPy arrays or tensors and return tensors; `torch.nn.Module` forms wrap them
+  with trainable parameters.
+- Mapping: `modulate`, `demodulate` (exact log-sum-exp or max-log, one masked reduction over
+  the levels of each axis), `constellation`, `hard_decision`, `Mapper`, `Demapper` (optional
+  trainable LLR scale). OFDM: `ofdm_modulate` / `ofdm_demodulate` with the NR cyclic prefixes,
+  WOLA and any FFT window position, as one gather (or scatter-add with windowing) over
+  precomputed sample indices; `OFDMModulator`, `OFDMDemodulator`.
+- Channels: `awgn` (per-entry noise variance, common random numbers through `noise=`),
+  `apply_channel_freq`, `apply_channel_time` (static or interpolated taps), `frequency_channel`
+  and `time_taps` for any Propagon channel, `rayleigh`, and `TDLChannel`: TR 38.901 TDL fading
+  drawn on the device for a whole batch with the model of `propagon.cdl.TDL.channel` (sum of
+  sinusoids per tap and antenna pair, Ricean specular part at 0.7 f_D, Kronecker antenna
+  correlation).
+- Receivers: `equalize` (ZF, unbiased MMSE), `detect` (ZF, MMSE, max-log ML, K-best),
+  `layer_map`; pilot least-squares estimation with linear or LMMSE frequency and linear time
+  interpolation (`PilotPattern`, `ls_estimate`, `interpolate`, `LSEstimator`).
+- Coding: `crc_parity` / `crc_attach` / `crc_check`, `scramble` / `descramble`; LDPC
+  `ldpc_encode` (all extension parities from one gather and one segmented sum), `syndrome`,
+  `ldpc_decode` with the NumPy decoder's layered schedule (same LLRs, iterations and early
+  stopping; min-sum variants in single precision as in NumPy) or a flooding schedule (one
+  check update per distinct row degree), both differentiable in the LLRs and in the min-sum
+  `alpha` / `beta` (under autograd the extrinsic tanh product uses prefix and suffix products,
+  so punctured bits keep finite gradients); `ldpc_rate_match`, `ldpc_rate_recover`,
+  `ldpc_observable`, `LDPCEncoder`, `LDPCDecoder(trainable=True)`; the DL-SCH chain
+  `sch_encode` / `sch_combine` / `sch_decode` (HARQ buffers, the erasure rule, decoder LLRs
+  returned for training); polar `polar_encode`, `polar_rate_match`, `polar_rate_recover`,
+  `polar_decode` (SCL with the frozen-subtree shortcut, batched over blocks and paths),
+  `select_path`.
+- `run_coded`: the coded-link simulator of `propagon.link.run_coded` for the data-only slot
+  (perfect CSI, ZF/MMSE, LDPC) with every slot and SNR of a batch in one pass. With a
+  `channel` or `channel_factory` it draws transport blocks, channels and noise from the NumPy
+  simulator's streams and returns the same result; with `fading=` (a `TDLChannel`) everything
+  is drawn on the device. `CodedLink`: the chain as a module whose forward pass returns the
+  decoder's LLRs and a binary cross-entropy loss, with a trainable LLR scale, min-sum factors
+  and an optional neural detector. `numpy_block` runs any other NumPy block on tensors (CPU,
+  no gradient).
+- Against Sionna PHY 2.2.1 (`tools/compare_sionna_link.py`, results in
+  `docs/link-sionna-compare.json`; PyTorch CPU, no GPU in the test machine): constellation
+  points of QPSK to 1024QAM identical, exact and max-log LLRs equal to 4e-16 (relative); LDPC
+  codewords after rate matching and bit interleaving bit-exact for six codes (k = 100 to 8448,
+  both base graphs, Qm 2 to 6); with the same channel LLRs the flooding BP decoder gives
+  Sionna's BLER (three codes, 2000 blocks per point, 11 of 12 points equal, one differs by one
+  block), and the layered decoder needs 0.25 dB or more less at the same 20 iterations.
+  Decoding 256 blocks of k = 8448 (20 iterations, float32, 4 CPU threads): Sionna 16.2 s,
+  Propagon flooding 1.1 s, layered 0.84 s, the NumPy decoder 2.7 s (16 and 64 blocks: 6 to 9
+  times faster than Sionna).
+- Checks (`tests/test_link_engine.py`, 23 tests): every ported block against its NumPy block
+  (mapping for all schemes, OFDM with windowing and early FFT windows, ZF/MMSE/ML/K-best,
+  CRCs, scrambling, LDPC encoding, syndromes, all four decoders with iterations and
+  convergence, rate matching for every rv, erasure decoding, DL-SCH with HARQ buffers, polar
+  SC/SCL with PC bits), `run_coded` equal to NumPy on TDL-C drops, gradient checks of the
+  demapper, the OFDM round trip and both LDPC schedules (and a non-zero min-sum gradient),
+  TDL power, frequency and time correlation (J0) and antenna correlation, the LS estimator,
+  a device run and a training step, single precision and `numpy_block`.
+- Example `examples/link/16_pytorch_engine.py`.
 
 ## Link 3.0.0 - RIS and NTN links (Link 3.0 module 4, completing Link 3.0)
 - `ntn` module (`propagon.link.ntn`): the conducted PUSCH requirements of a satellite access
