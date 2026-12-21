@@ -8,6 +8,7 @@ import numpy as np
 
 import propagon as pg
 
+# 1. Trace the paths from a rooftop base station to street-level users in Chicago
 data = Path(__file__).resolve().parents[1] / "tests" / "data" / "chicago_1130_s_michigan.geojson"
 scene = pg.from_geojson(data, center=(41.8685, -87.6244), radius_m=150)
 

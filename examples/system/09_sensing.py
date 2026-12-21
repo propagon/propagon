@@ -35,6 +35,7 @@ jobs = int(sys.argv[sys.argv.index("--jobs") + 1]) if "--jobs" in sys.argv else 
 out = Path(__file__).resolve().parents[2] / "docs" / "system-sensing.json"
 F = 0.25 if quick else 1.0                                     # share of the drops
 
+# 1. The study's configurations
 B1, B2 = SN.BASELINE_1, SN.BASELINE_2
 MULTI = dict(trp_selection="multiple")
 # name: (label, config, drops with targets, drops without targets, seed)

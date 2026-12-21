@@ -14,6 +14,7 @@ import numpy as np
 
 from propagon.system import IMT2020_CASES, calibrate_imt2020
 
+# 1. The ten IMT-2020 configurations against the 3GPP companies
 rows = []
 for case in IMT2020_CASES:
     r = calibrate_imt2020(case, drops=3, seed=1)
@@ -22,6 +23,7 @@ for case in IMT2020_CASES:
     rows.append((case, s))
     print()
 
+# 2. The summary table
 print("Summary: Propagon minus the 3GPP company mean (dB); 'in range' = share of the 5..95 % "
       "percentiles between the lowest and the highest company")
 print(f"{'case':14s} {'CG median':>9s} {'CG in range':>11s} {'geometry median':>15s} {'max |error|':>11s} "

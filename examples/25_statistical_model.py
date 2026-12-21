@@ -12,6 +12,7 @@ import numpy as np
 import propagon as pg
 from propagon import environment as env
 
+# 1. Delay spread seen by an omnidirectional and a directional receiver
 warnings.simplefilter("ignore", pg.tcsl.ExtrapolationWarning)
 rng = np.random.default_rng(1)
 
@@ -23,6 +24,7 @@ for f in (6.75e9, 16.95e9, 28e9, 73e9, 140e9):
     dirs = np.median([c.directional_delay_spread((10, 10))[np.argmax(c.power)] for c in ch[:100]]) * 1e9
     print(f"  {f / 1e9:6.2f} GHz: {omni:5.1f} / {dirs:5.1f}   PL n = {pg.ci_path_loss(1, f, 'UMi', False)[1]:.2f}")
 
+# 2. An indoor 140 GHz channel with its time clusters and spatial lobes
 inh = pg.TCSLModel("InH", seed=2)
 p = inh.paths([0, 0, 2.5], [[12, 4, 1.5]], 140e9, los=False, xpr_db=25)
 c = p.info["channels"][0]
@@ -32,6 +34,7 @@ bs = pg.AntennaArray(rows=4, cols=4, fc=140e9)
 H = p.to_channel(tx_array=bs)[0].frequency_response(400e6, 32)
 print("  MIMO channel", H.shape)
 
+# 3. A person walking into a 28 GHz street link (blockage model B)
 street = pg.TCSLModel("UMi", seed=3).paths([0, 0, 6], [[60, 0, 1.5]], 28e9, los=True)
 for x in (20.0, 45.0, 58.0, 59.5):
     _, L = env.blockage_model_b(street, [[x, 0.0]], "human")
@@ -39,6 +42,7 @@ for x in (20.0, 45.0, 58.0, 59.5):
 L, _ = env.blockage_model_a(c.aoa, 90 - c.eoa, 140e9, "InH", rng=4)
 print(f"InH model A (self + 4 blockers): {np.sum(L > 0)} of {L.size} subpaths attenuated")
 
+# 4. Rain and foliage
 for r in (5, 25, 100):
     print(f"rain {r:3d} mm/h over 200 m at 73 GHz: {env.rain_loss(73e9, r, 200):.2f} dB")
 print(f"10 m of Austrian pine at 28 GHz, 5 deg elevation: {env.foliage_path_loss(28e9, 10, 5):.1f} dB")

@@ -23,6 +23,7 @@ from propagon.isac import ISACSimulation, SensingNode, SensingTarget
 from propagon.link import sensing as S
 from propagon.link import waveforms as W
 
+# 1. A 256 x 32 OFDM frame at 28 GHz with 120 kHz subcarriers
 FC, SCS = 28e9, 120e3
 
 print("1. A 256 x 32 frame at 28 GHz, 120 kHz subcarriers")

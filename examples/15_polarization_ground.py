@@ -10,6 +10,7 @@ import numpy as np
 import propagon as pg
 from propagon.geometry import SPEED_OF_LIGHT as C
 
+# 1. Two-ray fading over the ground
 tx = pg.Transmitter([0, 0, 25])
 print("1. two-ray fading at 28 GHz, medium-dry ground (gain relative to free space)")
 for d in (20, 50, 100, 200, 400):
@@ -19,6 +20,7 @@ for d in (20, 50, 100, 200, 400):
     g = abs(ch.coeff[0, 0, 0].sum()) ** 2
     print(f"   d = {d:3d} m: {10 * np.log10(g / fs):+6.1f} dB")
 
+# 2. The ground-reflected path inside a 3GPP channel
 rx = pg.Receiver(position=[40, 10, 1.5])
 ch = pg.Simulation("UMi", fc=3.5e9, seed=6, ground_reflection="wet-ground").run(tx, rx)
 if "ground_reflection" in ch.path_info:
@@ -28,12 +30,14 @@ if "ground_reflection" in ch.path_info:
 else:
     print(f"2. UMi link is {ch.state}: no ground path (it needs a LOS component)")
 
+# 3. Geometric polarization: Jones matrices from the path directions
 ch = pg.Simulation("UMa", fc=3.5e9, seed=4, polarization="geometric").run(tx, pg.Receiver(position=[200, 50, 1.5]))
 J = ch.clusters.jones
 print("3. geometric polarization: |Jones columns|^2 =",
       np.round(np.mean(np.abs(J[..., 0]) ** 2 + np.abs(J[..., 2]) ** 2), 6),
       "| median ray XPR", np.round(10 * np.log10(np.median(ch.clusters.xpr)), 1), "dB")
 
+# 4. One drop at three carriers that share the same clusters
 rx = pg.Receiver(position=[200, 50, 1.5])
 chs = pg.Simulation("UMa", fc=3.5e9, seed=3).run_multifrequency(
     tx, rx, [2e9, 6e9, 28e9], method="alternative")

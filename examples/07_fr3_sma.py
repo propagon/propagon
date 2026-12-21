@@ -8,6 +8,7 @@ import numpy as np
 
 import propagon as pg
 
+# 1. Suburban macro at 10 GHz: users in houses, in cars and outdoors
 fc = 10e9
 bs = pg.Transmitter([0, 0, 35], pg.AntennaArray(8, 16, "X", "3gpp", fc=fc), orientation=(0, 5, 0))
 users = [

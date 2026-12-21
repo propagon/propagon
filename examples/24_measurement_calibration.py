@@ -12,6 +12,7 @@ import numpy as np
 import propagon as pg
 from propagon.measurement import _scaled
 
+# 1. A digital twin of the Chicago block
 data = Path(__file__).resolve().parents[1] / "tests" / "data" / "chicago_1130_s_michigan.geojson"
 
 
@@ -19,6 +20,7 @@ def twin():
     return pg.from_geojson(data, center=(41.8685, -87.6244), radius_m=150)
 
 
+# 2. Measurements from a twin with a different concrete (standing in for a real drive test)
 truth = twin()
 for k, m in enumerate(truth.materials):
     if m.name == "concrete":
@@ -30,6 +32,7 @@ P = pg.RayTracer(truth, max_depth=2, diffraction=True, n_rays=3000).trace(tx, rx
 gps = rx + np.c_[rng.normal(0, 2.5, (len(rx), 2)), np.zeros(len(rx))]
 meas = [pg.measurement_from_paths(P, i, noise_db=0.0, rx=gps[i], rng=rng) for i in range(len(rx))]
 
+# 3. Fit the material to the measurements
 scene = twin()
 rt = pg.RayTracer(scene, max_depth=2, diffraction=True, n_rays=3000)
 for i, m in enumerate(meas):

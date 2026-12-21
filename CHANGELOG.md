@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased - Docs and fixes
+- Fix: InF-SH and InF-DH line-of-sight probability used the inverted height ratio
+  (h_c - h_UT)/(h_BS - h_UT) instead of (h_BS - h_UT)/(h_c - h_UT) from TR 38.901 Table
+  7.4.2-1, so a high base station saw far too little line of sight (P(LOS) at 10 m in InF-SH
+  was 0.05, now 0.98). New test `test_inf_high_bs_los_probability`.
+- Fix: `atlas.Scenario.retrace` now traces exactly like `trace_scenario` (no base station
+  self link, stored pruning settings) and no longer warns about division by zero.
+- Docstrings for 30 public functions and classes that had none, and for the base
+  `Scenario.los_probability`, `pathloss` and `params` (units: fc in GHz).
+- Examples: 36 indoor factory, 37 scenario files, 38 dataset generator, 39 dataset tools,
+  40 city pipeline. Example 21 downloads its terrain with `fetch_dem` instead of reading a
+  file that is not in the repository. All examples have numbered step headers, used by the
+  website's step-by-step release tutorials.
+
 ## 2.13.0 - City pipeline (Phase 2, scenario library)
 - New `propagon.atlas.city`: `city_scenario(name, lat, lon, ...)` builds a ready scenario for
   any place on Earth: Overture buildings with ITU-R P.2040 materials (glass above 40 m),

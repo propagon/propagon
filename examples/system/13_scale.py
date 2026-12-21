@@ -28,6 +28,7 @@ import numpy as np                                             # noqa: E402
 from propagon.system.abstraction import MIESMAbstraction      # noqa: E402
 from propagon.system.scale import BatchedAbstraction, Campaign, snapshot_throughput   # noqa: E402
 
+# Settings: --quick runs a shorter version
 quick = "--quick" in sys.argv
 out = Path(__file__).resolve().parents[2] / "docs" / "system-scale.json"
 

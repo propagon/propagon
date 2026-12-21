@@ -33,6 +33,7 @@ import numpy as np                                             # noqa: E402
 
 from propagon.system import duplex_sim as DS                   # noqa: E402
 
+# Settings: --quick runs a shorter version
 quick = "--quick" in sys.argv
 jobs = int(sys.argv[sys.argv.index("--jobs") + 1]) if "--jobs" in sys.argv else 4
 part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else "all"
@@ -59,6 +60,7 @@ def run(args):
     return load, frame, r, round(time.time() - t0, 1)
 
 
+# Dynamic TDD cases
 DYN_PER_CELL = 5 if quick else 10
 DYN_SLOTS = 1000 if quick else 4000                            # 0.5 s / 2 s
 DYN_CASES = {"TDD DDDSU": (lambda: DS.FrameConfig.tdd(), "cell"),

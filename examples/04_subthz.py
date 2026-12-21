@@ -5,10 +5,12 @@ import numpy as np
 
 import propagon as pg
 
+# 1. Specific attenuation of oxygen and water vapour (ITU-R P.676) from 28 to 300 GHz
 for f in (28, 60, 94, 140, 183.31, 240, 300):
     dry, wet = pg.specific_attenuation(f, split=True)
     print(f"{f:7.2f} GHz  oxygen {dry:7.3f}  water {wet:7.3f}  dB/km")
 
+# 2. A 140 GHz indoor link on a humid day
 with warnings.catch_warnings():
     warnings.simplefilter("ignore", pg.ExtrapolationWarning)
     sim = pg.Simulation("InH", fc=140e9, seed=2, atmosphere=dict(

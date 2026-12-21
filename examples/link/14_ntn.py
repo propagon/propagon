@@ -28,6 +28,7 @@ from propagon.link import __version__ as LINK_VERSION
 from propagon.link import ntn
 from propagon.link.conformance import check_frc, frc, pusch_slot, run_harq
 
+# 1. Transport blocks per point, and the terrestrial requirements to compare with
 N_TB = {"throughput": 200, "repetition": 1000, "bundling": 200}
 COARSE_TB = {"throughput": 50, "repetition": 250, "bundling": 50}
 # terrestrial counterparts of 8.2.4 and 8.2.5 in TS 38.104 V20.1.0 (read from the spec text):
@@ -72,6 +73,7 @@ def run_terrestrial(job):
     return {**d, "simulated_snr_db": s, "margin_db": d["snr_db"] - s, "result": r.as_dict()}
 
 
+# DM-RS bundling cases
 BUNDLE_CASES = [("per slot, no offset", {"bundling": False}),
                 ("per slot, 200 Hz", {"bundling": False, "cfo_hz": 200.0}),
                 ("bundle, no offset", {}),
