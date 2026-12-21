@@ -46,6 +46,20 @@ Propagon's is the mean of 3 by 3 traced points per cell:
 
     SIONNA_PY tools/compare_sionna_rt.py sionna-radiomap OUT
     python tools/compare_sionna_rt.py compare-radiomap OUT
+
+Since 2.8 two steps compare gradients (``docs/gradient-benchmark.json``) on the
+exported 8 by 8 grid, first 300 receivers: line of sight and reflections up to
+three bounces, then line of sight, one reflection and transmission through up
+to two walls. Sionna differentiates its paths with Dr.Jit (evaluated loops,
+forward mode for scalar parameters, reverse mode for receiver positions),
+Propagon with :class:`propagon.difftrace.DiffTracer`. The quantity is the log
+of each receiver's path gain with a vertically polarised receive antenna, and
+its derivatives with respect to the transmitter and receiver positions and the
+wall permittivity, conductivity and thickness, on the receivers where both tools
+find the same paths:
+
+    SIONNA_PY tools/compare_sionna_rt.py sionna-gradients OUT
+    python tools/compare_sionna_rt.py compare-gradients OUT
 """
 
 from __future__ import annotations
@@ -646,6 +660,155 @@ def compare_radiomap(out):
     print("wrote", os.path.normpath(path))
 
 
+# --------------------------------------------------------------------------- #
+# 2.8: gradients
+# --------------------------------------------------------------------------- #
+GRAD_RX = 300
+GRAD_CASES = {
+    # case: (Sionna flags, Propagon flags)
+    "reflection": (dict(max_depth=3, specular_reflection=True, refraction=False),
+                   dict(max_depth=3, diffraction=False)),
+    "refraction": (dict(max_depth=1, specular_reflection=True, refraction=True),
+                   dict(max_depth=1, diffraction=False, refraction=True, max_transmissions=2)),
+}
+GRAD_PARAMS = ("relative_permittivity", "conductivity", "thickness", "tx0", "tx1", "tx2")
+
+
+def sionna_gradients(out, samples=10**6):
+    import drjit as dr
+    import mitsuba as mi
+    import sionna.rt as srt
+
+    d = os.path.join(out, "grid-8x8")
+    task = np.load(os.path.join(d, "task.npz"))
+    rx = task["rx"][:GRAD_RX]
+
+    def build():
+        scene = srt.load_scene(os.path.join(d, "scene.xml"))
+        scene.frequency = float(task["fc"])
+        arr = srt.PlanarArray(num_rows=1, num_cols=1, pattern="iso", polarization="V")
+        scene.tx_array, scene.rx_array = arr, arr
+        scene.add(srt.Transmitter("tx", position=mi.Point3f(*[float(x) for x in task["tx"]])))
+        for i, p in enumerate(rx):
+            scene.add(srt.Receiver(f"rx{i}", position=mi.Point3f(*[float(x) for x in p])))
+        return scene
+
+    flat = lambda x: np.array(x).ravel()                     # noqa: E731
+    for case, (flags, _) in GRAD_CASES.items():
+        solver = srt.PathSolver()
+        solver.loop_mode = "evaluated"                       # symbolic loops have no gradients
+        kw = dict(los=True, diffuse_reflection=False, diffraction=False, synthetic_array=True,
+                  samples_per_src=samples, max_num_paths_per_src=10**7, **flags)
+
+        def log_gain(scene):
+            paths = solver(scene, **kw)
+            ar, ai = paths.a
+            g = dr.sum(dr.square(ar) + dr.square(ai), axis=-1)
+            a, tau = paths.cir(normalize_delays=False, out_type="numpy")
+            return dr.log(dr.maximum(g, 1e-30)), np.asarray(tau).reshape(len(rx), -1), \
+                np.asarray(a)[:, 0, 0, 0, :, 0]
+
+        t0 = time.perf_counter()
+        res = {}
+        scene = build()
+        pos = []
+        for i in range(len(rx)):
+            r = scene.get(f"rx{i}")
+            p = mi.Point3f(r.position)
+            dr.enable_grad(p)
+            r.position = p
+            pos.append(p)
+        lg, tau, a = log_gain(scene)
+        dr.backward(dr.sum(lg, axis=None))                   # each receiver's gain depends on its own position
+        res["d_rx"] = np.stack([flat(dr.grad(p)) for p in pos])
+        res["tau"], res["a"] = tau, a
+        def setter(scene, name):
+            if name.startswith("tx"):
+                t = scene.get("tx")
+                p = mi.Point3f(t.position)
+                dr.enable_grad(p)
+                t.position = p
+                return (p.x, p.y, p.z)[int(name[2])]
+            m = scene.radio_materials["concrete"]
+            v = mi.Float(getattr(m, name))
+            dr.enable_grad(v)
+            setattr(m, name, v)
+            return v
+
+        for name in GRAD_PARAMS:                              # forward mode: one pass per scalar parameter
+            scene = build()
+            v = setter(scene, name)
+            dr.enable_grad(v)
+            lg, _, _ = log_gain(scene)
+            dr.forward(v)
+            res["d_" + name] = flat(dr.grad(lg))
+        np.savez(os.path.join(d, f"sionna_grad_{case}.npz"), rx=rx, t=time.perf_counter() - t0,
+                 version=getattr(srt, "__version__", "?"), variant=mi.variant(), **res)
+        print(case, f"{time.perf_counter() - t0:.1f} s")
+
+
+def compare_gradients(out):
+    import torch
+
+    import propagon as pg
+    from propagon.difftrace import DiffTracer
+
+    d = os.path.join(out, "grid-8x8")
+    task = np.load(os.path.join(d, "task.npz"))
+    res = dict(propagon=pg.__version__, scene="grid-8x8", receivers=GRAD_RX, cases={},
+               quantity="log path gain per receiver, vertically polarised isotropic antennas")
+    for case, (_, flags) in GRAD_CASES.items():
+        S = np.load(os.path.join(d, f"sionna_grad_{case}.npz"))
+        rt = pg.RayTracer(_scene("grid8"), ground=False, wall_model="slab", n_rays=200000, **flags)
+        dt = DiffTracer(rt, float(task["fc"]))
+        tx = torch.tensor(task["tx"], dtype=torch.float64, requires_grad=True)
+        rx = torch.tensor(S["rx"], requires_grad=True)
+        dt.parameters("eps_r", "sigma", "thickness")
+        t0 = time.perf_counter()
+        P = dt.trace(tx, rx)
+        g = torch.zeros(P.n_rx, dtype=torch.float64).index_add(0, P.rx_index, P.a[:, 0, 0].abs() ** 2)
+        lg = torch.log(g.clamp_min(1e-30))
+        d_rx = torch.autograd.grad(lg.sum(), rx, retain_graph=True)[0].numpy()
+        ref = P.reference
+        N = len(S["rx"])
+        match = np.zeros(N, bool)
+        for i in range(N):
+            d0 = np.sort(ref.delay[i, ref.valid[i]])
+            ks = (np.abs(S["a"][i]) > 0) & (S["tau"][i] >= 0)
+            d1 = np.sort(S["tau"][i][ks])
+            match[i] = len(d0) == len(d1) and len(d0) > 0 and np.allclose(d0, d1, rtol=0, atol=1e-10)
+        J = {k: np.zeros(N) for k in GRAD_PARAMS}
+        for i in np.nonzero(match)[0]:
+            gr = torch.autograd.grad(lg[i], [dt.eps_r, dt.sigma, dt.thickness, tx], retain_graph=True,
+                                     allow_unused=True)
+            gr = [z if z is not None else torch.zeros(3, dtype=torch.float64) for z in gr]
+            J["relative_permittivity"][i], J["conductivity"][i], J["thickness"][i] = gr[0][0], gr[1][0], gr[2][0]
+            J["tx0"][i], J["tx1"][i], J["tx2"][i] = gr[3].numpy()
+        t_pg = time.perf_counter() - t0
+        cmp = {}
+        pairs = [(k, J[k], S["d_" + k]) for k in GRAD_PARAMS] + \
+                [(f"rx{c}", d_rx[:, c], S["d_rx"][:, c]) for c in range(3)]
+        for name, a, b in pairs:
+            a, b = a[match], b[match]
+            rel = np.abs(a - b) / np.maximum(np.abs(b), 1e-3 * np.abs(b).max())
+            cmp[name] = dict(nrmse=float(np.sqrt(np.mean((a - b) ** 2)) / np.sqrt(np.mean(b ** 2))),
+                             median_rel=float(np.median(rel)), p90_rel=float(np.percentile(rel, 90)))
+        gdb = 10 * np.log10(g.detach().numpy()[match])
+        sdb = 10 * np.log10(np.sum(np.abs(S["a"][match]) ** 2, 1))
+        res["cases"][case] = dict(receivers_with_paths=int((g.detach().numpy() > 0).sum()),
+                                  receivers_same_paths=int(match.sum()), gradients=cmp,
+                                  gain_diff_db_median=float(np.median(np.abs(gdb - sdb))),
+                                  time_s=dict(propagon_trace_and_all_gradients=round(t_pg, 2),
+                                              sionna_all_passes=round(float(S["t"]), 2)),
+                                  sionna=dict(version=str(S["version"]), variant=str(S["variant"])))
+        worst = max(v["nrmse"] for v in cmp.values())
+        print(case, f"{match.sum()} receivers, worst normalised RMS difference {worst:.1e}")
+    path = os.path.join(os.path.dirname(__file__), "..", "docs", "gradient-benchmark.json")
+    with open(path, "w") as f:
+        json.dump(res, f, indent=1)
+    print("wrote", os.path.normpath(path))
+
+
 def rotation_matrix_deg(yaw):
     from propagon.geometry import rotation_matrix
     return rotation_matrix(yaw, 0.0, 0.0)
@@ -660,9 +823,11 @@ if __name__ == "__main__":
         sionna_physics(out)
     elif step == "sionna-doppler":
         sionna_doppler(out)
+    elif step == "sionna-gradients":
+        sionna_gradients(out)
     elif step == "sionna-radiomap":
         sionna_radiomap(out, *(int(float(v)) for v in sys.argv[3:4]))
     else:
         {"export": export, "compare": compare, "compare-physics": compare_physics,
          "export-doppler": export_doppler, "compare-doppler": compare_doppler,
-         "compare-radiomap": compare_radiomap}[step](out)
+         "compare-radiomap": compare_radiomap, "compare-gradients": compare_gradients}[step](out)

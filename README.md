@@ -296,6 +296,24 @@ ai.sgcs(W_hat, csi["W"]); ai.beam_metrics(scores, bm["rsrp_dbm"][:, 0])   # SGCS
 propagon dataset beam -n 1000 --out beams.npz      # csi, csi-prediction, beam, beam-temporal, positioning
 ```
 
+## Gradients through the ray tracer (2.8)
+
+`DiffTracer` re-runs the full ray tracer at every step and rebuilds every path (reflection,
+refraction, diffraction, scattering and mixed paths) in PyTorch, so gradients flow to positions,
+velocities, object poses, materials, scattering parameters, antennas and precoders, and to radio
+maps (`pip install propagon[torch]`):
+
+```python
+import torch
+from propagon.difftrace import DiffTracer, DiffArray, diff_radio_map
+dt = DiffTracer(rt, fc=3.5e9)                           # rt = RayTracer(scene, ...)
+eps, sigma = dt.parameters("eps_r", "sigma")             # per material; also thickness, roughness, ...
+P = dt.trace(tx, rx)                                     # tensors in, DiffPaths out
+loss = (P.channel(freqs).abs() - H_meas.abs()).pow(2).sum()
+loss.backward()                                          # d loss / d eps_r, sigma, tx, rx, ...
+m = diff_radio_map(dt, sites, surface, antennas=DiffArray(panel, 3.5e9), orientations=ori)
+```
+
 ## Differentiable channel (3.0, module 2)
 
 A PyTorch copy of the ray tracer's line-of-sight and reflected paths, with gradients with respect
