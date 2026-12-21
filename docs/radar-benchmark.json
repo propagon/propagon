@@ -1,0 +1,47 @@
+{
+ "propagon": "2.9.0",
+ "fc": 28000000000.0,
+ "receivers": 61,
+ "cases": {
+  "point-10m2": {
+   "echoes": {
+    "matched": 161,
+    "only_propagon": 0,
+    "only_sionna": 0
+   },
+   "max_echo_gain_diff_db": 0.02301294053859125,
+   "total_gain_diff_db": {
+    "median": 0.0005482090979725573,
+    "max": 0.003178489589580797
+   },
+   "time_s": {
+    "propagon": 0.44,
+    "sionna": 1.13
+   },
+   "sionna": {
+    "version": "2.2.1",
+    "variant": "llvm_ad_mono_polarized"
+   }
+  },
+  "vehicle-5": {
+   "echoes": {
+    "matched": 767,
+    "only_propagon": 0,
+    "only_sionna": 2
+   },
+   "max_echo_gain_diff_db": 0.16279639696908232,
+   "total_gain_diff_db": {
+    "median": 0.005842706057330441,
+    "max": 0.2971779719074583
+   },
+   "time_s": {
+    "propagon": 1.98,
+    "sionna": 6.02
+   },
+   "sionna": {
+    "version": "2.2.1",
+    "variant": "llvm_ad_mono_polarized"
+   }
+  }
+ }
+}

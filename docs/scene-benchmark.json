@@ -1,0 +1,134 @@
+{
+ "propagon": "2.9.0",
+ "machine": "x86_64",
+ "scenes": {
+  "simple_street_canyon_with_cars": {
+   "source": "Sionna RT example scene",
+   "triangles": 232,
+   "receivers": 200,
+   "max_depth": 3,
+   "ground": {
+    "shape": "floor",
+    "z": -0.030794143676757812,
+    "material": "itu-concrete 0.1 m"
+   },
+   "paths": {
+    "matched": 711,
+    "only_propagon": 3,
+    "only_sionna": 5
+   },
+   "total_gain_diff_db": {
+    "median": 0.011885746908934841,
+    "p90": 0.04117358534434085,
+    "max_abs": 3.36321478523344
+   },
+   "max_path_gain_diff_db": 1.0310708420696713,
+   "time_s": {
+    "propagon_load": 0.01,
+    "propagon_trace": 0.24,
+    "sionna_load": 0.02,
+    "sionna_trace": 3.91
+   },
+   "sionna": {
+    "version": "2.2.1",
+    "variant": "llvm_ad_mono_polarized"
+   },
+   "diffraction": {
+    "paths": {
+     "matched": 6655,
+     "only_propagon": 315,
+     "only_sionna": 176
+    },
+    "diffracted_paths_propagon": 6395,
+    "total_gain_diff_db": {
+     "median": 0.06065693866542567,
+     "p90": 5.119061092277378
+    },
+    "time_s": {
+     "propagon_trace": 5.89,
+     "sionna_trace": 5.43
+    }
+   }
+  },
+  "munich": {
+   "source": "Sionna RT example scene",
+   "triangles": 38934,
+   "receivers": 300,
+   "max_depth": 2,
+   "ground": {
+    "shape": "ground",
+    "z": 0.0,
+    "material": "itu-concrete 0.1 m"
+   },
+   "paths": {
+    "matched": 231,
+    "only_propagon": 1,
+    "only_sionna": 0
+   },
+   "total_gain_diff_db": {
+    "median": 0.028454465989381592,
+    "p90": 0.04958751264191172,
+    "max_abs": 0.06381751545910767
+   },
+   "max_path_gain_diff_db": 1.020981889862309,
+   "time_s": {
+    "propagon_load": 0.6,
+    "propagon_trace": 7.48,
+    "sionna_load": 0.31,
+    "sionna_trace": 6.48
+   },
+   "sionna": {
+    "version": "2.2.1",
+    "variant": "llvm_ad_mono_polarized"
+   }
+  },
+  "propagon-city-with-cars": {
+   "source": "written by propagon.save_scene, read by Sionna RT",
+   "triangles": 260,
+   "receivers": 300,
+   "max_depth": 2,
+   "ground": {
+    "shape": "ground",
+    "z": 0.0,
+    "material": "mat-medium-dry-ground"
+   },
+   "paths": {
+    "matched": 753,
+    "only_propagon": 0,
+    "only_sionna": 0
+   },
+   "total_gain_diff_db": {
+    "median": 0.0003756574670570323,
+    "p90": 0.001646208512548993,
+    "max_abs": 0.0042752150054942446
+   },
+   "max_path_gain_diff_db": 0.22122329552986736,
+   "time_s": {
+    "propagon_load": 0.0,
+    "propagon_trace": 0.27,
+    "sionna_load": 0.06,
+    "sionna_trace": 5.12
+   },
+   "sionna": {
+    "version": "2.2.1",
+    "variant": "llvm_ad_mono_polarized"
+   },
+   "diffraction": {
+    "paths": {
+     "matched": 11079,
+     "only_propagon": 249,
+     "only_sionna": 2
+    },
+    "diffracted_paths_propagon": 10575,
+    "total_gain_diff_db": {
+     "median": 0.8789600931169215,
+     "p90": 4.904549258366125
+    },
+    "time_s": {
+     "propagon_trace": 9.22,
+     "sionna_trace": 6.95
+    }
+   }
+  }
+ }
+}

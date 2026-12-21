@@ -60,6 +60,31 @@ find the same paths:
 
     SIONNA_PY tools/compare_sionna_rt.py sionna-gradients OUT
     python tools/compare_sionna_rt.py compare-gradients OUT
+
+Since 2.9 three steps load scene files in both tools (``docs/scene-benchmark.json``):
+Sionna RT's own example scenes ``simple_street_canyon_with_cars`` and ``munich``
+read by :func:`propagon.load_scene` from Sionna's Mitsuba XML, and a Propagon
+city with cars written by :func:`propagon.save_scene` and read by Sionna. Line of
+sight and specular reflections (up to three bounces in the street canyon, two in
+the other scenes), receivers outdoors at 1.5 m. ``SIONNA_SCENES`` is the folder
+of Sionna's scenes (``python -c "import os, sionna.rt as r;
+print(os.path.dirname(os.path.dirname(r.scene.munich)))"``):
+
+    SIONNA_SCENES=... python tools/compare_sionna_rt.py export-scenes OUT
+    SIONNA_PY tools/compare_sionna_rt.py sionna-scenes OUT
+    python tools/compare_sionna_rt.py compare-scenes OUT
+
+Since 2.9 two more steps compare radar echoes (``docs/radar-benchmark.json``) on
+the Propagon city written by ``export-scenes``: a transmitter at 10 m, a
+monostatic receiver at the transmitter and 60 bistatic receivers, at 28 GHz.
+Targets: a point of constant 10 m^2 RCS, and a TR 38.901 Clause 7.9.2 vehicle
+with five scattering points (RCS model 2, no random parts) turned by 30
+degrees. Line of sight and specular reflections, at most three interactions
+per echo counting the target (Sionna's ``RCSSolver`` and
+:func:`propagon.radar.radar_echoes` with ``max_depth=3``):
+
+    SIONNA_PY tools/compare_sionna_rt.py sionna-radar OUT
+    python tools/compare_sionna_rt.py compare-radar OUT
 """
 
 from __future__ import annotations
@@ -809,6 +834,273 @@ def compare_gradients(out):
     print("wrote", os.path.normpath(path))
 
 
+# --------------------------------------------------------------------------- #
+# 2.9: scene files read and written by both tools
+# --------------------------------------------------------------------------- #
+SCENE_FILES = {
+    # name: (Sionna scene folder or None for a Propagon-written city, carrier, tx, rx half-size, n rx, depth)
+    "simple_street_canyon_with_cars": ("simple_street_canyon_with_cars", 3.5e9, [-30.0, 0.0, 20.0], 45.0, 200, 3),
+    "munich": ("munich", 3.5e9, [8.5, 21.0, 27.0], 250.0, 300, 2),
+    "propagon-city-with-cars": (None, 3.5e9, [0.0, 0.0, 20.0], 150.0, 300, 2),
+}
+
+# scenes also compared with edge diffraction (edges found from the mesh triangles by both tools)
+SCENE_DIFFRACTION = ("simple_street_canyon_with_cars", "propagon-city-with-cars")
+
+
+def _outdoor(scene, xy, z=1.5, top=1000.0):
+    from propagon.mesh import intersect
+    a = np.c_[xy, np.full(len(xy), z)]
+    b = np.c_[xy, np.full(len(xy), top)]
+    return a[intersect(scene, a, b, max_hits=1)["los"]]
+
+
+def _propagon_city():
+    import propagon as pg
+    sc = pg.city_grid(4, 4, seed=3, material="itu-concrete")
+    rng = np.random.default_rng(5)
+    kinds = [pg.objects.car, pg.objects.van, pg.objects.bus]
+    for k in range(10):
+        along = rng.uniform(-110, 110)
+        y = [-40.0, 0.0, 40.0][k % 3] + rng.choice([-3.5, 3.5])
+        o = kinds[k % 3](name=f"vehicle {k}", position=(along, y, 0.0), orientation=(0.0 if y > 0 else 180.0, 0, 0))
+        sc.add_object(o)
+    return sc
+
+
+def export_scenes(out):
+    import glob
+    import propagon as pg
+    base = os.environ.get("SIONNA_SCENES") or (glob.glob("/tmp/srt/lib/python*/site-packages/sionna/rt/scenes") or [""])[0]
+    for name, (folder, fc, tx, R, n, depth) in SCENE_FILES.items():
+        d = os.path.join(out, "scenes", name)
+        os.makedirs(d, exist_ok=True)
+        if folder is None:
+            xml = os.path.join(d, "scene.xml")
+            pg.save_scene(_propagon_city(), xml, fc=fc)
+        else:
+            xml = os.path.join(base, folder, folder + ".xml")
+        sc = pg.load_scene(xml)
+        lo, hi = sc.bounds()
+        c = 0.5 * (lo[:2] + hi[:2]) if folder else np.zeros(2)
+        rng = np.random.default_rng(7)
+        xy = c + rng.uniform(-R, R, (6 * n, 2))
+        rx = _outdoor(sc, xy)
+        rx = rx[np.linalg.norm(rx[:, :2] - np.array(tx[:2]), axis=1) > 2.0][:n]
+        np.savez(os.path.join(d, "task.npz"), xml=xml, tx=np.array(tx, float), rx=rx, fc=fc, depth=depth,
+                 n_triangles=len(sc.triangles()[0]))
+        print(name, len(sc.triangles()[0]), "triangles,", len(rx), "receivers, ground", sc.import_report.get("ground"))
+
+
+def sionna_scenes(out, samples=10**6, repeats=2):
+    import mitsuba as mi
+    import sionna.rt as srt
+    for name in SCENE_FILES:
+        d = os.path.join(out, "scenes", name)
+        task = np.load(os.path.join(d, "task.npz"))
+        t0 = time.perf_counter()
+        scene = srt.load_scene(str(task["xml"]), merge_shapes=False)
+        t_load = time.perf_counter() - t0
+        scene.frequency = float(task["fc"])
+        arr = srt.PlanarArray(num_rows=1, num_cols=1, pattern="iso", polarization="V")
+        scene.tx_array, scene.rx_array = arr, arr
+        scene.add(srt.Transmitter("tx", position=mi.Point3f(*[float(x) for x in task["tx"]])))
+        for i, p in enumerate(task["rx"]):
+            scene.add(srt.Receiver(f"rx{i}", position=mi.Point3f(*[float(x) for x in p])))
+        solver = srt.PathSolver()
+        kw = dict(max_depth=int(task["depth"]), los=True, specular_reflection=True, diffuse_reflection=False,
+                  refraction=False, diffraction=False, synthetic_array=True, samples_per_src=samples,
+                  max_num_paths_per_src=10**7)
+        times = []
+        for r in range(repeats + 1):
+            t = time.perf_counter()
+            paths = solver(scene, **kw)
+            a, tau = paths.cir(normalize_delays=False, out_type="numpy")
+            times.append(time.perf_counter() - t)
+        a = np.asarray(a)[:, 0, 0, 0, :, 0]
+        tau = np.asarray(tau).reshape(a.shape[0], -1)
+        np.savez(os.path.join(d, "sionna.npz"), a=a, tau=tau, t=np.median(times[1:]), t_load=t_load,
+                 n_shapes=len(scene.objects), variant=mi.variant(), version=getattr(srt, "__version__", "?"))
+        print(name, f"{len(scene.objects)} objects, load {t_load:.2f} s, trace {np.median(times[1:]):.2f} s")
+        if name in SCENE_DIFFRACTION:
+            kw.update(max_depth=2, diffraction=True, diffraction_lit_region=True)
+            t = time.perf_counter()
+            paths = solver(scene, **kw)
+            a, tau = paths.cir(normalize_delays=False, out_type="numpy")
+            a = np.asarray(a)[:, 0, 0, 0, :, 0]
+            np.savez(os.path.join(d, "sionna_diffraction.npz"), a=a, tau=np.asarray(tau).reshape(a.shape[0], -1),
+                     t=time.perf_counter() - t)
+
+
+def compare_scenes(out):
+    import propagon as pg
+    res = dict(propagon=pg.__version__, machine=platform.processor() or platform.machine(), scenes={})
+    for name, (folder, *_r) in SCENE_FILES.items():
+        d = os.path.join(out, "scenes", name)
+        task = np.load(os.path.join(d, "task.npz"))
+        S = np.load(os.path.join(d, "sionna.npz"))
+        t0 = time.perf_counter()
+        sc = pg.load_scene(str(task["xml"]))
+        t_load = time.perf_counter() - t0
+        rt = pg.RayTracer(sc, max_depth=int(task["depth"]), diffraction=False, wall_model="slab")
+        t = time.perf_counter()
+        paths = rt.trace(task["tx"], task["rx"], float(task["fc"]))
+        t_tr = time.perf_counter() - t
+        # Sionna's vertically polarised isotropic receiver collects the theta field only
+        g_p = np.where(paths.valid, np.abs(paths.a[..., 0, 0]) ** 2, 0.0)
+        tot = dict(matched=0, only_propagon=0, only_sionna=0)
+        tot_db, worst, diffs = [], 0.0, []
+        for i in range(len(task["rx"])):
+            v = paths.valid[i]
+            ks = (np.abs(S["a"][i]) > 0) & (S["tau"][i] >= 0)
+            m, e0, e1, w = _match(paths.delay[i, v], g_p[i, v], S["tau"][i, ks], np.abs(S["a"][i, ks]) ** 2, tol=1e-10)
+            tot["matched"] += m
+            tot["only_propagon"] += e0
+            tot["only_sionna"] += e1
+            worst = max(worst, w)
+            gp, gs = g_p[i, v].sum(), (np.abs(S["a"][i, ks]) ** 2).sum()
+            if gp > 0 and gs > 0:
+                tot_db.append(10 * np.log10(gp / gs))
+        res["scenes"][name] = dict(
+            source="Sionna RT example scene" if folder else "written by propagon.save_scene, read by Sionna RT",
+            triangles=int(task["n_triangles"]), receivers=int(len(task["rx"])), max_depth=int(task["depth"]),
+            ground=sc.import_report.get("ground"), paths=tot,
+            total_gain_diff_db=dict(median=float(np.median(np.abs(tot_db))), p90=float(np.percentile(np.abs(tot_db), 90)),
+                                    max_abs=float(np.max(np.abs(tot_db)))),
+            max_path_gain_diff_db=float(worst),
+            time_s=dict(propagon_load=round(t_load, 2), propagon_trace=round(t_tr, 2),
+                        sionna_load=round(float(S["t_load"]), 2), sionna_trace=round(float(S["t"]), 2)),
+            sionna=dict(version=str(S["version"]), variant=str(S["variant"])))
+        print(name, tot, f"total gain median {np.median(np.abs(tot_db)):.3f} dB, worst path {worst:.3f} dB, "
+              f"trace {t_tr:.1f} s vs {float(S['t']):.1f} s")
+        fn = os.path.join(d, "sionna_diffraction.npz")
+        if os.path.exists(fn):
+            SD = np.load(fn)
+            rt = pg.RayTracer(sc, max_depth=2, diffraction=True, mixed=True, wall_model="slab")
+            t = time.perf_counter()
+            paths = rt.trace(task["tx"], task["rx"], float(task["fc"]))
+            t_tr = time.perf_counter() - t
+            g_p = np.where(paths.valid, np.abs(paths.a[..., 0, 0]) ** 2, 0.0)
+            tot = dict(matched=0, only_propagon=0, only_sionna=0)
+            dd = []
+            for i in range(len(task["rx"])):
+                v = paths.valid[i]
+                ks = (np.abs(SD["a"][i]) > 0) & (SD["tau"][i] >= 0)
+                m, e0, e1, w = _match(paths.delay[i, v], g_p[i, v], SD["tau"][i, ks], np.abs(SD["a"][i, ks]) ** 2)
+                tot["matched"] += m
+                tot["only_propagon"] += e0
+                tot["only_sionna"] += e1
+                gp, gs = g_p[i, v].sum(), (np.abs(SD["a"][i, ks]) ** 2).sum()
+                if gp > 0 and gs > 0:
+                    dd.append(abs(10 * np.log10(gp / gs)))
+            dif = paths.kind == 2
+            res["scenes"][name]["diffraction"] = dict(
+                paths=tot, diffracted_paths_propagon=int((dif & paths.valid).sum()),
+                total_gain_diff_db=dict(median=float(np.median(dd)), p90=float(np.percentile(dd, 90))),
+                time_s=dict(propagon_trace=round(t_tr, 2), sionna_trace=round(float(SD["t"]), 2)))
+            print(name, "with diffraction", tot, f"total gain median {np.median(dd):.2f} dB, p90 {np.percentile(dd, 90):.2f} dB")
+    path = os.path.join(os.path.dirname(__file__), "..", "docs", "scene-benchmark.json")
+    with open(path, "w") as f:
+        json.dump(res, f, indent=1)
+    print("wrote", os.path.normpath(path))
+
+
+# --------------------------------------------------------------------------- #
+# 2.9: radar echoes of sensing targets
+# --------------------------------------------------------------------------- #
+RADAR = dict(fc=28e9, tx=[-60.0, -2.0, 10.0], depth=3)
+RADAR_TARGETS = {
+    # case: (kind, ground position, yaw deg)
+    "point-10m2": ("point", [20.0, 3.0, 1.0], 0.0),
+    "vehicle-5": ("vehicle-5", [20.0, 3.0, 0.0], 30.0),
+}
+VEHICLE = (5.0, 2.0, 1.6)
+
+
+def _radar_rx(out):
+    task = np.load(os.path.join(out, "scenes", "propagon-city-with-cars", "task.npz"))
+    return str(task["xml"]), np.r_[[RADAR["tx"]], task["rx"][:60]]
+
+
+def sionna_radar(out, samples=10**6, repeats=2):
+    import mitsuba as mi
+    import sionna.rt as srt
+    from sionna.rt.rcs import RCSSolver, ConstantRCSSensingTarget
+    from sionna.rt.rcs.tr38901 import TR38901SensingTarget
+    xml, rx = _radar_rx(out)
+    for case, (kind, pos, yaw) in RADAR_TARGETS.items():
+        scene = srt.load_scene(xml, merge_shapes=False)
+        scene.frequency = RADAR["fc"]
+        arr = srt.PlanarArray(num_rows=1, num_cols=1, pattern="iso", polarization="V")
+        scene.tx_array, scene.rx_array = arr, arr
+        scene.add(srt.Transmitter("tx", position=mi.Point3f(*RADAR["tx"])))
+        for i, p in enumerate(rx):
+            scene.add(srt.Receiver(f"rx{i}", position=mi.Point3f(*[float(x) for x in p])))
+        if kind == "point":
+            scene.add(ConstantRCSSensingTarget("t", sigma=10.0, position=mi.Point3f(*pos)))
+        else:
+            L, W, H = VEHICLE
+            scene.add(TR38901SensingTarget("t", object_type="vehicle-multi-sp", model_type=2, length=L, width=W,
+                                           height=H, position=mi.Point3f(pos[0], pos[1], pos[2] + H / 2),
+                                           orientation=mi.Point3f(float(np.radians(yaw)), 0.0, 0.0),
+                                           random_sigma_s=False, random_phases=False, random_xpr=False))
+        solver = RCSSolver()
+        times = []
+        for r in range(repeats + 1):
+            t = time.perf_counter()
+            paths = solver(scene, max_depth=RADAR["depth"], los=True, specular_reflection=True, refraction=False,
+                           samples_per_sp=samples)
+            a, tau = paths.cir(normalize_delays=False, out_type="numpy")
+            times.append(time.perf_counter() - t)
+        a = np.asarray(a)[:, 0, 0, 0, :, 0]
+        tau = np.asarray(tau).reshape(a.shape[0], -1)
+        np.savez(os.path.join(out, f"sionna_radar_{case}.npz"), a=a, tau=tau, t=np.median(times[1:]),
+                 variant=mi.variant(), version=getattr(srt, "__version__", "?"))
+        print(case, int((np.abs(a) > 0).sum()), "echoes", f"{np.median(times[1:]):.2f} s")
+
+
+def compare_radar(out):
+    import propagon as pg
+    from propagon import isac
+    xml, rx = _radar_rx(out)
+    sc = pg.load_scene(xml)
+    res = dict(propagon=pg.__version__, fc=RADAR["fc"], receivers=int(len(rx)), cases={})
+    for case, (kind, pos, yaw) in RADAR_TARGETS.items():
+        S = np.load(os.path.join(out, f"sionna_radar_{case}.npz"))
+        rt = pg.RayTracer(sc, max_depth=RADAR["depth"] - 1, diffraction=False, wall_model="slab")
+        if kind == "point":
+            target = pg.radar.PointTarget(pos, rcs=10.0)
+        else:
+            target = isac.SensingTarget(position=pos, kind=kind, orientation=(yaw, 0.0, 0.0), size=VEHICLE)
+        t = time.perf_counter()
+        e = pg.radar.radar_echoes(rt, RADAR["tx"], rx, target, RADAR["fc"], max_depth=RADAR["depth"],
+                                  near_field="deterministic")
+        t_pg = time.perf_counter() - t
+        g = np.where(e.valid, np.abs(e.a[..., 0, 0]) ** 2, 0.0)
+        tot = dict(matched=0, only_propagon=0, only_sionna=0)
+        worst, dd = 0.0, []
+        for i in range(len(rx)):
+            v = e.valid[i]
+            ks = np.abs(S["a"][i]) > 0
+            m, e0, e1, w = _match(e.delay[i, v], g[i, v], S["tau"][i, ks], np.abs(S["a"][i, ks]) ** 2, tol=1e-10)
+            tot["matched"] += m
+            tot["only_propagon"] += e0
+            tot["only_sionna"] += e1
+            worst = max(worst, w)
+            gs = (np.abs(S["a"][i, ks]) ** 2).sum()
+            if g[i].sum() > 0 and gs > 0:
+                dd.append(abs(10 * np.log10(g[i].sum() / gs)))
+        res["cases"][case] = dict(echoes=tot, max_echo_gain_diff_db=float(worst),
+                                  total_gain_diff_db=dict(median=float(np.median(dd)), max=float(np.max(dd))),
+                                  time_s=dict(propagon=round(t_pg, 2), sionna=round(float(S["t"]), 2)),
+                                  sionna=dict(version=str(S["version"]), variant=str(S["variant"])))
+        print(case, tot, f"worst echo {worst:.3f} dB, total median {np.median(dd):.4f} dB, {t_pg:.2f} s vs {float(S['t']):.2f} s")
+    path = os.path.join(os.path.dirname(__file__), "..", "docs", "radar-benchmark.json")
+    with open(path, "w") as f:
+        json.dump(res, f, indent=1)
+    print("wrote", os.path.normpath(path))
+
+
 def rotation_matrix_deg(yaw):
     from propagon.geometry import rotation_matrix
     return rotation_matrix(yaw, 0.0, 0.0)
@@ -825,9 +1117,15 @@ if __name__ == "__main__":
         sionna_doppler(out)
     elif step == "sionna-gradients":
         sionna_gradients(out)
+    elif step == "sionna-radar":
+        sionna_radar(out)
+    elif step == "sionna-scenes":
+        sionna_scenes(out)
     elif step == "sionna-radiomap":
         sionna_radiomap(out, *(int(float(v)) for v in sys.argv[3:4]))
     else:
         {"export": export, "compare": compare, "compare-physics": compare_physics,
          "export-doppler": export_doppler, "compare-doppler": compare_doppler,
-         "compare-radiomap": compare_radiomap, "compare-gradients": compare_gradients}[step](out)
+         "compare-radiomap": compare_radiomap, "compare-gradients": compare_gradients,
+         "export-scenes": export_scenes, "compare-scenes": compare_scenes,
+         "compare-radar": compare_radar}[step](out)

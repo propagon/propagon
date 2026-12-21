@@ -1,5 +1,60 @@
 # Changelog
 
+## 2.9.0 - Scene files, 3D viewer and radar targets (Phase 1, matching Sionna)
+- New `propagon.sceneio` with `load_scene(path)` and `save_scene(scene, path)`:
+  - Mitsuba XML, the format of Sionna RT scenes and of Blender's Mitsuba add-on: `ply`, `obj`
+    and `stl` shapes, the built-in `rectangle`, `cube`, `disk`, `sphere` and `cylinder`, their
+    transforms (translate, rotate, scale, matrix, lookat), `<default>` variables and
+    `<include>`. Materials: `itu-radio-material` (any thickness), `radio-material`
+    (permittivity, conductivity, thickness; scattering and XPD coefficients are reported), and
+    any other bsdf by name (concrete, brick, glass, metal, wood, ground, ...).
+  - glTF 2.0 (`.gltf` and `.glb`, from Blender, SketchUp, OSM2World, ...): every node of the
+    scene with its transform, Y-up turned to Z-up, materials by name.
+  - Writing: Mitsuba XML with binary PLY meshes (Sionna RT reads it), glTF with each material's
+    parameters in `extras` (read back exactly), or a single PLY or OBJ.
+  - `objects=` turns chosen shapes into movable `SceneObject`s. With `ground="auto"` the flat
+    shape under the scene becomes the ground plane; a file without one gets no ground plane
+    (new `Scene.ground_plane`). `scene.import_report` lists what was matched or skipped.
+  - `Scene.add_mesh(..., name=)` keeps mesh names.
+- Diffraction on any mesh: the ray tracer now finds the diffracting edges of triangle meshes
+  (shared edges with a convex angle, and free edges of screens), not only of extruded
+  buildings. Closed parts that wind inwards are turned the right way.
+- New `propagon.viewer` with `show(scene, paths=, radio_map=)`: an interactive 3D view (WebGL,
+  no other library, works offline) of the scene, its objects, the paths coloured by type and
+  dimmed with power, and radio maps on any surface, with layer switches and a colour bar. It
+  appears in Jupyter, JupyterLab, VS Code and Colab cells; `save()` writes a standalone page.
+- New `propagon.radar`:
+  - `rcs(triangles, fc, incident, scattered)`: physical-optics radar cross section of any mesh
+    as a 2 by 2 polarimetric scattering matrix (exact integral over each flat triangle), mono-
+    or bistatic, with optional self-shadowing and a Fresnel approximation for non-metals.
+    Near-field mode with spherical waves from given source and observer points.
+    `monostatic_pattern`, `rcs_dbsm`, `plate_rcs`, `sphere_rcs`.
+  - `radar_echoes(rt, tx, rx, target, fc)`: echoes through the ray-traced scene, for a mesh
+    object (physical optics, near field when needed), a TR 38.901 Clause 7.9.2 sensing target
+    (`isac.SensingTarget`, one or five scattering points) or a `PointTarget` with any RCS.
+    Every incoming path is paired with every outgoing one: delay, bistatic range, Doppler
+    shift (all moving parts), polarimetric amplitude, `channel(freqs, times)`. `max_depth`
+    counts the target's scattering as in Sionna RT; the target's body blocks echoes that
+    pass through it.
+- Checks:
+  - Sionna RT's own example scenes read by Propagon (`tools/compare_sionna_rt.py
+    export-scenes` / `sionna-scenes` / `compare-scenes`, `docs/scene-benchmark.json`): in
+    Munich (38,934 triangles) 231 of 232 paths are the same with the receivers' total gain
+    0.03 dB apart (median); in the street canyon with cars 711 of 716, 0.01 dB. A Propagon
+    city written by `save_scene` and read by Sionna: all 753 paths, 0.0004 dB. With edge
+    diffraction, found from the meshes by both tools, 97 to 98 % of the paths are the same;
+    their gains differ by the different lossy-wedge models already seen in 2.5.
+  - Radar echoes against Sionna RT's `RCSSolver` (`sionna-radar` / `compare-radar`,
+    `docs/radar-benchmark.json`): a 10 m^2 point target, all 161 echoes, 0.02 dB at most; a
+    TR 38.901 vehicle with five scattering points, 767 of 769 echoes, 0.16 dB at most.
+  - Physical optics: a flat plate matches the textbook pattern to 0.01 dB, a sphere the exact
+    PO integral to 0.05 dB, the triangle integral matches direct sampling, and the near-field
+    mode matches a direct spherical-wave integral to 0.1 dB.
+- Example 35, `tests/test_sceneio.py`, `tests/test_radar.py`.
+- Limits: physical optics leaves out edge diffraction on the target, creeping waves and
+  multiple bounces (corner reflectors). The viewer draws in the browser and does not render
+  images from Python. Sionna RT is faster on large scenes and has a photo-realistic renderer.
+
 ## 2.8.0 - Gradients through the ray tracer (Phase 1, matching Sionna)
 - New `propagon.difftrace` with `DiffTracer(rt, fc)`: differentiable ray tracing with
   PyTorch. Every `trace(tx, rx)` runs the full ray tracer first, so the set of paths always
