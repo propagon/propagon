@@ -8,6 +8,9 @@ on:
     types: [published]
 jobs:
   build:
+    # only version tags (v2.10.0) publish to PyPI; data releases such as the
+    # scenario library (atlas-1) do not
+    if: startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

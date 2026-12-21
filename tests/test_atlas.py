@@ -149,3 +149,39 @@ def test_city_scenario_on_given_scene(tmp_path):
                              tracer=dict(scattering=False))
     e = idx["scenarios"]["tiny2"]
     assert e["city"] == "T" and len(e["sha256"]) == 64 and e["bytes"] > 0
+
+
+def test_library_search_and_download(tmp_path, monkeypatch):
+    import functools
+    import http.server
+    import threading
+    from propagon.atlas import library
+    sc = pg.city_grid(2, 2)
+    srv_dir = tmp_path / "srv"
+    srv_dir.mkdir()
+    atlas.build_cities([dict(name="lib-a", lat=10.0, lon=20.0, city="Alpha", country="X", continent="Africa",
+                             environment="urban", scene=sc),
+                        dict(name="lib-b", lat=50.0, lon=8.0, city="Beta", country="Y", continent="Europe",
+                             environment="dense-urban", scene=sc)],
+                       str(srv_dir), log=lambda m: None, radius_m=60.0, carriers=[3.5e9, 28e9], n_bs=1,
+                       grid_spacing=20.0, tracer=dict(scattering=False))
+    h = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(srv_dir))
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), h)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    doc = atlas.make_library_index([srv_dir / "index.json"], "test-lib", base, out=tmp_path / "idx.json")
+    assert doc["n_scenarios"] == 2
+    monkeypatch.setenv(library.ENV_CACHE, str(tmp_path / "cache"))
+    monkeypatch.setattr(library, "_bundled_indexes", lambda: [doc])
+    monkeypatch.setattr(library, "_INDEX", None)
+    assert [r["name"] for r in atlas.search(continent="europe")] == ["lib-b"]
+    assert [r["name"] for r in atlas.search(near=(10.1, 20.1, 50))] == ["lib-a"]
+    assert atlas.search(carrier=28) and not atlas.search(carrier=60)
+    assert [r["name"] for r in atlas.search("alpha")] == ["lib-a"]
+    s = atlas.load("lib-a")                                   # downloads, checks, opens
+    assert s.carriers == [3.5e9, 28e9]
+    p = library.download("lib-a")                             # cached
+    assert p.endswith("lib-a.pgs")
+    with pytest.raises(KeyError):
+        atlas.load("lib-zzz")
+    httpd.shutdown()
