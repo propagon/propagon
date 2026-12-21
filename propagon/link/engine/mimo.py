@@ -15,6 +15,7 @@ import torch
 from .. import modulation as _np_mod
 from ._core import ctensor, rtensor
 from .mapping import constellation, demodulate
+from ..detection import KBEST_LLR_MAX
 
 
 def layer_map(d, n_layers: int) -> torch.Tensor:
@@ -75,6 +76,8 @@ def _symbol_llrs(m, lab, n0):
     """Max-log LLRs (..., q) from metrics ``m (..., M)`` per constellation point."""
     fin = torch.isfinite(m)
     big = torch.where(fin, m, torch.tensor(-float("inf"), dtype=m.dtype, device=m.device)).amax(-1, keepdim=True)
+    n0 = torch.as_tensor(n0, dtype=m.dtype, device=m.device)
+    big = torch.maximum(big, m.amin(-1, keepdim=True) + KBEST_LLR_MAX * n0[..., None])
     m = torch.where(fin, m, big)
     one = lab.T.bool()                                              # (q, M)
     inf = torch.tensor(float("inf"), dtype=m.dtype, device=m.device)

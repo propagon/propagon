@@ -9,6 +9,34 @@ it) and Link 3.0 (the 6G physical layer; its modules shipped as Link 2.1 to 2.3,
 completes it). Link 3.1 to 3.4 bring Propagon Link to parity with Sionna PHY: the PyTorch
 engine, more codes, iterative receivers, end-to-end learning and other channels.
 
+## Link 3.3.0 - Iterative receivers (third Link release matching Sionna PHY)
+- `iterative`: `ep_detect` (expectation propagation on the real-valued model, damped, QAM,
+  `prior_var`), `mmse_pic_detect` (soft-input soft-output MMSE with parallel interference
+  cancellation, Sherman-Morrison filters, extrinsic output, self-iterations), `ml_detect` with
+  bit priors, `symbol_logits`, `soft_symbols`, `logits_to_llr`; `LDPCBlock` / `ldpc_block` (one
+  rate-matched 5G LDPC code block with a layered soft-in soft-out decoder that returns its check
+  messages) and `idd_receive` (LMMSE or EP first, then MMSE-PIC with a-posteriori or extrinsic
+  feedback, non-resetting decoder by default).
+- `pilots`: `PilotPattern` for any grid (moved from the engine), `ls_estimate`, `interpolate`
+  (nearest, linear with held or extrapolated edges, time averaging, LMMSE: frequency, joint
+  space-frequency and time Wiener filters with the unbias rescale between passes), TDL, Jakes,
+  exponential and spatial covariances, `superimpose` and the classical `superimposed_receive`.
+- Engine: `ep_detect`, `mmse_pic_detect`, `ml_detect`, `ldpc_siso`, `idd_receive`,
+  `EPDetector`, `MMSEPICDetector`, `IDDReceiver` (trainable feedback and state scales);
+  `interpolate` / `LSEstimator` gain LMMSE frequency and time interpolation;
+  `engine.superimposed` (trainable superimposed-pilot power map, CNN receiver, training loop,
+  `tools/train_superimposed.py` -> `docs/link-superimposed.json`). Equal to NumPy.
+- Checked against Sionna 2.2.1 (`tools/compare_sionna_iterative.py`,
+  `docs/link-iterative-compare.json`): EP LLRs within 2e-6 (relative), MMSE-PIC within 5e-12,
+  ML with priors within 3e-14, nearest/linear/time-averaged interpolation within 2e-15, TDL and
+  time covariances within 4e-16, LMMSE channel estimation error identical; IDD with the same gain per pass (lower
+  error rates with Propagon's layered decoder); EP and MMSE-PIC 1.5x faster in the engine.
+- Fix: K-best detection (NumPy and engine) gave a zero LLR to bits that every surviving path
+  agreed on, so their hard decisions were random (error floor about 5e-3 with 16 paths); a
+  missing counter-hypothesis now gets an LLR of at least 20.
+- Example `examples/link/18_iterative.py`; tests `tests/test_link_iterative.py`,
+  `tests/test_link_iterative_engine.py`.
+
 ## Link 3.2.0 - More codes (second Link release matching Sionna PHY)
 - `conv`: rate 1/n convolutional codes from octal polynomials, maximum free-distance codes
   (rate 1/2 and 1/3, K = 3 to 9), recursive systematic codes, the LTE tail-biting K = 7 code

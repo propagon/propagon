@@ -1610,6 +1610,119 @@ PyTorch on the CPU; results in `docs/link-codes-compare.json`):
   LDPC code with 20 iterations takes 0.16 s in Sionna and 0.13 s in the engine (NumPy: 2.0 s).
   No GPU timings are measured here.
 
+## Iterative receivers (Link 3.3)
+
+Link 3.3 is the third of the four releases that bring Propagon Link to parity with Sionna PHY.
+It adds the receivers that exchange soft information: MIMO detectors that take priors and
+iterate, iterative detection and decoding with a decoder that keeps its state, channel
+interpolation from any pilot grid, and superimposed pilots. Everything runs in NumPy (and so
+in the browser demos) and in the PyTorch engine with the same results.
+
+```python
+import numpy as np
+import propagon.link as L
+from propagon.link import iterative, pilots
+
+# MIMO detection: y (n, n_rx), H (n, n_rx, n_streams); LLRs (n, n_streams, q), ln P0/P1
+llr = L.ep_detect(y, H, n0, "16qam", n_iter=10, beta=0.9)            # expectation propagation
+llr = L.mmse_pic_detect(y, H, n0, "16qam", prior=prior_llr, n_iter=1)  # extrinsic LLRs
+llr = L.ml_detect(y, H, n0, "16qam", prior=prior_llr, method="exact")  # ML with bit priors
+lg = iterative.symbol_logits(prior_llr, "16qam")                       # bits -> symbols
+mean, var = iterative.soft_symbols(lg, "16qam")
+
+# IDD: one rate-matched 5G LDPC code block per stream, MMSE-PIC with decoder feedback
+code = L.ldpc_block(k=1152, e=2304, qm=4)                              # base graph 2, Z = 120
+bits, info_llr = L.idd_receive(y, H, n0, "16qam", code, n_idd=3, n_bp=12)
+llr_e, info, state = code.decode(llr_channel, n_iter=12, state=None)   # soft-in soft-out
+
+# pilots for any grid: LS, then nearest / linear / time-averaged / LMMSE interpolation
+pp = L.PilotPattern.block(48, 14, n_streams=1, k_step=2, symbols=(2, 11))
+h_ls, err = pilots.ls_estimate(y_grid, pp, n0)                          # y_grid (..., n_rx, n_sc, n_sym)
+Rf = L.tdl_frequency_covariance("C", 300e-9, 30e3, 48)
+Rt = L.time_covariance(max_doppler=100.0, symbol_duration=35.7e-6, n_symbols=14)
+Rs = pilots.spatial_covariance(4, spread_deg=10.0)
+H_hat = pilots.interpolate(h_ls, pp, "lmmse", err, freq_cov=Rf, time_cov=Rt, space_cov=Rs)
+
+# superimposed pilots
+x = L.superimpose(data_grid, pilot_grid, alpha=0.15)                  # alpha: scalar or a map
+llr, h_hat = L.superimposed_receive(y_grid, pilot_grid, 0.15, n0, "qpsk", Rf, Rt, n_iter=3)
+```
+
+| Function | What it does |
+|---|---|
+| `ep_detect` | Expectation propagation on the real-valued model (Cespedes et al. 2014): a Gaussian approximation per real symbol matched to its posterior on the PAM levels, damped updates, LLRs from the final cavity Gaussians; QAM; `prior_var` sets the starting variance |
+| `mmse_pic_detect` | Soft-input soft-output MMSE with parallel interference cancellation (Studer et al. 2011): soft symbols from the prior, every other stream cancelled, MMSE filters from one inverse per resource element (Sherman-Morrison), demapping with the prior inside the max-log, extrinsic output; self-iterations with `n_iter`; without a prior it is soft-output LMMSE |
+| `ml_detect` | ML with bit priors, max-log or exact, extrinsic output |
+| `symbol_logits`, `soft_symbols`, `logits_to_llr` | Bit priors to symbol logits, symbol mean and variance, symbol logits to bit LLRs |
+| `LDPCBlock`, `ldpc_block` | One 5G LDPC code block (TS 38.212 base graph chosen as for the DL-SCH, filler bits, rate matching with bit interleaving, no CRC); `decode` is a layered soft-in soft-out decoder returning a-posteriori LLRs of the transmitted bits and its check messages, so that the next call carries on from them |
+| `idd_receive` | IDD: LMMSE (or EP) detection, decoding, then MMSE-PIC with the decoder's a-posteriori (or extrinsic) LLRs as prior, `n_idd` passes; non-resetting decoder unless `reset=True` |
+| `PilotPattern` | Pilot positions and symbols per stream on any grid (`block` builds comb patterns) |
+| `pilots.ls_estimate` | LS at the pilots with error variances `n0 / abs(p)^2` |
+| `pilots.interpolate` | `"nearest"`, `"linear"` (edges held or extrapolated), either with `time_avg`, or `"lmmse"`: frequency Wiener filter per pilot symbol (joint space-frequency with `space_cov`), rescaled to an unbiased estimate, then a time Wiener filter per subcarrier; returns the error variances with `return_error` |
+| `tdl_frequency_covariance`, `time_covariance`, `exponential_covariance`, `spatial_covariance` | Covariances of a TR 38.901 TDL profile, Jakes with an optional Ricean part, an exponential profile, a ULA in a Laplacian angular spread |
+| `superimpose`, `superimposed_receive` | Superimposed pilots and a classical receiver: LS on every resource element, LMMSE smoothing with the data as extra noise, pilot cancellation, MRC, soft demapping, then data-aided rounds |
+
+In the engine: `E.ep_detect`, `E.mmse_pic_detect`, `E.ml_detect`, `E.idd_receive`,
+`E.ldpc_siso`, the blocks `E.EPDetector`, `E.MMSEPICDetector` and `E.IDDReceiver` (with
+trainable scales of the feedback LLRs and of the forwarded decoder state per pass, as in
+deep-unfolded IDD), `E.interpolate` with `frequency` `"nearest"`, `"linear"` or `"lmmse"` and
+`time` `"nearest"`, `"linear"`, `"average"` or `"lmmse"`, and `propagon.link.engine.superimposed`:
+a superimposed-pilot transmitter with a trainable power map, a residual CNN receiver over the
+slot, the bit-metric decoding rate and a training loop. All are differentiable; the detectors,
+interpolators and IDD equal the NumPy ones (LLRs saturated in the hundreds by the decoder can
+differ in the last digits).
+
+### Findings
+
+From `examples/link/18_iterative.py` and `tools/train_superimposed.py`:
+
+* Uncoded 4 x 8 MIMO, 16-QAM, Rayleigh: at 10 dB SNR the bit error rate is 3.6e-3 with LMMSE,
+  6.6e-4 with EP, 5.7e-4 with K-best (32 paths) and 5e-4 with ML; at 14 dB EP and K-best reach
+  3e-6, LMMSE 2e-4. EP gets within 0.3 dB of ML at a fraction of the cost.
+* IDD, 4 users and 16 receive antennas, 16-QAM, rate 1/2 5G LDPC (k = 1152): at Eb/N0 -7 dB
+  the block error rate is 0.18 with LMMSE, 0.16 with EP, 0.053 after 2 IDD passes and 0.036
+  after 3; at -6 dB 0.051, 0.047, 0.010 and 0.009. In the browser demo with 4 x 4 (fully
+  loaded), IDD gains about 5 dB at 10 % BLER over LMMSE.
+* Pilot interpolation (TDL-C 300 ns, 30 km/h, 2 pilot symbols, 10 dB): NMSE -9.7 dB nearest,
+  -11.3 dB linear, -13.4 dB linear with time averaging, -18.9 dB LMMSE and -20.0 dB LMMSE across
+  the 4 antennas as well.
+* Superimposed pilots (6 PRB, QPSK, 2 receive antennas, TDL-C 300 ns, 2 pilot symbols replaced
+  by pilots added to every resource element, 14/12 the data): from about 5 dB SNR they carry
+  more information than pilot symbols at 30 and 120 km/h (bit-metric decoding rate 1.95 against
+  1.71 bits per resource element at 15 dB; the ceiling is 2 against 1.71). Below 5 dB the pilot
+  symbols win. The learned version (a power map and a 375,810-weight CNN receiver trained for
+  3,000 steps, 19 minutes on four CPU threads) is better than the classical superimposed
+  receiver from 0 to 5 dB (0.98 against 0.91 at 0 dB, 30 km/h) and 0.02 to 0.05 below it above
+  10 dB, where the classical receiver's data-aided rounds already estimate the channel well.
+  The learned power map puts 3 to 34 % of the power into pilots (mean 17 %).
+* Bug fixed: K-best set a bit's LLR to zero when every surviving path agreed on it, so its hard
+  decision was random; that gave K-best with 16 paths an error floor near 5e-3. A missing
+  counter-hypothesis now gets at least 20 n0 of metric (LLR magnitude 20).
+
+### Against Sionna PHY
+
+`tools/compare_sionna_iterative.py` runs Sionna 2.2.1 and Propagon on identical inputs and
+writes `docs/link-iterative-compare.json` (Sionna LLRs flipped to ln P0/P1):
+
+* EP detector (QPSK, 16-QAM, 64-QAM, 10 iterations, damping 0.9): LLRs within 2e-6 relative,
+  identical decisions, when Propagon starts from Sionna's sample variance of the PAM levels
+  (`prior_var`); the default starts from their true energy, which changes the LLRs slightly but
+  not the decisions.
+* MMSE-PIC (1 and 3 self-iterations, max-log and exact, with priors): within 5e-12. ML with bit
+  priors: within 3e-14.
+* LS with nearest, linear and time-averaged linear interpolation (edges extrapolated, as Sionna
+  does): within 2e-15. TDL-C frequency covariance and Jakes time covariance: within 4e-16. LMMSE
+  channel estimation on TDL-C: NMSE -11.67 / -18.85 / -27.55 dB at 0 / 10 / 20 dB in both.
+* IDD (4 x 16, 16-QAM, rate 1/2, 2,560 code blocks per point on the same channels and noise,
+  12 decoder iterations per pass): every receiver ranks the same and each IDD pass gains the
+  same in both. Propagon's block error rates are lower because its decoder is layered, which
+  converges in about half the iterations of Sionna's flooding decoder: at -7 dB with
+  sum-product, LMMSE 0.315 (Sionna) against 0.193, IDD with 3 passes 0.063 against 0.044; with
+  min-sum 0.474 against 0.358 and 0.227 against 0.192.
+* Run time on four CPU threads, 20,000 vectors of 16 x 4 with 16-QAM: EP 0.55 s in Sionna,
+  0.54 s in NumPy, 0.37 s in the engine; MMSE-PIC 0.34 s, 0.36 s and 0.21 s. No GPU timings are
+  measured here.
+
 ## Conventions
 - Grids are `(ports, subcarriers, symbols)`; subcarrier k sits at `(k - N_sc/2) * scs`.
 - FFTs are unitary: unit-energy resource elements and noise `n0` per time sample give
