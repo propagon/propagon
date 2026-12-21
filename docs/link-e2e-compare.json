@@ -1,0 +1,120 @@
+{
+ "sionna_version": "2.2.1",
+ "pulse": {
+  "taps": 1.631844184779574e-08,
+  "aclr_rel": 1.3299572517181334e-07,
+  "sinc_taps": 2.8857119541148002e-08,
+  "convolve": 1.0367366991496097e-14,
+  "upsample": 0.0,
+  "downsample": 0.0,
+  "psd_rel": 5.007133376412517e-16,
+  "aclr_signal_rel": 1.4802973661668756e-16,
+  "rrc_aclr_db": {
+   "4": {
+    "none": -13.342183401649825,
+    "hann": -11.008792356754313,
+    "blackman": -10.170991502794609
+   },
+   "8": {
+    "none": -13.982983966963074,
+    "hann": -13.074147369999702,
+    "blackman": -12.624131171485512
+   },
+   "16": {
+    "none": -13.795136781411678,
+    "hann": -13.817217731260751,
+    "blackman": -13.696312614195357
+   },
+   "32": {
+    "none": -13.79947397333497,
+    "hann": -13.84276089738137,
+    "blackman": -13.849173001629163
+   }
+  }
+ },
+ "discrete": {
+  "bsc": {
+   "llr_values_sionna": [
+    -2.586689344,
+    2.586689344
+   ],
+   "llr_values_propagon": [
+    -2.586689344,
+    2.586689344
+   ],
+   "flip_rate_sionna": 0.06952,
+   "flip_rate_propagon": 0.07094
+  },
+  "z": {
+   "llr_values_sionna": [
+    -35.820509838,
+    1.609437912
+   ],
+   "llr_values_propagon": [
+    -35.820509838,
+    1.609437912
+   ],
+   "flip_rate_sionna": 0.099645,
+   "flip_rate_propagon": 0.099675
+  },
+  "bmc": {
+   "llr_values_sionna": [
+    -2.772588722,
+    1.558144618
+   ],
+   "llr_values_propagon": [
+    -2.772588722,
+    1.558144618
+   ]
+  },
+  "bec": {
+   "erasure_rate_sionna": 0.300135,
+   "erasure_rate_propagon": 0.30064
+  },
+  "capacity": {
+   "bsc_0.07": 0.6340763490997767,
+   "bec_0.3": 0.7,
+   "z_0.2": 0.6182313659549211,
+   "z_0.2_numeric": 0.6182313659549212
+  }
+ },
+ "optical": {
+  "fixed_50": 4.1736064395338316e-15,
+  "window": 5.125765565197099e-15,
+  "manakov": 2.3602168511151587e-15,
+  "no_nonlinearity": 1.0543716174190233e-15,
+  "adaptive": 0.01690057374284691,
+  "raman_noise_var": {
+   "sionna": 4.72011816082194e-07,
+   "propagon": 4.7269538162269317e-07,
+   "theory": 4.7195112293196005e-07
+  },
+  "edfa_noise_var": {
+   "sionna": 1.6071883174331278e-05,
+   "propagon": 1.6045039978486507e-05,
+   "theory": 1.607877280027159e-05
+  },
+  "speed_s": {
+   "sionna": 2.3654751777648926,
+   "numpy": 5.06427001953125,
+   "engine": 1.6450188159942627,
+   "what": "64 x 8192 samples, 200 steps, CPU"
+  }
+ },
+ "constellation": {
+  "qam2_points": 0.0,
+  "qam4_points": 0.0,
+  "qam6_points": 0.0,
+  "qam8_points": 0.0,
+  "pam1_points": 0.0,
+  "pam2_points": 0.0,
+  "pam3_points": 0.0,
+  "custom_map": 0.0,
+  "custom_demap_exact": 1.4210854715202004e-14,
+  "custom_demap_prior_exact": 1.0658141036401503e-14,
+  "engine_demap_exact": 1.4210854715202004e-14,
+  "custom_demap_maxlog": 1.0658141036401503e-14,
+  "custom_demap_prior_maxlog": 1.4210854715202004e-14,
+  "engine_demap_maxlog": 1.0658141036401503e-14
+ }
+}
