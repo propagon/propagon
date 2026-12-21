@@ -296,6 +296,20 @@ ai.sgcs(W_hat, csi["W"]); ai.beam_metrics(scores, bm["rsrp_dbm"][:, 0])   # SGCS
 propagon dataset beam -n 1000 --out beams.npz      # csi, csi-prediction, beam, beam-temporal, positioning
 ```
 
+## Scene files, 3D viewer and radar (2.9)
+
+Read and write Mitsuba XML (Sionna RT, Blender) and glTF scenes, view them in 3D, and trace radar
+echoes of any mesh, TR 38.901 target or point target:
+
+```python
+scene = pg.load_scene("munich/munich.xml")              # also .glb/.gltf, .obj/.ply/.stl, .osm, .geojson
+pg.save_scene(scene, "out/scene.glb")                   # or .xml (Mitsuba + PLY), .ply, .obj
+paths = pg.RayTracer(scene, max_depth=2).trace(tx, rx, 3.5e9)
+pg.show(scene, paths=paths, radio_map=rmap)             # interactive 3D view in a notebook or a page
+S = pg.radar.rcs(car.world_triangles(), 77e9, incident=[[-1, 0, 0]])     # physical-optics RCS
+echoes = pg.radar.radar_echoes(rt, radar_pos, [radar_pos], "car", 77e9) # delay, Doppler, power
+```
+
 ## Gradients through the ray tracer (2.8)
 
 `DiffTracer` re-runs the full ray tracer at every step and rebuilds every path (reflection,
