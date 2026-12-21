@@ -1,5 +1,35 @@
 # Changelog
 
+## 2.6.0 - Moving scenes (Phase 1, matching Sionna)
+- Scene objects: new `propagon.objects` with `SceneObject` and the shapes `box`, `car`, `van`,
+  `bus`, `truck`, `drone` and `mesh_object`. Each has a `position`, an `orientation` (yaw,
+  pitch, roll), a `scale`, a `material`, a `velocity` and an `angular_velocity`.
+  `Scene.add_object` places one. Upright boxes and extruded shapes diffract at their corners
+  and roof edges like buildings; tilted shapes and meshes reflect, refract and scatter.
+- Scene editing: `Scene.remove` (objects or buildings, by name, index or object),
+  `Scene.edit(add=, remove=)` and `Scene.set_material`. Setting an object's position,
+  orientation, scale or material changes the scene. Ray tracers rebuild their geometry
+  automatically at the next trace (`RayTracer.update()` does it at once). `Scene.version`
+  counts the changes.
+- Doppler: `trace(..., tx_velocity=, rx_velocity=)` and `trace_many` fill `Paths.doppler`
+  (Hz) from the velocities of the transmitter, the receivers and every moving object a path
+  touches (reflection, diffraction and scattering points; rotation included). The function is
+  `propagon.raytrace.path_doppler`. With nothing moving, the Doppler is zero and the paths are
+  exactly those of 2.5.
+- Time series: `RayTracer.trace_series(tx, rx, fc, times, ...)` re-traces the moving scene at
+  each time (`Scene.step` moves the objects; constant turn rates follow circular arcs) and puts
+  the objects back. `Paths.to_channel(times=)` turns each path by its Doppler shift for
+  snapshots around one trace. Over 3 ms this agrees with re-tracing to 0.07 % (narrowband
+  channel) in the tests.
+- Checks: the Doppler of each path equals the change of its re-traced delay to a few mHz
+  (moving and rotating bus, tilted mesh, mixed paths, scattering). Against NVIDIA Sionna RT
+  2.2.1 (`tools/compare_sionna_rt.py export-doppler` / `sionna-doppler` / `compare-doppler`,
+  `docs/doppler-benchmark.json`): on the 8 by 8 grid with 24 vehicles, a moving roadside unit and
+  400 moving receivers at 28 GHz, 522 paths are found by both and 2 only by Sionna. Their
+  Doppler shifts agree to 0.0005 Hz (median), 0.007 Hz at most, out of up to 5.1 kHz,
+  including the 24 paths that reflect off moving vehicles.
+- Example 32, `tests/test_moving.py`.
+
 ## 2.5.0 - Full interaction physics (Phase 1, matching Sionna)
 - Refraction: `RayTracer(refraction=True)` lets line-of-sight and reflected paths pass through
   up to `max_transmissions` walls (default 2), each a thin slab of its material (ITU-R P.2040
