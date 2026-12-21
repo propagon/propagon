@@ -1,0 +1,30 @@
+name: Bug report
+description: Something crashes or gives a wrong result
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected and what you got. For wrong numbers, name the specification table or equation.
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Shortest script that shows it
+      render: python
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Propagon version
+      placeholder: python -c "import propagon; print(propagon.__version__)"
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Python version and operating system
+      placeholder: Python 3.12, macOS 15

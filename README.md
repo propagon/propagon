@@ -442,6 +442,10 @@ these keep their signatures and meaning; new options are added as keyword argume
 backwards-compatible defaults. Fixes that change numbers (for example a corrected spec
 table) are listed in the changelog. Names starting with an underscore are internal.
 
+## Contributing and questions
+
+Questions and ideas go in [Discussions](https://github.com/propagon/propagon/discussions); bugs go in [issues](https://github.com/propagon/propagon/issues/new?template=bug.yml). How to set up a development copy, run the tests and open a pull request is in [CONTRIBUTING.md](CONTRIBUTING.md). The scenario and antenna library is at <https://propagon.github.io/docs/library/>.
+
 ## License
 
 Apache-2.0. © 2026 JuliaSpace LLC.

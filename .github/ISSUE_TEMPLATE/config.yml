@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/propagon/propagon/discussions
+    about: Ask and discuss in GitHub Discussions
+  - name: Documentation
+    url: https://propagon.github.io/docs/
+    about: Install guide, tutorials, model reference and API
+  - name: Contribution guide
+    url: https://propagon.github.io/docs/contributing/
+    about: How to set up a development copy and open a pull request
