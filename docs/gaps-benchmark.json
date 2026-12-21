@@ -1,0 +1,121 @@
+{
+ "propagon": "2.13.0",
+ "machine": "x86_64",
+ "absorber": {
+  "receivers": 295,
+  "paths": {
+   "matched": 588,
+   "only_propagon": 1,
+   "only_sionna": 0
+  },
+  "max_path_gain_diff_db": 2.2426722827404197,
+  "total_gain_diff_db": {
+   "median": 6.813997101102418e-05,
+   "max": 0.01500880289802142
+  },
+  "paths_removed_by_absorbers": 125,
+  "sionna": {
+   "version": "2.2.1",
+   "materials": [
+    "AbsorberRadioMaterial",
+    "ITURadioMaterial",
+    "RadioMaterial"
+   ]
+  }
+ },
+ "radiomap": {
+  "samples": 10000000,
+  "sionna_samples": 10000000,
+  "cells": 10000,
+  "cases": {
+   "isotropic": {
+    "cells_both": 1195,
+    "only_propagon": 0,
+    "only_sionna": 0,
+    "diff_db": {
+     "median": 0.01898941628353157,
+     "p90": 0.12841755595537738,
+     "mean_signed": 0.0041206008789800444
+    },
+    "time_s": {
+     "propagon_sbr": 1.022,
+     "sionna": 0.467
+    }
+   },
+   "precoded 4x4": {
+    "cells_both": 1195,
+    "only_propagon": 0,
+    "only_sionna": 0,
+    "diff_db": {
+     "median": 0.02807012183635038,
+     "p90": 0.18686023319378103,
+     "mean_signed": -0.0015966248854562533
+    },
+    "time_s": {
+     "propagon_sbr": 1.194,
+     "sionna": 0.559
+    }
+   }
+  },
+  "propagon_2_7_paths_s": 30.97
+ },
+ "speed": {
+  "numba": "0.68.1",
+  "threads": 4,
+  "paths": {
+   "chicago-south-loop": {
+    "triangles": 690,
+    "receivers": 400,
+    "paths": 494,
+    "time_s": {
+     "propagon 2.13.1 NumPy + compiled": 0.085,
+     "propagon 2.3 engine, NumPy": 2.272,
+     "propagon 2.4, NumPy": 1.26,
+     "propagon 2.4, PyTorch CPU": 0.407,
+     "sionna (1e5 rays)": 0.742
+    }
+   },
+   "grid-8x8": {
+    "triangles": 640,
+    "receivers": 1000,
+    "paths": 659,
+    "time_s": {
+     "propagon 2.13.1 NumPy + compiled": 0.3,
+     "propagon 2.3 engine, NumPy": 3.357,
+     "propagon 2.4, NumPy": 1.724,
+     "propagon 2.4, PyTorch CPU": 0.99,
+     "sionna (1e5 rays)": 2.074
+    }
+   },
+   "grid-24x24": {
+    "triangles": 5760,
+    "receivers": 2000,
+    "paths": 241,
+    "time_s": {
+     "propagon 2.13.1 NumPy + compiled": 1.856,
+     "propagon 2.4, NumPy": 10.689,
+     "propagon 2.4, PyTorch CPU": 6.333,
+     "sionna (1e5 rays)": 3.53
+    }
+   }
+  },
+  "mixed_diffraction": {
+   "chicago-south-loop": {
+    "paths": 8290,
+    "time_s": {
+     "propagon 2.13.1": 1.755,
+     "propagon 2.5": 27.415,
+     "sionna": 7.406
+    }
+   },
+   "grid-8x8": {
+    "paths": 21957,
+    "time_s": {
+     "propagon 2.13.1": 4.1,
+     "propagon 2.5": 42.759,
+     "sionna": 14.107
+    }
+   }
+  }
+ }
+}

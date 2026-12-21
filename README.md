@@ -15,6 +15,7 @@ Website, docs and in-browser demos: https://propagon.github.io
 pip install propagon                # NumPy only
 pip install "propagon[torch]"       # + GPU backend via PyTorch (CUDA, Apple MPS or CPU)
 pip install "propagon[cupy]"        # + GPU backend via CuPy (CUDA 12)
+pip install "propagon[fast]"        # + compiled CPU ray queries and SBR radio maps (numba)
 pip install -e ".[dev]"             # from a clone, with test and build tools
 ```
 
@@ -295,6 +296,26 @@ ai.sgcs(W_hat, csi["W"]); ai.beam_metrics(scores, bm["rsrp_dbm"][:, 0])   # SGCS
 ```bash
 propagon dataset beam -n 1000 --out beams.npz      # csi, csi-prediction, beam, beam-temporal, positioning
 ```
+
+## Absorbers, fast radio maps, compiled ray queries and images (2.13.1)
+
+A perfect absorber material, a shoot-and-bounce radio map mode, compiled ray queries on all CPU
+cores (`pip install propagon[fast]`) and ray-traced images with shadows, sky light, radio maps
+and paths:
+
+```python
+scene.add_object(pg.objects.box(name="wall", position=(0, -40, 0), length=0.5, width=12, height=8,
+                                material="absorber"))              # every ray that touches it ends
+m = rm.radio_map(sites, rm.ground(x, y, 1.5, scene), 3.5e9, tracer=rt,
+                 method="sbr", samples=10_000_000)                 # 10 million rays, ~1 s on 4 cores
+img = pg.render(scene, pg.Camera.overview(scene), paths=paths, radio_map=m, filename="city.png")
+```
+
+On the shared Sionna RT checks (`tools/compare_sionna_gaps.py`, same CPU, numbers in
+`docs/gaps-benchmark.json`): absorber paths 588 of 589 the same; SBR radio map cells 0.02 dB
+apart (median) with the same 10 million rays, 1.0 s against Sionna's 0.47 s; path tracing on the
+5,760-triangle city 1.9 s against 3.5 s and mixed reflection-diffraction paths 4.1 s against
+14.1 s, with the same paths as before.
 
 ## Scene files, 3D viewer and radar (2.9)
 

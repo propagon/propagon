@@ -1,5 +1,35 @@
 # Changelog
 
+## 2.13.1 - The last Sionna RT gaps
+- Perfect absorber: new material `"absorber"` (`Material.absorber=True`). Every path that
+  reflects on, diffracts on, scatters from or passes through an absorbing surface is dropped.
+  Mitsuba XML (`absorber-radio-material`, as Sionna RT writes it) and glTF read and write it.
+  Against Sionna RT 2.2.1 on a city with an absorbing wall and kiosk: 588 of 589 paths the
+  same, total gain 0.0001 dB apart (median).
+- Shoot-and-bounce radio maps: `radio_map(..., method="sbr", samples=...)` (new module
+  `propagon.sbr`). Rays from each site on a Fibonacci sphere carry their field through
+  reflections (TE/TM, slab or half-space walls, roughness) and wall crossings, and add their
+  power to every cell they cross: the mean gain per cell at a cost that does not grow with
+  the number of cells. Planes, flat ground grids and meshes; precoders, codebooks and receive
+  antennas as in `method="paths"`. Against Sionna's `RadioMapSolver` on the shared 8 by 8
+  grid with 10 million rays: cells 0.02 dB apart (median, isotropic) and 0.03 dB (4 by 4
+  precoded); 1.0 s against 0.47 s for Sionna on the same 4-core CPU (31 s for exact paths
+  in 2.7).
+- Compiled ray queries (new module `propagon.kernels`, `pip install propagon[fast]` for
+  numba): the BVH closest-hit and any-hit queries on the NumPy backend and the geometry test
+  of mixed reflection-diffraction candidates run in compiled loops on all cores, with the
+  same results as the array code (which stays in use for torch, CuPy and the browser; set
+  `PROPAGON_NUMBA=0` to turn the kernels off). Path tracing on the 2.4 scenes: 0.09, 0.30 and
+  1.9 s against Sionna's 0.74, 2.1 and 3.5 s (5,760 triangles); mixed diffraction 1.8 and
+  4.1 s against Sionna's 7.4 and 14.1 s (2.5: 27 and 43 s).
+- Ray-traced images (new module `propagon.imaging`): `pg.render(scene, camera, paths=, radio_map=, ...)` and `pg.Camera`
+  (with `Camera.overview(scene)`): material colours, sunlight with ray-traced shadows, sky
+  light with ambient occlusion, glass and metal reflections, haze, anti-aliasing; radio maps
+  on their own surface and paths coloured by kind (as in `pg.show`); PNG output without an
+  imaging library (`pg.save_png`).
+- `tools/compare_sionna_gaps.py` (steps `export`, `sionna`, `compare`, `compare-radiomap`,
+  `compare-speed`) writes `docs/gaps-benchmark.json`. Example `examples/36_sionna_gaps.py`.
+
 ## 2.13.0 - City pipeline (Phase 2, scenario library)
 - New `propagon.atlas.city`: `city_scenario(name, lat, lon, ...)` builds a ready scenario for
   any place on Earth: Overture buildings with ITU-R P.2040 materials (glass above 40 m),
