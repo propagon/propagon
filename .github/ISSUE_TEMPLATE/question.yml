@@ -1,0 +1,22 @@
+name: Question or idea
+description: Ask how to do something with Propagon, or suggest a feature
+labels: ["question"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question or idea
+      description: What are you trying to model or compute?
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you tried
+      description: Code you ran and what happened (optional)
+      render: python
+  - type: input
+    id: version
+    attributes:
+      label: Propagon version
+      placeholder: python -c "import propagon; print(propagon.__version__)"
