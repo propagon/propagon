@@ -185,3 +185,28 @@ def test_library_search_and_download(tmp_path, monkeypatch):
     with pytest.raises(KeyError):
         atlas.load("lib-zzz")
     httpd.shutdown()
+
+
+def test_special_scenes_and_variants():
+    off = atlas.office_scene()
+    assert off.n_buildings > 50 and off.n_triangles > off.n_buildings
+    aps = atlas.special.ceiling_grid(120, 50, 3, xs=np.arange(-55, 60, 20.0), ys=[-13.5, 0, 13.5], scene=off)
+    assert np.all(off.inside(aps.positions) < 0)
+    fac = atlas.factory_scene(clutter_density=0.3)
+    assert fac.n_buildings > 40
+    sat = atlas.satellites(41.0, elevations=(90.0, 30.0), altitude_km=600)
+    np.testing.assert_allclose(sat.positions[0], [0, 0, 600e3], atol=1e-6)
+    el = np.degrees(np.arctan2(sat.positions[1, 2], np.hypot(*sat.positions[1, :2])))
+    assert 25 < el < 30                                    # Earth curvature lowers the local elevation
+    sc = pg.city_grid(3, 3)
+    r = atlas.free_route(sc, 100.0)
+    assert len(r) > 50 and np.all(sc.inside(r.positions) < 0) and np.all(np.diff(r.times) > 0)
+    cars = atlas.add_traffic(sc, r, n=4)
+    assert len(sc.objects) == len(cars) > 0
+    g = atlas.aerial_grids(sc, 100.0, heights=(50.0,))
+    assert list(g) == ["uav50"] and np.allclose(g["uav50"].positions[:, 2], 50.0)
+    s = atlas.city_scenario("v", 41.0, -87.0, 80.0, carriers=[28e9], n_bs=1, grid_spacing=20.0, scene=pg.city_grid(2, 2),
+                            tracer=dict(scattering=False), variants=("vehicle", "satellite"))
+    assert {"route", "grid"} <= set(s.rx_sets) and "sat" in s.tx_sets
+    p = s.paths("bs", "route", 28e9)
+    assert np.abs(p.doppler[p.valid]).max() > 100        # 50 km/h at 28 GHz: up to 1.3 kHz
