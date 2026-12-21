@@ -3,6 +3,37 @@
 Propagon System has its own version line; it ships inside the `propagon` package
 (`propagon.system.__version__`).
 
+## System 3.1.0 - GPU and ray-traced networks (roadmap Phase 1, matching Sionna SYS)
+- `propagon.system.rtnet`: system-level simulation on Propagon's ray tracer. `rt_users` (users on
+  the streets of a scene), `rt_link_budget` (every site traced once to every user, every sector's
+  port pattern and orientation applied per path; the usual `LinkBudget` with the paths kept),
+  `RTNetworkChannel` (a drop-in for `NetworkChannel`: one ray per traced path with its absolute
+  delay, 2 x 2 polarization matrix and Doppler shift, so `SystemSimulation(lb, channel=...)` runs
+  HARQ, link adaptation, MMSE-IRC and uplink power control on ray-traced channels),
+  `rt_trajectory` (moving users re-traced along their tracks, the channel of every slot),
+  `network_map` (serving cell, SINR, spectral efficiency and rate maps on a radio-map surface) and
+  `sample_frequencies`.
+- `propagon.system.batched`: `BatchedSimulation`, the downlink full-buffer slot loop for many
+  networks at once on NumPy or PyTorch (CPU or CUDA), with channel synthesis, eigen-beamforming,
+  MMSE-IRC with the other cells' actual precoders, PF / round-robin / max-rate scheduling, HARQ
+  with chase combining, outer-loop link adaptation and the MIESM abstraction as array operations.
+  On two drops of the 57-cell urban macro network it gives the same statistics as
+  `SystemSimulation` (per-user throughput correlation 0.9999), and NumPy and PyTorch give the same
+  result. `BatchedSimulation.from_trajectory` runs on `rt_trajectory` channels. Alpha-fair
+  downlink power control (`fair_power_allocation`, KKT conditions by bisection, batched).
+- Differentiable pieces (PyTorch): `expected_goodput` (best-MCS expected bits, gradient through
+  MIESM and the BLER curve, optional soft maximum), `network_utility` (coherent MIMO channels),
+  `coverage_utility` (local-average gains) and `optimize_sites` (base stations moved by gradient
+  ascent through `propagon.difftrace.DiffTracer`, with a backtracking line search).
+- `tools/compare_sionna_sys.py`: against Sionna 2.2.1 SYS. The SINR at 10 % TBLER of MCS 3 to 28
+  (PDSCH table 1, 10 PRBs): Propagon Link's link-to-system model is 0.10 dB from Sionna's LDPC
+  tables at the median (0.82 dB at most), the System default MIESM 0.50 dB above (1.33 dB at most).
+  Ray-traced path gain along four streets of the 8 x 8 grid: 0.0015 dB median, 0.18 dB at most
+  (87 points). Each tool's own link adaptation on identical SINR traces of three users driving at
+  30 km/h: spectral efficiency within 2 to 4 % at 31 and 12 dB; at -5 dB Sionna has no BLER
+  tables below MCS 3 and fails 99 % of its transport blocks, Propagon runs MCS 0 to 1 at 10 %.
+- `SystemSimulation`: a network with a single cell no longer fails in the setup.
+
 ## System 3.0.0 - 6G evaluation and ns-3 (System 3.0, module 4): System 3.0 complete
 - `propagon.system.imt2030`: the IMT-2030 requirements and deployment scenarios of 3GPP TR 38.914
   V20.1.0 (`requirements`, `scenario_38914`; `data/imt2030_38914.json` with the TS 38.306 peak-rate

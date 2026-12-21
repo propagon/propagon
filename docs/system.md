@@ -1666,3 +1666,74 @@ ns-3 needs to be installed and built separately (`examples/system/16_ns3.py --ns
 Examples: `examples/system/15_imt2030.py` (writes `docs/system-imt2030.json`, about 30 minutes on
 one core, 8 GB for the 128-port cases; `--quick` 5 minutes), `examples/system/16_ns3.py` (writes
 `docs/system-ns3.json`). Tests: `tests/test_system_imt2030.py`.
+
+## System 3.1: GPU and ray-traced networks (roadmap Phase 1, matching Sionna SYS)
+
+```python
+import propagon as pg
+from propagon.system import (BatchedSimulation, RTNetworkChannel, rt_link_budget, rt_users,
+                             rt_trajectory, network_map, optimize_sites, fair_power_allocation)
+
+# many drops at once on NumPy or PyTorch (CPU or GPU), same physics as SystemSimulation
+r = BatchedSimulation(lbs, n_slots=400, backend="torch", device="cuda", precision="single",
+                      power_control="fair").run()
+r.results()          # one SimulationResult per drop; r.pooled(), r.summaries()
+
+# a network on ray-traced channels
+scene = pg.city_grid(6, 6, seed=3)
+ues = rt_users(scene, n=90, seed=1)                        # users outside buildings
+lb = rt_link_budget(net, ues, scene=scene)                 # coupling, path loss, LOS from traced paths
+r = BatchedSimulation([lb], channels=[RTNetworkChannel(lb)], n_slots=400).run()
+
+traj = rt_trajectory(net, start, velocity=v, n_slots=2000, scene=scene, retrace_every=20)
+r = BatchedSimulation.from_trajectory(traj).run()           # moving users, re-traced as they move
+nm = network_map(net, surface, scene=scene)                 # SINR, best server, SE and rate maps
+opt = optimize_sites(pg.DiffTracer(scene, fc=3.5e9), sites, users, fc=3.5e9)
+```
+
+**Batched loop** (`batched.py`). `BatchedSimulation` runs the downlink slot loop of
+`SystemSimulation` for B drops as arrays: PF / round robin / max-rate on RBGs, delayed CSI,
+eigen-beamforming, MMSE-IRC, HARQ (chase combining, retransmissions first, harq_rtt + 4
+processes), OLLA and the MIESM abstraction (tables for every PRB count). It reuses
+`SystemSimulation._setup` per drop with the same seeds, so results match the reference loop:
+on 2 UMa drops (57 cells, 285 users, 200 slots) cell throughput 37.65 / 37.55 and 35.98 / 36.05
+Mbit/s, BLER 0.117 in both, per-user correlation 0.9999; torch double equals NumPy exactly.
+Speed on 4 CPU cores (no GPU available): reference 46 ms per slot and drop; batched NumPy
+14 ms (1 drop) to 111 ms (8 drops, 2,280 users); torch single 9.5 to 50 ms, i.e. up to 46,000
+user-slots/s, 7 times the reference. `fair_power_allocation` (proportional-fair power over RBs,
+nested bisection) and `expected_goodput` / `network_utility` / `coverage_utility` are
+differentiable in PyTorch.
+
+**Ray-traced networks** (`rtnet.py`). `rt_link_budget` traces every site to every UE
+(`RayTracer.trace_many`, default two reflections and diffraction) and returns a `LinkBudget`
+whose coupling includes each sector's and UE's antenna pattern; `info["rt"]` keeps the paths.
+`RTNetworkChannel` implements the `NetworkChannel` interface ray by ray (absolute delays,
+per-path Doppler). `rt_trajectory` re-traces every `retrace_every` slots and rotates path
+phases by Doppler in between. `network_map` uses `radio_map` with one site per cell and the
+MIESM thresholds for SE and rate. `optimize_sites` maximises a proportional-fair utility of
+non-coherent gains from `DiffTracer` with a normalised gradient step and a line search.
+
+Results (`examples/system/17_gpu_rt.py`, writes `docs/system-gpu-rt.json`, about 3 minutes):
+
+| Check | Result |
+|---|---|
+| 6 x 6 city, 9 cells, 90 users, 400 slots | RT 54.4 Mbit/s/cell, p5 1.96; TR 38.901 UMi on the same sites 48.6, p5 1.57; 59 % LOS |
+| PF power control | p5 1.93 -> 2.28 Mbit/s for 4 % less cell throughput |
+| SINR map, 8 m grid, 1,060 points | coverage 100 %, median 5.6 dB, p5 -1.1 dB |
+| 3 users at 54 km/h for 1 s, re-traced every 10 ms | BLER 0.09, 0.09, 0.00 |
+| Site placement, 3 sites, 8 steps | mean rate 0.90 -> 2.88 Mbit/s, p5 0.07 -> 0.49 Mbit/s |
+
+**Against Sionna SYS 2.2.1** (`tools/compare_sionna_sys.py`, `docs/system-sionna-sys.json`;
+studied from source, no code copied). Same 8 x 8 city: ray-traced gains at 160 points agree to
+0.0015 dB median, 0.18 dB max, paths found at the same 87 points. 10 % BLER thresholds at 10 PRBs:
+MIESM minus Sionna 0.50 dB median (1.33 max), Propagon Link minus Sionna 0.10 dB (0.82 max);
+Sionna has no tables below MCS 3. OLLA on identical SINR traces: SE 4.10 / 4.03 at 31 dB,
+2.03 / 1.96 at 12 dB, 0.20 / 0.004 at -4.9 dB (Sionna's lowest MCS fails there). Sionna's
+1,140-user slot (scheduler + OLLA + abstraction per RE) takes 135 ms on the same CPU;
+Propagon's full slot (with channel synthesis and MMSE-IRC) 39 ms on torch.
+
+**Known limits.** Batched loop: downlink full buffer only. No GPU timings (no GPU on the build
+machine). `from_trajectory` keeps the serving cell fixed. The site utility is piecewise
+(paths appear and disappear), so the optimiser stops at a local optimum.
+
+Tests: `tests/test_system_gpu_rt.py`.
