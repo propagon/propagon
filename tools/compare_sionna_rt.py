@@ -36,6 +36,16 @@ vans, buses, trucks) driving along the streets, a moving roadside transmitter at
     python tools/compare_sionna_rt.py export-doppler OUT
     SIONNA_PY tools/compare_sionna_rt.py sionna-doppler OUT
     python tools/compare_sionna_rt.py compare-doppler OUT
+
+Since 2.7 two steps compare radio maps (``docs/radiomap-benchmark.json``) on the
+8 by 8 grid exported by ``export``: a 400 m square map of 4 m cells at 1.5 m,
+line of sight and reflections up to two bounces, first with an isotropic
+transmitter, then with a 4 by 4 TR 38.901 array and a steering precoder.
+Sionna's map is the mean over each cell from its shoot-and-bounce rays;
+Propagon's is the mean of 3 by 3 traced points per cell:
+
+    SIONNA_PY tools/compare_sionna_rt.py sionna-radiomap OUT
+    python tools/compare_sionna_rt.py compare-radiomap OUT
 """
 
 from __future__ import annotations
@@ -525,6 +535,122 @@ def compare_doppler(out):
     print("wrote", os.path.normpath(path))
 
 
+# --------------------------------------------------------------------------- #
+# Radio maps (2.7)
+# --------------------------------------------------------------------------- #
+RM_SCENE, RM_SIZE, RM_CELL, RM_Z = "grid-8x8", 400.0, 4.0, 1.5
+RM_TX, RM_YAW_DEG, RM_STEER_DEG = [0.0, 0.0, 20.0], 45.0, (20.0, -8.0)   # steer: azimuth, elevation in the array frame
+
+
+def _steer_local(az_deg, el_deg):
+    a, e = np.radians(az_deg), np.radians(el_deg)
+    return np.array([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)])
+
+
+def sionna_radiomap(out, samples=10**7):
+    import mitsuba as mi
+    import sionna.rt as srt
+
+    d = os.path.join(out, RM_SCENE)
+    task = np.load(os.path.join(d, "task.npz"))
+    res = {}
+    for case in ("iso", "precoded"):
+        scene = srt.load_scene(os.path.join(d, "scene.xml"))
+        scene.frequency = float(task["fc"])
+        if case == "iso":
+            scene.tx_array = srt.PlanarArray(num_rows=1, num_cols=1, pattern="iso", polarization="V")
+        else:
+            scene.tx_array = srt.PlanarArray(num_rows=4, num_cols=4, vertical_spacing=0.5, horizontal_spacing=0.5,
+                                             pattern="tr38901", polarization="V")
+        scene.rx_array = srt.PlanarArray(num_rows=1, num_cols=1, pattern="iso", polarization="V")
+        scene.add(srt.Transmitter("tx", position=mi.Point3f(*RM_TX),
+                                  orientation=mi.Point3f(float(np.radians(RM_YAW_DEG)), 0.0, 0.0)))
+        kw = dict(center=mi.Point3f(0.0, 0.0, RM_Z), orientation=mi.Point3f(0, 0, 0),
+                  size=mi.Point2f(RM_SIZE, RM_SIZE), cell_size=mi.Point2f(RM_CELL, RM_CELL),
+                  samples_per_tx=samples, max_depth=2, los=True, specular_reflection=True,
+                  diffuse_reflection=False, refraction=False, diffraction=False)
+        if case == "precoded":
+            lam = 299792458.0 / float(task["fc"])
+            pos = np.asarray(scene.tx_array.positions(lam).numpy())
+            pos = pos.T if pos.shape[0] == 3 and pos.shape[-1] != 3 else pos   # (N, 3) local
+            w = np.exp(-1j * 2 * np.pi / lam * pos @ _steer_local(*RM_STEER_DEG)) / np.sqrt(len(pos))
+            kw["precoding_vec"] = (mi.Float(w.real.astype(np.float32)), mi.Float(w.imag.astype(np.float32)))
+        solver = srt.RadioMapSolver()
+        solver(scene, **kw)                                                    # compile
+        t = time.perf_counter()
+        rmap = solver(scene, **kw)
+        dt = time.perf_counter() - t
+        g = np.asarray(rmap.path_gain.numpy())[0]                              # forces the evaluation
+        dt = time.perf_counter() - t
+        c = np.asarray(rmap.cell_centers.numpy())
+        res[case] = dict(g=g, c=c, t=dt)
+        print("radio map", case, g.shape, f"{dt:.2f} s")
+    np.savez(os.path.join(d, "sionna_radiomap.npz"), g_iso=res["iso"]["g"], g_pre=res["precoded"]["g"],
+             centers=res["iso"]["c"], t_iso=res["iso"]["t"], t_pre=res["precoded"]["t"], samples=samples,
+             version=getattr(srt, "__version__", "?"), variant=mi.variant())
+
+
+def compare_radiomap(out):
+    import propagon as pg
+    from propagon import radiomap as rm
+    from propagon.coverage import Site
+
+    d = os.path.join(out, RM_SCENE)
+    task = np.load(os.path.join(d, "task.npz"))
+    S = np.load(os.path.join(d, "sionna_radiomap.npz"))
+    fc = float(task["fc"])
+    sc = _scene(SCENES[RM_SCENE][0])
+    n = int(round(RM_SIZE / RM_CELL))
+    x = (np.arange(n) - (n - 1) / 2) * RM_CELL
+    surf = rm.ground(x, x, RM_Z, sc, cell_samples=3)
+    cen = S["centers"].reshape(-1, 3)
+    assert np.allclose(np.sort(cen[:, 0]), np.sort(surf.points[:, 0]), atol=1e-3), "cell grids differ"
+    rt = pg.RayTracer(sc, max_depth=2, ground=False, wall_model="slab", diffraction=False, n_rays=100000)
+    out_res = dict(propagon=pg.__version__, sionna=str(S["version"]), sionna_variant=str(S["variant"]),
+                   sionna_samples=int(S["samples"]), fc=fc, cells=int(n * n), cell_m=RM_CELL, cases={})
+    ant = pg.AntennaArray(4, 4, polarization="V", element="3gpp")
+    w = rm.steering_precoder(ant, rotation_matrix_deg(RM_YAW_DEG) @ _steer_local(*RM_STEER_DEG), fc,
+                             orientation=(RM_YAW_DEG, 0.0, 0.0))
+    for case, site, prec, key, tkey in (("isotropic", Site(RM_TX), None, "g_iso", "t_iso"),
+                                       ("precoded 4x4", Site(RM_TX, antenna=ant, azimuth_deg=RM_YAW_DEG), w,
+                                        "g_pre", "t_pre")):
+        t = time.perf_counter()
+        m = rm.radio_map([site], surf, fc, tracer=rt, precoders=[prec] if prec is not None else None)
+        dt = time.perf_counter() - t
+        gp = m.path_gain[0]                                                     # (M,) row-major (y, x)
+        gs = np.asarray(S[key]).reshape(-1)
+        # Sionna cell order: match by cell centre
+        order = np.lexsort((np.round(cen[:, 0], 3), np.round(cen[:, 1], 3)))
+        mine = np.lexsort((np.round(surf.points[:, 0], 3), np.round(surf.points[:, 1], 3)))
+        a, b = gp[mine], gs[order]
+        ok = surf.valid[mine] & (a > 0) & (b > 0)
+        diff = 10 * np.log10(a[ok]) - 10 * np.log10(b[ok])
+        strong = ok & (10 * np.log10(np.maximum(a, 1e-30)) > np.nanmax(10 * np.log10(np.maximum(a, 1e-30))) - 60)
+        ds = 10 * np.log10(a[strong]) - 10 * np.log10(b[strong])
+        only_p = int((surf.valid[mine] & (a > 0) & ~(b > 0)).sum())
+        only_s = int((surf.valid[mine] & ~(a > 0) & (b > 0)).sum())
+        q = lambda v: dict(median=float(np.median(np.abs(v))), p90=float(np.percentile(np.abs(v), 90)),  # noqa: E731
+                           mean_signed=float(np.mean(v)))
+        out_res["cases"][case] = dict(cells_both=int(ok.sum()), only_propagon=only_p, only_sionna=only_s,
+                                      diff_db=q(diff), diff_db_within_60db=q(ds),
+                                      time_s=dict(propagon=round(dt, 2), sionna=round(float(S[tkey]), 2)))
+        print(case, json.dumps(out_res["cases"][case]))
+    # the same map with one traced point per cell (no cell averaging)
+    one = rm.ground(x, x, RM_Z, sc)
+    t = time.perf_counter()
+    rm.radio_map([Site(RM_TX)], one, fc, tracer=rt)
+    out_res["time_one_point_per_cell_s"] = round(time.perf_counter() - t, 2)
+    path = os.path.join(os.path.dirname(__file__), "..", "docs", "radiomap-benchmark.json")
+    with open(path, "w") as f:
+        json.dump(out_res, f, indent=1)
+    print("wrote", os.path.normpath(path))
+
+
+def rotation_matrix_deg(yaw):
+    from propagon.geometry import rotation_matrix
+    return rotation_matrix(yaw, 0.0, 0.0)
+
+
 if __name__ == "__main__":
     step, out = sys.argv[1], sys.argv[2]
     if step == "sionna":
@@ -534,6 +660,9 @@ if __name__ == "__main__":
         sionna_physics(out)
     elif step == "sionna-doppler":
         sionna_doppler(out)
+    elif step == "sionna-radiomap":
+        sionna_radiomap(out, *(int(float(v)) for v in sys.argv[3:4]))
     else:
         {"export": export, "compare": compare, "compare-physics": compare_physics,
-         "export-doppler": export_doppler, "compare-doppler": compare_doppler}[step](out)
+         "export-doppler": export_doppler, "compare-doppler": compare_doppler,
+         "compare-radiomap": compare_radiomap}[step](out)

@@ -1,5 +1,35 @@
 # Changelog
 
+## 2.7.0 - Radio maps 2.0 (Phase 1, matching Sionna)
+- New `propagon.radiomap` with `radio_map(sites, surface, fc, ...)` and `RadioMap`. A map
+  can be on any surface, as a `MapSurface`:
+  - `plane`: a grid of cells on any plane (horizontal, tilted or vertical);
+  - `ground`: a grid that follows the ground or the terrain;
+  - `facades`: one row of points per floor, just outside every wall;
+  - `roofs`: points above the roofs;
+  - `mesh`: one point per triangle of any mesh, with large triangles split;
+  - `route`: points along a road or a drive-test route.
+  `cell_samples=k` averages `k x k` points per cell (the mean over the cell).
+- Precoded maps and beam sweeps: one precoder or a codebook `(B, ports)` per transmitter,
+  with the array field of every port and path. The polarization is exact, with no gain
+  approximation. `steering_precoder` and `dft_codebook` build them. `RadioMap.best_beam`
+  gives the best beam per point. `rx_antenna` takes a receive pattern; `coherent=True`
+  keeps the carrier phase (small-scale fading).
+- Metrics: path gain, received power and SINR (all other transmitters interfere), the
+  serving transmitter (`tx_association`), `cdf`, area-weighted `coverage` and `summary`.
+- `RadioMap.sample_positions(n, metric=, min_val=, max_val=, min_dist=, max_dist=)` draws user
+  positions over area from the map, jittered within each cell, by the serving transmitter
+  or a given one.
+- Checks: on the street level the map equals `coverage_map` exactly (isotropic). A steering
+  precoder in free space gives the full array gain, 16 times for a 4 by 4 array (to 1e-9).
+  Against NVIDIA Sionna RT 2.2.1 (`tools/compare_sionna_rt.py sionna-radiomap` /
+  `compare-radiomap`, `docs/radiomap-benchmark.json`): 8 by 8 grid, 400 m map of 4 m cells,
+  line of sight and two reflections. The cell means agree to 0.07 dB (median, 90 % within
+  0.46 dB) with an isotropic transmitter and 0.09 dB (90 % within 0.54 dB) with a 4 by 4
+  TR 38.901 array and a steering precoder. Sionna is much faster for maps: 0.5 s for its 10
+  million rays against 30 s for our 90,000 traced points (3 s with one point per cell, CPU).
+- Example 33, `tests/test_radiomap.py`.
+
 ## 2.6.0 - Moving scenes (Phase 1, matching Sionna)
 - Scene objects: new `propagon.objects` with `SceneObject` and the shapes `box`, `car`, `van`,
   `bus`, `truck`, `drone` and `mesh_object`. Each has a `position`, an `orientation` (yaw,
