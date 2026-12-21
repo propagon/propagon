@@ -9,6 +9,26 @@ it) and Link 3.0 (the 6G physical layer; its modules shipped as Link 2.1 to 2.3,
 completes it). Link 3.1 to 3.4 bring Propagon Link to parity with Sionna PHY: the PyTorch
 engine, more codes, iterative receivers, end-to-end learning and other channels.
 
+## Link 3.4.0 - End-to-end learning and other channels (last Link release matching Sionna PHY)
+- `pulse`: raised-cosine, root-raised-cosine and sinc pulses, `Filter` (windows, unit energy,
+  matched filtering, frequency response, ACLR, residual ISI), windows, convolution, upsampling,
+  downsampling, unitary FFTs, empirical PSD and ACLR.
+- `discrete`: binary memoryless, symmetric, Z and erasure channels (binary or bipolar inputs,
+  LLR outputs) and their capacities.
+- `optical`: split-step Fourier fibre (attenuation, dispersion, Kerr, Manakov, Raman with noise,
+  fixed or adaptive steps, edge window), EDFA, multi-span links, dispersion compensation,
+  digital back-propagation, unit helpers.
+- `constellations`: `Constellation` for QAM, PAM, PSK, APSK and custom points, mapping,
+  demapping with priors and symbol probabilities, AWGN mutual information and BMD rate.
+- Engine: `engine.pulse` (trainable filters), `engine.discrete` (differentiable channels),
+  `engine.optical` (`SSFM`, `EDFA`, `LearnedDBP`), `engine.e2e` (trainable constellations,
+  geometric and probabilistic shaping, channel-free training, neural demapper). Equal to NumPy.
+- Checked against Sionna 2.2.1 (`tools/compare_sionna_e2e.py`, `docs/link-e2e-compare.json`):
+  filter taps within 2e-8, convolution, resampling, PSD and ACLR within 1e-14, identical binary
+  channel LLRs, fibre within 5e-15 (fixed steps), identical QAM/PAM points, custom-point demapping
+  within 2e-14. Results of training in `docs/link-e2e.json` (`tools/train_e2e.py`).
+- Example `examples/link/19_e2e.py`; tests `tests/test_link_e2e.py`, `tests/test_link_e2e_engine.py`.
+
 ## Link 3.3.0 - Iterative receivers (third Link release matching Sionna PHY)
 - `iterative`: `ep_detect` (expectation propagation on the real-valued model, damped, QAM,
   `prior_var`), `mmse_pic_detect` (soft-input soft-output MMSE with parallel interference
