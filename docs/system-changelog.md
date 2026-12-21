@@ -3,6 +3,27 @@
 Propagon System has its own version line; it ships inside the `propagon` package
 (`propagon.system.__version__`).
 
+## System 3.2.0 - network planning and more RAN (roadmap Phase 3)
+- `propagon.system.stochastic`: Poisson (and Matern hard-core) networks as ordinary `Network`s
+  (`poisson_network`, `poisson_users` with Thomas clusters), closed-form PPP coverage with noise,
+  shadowing and several tiers (Andrews, Baccelli and Ganti 2011; Dhillon et al. 2012), mean rate,
+  MISR, Monte Carlo checks and the hexagonal lattice SIR gain (`coverage_check`, `sir_gain`).
+- `propagon.system.planning`: neighbour relations, PCI planning (TS 38.211 PCI structure, no
+  collisions or confusions, fewer mod-3 clashes), frequency planning (simulated annealing on the
+  sum log2 SINR) and capacity planning with a load-coupling interference model.
+- `propagon.system.carriers`: carrier aggregation with joint or independent proportional-fair
+  schedulers and CA-capable shares, dual connectivity against the best single layer, and the
+  split bearer.
+- `propagon.system.sidelink`: NR V2X Mode 2 broadcast on the TR 37.885 highway with the V2V channel
+  and vehicle blockage, sensing-based (TS 38.214 8.1.4) or random resource selection, PRR against
+  distance compared with the TR 38.885 company results, and the random-selection closed form.
+- `propagon.system.mec`: task offloading to edge servers, best-response planning and a task-by-task
+  queue simulation checked against M/M/1.
+- `BatchedSimulation`: `carriers=True` (one PF metric across batch items) and `active` (per user and
+  item) masks.
+- Example `examples/system/18_planning_ran.py` (writes `docs/system-ran.json`); tests
+  `tests/test_system_ran.py`.
+
 ## System 3.1.0 - GPU and ray-traced networks (roadmap Phase 1, matching Sionna SYS)
 - `propagon.system.rtnet`: system-level simulation on Propagon's ray tracer. `rt_users` (users on
   the streets of a scene), `rt_link_budget` (every site traced once to every user, every sector's

@@ -1737,3 +1737,91 @@ machine). `from_trajectory` keeps the serving cell fixed. The site utility is pi
 (paths appear and disappear), so the optimiser stops at a local optimum.
 
 Tests: `tests/test_system_gpu_rt.py`.
+
+## System 3.2: network planning and more RAN (roadmap Phase 3)
+
+```python
+from propagon.system import stochastic, planning, carriers, sidelink, mec
+
+# Poisson networks and stochastic geometry
+net = stochastic.poisson_network(density_per_km2=4.6, side_m=2500, sectors=3, seed=1)
+ues = stochastic.poisson_users(net, n=net.n_cells * 10, seed=2)      # PPP or Thomas clusters
+p = stochastic.ppp_coverage(T_db, density_per_km2=5, alpha=4, snr_1m_db=None, shadow_db=8)
+checks = stochastic.coverage_check()                                  # closed forms vs Monte Carlo
+
+# planning
+nb = planning.neighbour_relations(lb)                                 # ANR-style relations
+pci = planning.plan_pci(nb, net.site_of_cell, azimuths)               # no collision, no confusion
+fp = planning.plan_frequencies(lb, n_channels=3)                      # fp.network has the new carriers
+cp = planning.capacity_plan(lb, demand_mbps=2.0, target=0.95)         # which candidate sites to build
+
+# carrier aggregation, dual connectivity
+ca = carriers.carrier_aggregation(net, ues, [dict(fc=3.5e9), dict(fc=2.1e9)], ca_share=0.5, joint=True)
+dc = carriers.dual_connectivity(macro, small_cells, ues)
+sb = carriers.split_bearer(dc.mcg, dc.scg, file_bits=4e6, backhaul_ms=5)
+
+# NR V2X sidelink Mode 2 and edge computing
+r = sidelink.simulate_sidelink(sidelink.SidelinkConfig(scheme="sensing"), duration_s=8)
+plan = mec.plan_offloading(lb, mec.Tasks())
+res = mec.simulate_offloading(lb, mec.Tasks(), plan.offload)
+```
+
+**Poisson networks** (`stochastic.py`). `poisson_network` drops sites as a Poisson point
+process (or a Matérn hard-core process with `min_distance`) on a wrapped square, with one or
+three sectors, and returns an ordinary `Network`, so every System tool runs on it. Closed forms
+for the downlink of a PPP network with Rayleigh fading and nearest-site association (Andrews,
+Baccelli and Ganti 2011): coverage with and without noise, log-normal shadowing through the
+displacement theorem, the multi-tier coverage of Dhillon et al. 2012, the mean rate and the
+MISR. `ppp_coverage_mc` checks them by Monte Carlo and also gives the hexagonal lattice of the
+same density.
+
+**Planning** (`planning.py`). Neighbour relations from the users' measurements (cells within
+6 dB of the serving cell for at least 2 % of a cell's users). PCIs = 3 N_ID(1) + N_ID(2)
+(TS 38.211 7.4.2.1): one N_ID(1) group per site by DSATUR colouring of the distance-2 site
+graph, then N_ID(2) per sector to cut mod-3 clashes between neighbours. Frequency planning by
+greedy start, simulated annealing (single-cell and whole-site moves) and a greedy polish on the
+sum of log2 SINR. Capacity planning picks candidate sites one at a time by the share of the
+demand served, with a load-coupling model of the interference (cells interfere in proportion
+to the resources they use), and stops when no site serves more.
+
+**Carriers** (`carriers.py`). Carrier aggregation runs one link budget per carrier in one
+`BatchedSimulation`; the primary carrier picks the serving cell, legacy users are inactive on
+the secondary carriers, and `joint=True` gives one proportional-fair metric across carriers
+(each user's average over all carriers). Dual connectivity runs the master and secondary nodes
+with their own schedulers, against the better single layer per user with each layer serving
+only its own users; `split_bearer` gives the optimal split of a file over both legs with the
+delay between the nodes.
+
+**Sidelink** (`sidelink.py`). NR V2X Mode 2 broadcast on the TR 37.885 highway: 3 + 3 lanes,
+vehicles 2.5 s apart at 140 km/h, the V2V highway channel (LOS probability, path loss, NLOSv
+blockage by vehicles with the extra loss and its spread, shadowing correlated over 25 m as in
+TR 36.885), 4 receive antennas. Resources by sensing (TS 38.214 8.1.4: exclude resources
+reserved above the RSRP threshold, raise it 3 dB until X of them are left) or at random, with
+the reselection counter of TS 38.321. PRR per 20 m bin, failures split into half duplex,
+collision and low SINR, and the closed form of random selection for a check.
+
+**Edge computing** (`mec.py`). Poisson tasks per user, uplink rates with per-PRB power control,
+one server per site; `plan_offloading` decides by best response which users offload, and
+`simulate_offloading` runs the queues task by task (Lindley recursion).
+
+Results (`examples/system/18_planning_ran.py`, writes `docs/system-ran.json`, about 5 minutes):
+
+| Check | Result |
+|---|---|
+| PPP coverage, closed form against 40,000 Monte Carlo drops | largest gap 0.009 (alpha 3), 0.002 (alpha 4), 0.003 (alpha 5), 0.005 with noise, 0.004 with 8 dB shadowing, 0.003 for two tiers |
+| PPP mean rate, alpha 4 | 2.15 bit/s/Hz (1.49 nats, as published); MISR 1.00 (theory 1), hexagonal lattice 0.43, a 3.6 dB SIR gain |
+| Poisson against hexagonal UMa, same site density | median geometry 5.8 against 8.2 dB, cell throughput 38.6 against 41.9 Mbit/s |
+| PCIs, 57-cell UMa | no collisions or confusions, mod-3 clash weight 1.67 (a random plan 7.2) |
+| Frequency plan, 3 channels, 57 cells | sum log2 SINR 3,724 against 3,699 for the sector pattern and 1,461 for reuse 1 |
+| Capacity plan, ray-traced 6 x 6 city, 25 candidate sites, 300 users | 4 sites for 0.5 Mbit/s and 6 for 1 Mbit/s per user (all satisfied); 14 sites serve 94 % of 2 Mbit/s |
+| CA 3.5 + 2.1 GHz, 57-cell UMi, 342 users | mean 5.85 to 12.68 Mbit/s, 5 % 0.68 to 2.02; independent schedulers 11.73 and 1.65; with half the users CA-capable the others get 8.98 (joint) against 6.08 (independent) |
+| DC, 2.1 GHz macro + 3.5 GHz small cells | 5 % user 3.52 against 2.92 Mbit/s for the better single layer (means 14.4 and 14.8); split bearer 2.3 times faster at the median |
+| Sidelink, PRR at 300 to 320 m | sensing 0.950, inside the TR 38.885 company range for this case (0.847 to 0.997); random 0.732, below the one random-selection result (0.871); random selection against its closed form within 0.015 |
+| Edge computing, 105 users | mean latency 333 ms local, 108 ms all offloaded, 105 ms best response (87 % offloaded); server queues within 6 % of M/M/1 up to load 0.64 (15 % at 0.8) |
+
+**Known limits.** The closed forms assume Rayleigh fading and nearest-site association. CA has
+no cross-carrier scheduling delay or per-carrier power sharing; DC has no flow control between
+the nodes. The sidelink covers Mode 2 broadcast on the highway (no urban grid, no unicast HARQ
+feedback, no Mode 1). MEC servers are FCFS with one queue per site.
+
+Tests: `tests/test_system_ran.py`.
