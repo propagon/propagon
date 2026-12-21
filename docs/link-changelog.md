@@ -9,6 +9,38 @@ it) and Link 3.0 (the 6G physical layer; its modules shipped as Link 2.1 to 2.3,
 completes it). Link 3.1 to 3.4 bring Propagon Link to parity with Sionna PHY: the PyTorch
 engine, more codes, iterative receivers, end-to-end learning and other channels.
 
+## Link 3.2.0 - More codes (second Link release matching Sionna PHY)
+- `conv`: rate 1/n convolutional codes from octal polynomials, maximum free-distance codes
+  (rate 1/2 and 1/3, K = 3 to 9), recursive systematic codes, the LTE tail-biting K = 7 code
+  (TS 36.212 V19.3.0 5.1.3.1); `conv_encode` with no termination, zero termination or tail
+  biting; `viterbi_decode` (soft or hard, wrap-around for tail biting); `bcjr_decode` (log-MAP
+  or max-log-MAP, a-priori LLRs).
+- `turbo`: the LTE turbo code (TS 36.212 5.1.3.2: two 8-state RSC codes, QPP interleaver of
+  Table 5.1.3-3 for all 188 block sizes, 12 tail bits), constraint lengths 3 to 6 and random
+  interleavers for any size, rate 1/3 or 1/2; `turbo_decode` with log-MAP or max-log-MAP,
+  extrinsic scaling and CRC early stopping; LTE rate matching (`turbo_streams`,
+  `turbo_rate_match`, `turbo_rate_recover`, `turbo_codeword`: sub-block interleavers of
+  Table 5.1.4-1, circular buffer, redundancy versions, limited buffer). Tables extracted by
+  `tools/extract_36212_tables.py` into `data/ts36212_coding.json`.
+- `linear`: GF(2) tools (`make_systematic`, `gm_to_pcm`, `pcm_to_gm`, `verify_gm_pcm`),
+  Hamming, Golay, BCH, Reed-Muller, repetition and single parity-check codes, Gallager regular
+  LDPC, alist files; `osd_decode` (order t) and `ml_decode`.
+- `bp`: flooding BP for any parity-check matrix with the tanh, phi, min-sum, normalised and
+  offset min-sum rules, per-edge (or per-edge-and-iteration) weights and EXIT tracking.
+- `exitchart`: J-function, mutual information of LLRs, Gaussian priors, analytic LDPC EXIT
+  curves, simulated BCJR curves, turbo and LDPC trajectories.
+- `interleaving`: random, per-block random, row-column and QPP interleavers.
+- `polar_bp_decode`, `polar_frozen`, `rm_frozen`.
+- Engine: `conv_encode`, `viterbi_decode`, `bcjr_decode`, `BCJRDecoder`, `turbo_encode`,
+  `turbo_decode`, `TurboDecoder` (trainable extrinsic scale), `bp_decode`, `BPDecoder`
+  (weighted BP), `bp_multiloss`, `polar_bp_decode`, `PolarBPDecoder`, `linear_encode`,
+  `osd_decode`, `ml_decode`; the decoders equal the NumPy ones and are differentiable.
+- Checked against Sionna 2.2.1 (`tools/compare_sionna_codes.py`,
+  `docs/link-codes-compare.json`): bit-exact convolutional and turbo codewords, identical
+  Viterbi, BCJR, turbo, OSD and BP decisions, EXIT curves within 3e-6, polar BP with the same
+  BLER; turbo decoding about twice as fast as Sionna's on the CPU.
+- `examples/link/17_codes.py`; tests `tests/test_link_codes.py`, `tests/test_link_codes_engine.py`.
+
 ## Link 3.1.0 - The PyTorch engine (first Link release matching Sionna PHY)
 - `engine` subpackage (`propagon.link.engine`, needs PyTorch: `pip install propagon[torch]`; not
   imported by `import propagon.link`): the link blocks on tensors, batched over any leading

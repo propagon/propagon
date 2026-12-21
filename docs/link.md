@@ -1507,6 +1507,109 @@ on the CPU; results in `docs/link-sionna-compare.json`):
   Sionna 16.2 s, Propagon flooding 1.1 s, layered 0.84 s (the NumPy decoder: 2.7 s). The
   test machine has no GPU, so GPU timings are not measured here.
 
+## More codes (Link 3.2)
+
+Link 3.2 is the second of the four releases that bring Propagon Link to parity with Sionna
+PHY. It adds the classic codes beside NR's LDPC and polar codes, decoders that work on any
+code, and the tools to study iterative decoding. Everything runs in NumPy (and so in the
+browser demos); the decoders that are worth training or running on a GPU are also in the
+PyTorch engine, with the same results.
+
+```python
+import numpy as np
+import propagon.link as L
+from propagon.link import conv, turbo, linear, bp, exitchart
+
+# convolutional codes: any rate 1/n polynomials (octal), RSC codes, the LTE tail-biting code
+k7 = conv.conv_code(0.5, 7)                          # (171, 133)
+c = conv.conv_encode(bits, k7, "zero")              # "none", "zero" or "tail-biting"
+u = conv.viterbi_decode(llr, k7, "zero")            # soft (or soft=False: hard) Viterbi
+app = conv.bcjr_decode(llr, k7, "zero", algorithm="map")   # or "maxlog"; prior= for a-priori LLRs
+
+# the LTE turbo code (TS 36.212: QPP interleaver, 12 tail bits) and its rate matching
+tc = turbo.turbo_code(1024)                          # constraint_length 3..6, rate 1/3 or 1/2
+c = turbo.turbo_encode(bits, tc)
+e = turbo.turbo_rate_match(turbo.turbo_streams(c, tc), E=1500, rv=0)
+y = turbo.turbo_codeword(turbo.turbo_rate_recover(llr_e, tc.k + 4, rv=0))
+u, it = turbo.turbo_decode(y, tc, num_iter=8, crc="24A", return_iterations=True)
+
+# linear block codes, OSD and BP on any parity-check matrix
+bch = linear.bch_code(6, 3)                          # BCH (63, 45); also Hamming, Golay, RM, LDPC, alist
+c = linear.linear_encode(bits, bch)
+u = linear.osd_decode(llr, bch, order=2)
+r = bp.bp_decode(llr, bch.H, max_iter=20, rule="bp")        # "bp-phi", "ms", "nms", "oms"
+
+# polar BP and EXIT charts
+u = L.polar_bp_decode(L.polar_rate_recover(llr_e, pc), pc, n_iter=50)
+ia, ie_vn, ie_cn = exitchart.ldpc_exit_curves(H, ebno_db=1.2)
+```
+
+| Module | What it has |
+|---|---|
+| `conv` | Rate 1/n encoders from octal polynomials, maximum free-distance codes for K = 3 to 9, RSC codes, the LTE K = 7 code; no termination, zero termination, tail biting; Viterbi (soft, hard; wrap-around for tail biting) and BCJR (log-MAP, max-log-MAP, a-priori input) |
+| `turbo` | The LTE turbo code of TS 36.212 V19.3.0 (QPP interleaver of Table 5.1.3-3 for all 188 sizes, trellis termination), constraint lengths 3 to 6 with a random interleaver for any size, rate 1/3 or punctured 1/2; iterative decoding with extrinsic scaling and CRC early stopping; LTE circular-buffer rate matching (sub-block interleavers, redundancy versions, limited buffer) and its soft inverse |
+| `linear` | GF(2) tools, Hamming, Golay, BCH (any primitive narrow-sense code of length 2^m - 1, also extended), Reed-Muller, repetition, single parity check, Gallager regular LDPC, alist files; order-t OSD and exhaustive ML decoding |
+| `bp` | Flooding belief propagation for any H: tanh and phi rules, min-sum, normalised and offset min-sum, weights per edge (or per edge and iteration) on the variable-to-check messages, EXIT tracking |
+| `exitchart` | J-function and its inverse, mutual information of LLRs, Gaussian priors, analytic EXIT curves of LDPC codes, simulated BCJR curves, turbo and LDPC trajectories |
+| `interleaving` | Random (one fixed or one per block), row-column and LTE QPP interleavers |
+| `polar` | `polar_bp_decode` on the n-stage factor graph (tanh rule or min-sum, early stop), `polar_frozen`, `rm_frozen` |
+
+In the engine: `E.conv_encode`, `E.viterbi_decode`, `E.bcjr_decode`, `E.turbo_encode`,
+`E.turbo_decode` and `E.TurboDecoder` (trainable extrinsic scale), `E.bp_decode` and
+`E.BPDecoder` (trainable weights), `E.bp_multiloss`, `E.polar_bp_decode`, `E.linear_encode`,
+`E.osd_decode`. BCJR, turbo, BP and polar BP are differentiable in their input LLRs; their
+results equal the NumPy decoders' (the tests check each one).
+
+### Weighted belief propagation
+
+BP is not optimal on codes with many short cycles, such as BCH codes. Weighted BP
+(Nachmani et al. 2016) gives each edge a weight and learns the weights from data:
+
+```python
+import torch
+from propagon.link import engine as E
+
+dec = E.BPDecoder(bch.H, max_iter=10, trainable=True, per_iteration=True)
+opt = torch.optim.Adam(dec.parameters(), lr=0.01)
+for step in range(600):
+    llr = ...                                        # all-zero codewords at 1 to 6 dB
+    loss = E.bp_multiloss(dec(llr, keep_history=True).history, torch.zeros_like(llr))
+    opt.zero_grad(); loss.backward(); opt.step()
+
+r = bp.bp_decode(llr_np, bch.H, 10, weights=dec.weights.detach().numpy())   # trained weights in NumPy
+```
+
+On BCH (63, 45) with 10 iterations, 600 training steps (32 s on a laptop CPU) lower the block
+error rate at 5 dB from 0.051 to 0.040 and at 6 dB from 0.013 to 0.0067 (about 0.5 dB), as in
+the paper; at low SNR it hardly helps. OSD of order 2 is still far
+better on this short code (BLER 0.02 at 3 dB against 0.38 for BP), at a much higher cost per
+block.
+
+### Against Sionna PHY
+
+`tools/compare_sionna_codes.py` runs both libraries on the same channel LLRs (Sionna 2.2.1,
+PyTorch on the CPU; results in `docs/link-codes-compare.json`):
+
+* Convolutional codes (five codes, non-recursive and RSC, terminated or not): bit-exact
+  codewords; identical Viterbi decisions; BCJR LLRs equal to 1e-14 (log-MAP) and 2e-12
+  (max-log).
+* LTE turbo code: bit-exact codewords for k = 40, 512, 1024 and 6144; decoding k = 1024 with 6
+  iterations gives identical decisions at every Eb/N0 (log-MAP, and max-log-MAP but one bit),
+  hence identical BER and BLER. Output LLRs differ only where Sionna clips extrinsic values to
+  +-20.
+* OSD of order 1, 2 and 3 on BCH (63, 45) and the extended Golay code: identical codewords in
+  every block; on the Golay code order 2 and 3 reach the ML result.
+* BP on a (3, 6)-regular LDPC code and on BCH (63, 45), four check rules: identical decisions
+  (6 bits in 108,000 differ once, for the tanh rule), identical BLER. Sionna clips its output
+  LLRs to +-20.
+* Polar BP: the same BLER within the statistical error (the two decoders schedule the graph
+  differently, so single decisions can differ near the decision boundary).
+* Analytic EXIT curves of LDPC codes: equal within 3e-6.
+* Speed on four CPU threads: turbo decoding of 32 blocks of k = 6144 with 6 iterations takes
+  8.3 s in Sionna, 4.1 s in NumPy and 4.6 s in the engine; BP on 256 blocks of a n = 1008
+  LDPC code with 20 iterations takes 0.16 s in Sionna and 0.13 s in the engine (NumPy: 2.0 s).
+  No GPU timings are measured here.
+
 ## Conventions
 - Grids are `(ports, subcarriers, symbols)`; subcarrier k sits at `(k - N_sc/2) * scs`.
 - FFTs are unitary: unit-energy resource elements and noise `n0` per time sample give
