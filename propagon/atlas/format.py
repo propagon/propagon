@@ -439,7 +439,6 @@ def unflatten_paths(flat: dict, tx, rx, fc: float, t: int, rx_index=None, tx_vel
     lo, hi = off[t * n_rx + sel], off[t * n_rx + sel + 1]
     cnt = hi - lo
     N, P = len(sel), int(cnt.max()) if len(cnt) else 0
-    D = flat["points"].shape[1] if flat["points"].ndim == 3 else 1
     rows = np.concatenate([np.arange(a, b) for a, b in zip(lo, hi)]) if N else np.zeros(0, int)
     ridx = np.repeat(np.arange(N), cnt)
     slot = np.arange(len(rows)) - np.repeat(np.r_[0, np.cumsum(cnt)[:-1]], cnt) if N else rows
