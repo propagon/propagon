@@ -1,0 +1,223 @@
+{
+ "sionna_version": "2.2.1",
+ "torch": "2.16.0+cu132",
+ "mapping": {
+  "qpsk": {
+   "symbols_max_diff": 0.0,
+   "llr_app_max_rel_diff": 2.7030670329593955e-16,
+   "llr_maxlog_max_rel_diff": 2.7030670329593955e-16
+  },
+  "16qam": {
+   "symbols_max_diff": 0.0,
+   "llr_app_max_rel_diff": 3.639508393924618e-16,
+   "llr_maxlog_max_rel_diff": 2.7296313298982625e-16
+  },
+  "64qam": {
+   "symbols_max_diff": 0.0,
+   "llr_app_max_rel_diff": 2.904524844236894e-16,
+   "llr_maxlog_max_rel_diff": 3.8730889400456367e-16
+  },
+  "256qam": {
+   "symbols_max_diff": 0.0,
+   "llr_app_max_rel_diff": 2.0673118403188447e-16,
+   "llr_maxlog_max_rel_diff": 2.0738150920344075e-16
+  },
+  "1024qam": {
+   "symbols_max_diff": 0.0,
+   "llr_app_max_rel_diff": 1.9102532251921557e-16,
+   "llr_maxlog_max_rel_diff": 1.9261063562476245e-16
+  }
+ },
+ "ldpc-encode": [
+  {
+   "k": 100,
+   "n": 300,
+   "qm": 2,
+   "bg": 2,
+   "Z_sionna": 18,
+   "Z_propagon": 18,
+   "bit_exact": true,
+   "differing_bits": 0
+  },
+  {
+   "k": 500,
+   "n": 1000,
+   "qm": 4,
+   "bg": 2,
+   "Z_sionna": 64,
+   "Z_propagon": 64,
+   "bit_exact": true,
+   "differing_bits": 0
+  },
+  {
+   "k": 1000,
+   "n": 1500,
+   "qm": 2,
+   "bg": 2,
+   "Z_sionna": 104,
+   "Z_propagon": 104,
+   "bit_exact": true,
+   "differing_bits": 0
+  },
+  {
+   "k": 3840,
+   "n": 7680,
+   "qm": 6,
+   "bg": 1,
+   "Z_sionna": 176,
+   "Z_propagon": 176,
+   "bit_exact": true,
+   "differing_bits": 0
+  },
+  {
+   "k": 8448,
+   "n": 12672,
+   "qm": 4,
+   "bg": 1,
+   "Z_sionna": 384,
+   "Z_propagon": 384,
+   "bit_exact": true,
+   "differing_bits": 0
+  },
+  {
+   "k": 2000,
+   "n": 10000,
+   "qm": 2,
+   "bg": 2,
+   "Z_sionna": 208,
+   "Z_propagon": 208,
+   "bit_exact": true,
+   "differing_bits": 0
+  }
+ ],
+ "ldpc-bler": [
+  {
+   "k": 500,
+   "n": 1000,
+   "bg": 2,
+   "ebno_db": [
+    1.0,
+    1.5,
+    2.0,
+    2.5
+   ],
+   "sionna_flooding": [
+    0.456,
+    0.073,
+    0.004,
+    0.0005
+   ],
+   "propagon_flooding": [
+    0.456,
+    0.0725,
+    0.004,
+    0.0005
+   ],
+   "propagon_layered": [
+    0.234,
+    0.024,
+    0.001,
+    0.0
+   ]
+  },
+  {
+   "k": 1000,
+   "n": 1500,
+   "bg": 2,
+   "ebno_db": [
+    2.0,
+    2.5,
+    3.0,
+    3.5
+   ],
+   "sionna_flooding": [
+    0.1875,
+    0.0065,
+    0.0,
+    0.0
+   ],
+   "propagon_flooding": [
+    0.1875,
+    0.0065,
+    0.0,
+    0.0
+   ],
+   "propagon_layered": [
+    0.0385,
+    0.001,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "k": 3840,
+   "n": 7680,
+   "bg": 1,
+   "ebno_db": [
+    0.75,
+    1.0,
+    1.25,
+    1.5
+   ],
+   "sionna_flooding": [
+    0.9335,
+    0.386,
+    0.016,
+    0.0
+   ],
+   "propagon_flooding": [
+    0.9335,
+    0.386,
+    0.016,
+    0.0
+   ],
+   "propagon_layered": [
+    0.238,
+    0.005,
+    0.0,
+    0.0
+   ]
+  }
+ ],
+ "speed": {
+  "k": 8448,
+  "n": 12672,
+  "iterations": 20,
+  "device": "cpu (4 threads, float32)",
+  "batches": [
+   16,
+   64,
+   256
+  ],
+  "sionna_decode_s": [
+   0.4427385399999366,
+   2.3802285950000623,
+   16.200861154999984
+  ],
+  "propagon_flooding_decode_s": [
+   0.06962530900000274,
+   0.2768444379998982,
+   1.1288570880001316
+  ],
+  "propagon_layered_decode_s": [
+   0.07926161600016712,
+   0.19949223200001143,
+   0.8355431019999742
+  ],
+  "propagon_numpy_layered_decode_s": [
+   0.1783862649999719,
+   0.826188559000002,
+   2.7306771630001094
+  ],
+  "sionna_encode_s": [
+   0.0046479820002787164,
+   0.01898733000007269,
+   0.09784107500036043
+  ],
+  "propagon_encode_s": [
+   0.005526239000118949,
+   0.030811668000296777,
+   0.09353829300016514
+  ]
+ }
+}
