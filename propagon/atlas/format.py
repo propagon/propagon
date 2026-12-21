@@ -286,7 +286,7 @@ def scene_from_arrays(get, man):
     sc = Scene(origin=man.get("origin"), ground_z=man.get("ground_z", 0.0),
                ground_material=mats[man["ground_material"]])
     if man.get("n_buildings"):
-        xy, st = get("scene/building_xy"), get("scene/building_start")
+        xy, st = get("scene/building_xy"), get("scene/building_start").astype(np.intp)
         base, h = get("scene/building_base"), get("scene/building_height")
         wm, rm = get("scene/building_wall_material"), get("scene/building_roof_material")
         names = man.get("building_names") or [""] * len(base)
@@ -435,7 +435,7 @@ def unflatten_paths(flat: dict, tx, rx, fc: float, t: int, rx_index=None, tx_vel
     rx = np.asarray(rx, float)
     n_rx = len(rx)
     sel = np.arange(n_rx) if rx_index is None else np.atleast_1d(np.asarray(rx_index, int))
-    off = flat["offsets"]
+    off = np.asarray(flat["offsets"]).astype(np.intp, copy=False)
     lo, hi = off[t * n_rx + sel], off[t * n_rx + sel + 1]
     cnt = hi - lo
     N, P = len(sel), int(cnt.max()) if len(cnt) else 0
@@ -599,7 +599,9 @@ class Scenario:
     def link_arrays(self, tx_set, rx_set, fc) -> dict:
         """The flat path arrays of one link (see the module notes)."""
         l = self._link(tx_set, rx_set, fc)
-        return {k: self.array(f"{l['key']}/{k}") for k in PATH_FIELDS + ("offsets",)}
+        out = {k: self.array(f"{l['key']}/{k}") for k in PATH_FIELDS + ("offsets",)}
+        out["offsets"] = out["offsets"].astype(np.intp, copy=False)     # 32-bit platforms (browser)
+        return out
 
     def paths(self, tx_set: str, rx_set: str, fc: float, tx_index: int = 0, rx_index=None):
         """Stored paths of transmitter ``tx_index`` of ``tx_set`` to the receivers
@@ -740,7 +742,7 @@ class Scenario:
                 g = r.get("grid")
                 names = sc._names()
                 if g is not None and k + "/grid_index" in names:
-                    g = dict(g, index=sc.array(k + "/grid_index"))
+                    g = dict(g, index=sc.array(k + "/grid_index").astype(np.intp))
                 store[r["name"]] = DeviceSet(r["name"], sc.array(k + "/positions"), r.get("kind", "ue"),
                                              sc.array(k + "/orientations"), sc.array(k + "/velocities"), g,
                                              sc.array(k + "/times") if k + "/times" in names else None,

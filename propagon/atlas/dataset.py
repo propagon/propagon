@@ -151,7 +151,7 @@ class Dataset:
         links = (np.asarray(t_sel)[:, None] * n_rx + np.asarray(r_sel)[None]).ravel()
         lo, hi = off[links], off[links + 1]
         rows = np.concatenate([np.arange(a, b) for a, b in zip(lo, hi)]) if len(lo) else np.zeros(0, int)
-        return rows, np.r_[0, np.cumsum(hi - lo)].astype(np.int64)
+        return rows, np.r_[0, np.cumsum(hi - lo)].astype(np.intp)
 
     def select(self, rx=None, tx=None) -> Dataset:
         """A new dataset with receivers ``rx`` and transmitters ``tx`` (indices
@@ -291,7 +291,7 @@ class Dataset:
         if max_paths is not None:
             out.params["paths"]["max_paths"] = max_paths
         out.paths = {k: v[keep] for k, v in f.items() if k != "offsets"}
-        out.paths["offsets"] = np.r_[0, np.cumsum(np.bincount(lnk[keep], minlength=n))].astype(np.int64)
+        out.paths["offsets"] = np.r_[0, np.cumsum(np.bincount(lnk[keep], minlength=n))].astype(np.intp)
         return out._recompute()
 
     def with_params(self, **sections) -> Dataset:
@@ -532,7 +532,7 @@ def merge(*datasets) -> Dataset:
         dict(a.grid, cell=np.concatenate([d.grid["cell"] for d in datasets]))
     # paths: rebuild tx-major order over the joined receivers
     n_tx = a.n_tx
-    parts, offs, base = {k: [] for k in a.paths if k != "offsets"}, [np.zeros(1, np.int64)], 0
+    parts, offs, base = {k: [] for k in a.paths if k != "offsets"}, [np.zeros(1, np.intp)], 0
     for t in range(n_tx):
         for d in datasets:
             rows, o = d._link_rows([t], np.arange(d.n_rx))

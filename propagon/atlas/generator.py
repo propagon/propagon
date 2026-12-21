@@ -233,7 +233,7 @@ def generate(scenario, params=None, max_elements: int = 20_000_000, **overrides)
     sub = {k: v[keep] for k, v in sub.items()}
     link_of_row = link_of_row[keep]
     counts = np.bincount(link_of_row, minlength=len(lo))
-    sub["offsets"] = np.r_[0, np.cumsum(counts)].astype(np.int64)
+    sub["offsets"] = np.r_[0, np.cumsum(counts)].astype(np.intp)
     return Dataset._from_selection(scenario.name, scenario.meta.get("sha256"), p, tx_set, rx_set, fc,
                                    ti, ri, tx, rx, sub, max_elements=max_elements)
 
