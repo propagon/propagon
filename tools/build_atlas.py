@@ -20,7 +20,8 @@ from importlib import resources
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", default=os.path.expanduser("~/propagon-atlas"))
-    ap.add_argument("--list", help="JSON city list (default: the built-in library 1 list)")
+    ap.add_argument("--list", help="JSON city list (default: the built-in list of --library)")
+    ap.add_argument("--library", type=int, default=1, help="built-in list: 1 (100 cities) or 2 (508 places)")
     ap.add_argument("--only", help="comma-separated names")
     ap.add_argument("--start", type=int, default=0)
     ap.add_argument("--count", type=int, default=None)
@@ -45,7 +46,8 @@ def main(argv=None):
     if a.list:
         cities = json.load(open(a.list))["cities"]
     else:
-        cities = json.loads(resources.files("propagon.atlas").joinpath("data/cities_v1.json").read_text())["cities"]
+        cities = json.loads(resources.files("propagon.atlas").joinpath(f"data/cities_v{a.library}.json")
+                            .read_text())["cities"]
     if a.only:
         want = set(a.only.split(","))
         cities = [c for c in cities if c["name"] in want]
