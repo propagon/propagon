@@ -52,7 +52,7 @@ def _codes():
 
 def _ours_encode(c, k, n, qm, bg):
     seg = NL.ldpc_segmentation(k, bg)
-    Z, K, nf = seg["Z"], seg["K"], seg["n_filler"]
+    Z, nf = seg["Z"], seg["n_filler"]
     cf = np.concatenate([c, np.zeros((c.shape[0], nf), np.int8)], axis=1)
     d = E.ldpc_encode(cf, bg, Z)
     return E.ldpc_rate_match(d, n, 0, qm, bg, Z, nf).numpy(), seg

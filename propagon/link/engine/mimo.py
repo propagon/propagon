@@ -13,7 +13,7 @@ import itertools
 import torch
 
 from .. import modulation as _np_mod
-from ._core import ctensor, real_of, rtensor
+from ._core import ctensor, rtensor
 from .mapping import constellation, demodulate
 
 

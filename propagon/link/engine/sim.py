@@ -25,7 +25,7 @@ from ..modulation import scheme_name
 from ..numerology import Carrier
 from ..sim import CodedLinkResult, single_port
 from ._core import real_of, rtensor
-from .channel import complex_normal, snr_to_n0
+from .channel import complex_normal
 from .mapping import demodulate, modulate
 from .mimo import equalize
 from .sch import mcs, sch_decode, sch_encode, sch_layout, transport_block_size

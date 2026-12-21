@@ -16,7 +16,7 @@ import torch
 
 from .. import channel as _np_ch
 from ..numerology import Carrier
-from ._core import complex_of, ctensor, real_of, rtensor, tensor
+from ._core import ctensor, real_of, rtensor, tensor
 
 
 def snr_to_n0(snr_db) -> torch.Tensor:
