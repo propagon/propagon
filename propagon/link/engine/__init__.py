@@ -20,6 +20,11 @@ precision their results equal the NumPy blocks' (the tests check each one).
 * coding - CRCs, scrambling, LDPC encoding, layered and flooding decoding (sum-product,
   min-sum variants with trainable factors), rate matching, the DL-SCH chain
   (:func:`sch_encode`, :func:`sch_decode`), polar encoding and SCL decoding;
+* Link 3.2 codes - convolutional codes (:func:`viterbi_decode`, :func:`bcjr_decode`), turbo
+  codes (:func:`turbo_decode`, :class:`TurboDecoder` with a trainable extrinsic scale), belief
+  propagation for any parity-check matrix with trainable edge weights (:func:`bp_decode`,
+  :class:`BPDecoder`, :func:`bp_multiloss`), polar BP (:func:`polar_bp_decode`), linear
+  codes (:func:`linear_encode`, :func:`osd_decode`);
 * :func:`run_coded` - the batched coded-link simulator (same result as NumPy's for the same
   ``rng``, or fully on the device with ``fading=``), and :class:`CodedLink`, the chain as a
   trainable module;
@@ -33,6 +38,10 @@ from .channel import (TDLChannel, apply_channel_freq, apply_channel_time, awgn, 
                       frequency_channel, rayleigh, snr_to_n0, time_taps)
 from .crc import crc_attach, crc_check, crc_length, crc_parity, descramble, gold_sequence, scramble
 from .estimation import LSEstimator, PilotPattern, interpolate, ls_estimate
+from .bp import BPDecoder, BPResult, PolarBPDecoder, bp_decode, bp_multiloss, polar_bp_decode
+from .conv import (BCJRDecoder, ConvCode, TurboCode, TurboDecoder, bcjr_decode, conv_code, conv_encode, lte_conv_code,
+                   turbo_code, turbo_decode, turbo_encode, viterbi_decode)
+from .linear import LinearCode, bch_code, golay_code, hamming_code, linear_code, linear_encode, ml_decode, osd_decode, rm_code
 from .ldpc import (LDPCDecoder, LDPCEncoder, LDPCResult, ldpc_decode, ldpc_encode, ldpc_observable,
                    ldpc_rate_match, ldpc_rate_recover, ldpc_segmentation, syndrome)
 from .mapping import Demapper, Mapper, constellation, demodulate, hard_decision, modulate, random_bits
