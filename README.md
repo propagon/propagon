@@ -444,7 +444,7 @@ table) are listed in the changelog. Names starting with an underscore are intern
 
 ## Contributing and questions
 
-Questions go in [issues with the question label](https://github.com/propagon/propagon/issues?q=label%3Aquestion); open one with the [question template](https://github.com/propagon/propagon/issues/new?template=question.yml). How to set up a development copy, run the tests and open a pull request is in [CONTRIBUTING.md](CONTRIBUTING.md). The scenario and antenna library is at <https://propagon.github.io/docs/library/>.
+Questions and ideas go in [Discussions](https://github.com/propagon/propagon/discussions); bugs go in [issues](https://github.com/propagon/propagon/issues/new?template=bug.yml). How to set up a development copy, run the tests and open a pull request is in [CONTRIBUTING.md](CONTRIBUTING.md). The scenario and antenna library is at <https://propagon.github.io/docs/library/>.
 
 ## License
 

@@ -5,10 +5,9 @@ patterns, new scenarios and code are all welcome.
 
 ## Ask a question or report a bug
 
-- **Questions and ideas:** open an issue with the
+- **Questions and ideas:** post in [Discussions](https://github.com/propagon/propagon/discussions) (Q&A for questions,
+  Ideas for feature requests). Search there first; you can also open an issue with the
   [question template](https://github.com/propagon/propagon/issues/new?template=question.yml).
-  Past questions are under the
-  [question label](https://github.com/propagon/propagon/issues?q=label%3Aquestion).
 - **Bugs:** use the [bug template](https://github.com/propagon/propagon/issues/new?template=bug.yml).
   Include the Propagon version (`python -c "import propagon; print(propagon.__version__)"`),
   your Python version and operating system, and the shortest script that shows the problem.
