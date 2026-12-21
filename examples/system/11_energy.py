@@ -34,6 +34,7 @@ import numpy as np                                             # noqa: E402
 
 from propagon.system import energy as E                        # noqa: E402
 
+# Settings: --quick runs a shorter version
 quick = "--quick" in sys.argv
 jobs = int(sys.argv[sys.argv.index("--jobs") + 1]) if "--jobs" in sys.argv else 4
 SLOTS = 800 if quick else 4000                                 # 0.4 s / 2 s of 0.5 ms slots

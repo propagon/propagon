@@ -4,6 +4,7 @@ import numpy as np
 import propagon as pg
 from propagon.xlmimo import array_power_profile
 
+# 1. A 512-element array at 28 GHz: near field, visibility regions and the power across the array
 fc = 28e9
 arr = pg.AntennaArray(1, 512, "V", "omni", fc=fc)
 print(f"Rayleigh distance {pg.rayleigh_distance(arr):.0f} m")

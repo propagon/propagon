@@ -28,10 +28,12 @@ import numpy as np                                             # noqa: E402
 from propagon import AntennaArray                              # noqa: E402
 from propagon.system import DropRule, Network, link_budget, ns3   # noqa: E402
 
+# Settings: where ns-3 is and where to work
 ns3_dir = Path(sys.argv[sys.argv.index("--ns3") + 1]) if "--ns3" in sys.argv else None
 work = Path(sys.argv[sys.argv.index("--work") + 1]) if "--work" in sys.argv else Path("ns3-run")
 out = Path(__file__).resolve().parents[2] / "docs" / "system-ns3.json"
 
+# 1. The network: TR 38.901 urban macro, 7 sites, 21 sectors, 10 users per sector
 rng = np.random.default_rng(1)
 net = Network.hexagonal(500.0, n_rings=1, sectors=3, h_bs=25.0, scenario="UMa", fc=3.5e9, bandwidth=20e6,
                         power_dbm=46.0, antenna=AntennaArray(1, 1, "V", "3gpp", fc=3.5e9), downtilt=12.0,
@@ -47,6 +49,7 @@ if ns3_dir is None:
     print("no --ns3: files written, nothing run")
     sys.exit(0)
 
+# Build the program in ns-3
 ns3.write_program(ns3_dir / "scratch")
 subprocess.run(["./ns3", "build", "scratch/propagon-network"], cwd=ns3_dir, check=True)
 exe = next((ns3_dir / "build" / "scratch").glob("ns3*-propagon-network-*"))
@@ -59,10 +62,12 @@ def run(name):
     return name
 
 
+# Run ns-3
 with ThreadPoolExecutor(2) as ex:
     for name in ex.map(run, RUNS):
         print("ns-3 done:", name, flush=True)
 
+# Compare the SINR of ns-3 and Propagon and write the report
 res = dict(setup=dict(network="TR 38.901 UMa, 7 sites x 3 sectors, ISD 500 m, no wrap-around", fc_hz=3.5e9,
                       bandwidth_hz=20e6, power_dbm=46.0, antenna="one 3GPP element (8 dBi) per sector, 12 deg downtilt",
                       ue="1 isotropic element, outdoor, 1.5 m, 10 per sector", ns3="ns-3.49, 5G-LENA v5.3",

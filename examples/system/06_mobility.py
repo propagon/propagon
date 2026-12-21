@@ -30,6 +30,7 @@ from propagon.system import Network
 from propagon.system.mobility import (Beams, Handover, MobilitySimulation, NetworkPropagation, TapFading,
                                       calibrate_36839)
 
+# Settings: --quick runs a shorter version
 quick = "--quick" in sys.argv
 part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else "all"
 out = Path(__file__).resolve().parents[2] / "docs" / "system-mobility.json"
@@ -40,6 +41,7 @@ else:
     hot = dict(n_ues=40, duration={3: 300.0, 30: 120.0, 60: 120.0, 120: 120.0})
     large = dict(n_ues=60, duration=120.0)
 
+# The report written to docs/system-mobility.json
 report = {"source": "TR 36.839 V11.1.0; RAN2 workbooks R2-116122 (hotspot) and R2-121706 (large area)",
           "settings": {"hotspot": {k: v for k, v in hot.items()}, "large_area": large, "seed": 1}}
 if part == "nr" and out.exists():

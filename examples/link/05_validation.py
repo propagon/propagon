@@ -23,6 +23,7 @@ import numpy as np
 from propagon.link import __version__ as LINK_VERSION
 from propagon.link import conformance as C
 
+# 1. Which TS 38.104 tables to check
 FULL = ("8.2.1.2-1", "8.2.1.2-4", "8.2.1.2-8", "8.2.1.2-15", "8.2.1.2-16", "8.2.1.2-17", "8.2.1.2-18")
 
 

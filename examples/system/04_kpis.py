@@ -14,6 +14,7 @@ from propagon.system import (FTPModel3, Network, XRTraffic, config1_bs_array, kp
                              xr_capacity)
 
 
+# 1. The network: 7 sites with wrap-around, 4 users per cell
 def network(bandwidth=20e6):
     net = Network.hexagonal(isd=500, n_rings=1, wrap_around=True, fc=3.5e9, bandwidth=bandwidth,
                             power_dbm=46.0 + 10 * np.log10(bandwidth / 20e6))
@@ -23,6 +24,7 @@ def network(bandwidth=20e6):
     return net
 
 
+# 2. Full-buffer KPIs over two drops
 net = network()
 fb = kpis(run_drops(net, n_drops=2, per_cell=4, seed=1, n_slots=200))
 print("Full buffer, downlink, proportional fair\n" + fb.table())
@@ -31,6 +33,7 @@ print(f"IMT-2020 Dense Urban requirement (M.2410-0, for its own test setup with 
       f"SE_avg {c['se_avg']['value']} vs {c['se_avg']['requirement']}, "
       f"5 % user SE {c['se_user_p5']['value']} vs {c['se_user_p5']['requirement']} bit/s/Hz\n")
 
+# 3. FTP model 3 at three loads: resource use, user throughput and delays
 print("FTP model 3 (0.5 MB files), 4 users per cell, 0.5 s per load")
 print(" files/s/user  RU     served Mbps/cell  UPT 5 % / 50 % (Mbps)  NCT   HM-NCT  files done/total")
 for rate in (0.5, 1.0, 2.0):
@@ -41,6 +44,7 @@ for rate in (0.5, 1.0, 2.0):
           f"{s['upt_mbps']['p5']:9.2f} / {s['upt_mbps']['p50']:6.2f}       {s['nct']:.3f} {s['hm_nct']:.3f}   "
           f"{s['files']['completed']}/{s['files']['total']}")
 
+# 4. XR capacity on 100 MHz
 wide = network(100e6)
 for app, rate, loads in (("CG", 8, [8, 16, 24]), ("CG", 30, [2, 4, 6])):
     tr = XRTraffic(app, rate)

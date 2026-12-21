@@ -10,6 +10,7 @@ import tempfile
 
 import propagon as pg
 
+# 1. A setup file: the simulation, the devices and the outputs
 out = tempfile.mkdtemp(prefix="propagon-")
 setup = {
     "simulation": {"model": "raytrace", "scenario": "UMi", "fc": 28e9, "bandwidth": 400e6, "seed": 1},
@@ -23,12 +24,14 @@ path = os.path.join(out, "setup.toml")
 pg.save_config(setup, path)
 print(open(path).read())
 
+# 2. Run it (the same as the command line: propagon run setup.toml)
 res = pg.run_config(path)
 for L in res["summary"]["links"]:
     print(f"RX {L['rx']}: {'LOS ' if L['los'] else 'NLOS'} {L['n_paths']:2d} paths, gain {L['gain_db']:7.1f} dB, "
           f"DS {L['delay_spread_ns']:5.1f} ns")
 print(f"{len(res['files'])} files under {os.path.join(out, 'results')}")
 
+# 3. Read the ns-3 Q-D files back, and export a stochastic channel too
 qd = pg.read_ns3_qd(os.path.join(out, "results", "ns3"), "tx0")
 print("ns-3 Q-D:", qd["config"], "nodes", qd["nodes"].tolist(), "links", sorted(qd["links"]))
 
