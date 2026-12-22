@@ -22,6 +22,16 @@
 - `read_paths_csv` turns the path list of any ray tracer into channels.
 - Example 44 replays a drive with a hand-made list of LOS and NLOS stretches.
 
+## 2.18.0 - Neural radio maps (AI part 2)
+- New `propagon.ai.radiomap`: `NeuralRadioMap` predicts the path gain and a no-path flag on a
+  4 m grid from the building map in about 0.1 s, against 3-6 s for the ray tracer it learned
+  from. NumPy inference (`propagon.link.nn` layers), so it runs in the browser.
+- Bundled model `data/neural_radiomap.json` (3.5 GHz, 1.5 m receiver), trained on 1,240
+  ray-traced generated cities. On 10 unseen cities: LOS RMSE 1.1 dB, NLOS RMSE 10.6 dB
+  (median 4.3 dB); 6.9 dB on a Manhattan grid it was not trained on.
+- `random_city`, `map_features`, `radio_map_training_data`, `train_network` (PyTorch on the
+  CPU), `evaluate_radio_map`; `tools/train_radiomap.py` rebuilds the model; example 45.
+
 ## 2.17.0 - Editable builders and spatial consistency at both ends (Phase 3)
 - `pg.Builder`: the parameters of every link in stages (large-scale parameters, clusters,
   scatterer positions, channels). Read, change or reuse a stage before generating the next;

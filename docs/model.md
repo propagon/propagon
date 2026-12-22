@@ -1010,6 +1010,43 @@ data from the release-18 TR 38.901 tables):
 `fit` takes any arrays, so the same model learns from measured statistics conditioned on
 whatever the measurement records.
 
+## Neural radio maps (`propagon.ai.radiomap`, v2.18)
+
+`NeuralRadioMap` predicts the path gain on a 4 m ground grid (receiver at 1.5 m, 3.5 GHz) around
+one transmitter from the building map alone, in about 0.05-0.1 s per 256 x 256 m map in NumPy,
+instead of 3-6 s for the ray tracer it learned from (`RayTracer(max_depth=2, diffraction=True)`).
+
+* Inputs per cell (`FEATURES`): building height, inside a building, map line of sight
+  (`Scene.is_los`), log10 3-D distance, transmitter height, a Gaussian blob at the transmitter,
+  the length of the direct ray inside buildings and the largest knife-edge parameter along it.
+* Network: a fully convolutional dilated residual network (3 x 3 convolutions, dilations
+  1-32, 32 channels, receptive field about 500 m) built from `propagon.link.nn`, so inference
+  needs only NumPy and runs in the browser. Two outputs per cell: the excess loss over free space
+  (`gain = -(FSPL + excess)`) and the probability that a traced path arrives at all.
+* Training (`tools/train_radiomap.py`, `train_network`): PyTorch twin of the network on the CPU,
+  loss = MSE of the excess loss on cells a path reaches + 0.5 x cross-entropy of the path / no-path
+  output, rotation and flip augmentation, one-cycle learning rate. The bundled model saw 1,240
+  generated cities (`random_city`: random rectangular and rotated blocks, 15-45 % built-up,
+  6-45 m tall) with rooftop or street transmitters; 60 passes took 21 minutes on 4 CPU cores.
+
+Accuracy against the ray tracer on 10 generated cities it never saw (`evaluate_radio_map`), on the
+cells the tracer reaches:
+
+| | RMSE | median abs. error |
+|---|---|---|
+| all cells | 9.8 dB | 3.3 dB |
+| line of sight | 1.1 dB | |
+| non line of sight | 10.6 dB | 4.3 dB |
+
+On a 3 x 3 Manhattan grid (`scene.city_grid`, a layout unlike the training cities) the RMSE is
+6.9 dB (LOS 1.0, NLOS 7.9). The no-path output flags 69 % of the cells where the tracer finds no
+path and wrongly flags 3.5 % of the cells it reaches.
+
+Limits: most of the NLOS error is in the labels themselves. With two bounces and one diffraction the
+ray-traced map jumps between neighbouring cells (the RMS difference of NLOS neighbours is 8.9 dB),
+and a network can only learn the local average. A constant per-state guess gives NLOS RMSE
+15.7 dB and a linear fit on the same features 12.8 dB. The model is trained for one carrier,
+grid and receiver height; other settings need retraining.
 
 ## Building loss, probe antenna and channel files (v2.19)
 
