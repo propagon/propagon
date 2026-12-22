@@ -272,9 +272,11 @@ class XApp:
 
     def switch(self, cell: int, on: bool) -> Action:
         """Switch a cell on or off. Before it goes off the base station hands
-        its phones to other cells; when that is not possible it stays on."""
+        its phones to other cells; when that is not possible it stays on.
+        Other xApps may send phones to a cell that you have switched on, but
+        not switch it off again for a while."""
         c = self.cells[cell]
-        return self.ric._act(self, "power", c.node, dict(cell=cell, on=on), {("cell", cell): True}, cell=c.identity,
+        return self.ric._act(self, "power", c.node, dict(cell=cell, on=on), {("cell", cell): not on}, cell=c.identity,
                              on=on)
 
     def set_offset(self, cell: int, neighbour: int, offset: int) -> Action:

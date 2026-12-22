@@ -156,9 +156,10 @@ p.status, p.history                  # ENFORCED or NOT_ENFORCED, and since when
 
 An order that touches the same phone, cell or share as a fresh order of another xApp is refused before it
 leaves the controller, for `hold` seconds (2 s), unless the later xApp has a higher `priority`. The refused
-`Action` says who was first. This is direct conflict mitigation (TS 104 301 Annex A). Conflicts that only
-show in their effect, for example a balancer that fills a cell which an energy saver would like to empty, are
-yours to find; that is a good reason to simulate.
+`Action` says who was first. A cell that one xApp has switched on is there for all of them at once, but it
+cannot be switched off again for that time. This is direct conflict mitigation (TS 104 301 Annex A). Conflicts
+that only show in their effect, for example a balancer that fills a cell which an energy saver would like to
+empty, are yours to find; that is a good reason to simulate.
 
 ## Slices, carriers, sleep and interference
 
