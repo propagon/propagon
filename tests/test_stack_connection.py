@@ -379,8 +379,8 @@ def test_ciphering_algorithm(nea):
 def test_wrong_use():
     with pytest.raises(ValueError, match="frames"):
         drive(RadioTrace(np.zeros((10, 2))), 6.0)
-    with pytest.raises(ValueError, match="same carrier"):
-        DriveTest([NrCell(), NrCell(pci=2, prbs=106)], packets([0.1]), FLOWS, traces=[None])
+    with pytest.raises(ValueError, match="same duplex pattern"):
+        DriveTest([NrCell(), NrCell(pci=2, pattern="DDSU")], packets([0.1]), FLOWS, traces=[None])
     r = ProtocolBench(packets([0.1]), FLOWS, duration=0.3).run()
     with pytest.raises(ValueError, match="connected from the start"):
         r.messages()

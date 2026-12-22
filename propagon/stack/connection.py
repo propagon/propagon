@@ -24,8 +24,8 @@ from .drx import DrxConfig
 from .mac import UeMacConfig
 from .pdcp import Security
 from .rrc import (NrCell, RlfTimers, bearer_config, cell_group, choose, enum_number, measurement_config, read_bearers,
-                  read_cell_group, read_message, read_service_request, rrc_message, service_request, short_mac_i,
-                  signalling_bearer)
+                  read_cell_group, read_measurements, read_message, read_service_request, rrc_message, rsrp_index,
+                  service_request, short_mac_i, signalling_bearer)
 from .security import KeyChain
 from .tables import l3_tables
 
@@ -44,7 +44,11 @@ class ControlConfig:
     in connected mode (:class:`propagon.stack.DrxConfig`); ``mac`` and
     ``rlf``: settings of the phone's MAC and of radio link failure;
     ``offset_db``, ``hysteresis_db``, ``ttt`` and ``filter_k``: event A3,
-    which triggers handovers; ``dedicated``: handovers get a preamble of
+    which triggers handovers; ``a5_dbm``: thresholds (dBm) of event A5, which
+    triggers handovers to another carrier when the serving cell is worse than
+    the first and the other cell better than the second; ``report_period``:
+    phones report all cells that they hear this often (0.12 to 40.96, None:
+    never); ``dedicated``: handovers get a preamble of
     their own; ``t304``: longest time for a handover; ``ciphering`` and
     ``integrity``: protection of the user data (signalling always is
     protected); ``nea``: the ciphering algorithm, 2 (AES) or 0 (none, as in
@@ -70,6 +74,8 @@ class ControlConfig:
     hysteresis_db: float = 0.0
     ttt: float = 0.16
     filter_k: int = 4
+    a5_dbm: tuple = (-112.0, -108.0)
+    report_period: float | None = None
     dedicated: bool = True
     t304: float = 1.0
     ciphering: bool = False
@@ -217,10 +223,11 @@ class PhoneRrc(_End):
         self.nas_count = -1                                           # number of the last NAS message
         self.c_rnti: int | None = None
         self.rlf = RlfTimers()
-        self.events: dict | None = None                               # measurement events to look for
+        self.measurements: dict | None = None                         # what to measure and report
         self.failures: list = []
-        self._since: dict = {}
-        self._reported: set = set()
+        self._since: dict = {}                                        # measurement identity -> {cell: since when}
+        self._reported: dict = {}                                     # measurement identity -> reported cells
+        self._levels: dict = {}
         self._before = None
 
     def _process(self, what: str, action):
@@ -281,7 +288,8 @@ class PhoneRrc(_End):
         self.link.detach()
         self.link.close("UL")
         self.link.sleep(None)
-        self.procedure, self.c_rnti, self.events = None, None, None
+        self.procedure, self.c_rnti, self.measurements = None, None, None
+        self._since, self._reported = {}, {}
         if state == "idle":
             self._clear()
         self._enter(state)
@@ -356,10 +364,11 @@ class PhoneRrc(_End):
         sync = group.get("spCellConfig", {}).get("reconfigurationWithSync")
 
         def done():
+            before = self.measurements
             if "measConfig" in v:
-                self.events = _read_events(v["measConfig"])
+                self._measure_from_now(v["measConfig"])
             if sync is not None:
-                return self._change_cell(v, ext, group, sync, transaction)
+                return self._change_cell(v, ext, group, sync, transaction, before)
             self._apply(v.get("radioBearerConfig", {}), group)
             self.link.stack.resume("UL")
             self._send("rrcReconfigurationComplete", {}, transaction)
@@ -380,7 +389,7 @@ class PhoneRrc(_End):
                 return self._leave("idle")
             self.context = dict(full=s["fullI-RNTI"], short=s["shortI-RNTI"], ncc=s["nextHopChainingCount"],
                                 cycle=enum_number(s["ran-PagingCycle"]), pci=self.cell.pci, rnti=self.c_rnti,
-                                key=self.keys.key("RRC-int"), events=self.events)
+                                key=self.keys.key("RRC-int"), measurements=self.measurements)
             self.link.stack.suspend("UL", self.link.now)
             self._leave("inactive")
 
@@ -404,7 +413,7 @@ class PhoneRrc(_End):
         self.stop("T319")
 
         def done():
-            self.events, self.context, self.procedure = self.context["events"], None, None
+            self.measurements, self.context, self.procedure = self.context["measurements"], None, None
             self._apply(v.get("radioBearerConfig", {}), v.get("masterCellGroup", {}))
             self.link.stack.resume("UL")
             self._enter("connected")
@@ -414,14 +423,15 @@ class PhoneRrc(_End):
         self._process("resume", done)
 
     # -- handover ---------------------------------------------------------------------------
-    def _change_cell(self, v, ext, group, sync, transaction):
-        """Reconfiguration with sync (Clause 5.3.5.5.2)."""
+    def _change_cell(self, v, ext, group, sync, transaction, measurements):
+        """Reconfiguration with sync (Clause 5.3.5.5.2). ``measurements``:
+        what the phone measured until now."""
         target = NrCell.read_common(sync["spCellConfigCommon"], self.cell.fc)
         self.procedure = "handover"
         self.stop("T310")
         self.start("T304", enum_number(sync["t304"]), lambda: self.fail("handoverFailure"))
-        self._before = dict(pci=self.cell.pci, rnti=self.c_rnti, keys=copy.copy(self.keys))
-        self._since, self._reported = {}, set()
+        self._before = dict(pci=self.cell.pci, rnti=self.c_rnti, keys=copy.copy(self.keys), measurements=measurements)
+        self._since, self._reported = {}, {}
         self.link.leaves("handover", target.pci)
         self.link.detach()
         self.c_rnti, self.cell = sync["newUE-Identity"], target
@@ -472,9 +482,11 @@ class PhoneRrc(_End):
             return self._leave("idle")
         if self._before:                                              # back to the configuration of the source cell
             self.keys, old = self._before["keys"], self._before
+            self.measurements = old["measurements"]
         else:
             old = dict(pci=self.cell.pci, rnti=self.c_rnti)
         self._before = None
+        self._since, self._reported = {}, {}
         self.procedure = "reestablishment"
         self.link.leaves("reestablishment", None)
         self.link.detach()
@@ -527,57 +539,83 @@ class PhoneRrc(_End):
 
     _out = _in = 0
 
+    def _measure_from_now(self, config: dict):
+        """MeasConfig: take it over and start the measurement identities in
+        it anew (Clause 5.5.2.3)."""
+        self.measurements = read_measurements(config, self.measurements)
+        for x in config.get("measIdToAddModList", ()):
+            i = x["measId"]
+            self._since.pop(i, None)
+            self._reported.pop(i, None)
+            self.stop(f"report {i}")
+
     def measure(self, levels: dict):
-        """Filtered RSRP (dBm) of the cells by physical identity: look for
-        event A3 (Clause 5.5.4.4) and report it."""
-        e, own = self.events, levels.get(self.cell.pci)
-        if e is None or own is None or self.state != "connected" or self.procedure:
+        """Filtered RSRP (dBm) of the cells by physical identity: send the
+        periodic reports, and look for the events A3 (Clause 5.5.4.4) and A5
+        (Clause 5.5.4.6)."""
+        m, own = self.measurements, levels.get(self.cell.pci)
+        if m is None or own is None or self.state != "connected" or self.procedure:
             return
-        now, news = self.link.now, False
-        for pci, x in levels.items():
-            if pci == self.cell.pci:
+        self._levels, now = levels, self.link.now
+        for i, (o, r) in sorted(m["ids"].items()):
+            offsets, e = m["objects"][o]["offsets"], m["reports"][r]
+            near = {p: levels[p] + offsets.get(p, 0.0) for p in self._neighbours(i)}
+            if e["event"] is None:
+                if i not in self._reported:                           # the first one
+                    self._reported[i] = set()
+                    self._report_again(i)
                 continue
-            if x - e["hysteresis"] > own + e["offset"]:
-                t = self._since.setdefault(pci, now)
-                if pci not in self._reported and now - t >= e["ttt"] - 1e-9:
-                    self._reported.add(pci)
-                    news = True
-            elif x + e["hysteresis"] < own + e["offset"]:
-                self._since.pop(pci, None)
-                self._reported.discard(pci)
-        if news:
-            self._report(levels)
-            self.start("report", e["interval"], lambda: self._report_again())
-        self._levels = levels
+            since, reported = self._since.setdefault(i, {}), self._reported.setdefault(i, set())
+            h, news = e["hysteresis"], False
+            for pci, x in near.items():
+                if e["event"] == "A3":
+                    level = own + offsets.get(self.cell.pci, 0.0) + e["offset"]
+                    begins, ends = x - h > level, x + h < level
+                else:
+                    a, b = e["thresholds"]
+                    begins, ends = own + h < a and x - h > b, own - h > a or x + h < b
+                if begins:
+                    t = since.setdefault(pci, now)
+                    if pci not in reported and now - t >= e["ttt"] - 1e-9:
+                        reported.add(pci)
+                        news = True
+                elif ends:
+                    since.pop(pci, None)
+                    reported.discard(pci)
+            if news:
+                self._report_again(i)
 
-    def _report_again(self):
-        if self._reported and self.state == "connected" and not self.procedure:
-            self._report(self._levels)
-            self.start("report", self.events["interval"], self._report_again)
+    def _neighbours(self, i: int) -> list:
+        """The cells that a measurement identity is about."""
+        f = self.measurements["objects"][self.measurements["ids"][i][0]]["arfcn"]
+        return [p for p in self._levels if p != self.cell.pci and self.link.carrier(p) == f]
 
-    def _report(self, levels: dict):
-        """MeasurementReport with the cells that triggered it, best first."""
+    def _report_again(self, i: int):
+        """Send a report, now and after every interval, as long as there is
+        something to report."""
+        m = self.measurements
+        if m is None or i not in m["ids"] or i not in self._reported or self.state != "connected":
+            return
+        e = m["reports"][m["ids"][i][1]]
+        if not self.procedure:
+            cells = self._neighbours(i) if e["event"] is None else [p for p in self._reported[i] if p in self._levels]
+            if e["event"] is not None and not cells:
+                return
+            self._report(i, cells, e["cells"])
+        elif e["event"] is not None:
+            return
+        self.start(f"report {i}", e["interval"], lambda: self._report_again(i))
+
+    def _report(self, i: int, cells: list, most: int):
+        """MeasurementReport about ``cells``, best first."""
         def result(pci):
             return {"physCellId": pci, "measResult": {"cellResults": {"resultsSSB-Cell": {
-                "rsrp": min(max(math.floor(levels[pci]) + 157, 0), 126)}}}}  # TS 38.133 Table 10.1.6.1-1
+                "rsrp": rsrp_index(self._levels[pci])}}}}
 
-        cells = sorted((p for p in self._reported if p in levels), key=lambda p: -levels[p])[:self.events["cells"]]
-        if cells:
-            self._send("measurementReport", {"measResults": {
-                "measId": self.events["id"],
-                "measResultServingMOList": [{"servCellId": 0, "measResultServingCell": result(self.cell.pci)}],
-                "measResultNeighCells": {"measResultListNR": [result(p) for p in cells]}}})
-
-
-def _read_events(config: dict) -> dict:
-    """Event A3 in a MeasConfig, with values in dB and seconds."""
-    trigger = config["reportConfigToAddModList"][0]["reportConfig"]["reportConfigNR"]["reportType"]["eventTriggered"]
-    a3 = trigger["eventId"]["eventA3"]
-    f = config["quantityConfig"]["quantityConfigNR-List"][0]["quantityConfigCell"]["ssb-FilterConfig"]
-    return dict(id=config["measIdToAddModList"][0]["measId"], offset=a3["a3-Offset"]["rsrp"] / 2,
-                hysteresis=a3["hysteresis"] / 2, ttt=enum_number(a3["timeToTrigger"]),
-                filter_k=int(f["filterCoefficientRSRP"][2:]), interval=enum_number(trigger["reportInterval"]),
-                cells=trigger["maxReportCells"])
+        near = [result(p) for p in sorted(cells, key=lambda p: -self._levels[p])[:most]]
+        self._send("measurementReport", {"measResults": {
+            "measId": i, "measResultServingMOList": [{"servCellId": 0, "measResultServingCell": result(self.cell.pci)}],
+            **({"measResultNeighCells": {"measResultListNR": near}} if near else {})}})
 
 
 # ----------------------------------------------------------------------- the network
@@ -588,7 +626,9 @@ class NetworkRrc(_End):
     ``state`` is ``"idle"`` (no context), ``"connecting"``, ``"connected"``,
     ``"leaving"`` (release sent) or ``"inactive"``; ``cell``: where the phone
     is, as far as the network knows; ``handovers`` lists (time of the
-    command, old cell, new cell, time of the phone's arrival or None)."""
+    command, old cell, new cell, time of the phone's arrival or None);
+    ``heard``: physical cell identity -> (number of the RSRP in the last
+    report about it, time)."""
     side = "DL"
     handlers = {"rrcSetupRequest": "_setup_request", "rrcSetupComplete": "_setup_complete",
                 "securityModeComplete": "_security_complete", "securityModeFailure": "_security_failure",
@@ -604,9 +644,11 @@ class NetworkRrc(_End):
         self.cell: NrCell | None = None
         self.c_rnti: int | None = None
         self.handovers: list = []
+        self.heard: dict = {}
         self._number = 0
         self._before: dict | None = None                              # cell, identity and keys before a move
-        self._target: tuple | None = None                             # cell, identity and key of the next one
+        self._target: tuple | None = None                             # cell, identity, measConfig, key of the next one
+        self._told: dict | None = None                                # the measConfig that the phone has
 
     def _transaction(self) -> int:
         self._number = (self._number + 1) % 4
@@ -619,6 +661,7 @@ class NetworkRrc(_End):
         self.link.leave()
         self.link.detour = False
         self.procedure, self._before, self._target = None, None, None
+        self.heard = {}
         if state == "idle":
             self._clear()
         self._enter(state)
@@ -674,10 +717,34 @@ class NetworkRrc(_End):
             self._set_up(read_bearers(config, group))                 # the values as they travel in the message
             self._send("rrcReconfiguration", {
                 "radioBearerConfig": config, "nonCriticalExtension": {"masterCellGroup": group},
-                "measConfig": measurement_config(self.cell, self.cfg.offset_db, self.cfg.hysteresis_db, self.cfg.ttt,
-                                                 self.cfg.filter_k)}, self._transaction())
+                **self._changed(self.cell)}, self._transaction())
 
+        self._told = None
         self._work(self.cfg.network, configure)
+
+    def _measurements(self, cell: NrCell) -> dict:
+        """What a phone in ``cell`` shall measure and report."""
+        c = self.cfg
+        return measurement_config(cell, c.offset_db, c.hysteresis_db, c.ttt, c.filter_k, self.link.others(cell),
+                                  c.a5_dbm, self.link.offsets(cell), c.report_period)
+
+    def _changed(self, cell: NrCell, tell: bool = True) -> dict:
+        """A measConfig for a phone in ``cell``, unless it has the same
+        already. ``tell``: it gets it now."""
+        new = self._measurements(cell)
+        if new == self._told:
+            return {}
+        if tell:
+            self._told = new
+        return {"measConfig": new}
+
+    def measure_anew(self):
+        """Tell the phone when it has to measure or report something else
+        from now on."""
+        if self.state == "connected" and not self.procedure:
+            new = self._changed(self.cell)
+            if new:
+                self._send("rrcReconfiguration", new, self._transaction())
 
     def _reconfigured(self, v, _):
         """RRCReconfigurationComplete: of the setup, of a handover or after
@@ -692,6 +759,7 @@ class NetworkRrc(_End):
             self.link.settled()
             self.link.after(self.cfg.core, self._path_switched)
         self._ready()
+        self.measure_anew()
 
     def _path_switched(self):
         """The core network sends its data to the new cell and has given it
@@ -792,18 +860,32 @@ class NetworkRrc(_End):
         self.link.stack.resume("DL")
         self.link.after(self.cfg.core, self._path_switched)
         self._ready()
+        self.measure_anew()
 
     # -- handover -----------------------------------------------------------------------------
     def _report(self, v, _):
-        """MeasurementReport: prepare the best cell of the report."""
-        near = v["measResults"].get("measResultNeighCells", {}).get("measResultListNR", [])
-        if self.state != "connected" or self.procedure or not near:
+        """MeasurementReport: keep what it says, and after an event look for
+        the next cell of the phone."""
+        r = v["measResults"]
+        near = r.get("measResultNeighCells", {}).get("measResultListNR", [])
+        for x in near + [s["measResultServingCell"] for s in r["measResultServingMOList"]]:
+            level = x["measResult"]["cellResults"].get("resultsSSB-Cell", {}).get("rsrp")
+            if level is not None:
+                self.heard[x["physCellId"]] = (level, self.link.now)
+        if r["measId"] % 2 == 0 or self.state != "connected" or self.procedure:
             return
-        target = self.link.cell(near[0]["physCellId"])
-        if target is None or target.pci == self.cell.pci:
-            return
+        cells = [c for c in (self.link.cell(x["physCellId"]) for x in near) if c is not None and c.pci != self.cell.pci]
+        if cells:
+            self.link.choose(cells, self.prepare)
+
+    def prepare(self, target: NrCell) -> bool:
+        """Send the phone to another cell: ask that cell for resources first
+        (``preparation``). Returns False when this is not possible now."""
+        if self.state != "connected" or self.procedure or target.pci == self.cell.pci:
+            return False
         self.procedure = "handover"
         self._work(self.cfg.preparation, lambda: self._command(target))
+        return True
 
     def _command(self, target: NrCell):
         """RRCReconfiguration with sync (TS 38.300 Clause 9.2.3.2). The data
@@ -818,21 +900,23 @@ class NetworkRrc(_End):
         group = cell_group(sync=sync)
         group["rlc-BearerToAddModList"] = [{"logicalChannelIdentity": b.lcid, "reestablishRLC": "true"}
                                            for b in self.bearers.values()]
-        self._target = (target, rnti, preamble, ncc)
+        new = self._changed(target, tell=False)
+        self._target = (target, rnti, new.get("measConfig", self._told), ncc)
         self.handovers.append((self.link.now, self.cell.pci, target.pci, None))
         self.link.detour = True                                       # the source cell passes on what arrives
         self.link.stack.pause("DL", keep=(1,))
         self._send("rrcReconfiguration", {
             "radioBearerConfig": _renewal(self.bearers.values()), "nonCriticalExtension": {
                 "masterCellGroup": group,
-                "masterKeyUpdate": {"keySetChangeIndicator": False, "nextHopChainingCount": ncc}}}, self._transaction())
+                "masterKeyUpdate": {"keySetChangeIndicator": False, "nextHopChainingCount": ncc}}, **new},
+            self._transaction())
         self.start("lost", self.cfg.t304 + self.cfg.rlf.t311 + target.timers["t301"], self._lost)
 
     def arrives(self):
         """The phone reached the target cell, which serves it from now on."""
         if self._target is None:
             return
-        target, rnti, _, ncc = self._target
+        target, rnti, self._told, ncc = self._target
         self._before = dict(pci=self.cell.pci, rnti=self.c_rnti, keys=copy.copy(self.keys))
         self._target = None
         self._drop_work()
@@ -886,7 +970,7 @@ class NetworkRrc(_End):
             group = {"cellGroupId": 0, "rlc-BearerToAddModList": [
                 {"logicalChannelIdentity": b.lcid, "reestablishRLC": "true"} for b in others]}
             self._send("rrcReconfiguration", {"radioBearerConfig": _renewal(others), "nonCriticalExtension": {
-                "masterCellGroup": group}}, self._transaction())
+                "masterCellGroup": group}, **self._changed(self.cell)}, self._transaction())
             self.link.after(self.cfg.core, self._path_switched)
 
         self._before = None

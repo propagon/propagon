@@ -101,6 +101,7 @@ class RadioCell:
 
     def __init__(self, driver: "ConnectionDriver", index: int, cell: NrCell):
         self.driver, self.index, self.cell = driver, index, cell
+        self.carrier = cell.arfcn_dl
         self.mib, self.sib1 = cell.mib(), cell.sib1()
         self.heard = NrCell.read(self.sib1, cell.pci, cell.fc)
         self.slot_s = driver.clock.slot_s
@@ -686,6 +687,31 @@ class Link:
         c = self.driver.cell(pci)
         return None if c is None else c.cell
 
+    def carrier(self, pci: int) -> int | None:
+        """NR-ARFCN of a cell."""
+        c = self.driver.cell(pci)
+        return None if c is None else c.carrier
+
+    def others(self, cell: NrCell) -> list:
+        """Cells on other carriers than ``cell``."""
+        f = self.carrier(cell.pci)
+        return [c.cell for c in self.driver.cells if c.carrier != f]
+
+    def offsets(self, cell: NrCell) -> dict:
+        """Cell individual offsets for phones in ``cell``: physical cell
+        identity -> dB, 0 for cells that only have one elsewhere."""
+        table = self.driver.offsets
+        return {**{p: 0 for row in table.values() for p in row}, **table.get(cell.pci, {})}
+
+    def choose(self, cells: list, go):
+        """The network has to choose one of ``cells``, best first, for the
+        phone and to call ``go`` with it. ``driver.adviser`` may do this in
+        its place."""
+        if self.driver.adviser is None:
+            go(cells[0])
+        else:
+            self.driver.adviser(self.u, cells, go)
+
     def reserve(self, target: NrCell, dedicated: bool) -> tuple[int, int | None]:
         """An identity in the target cell and, if there is one left, a
         preamble for this phone alone."""
@@ -859,6 +885,8 @@ class ConnectionDriver(StackDriver):
         self.linked[:] = False
         self.activity = np.zeros((self.n_users, 0), np.uint8)
         self.cells: list[RadioCell] = []
+        self.offsets: dict = {}                                       # serving PCI -> {neighbour PCI: dB}
+        self.adviser = None                                           # who chooses the target cells, see Link.choose
         self.ue_keys: list = []                                       # per number in the capture: [user, KeyChain]
 
     def _make_stack(self, u: int, mac, sdap: bool) -> UserStack:

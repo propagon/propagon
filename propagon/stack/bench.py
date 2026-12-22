@@ -50,11 +50,14 @@ class SlotRadio:
     transport block gets (:meth:`_size`) and whether it is decoded
     (:meth:`_decoded`).
 
-    While it runs, ``shares`` (:class:`SliceShares`) has the resource shares
-    of the slices, ``asleep`` says which cells are switched off, ``turns``
-    counts the slots per direction, and ``used`` and ``avail`` the resource
-    block groups per direction and cell."""
+    ``actions``: (time in s, function) pairs; every function is called at its
+    time with the radio, for example to switch a cell off. While it runs,
+    ``shares`` (:class:`SliceShares`) has the resource shares of the slices,
+    ``asleep`` says which cells are switched off, ``turns`` counts the slots
+    per direction, and ``used`` and ``avail`` the resource block groups per
+    direction and cell."""
     slices: dict | None = None
+    actions: tuple = ()
 
     def _timing(self):
         """Slots, symbols and processing times from ``scs_khz``,
@@ -199,6 +202,8 @@ class SlotRadio:
         self.used = used = {d: np.zeros(n_cells) for d in ("DL", "UL")}
         self.avail = avail = {d: np.zeros(n_cells) for d in ("DL", "UL")}
         buf = drv.attach(self)
+        for when, what in self.actions:
+            drv.at(when, lambda what=what: what(self))
         avg = {d: np.ones(U) for d in buf}
         last = {d: np.full(U, -1) for d in buf}
         waiting: dict = {"DL": [], "UL": []}
@@ -288,6 +293,8 @@ class ProtocolBench(SlotRadio):
     ``"pf"``, ``"rr"``, ``"max-rate"``, ``"qos"`` or a scheduler;
     ``slices``: network slice (:class:`Slice`) -> its share of the resource
     blocks (:class:`RrmPolicyRatio`), for the bearers that name a slice;
+    ``actions``: (time in s, function) pairs, each function is called with
+    the bench at its time, for example to change ``shares`` of the slices;
     ``apps``: applications on the phones (:mod:`propagon.stack.apps`), which
     can replace the traffic; ``internet``: the way to their servers;
     ``stack``: further arguments of :class:`StackDriver`.
@@ -317,6 +324,7 @@ class ProtocolBench(SlotRadio):
     cell: NrCell | None = None
     apps: list = field(default_factory=list)
     internet: Internet | None = None
+    actions: list = field(default_factory=list)
 
     def __post_init__(self):
         self._timing()

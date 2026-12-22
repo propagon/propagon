@@ -140,22 +140,18 @@ def test_one_phone_in_two_slices():
 
 
 def test_change_while_running():
-    """A controller gives slice A 10 % at first and 60 % from 0.5 s on."""
-    T = 1.0
-    tr = Packets.concat([cbr("a", [0], 400, T), cbr("b", [1], 400, T)])
-    bench = ProtocolBench(tr, {"a": (9, A), "b": (9, B)}, 2, T, bler=0.0, slices={A: R(10, 10)})
-    loop, seen = bench._loop, {}
+    """Slice A gets 10 % at first and 60 % from 0.5 s on."""
+    T, seen = 1.0, {}
 
-    def run(drv, *a):
-        def change():
-            seen.update({k: v for k, v in bench.shares.used.items()})
-            bench.shares.set(A, R(60, 60))
-        drv.at(0.5, change)
-        return loop(drv, *a)
-    bench._loop = run
+    def change(bench):
+        seen.update(bench.shares.used)
+        bench.shares.set(A, R(60, 60))
+
+    tr = Packets.concat([cbr("a", [0], 400, T), cbr("b", [1], 400, T)])
+    bench = ProtocolBench(tr, {"a": (9, A), "b": (9, B)}, 2, T, bler=0.0, slices={A: R(10, 10)},
+                          actions=[(0.5, change)])
     bench.run()
-    s = bench.shares
-    first, total = seen[0, "DL", A], s.used[0, "DL", A]
+    first, total = seen[0, "DL", A], bench.shares.used[0, "DL", A]
     half = 17 * 800                                                                   # groups in 0.5 s
     assert first / half == pytest.approx(0.1, abs=0.002)
     assert (total - first) / half == pytest.approx(0.6, abs=0.002)
