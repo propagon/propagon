@@ -85,13 +85,15 @@ def _arrays(tx_array, rx_array):
     return tx_array or AntennaArray(4, 4, "X", "3gpp"), rx_array or AntennaArray(1, 1, "VH", "omni")
 
 
-def _drop(scenario, h_bs, r, h_ut, kw=None):
-    """Users around one base station whose panel looks at the user's sector."""
+def _drop(scenario, h_bs, r, h_ut, kw=None, device=False):
+    """Users around one base station whose panel looks at the user's sector
+    (``device``: around another terminal with one antenna)."""
     def make(entry, n, fc, seed, bandwidth, subcarriers, tx_array, rx_array):
+        from ..antenna import AntennaArray
         from ..layout import Receiver, Transmitter
         from ..simulation import Simulation
         rng = np.random.default_rng(seed)
-        ta, ra = _arrays(tx_array, rx_array)
+        ta, ra = _arrays(tx_array or (AntennaArray(1, 1, "VH", "omni") if device else None), rx_array)
         rx = _ring(rng, n, *r, h_ut)
         sc = scenario() if callable(scenario) else scenario
         sim = Simulation(sc, fc=fc, seed=seed, **(kw or {}))
@@ -320,7 +322,7 @@ def scenario_catalog() -> list:
     from ..scenarios import SCENARIOS
     from ..scenarios.generic import list_families
     from ..scenarios.tr36777 import AERIAL
-    out = []
+    out, named = [], set()
 
     def add(id, title, source, kind, fc, make, mod=CHANNELS):
         out.append(CatalogEntry(id, title, source, kind, fc, mod, make))
@@ -368,18 +370,40 @@ def scenario_catalog() -> list:
     for name, t in PRESETS.items():
         add(f"vision/{name}", t, "Propagon ray tracer with traffic, camera and LiDAR", "ray-traced", 28e9, _multimodal(name),
             IMAGES if name != "drone" else tuple(m for m in IMAGES if m != "lidar"))
+    winner, imt, magic = "WINNER II D1.1.2", "Report ITU-R M.2135-1", "mmMAGIC D2.2"
+    macro, micro, room = (35, 500), (10, 200), (3, 40)
+    for name, title, source, h, r, fc in (
+            ("WINNER-A1", "Indoor office", winner, 2.0, room, 3.5e9), ("WINNER-B1", "Urban microcell, street grid", winner, 10.0, micro, 3.5e9),
+            ("WINNER-B3", "Large indoor hall", winner, 6.0, (5, 60), 3.5e9), ("WINNER-B4", "Urban microcell to indoor", winner, 10.0, micro, 3.5e9),
+            ("WINNER-C1", "Suburban macrocell", winner, 25.0, macro, 3.5e9), ("WINNER-C2", "Urban macrocell", winner, 25.0, macro, 3.5e9),
+            ("WINNER-C4", "Urban macrocell to indoor", winner, 25.0, macro, 3.5e9), ("WINNER-D1", "Rural macrocell", winner, 32.0, (35, 1500), 3.5e9),
+            ("M.2135-InH", "Indoor hotspot", imt, 6.0, room, 3.4e9), ("M.2135-UMi", "Urban micro", imt, 10.0, micro, 2.5e9),
+            ("M.2135-UMa", "Urban macro", imt, 25.0, macro, 2e9), ("M.2135-SMa", "Suburban macro", imt, 35.0, macro, 2e9),
+            ("M.2135-RMa", "Rural macro", imt, 35.0, (35, 1500), 0.8e9),
+            ("mmMAGIC-UMi", "Street canyon and open square", magic, 10.0, micro, 28e9), ("mmMAGIC-Indoor", "Office and airport", magic, 3.0, room, 28e9),
+            ("Dresden-UMa", "Urban macro measured in Dresden", "Jaeckel, Ph.D. thesis, 2017", 45.0, macro, 2.53e9),
+            ("Berlin-UMa", "Urban macro measured in Berlin", "Jaeckel, Ph.D. thesis, 2017", 65.0, macro, 2.68e9),
+            ("D2D-Urban", "Two devices in the street", "3GPP TR 36.843", 1.5, (5, 150), 2e9)):
+        if name in SCENARIOS:
+            add(name.replace("-", "/", 1), title, source, "measurement-based" if "measured" in title else "stochastic", fc,
+                _drop(name, h, r, 1.5, device=name == "D2D-Urban"))
+            named.add(name)
     # everything else the installed version knows
-    known = {e.id.split("/", 1)[1] for e in out} | {"InF", "InH", "InH-Office", "UMi-StreetCanyon"}
+    known = {e.id.split("/", 1)[1] for e in out} | named | {"InF", "InH", "InH-Office", "UMi-StreetCanyon"}
     for name, x in SCENARIOS.items():
         if name not in known and not name.startswith("NTN-"):
-            sc = x if not isinstance(x, type) else None
-            add(f"more/{name}", name, getattr(sc or x, "source", "") or "see propagon.get_scenario", "stochastic", 3.5e9, _drop(name, 25.0, (35, 300), 1.5))
+            indoor, h = getattr(x, "indoor", False), getattr(x, "h_bs_default", 25.0)
+            add(f"more/{name}", name, getattr(x, "source", "") or "see propagon.get_scenario", "stochastic", 3.5e9,
+                _drop(name, h, room if indoor else macro, 1.5))
     for name in list_families():
         if not name.startswith("3GPP_38.901") and name not in SCENARIOS:
             hall = "Industrial" in name
-            sat = "NTN" in name
-            add(f"tables/{name}", name.replace("_", " "), "bundled parameter table", "measurement-based", 2e9 if sat else 5.4e9,
-                _satellite(name, 600e3, 50.0) if sat else _drop(name, 4.0 if hall else 25.0, (5, 60) if hall else (35, 300), 2.0 if hall else 1.5))
+            if name.startswith("Jaeckel2020_NTN_"):
+                env = {"DenseUrban": "dense urban"}.get(name.split("_")[-1], name.split("_")[-1].lower())
+                add(f"tables/{name}", f"LEO satellite to {env} users", "arXiv:2010.01002", "stochastic", 2e9, _satellite(name, 600e3, 50.0))
+            else:
+                add(f"tables/{name}", name.replace("_", " "), "bundled parameter table", "measurement-based", 5.4e9,
+                    _drop(name, 4.0 if hall else 25.0, (5, 60) if hall else (35, 300), 2.0 if hall else 1.5))
     return out
 
 

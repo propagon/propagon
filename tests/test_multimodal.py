@@ -392,7 +392,8 @@ def test_catalog_covers_every_scenario():
     tails = {i.split("/", 1)[1] for i in ids}
     for name in pg.SCENARIOS:
         alias = {"InF": "InF-SL", "InH": "InH-Office-Mixed", "InH-Office": "InH-Office-Mixed", "UMi-StreetCanyon": "UMi"}.get(name, name)
-        assert alias.removeprefix("NTN-") in tails, name
+        assert alias.removeprefix("NTN-") in tails or name.replace("-", "/", 1) in ids, name
+    assert not [i for i in ids if i.startswith("more/")], "give the new scenario a title, a source and a layout in the catalog"
     assert mm.catalog_table().count("\n") == len(ids) + 1
     with pytest.raises(KeyError):
         mm.catalog_entry("nope")

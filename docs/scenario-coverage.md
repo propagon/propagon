@@ -1,7 +1,7 @@
 # Scenario coverage
 
 A dataset for every scenario of every channel model in Propagon: `propagon.multimodal.make_dataset(id)`.
-60 scenarios. Written by `python tools/build_coverage.py`; run it after adding a model.
+82 scenarios. Written by `python tools/build_coverage.py`; run it after adding a model.
 
 | Scenario | What | Source | Kind | Carrier | Data |
 |---|---|---|---|---|---|
@@ -64,4 +64,26 @@ A dataset for every scenario of every channel model in Propagon: `propagon.multi
 | `vision/drive` | Car with camera and LiDAR driving past two roadside units | Propagon ray tracer with traffic, camera and LiDAR | ray-traced | 28 GHz | channels, camera, depth, labels, lidar, traffic |
 | `vision/platoon` | Vehicle to vehicle, camera and LiDAR on the car that transmits | Propagon ray tracer with traffic, camera and LiDAR | ray-traced | 28 GHz | channels, camera, depth, labels, lidar, traffic |
 | `vision/drone` | Base station and camera hovering 50 m above a junction | Propagon ray tracer with traffic, camera and LiDAR | ray-traced | 28 GHz | channels, camera, depth, labels, traffic |
+| `WINNER/A1` | Indoor office | WINNER II D1.1.2 | stochastic | 3.5 GHz | channels |
+| `WINNER/B1` | Urban microcell, street grid | WINNER II D1.1.2 | stochastic | 3.5 GHz | channels |
+| `WINNER/B3` | Large indoor hall | WINNER II D1.1.2 | stochastic | 3.5 GHz | channels |
+| `WINNER/B4` | Urban microcell to indoor | WINNER II D1.1.2 | stochastic | 3.5 GHz | channels |
+| `WINNER/C1` | Suburban macrocell | WINNER II D1.1.2 | stochastic | 3.5 GHz | channels |
+| `WINNER/C2` | Urban macrocell | WINNER II D1.1.2 | stochastic | 3.5 GHz | channels |
+| `WINNER/C4` | Urban macrocell to indoor | WINNER II D1.1.2 | stochastic | 3.5 GHz | channels |
+| `WINNER/D1` | Rural macrocell | WINNER II D1.1.2 | stochastic | 3.5 GHz | channels |
+| `M.2135/InH` | Indoor hotspot | Report ITU-R M.2135-1 | stochastic | 3.4 GHz | channels |
+| `M.2135/UMi` | Urban micro | Report ITU-R M.2135-1 | stochastic | 2.5 GHz | channels |
+| `M.2135/UMa` | Urban macro | Report ITU-R M.2135-1 | stochastic | 2 GHz | channels |
+| `M.2135/SMa` | Suburban macro | Report ITU-R M.2135-1 | stochastic | 2 GHz | channels |
+| `M.2135/RMa` | Rural macro | Report ITU-R M.2135-1 | stochastic | 0.8 GHz | channels |
+| `mmMAGIC/UMi` | Street canyon and open square | mmMAGIC D2.2 | stochastic | 28 GHz | channels |
+| `mmMAGIC/Indoor` | Office and airport | mmMAGIC D2.2 | stochastic | 28 GHz | channels |
+| `Dresden/UMa` | Urban macro measured in Dresden | Jaeckel, Ph.D. thesis, 2017 | measurement-based | 2.53 GHz | channels |
+| `Berlin/UMa` | Urban macro measured in Berlin | Jaeckel, Ph.D. thesis, 2017 | measurement-based | 2.68 GHz | channels |
+| `D2D/Urban` | Two devices in the street | 3GPP TR 36.843 | stochastic | 2 GHz | channels |
 | `tables/Jaeckel2019_Industrial` | Jaeckel2019 Industrial | bundled parameter table | measurement-based | 5.4 GHz | channels |
+| `tables/Jaeckel2020_NTN_DenseUrban` | LEO satellite to dense urban users | arXiv:2010.01002 | stochastic | 2 GHz | channels |
+| `tables/Jaeckel2020_NTN_Rural` | LEO satellite to rural users | arXiv:2010.01002 | stochastic | 2 GHz | channels |
+| `tables/Jaeckel2020_NTN_Suburban` | LEO satellite to suburban users | arXiv:2010.01002 | stochastic | 2 GHz | channels |
+| `tables/Jaeckel2020_NTN_Urban` | LEO satellite to urban users | arXiv:2010.01002 | stochastic | 2 GHz | channels |

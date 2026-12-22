@@ -20,9 +20,46 @@
   Doppler from any transmitter to any road user, what blocks each link, beam labels
   (`beam_powers`) and a PyTorch dataset. `city_sequence` does it in any scenario file or library city.
 - `scenario_catalog` and `make_dataset`: one dataset for every scenario of every channel model;
-  new scenario families join the catalog by themselves. `docs/scenario-coverage.md` lists them.
+  new scenario families join the catalog by themselves (82 scenarios now). `docs/scenario-coverage.md` lists them.
 - `pg.render` takes `object_colors` and `ground_colors`.
-- Example `examples/42_multimodal.py`.
+- Example `examples/43_multimodal.py`.
+
+## 2.16.0 - The last scenario families (Phase 3)
+- WINNER II (D1.1.2 V1.2): `WINNER-A1`, `B1`, `B3`, `B4`, `C1`, `C2`, `C4`, `D1` with their
+  own path loss (street grid, walls and floors, outdoor to indoor), LOS probability and
+  Tables 4-5/4-6; the generic path-loss models `winner_pathloss`, `winner_los` and
+  `winner_nlos` for parameter tables.
+- ITU-R M.2135-1 (IMT-Advanced): `M.2135-InH`, `UMi` (hexagonal or Manhattan, O2I), `UMa`,
+  `SMa`, `RMa`.
+- mmMAGIC D2.2 (final model, 2-100 GHz): `mmMAGIC-UMi` and `mmMAGIC-Indoor`, its building
+  penetration loss, and `subpath_method="mmmagic"` for every scenario. Paths are generated so
+  that the delay and angular spreads of each link equal the drawn values where the path
+  powers allow it.
+- Measured cities (Jaeckel, Ph.D. thesis, 2017): `Dresden-UMa` (2.53 GHz) and `Berlin-UMa`
+  (2.68 GHz), with the weak direct path that NLOS links keep in the measurements.
+- Device-to-device (3GPP TR 36.843): `D2D-Urban`, outdoor and outdoor to indoor.
+- Satellites: `Jaeckel2020_NTN_DenseUrban`, `Urban`, `Suburban`, `Rural` (arXiv:2010.01002)
+  and `LandMobileSatellite`, the two-state fading model of ITU-R P.681-11 (54 tables, 1.5-5
+  and 10-20 GHz) as a series, a `Channel` or a predicted distribution.
+- Scenario hooks: `pathloss_xy` (laws that need both street legs), `always_o2i`; the
+  scenario's `o2i_loss_db` now also receives `los` and `elevation_deg`.
+- Checked: table values against the reports, the WINNER II Table 4-8 output spreads, P.681
+  series against its predicted distribution, delay and angular spreads against the tables.
+- Not included: MIMOSA (its report is not public; ITU-R P.681 covers land-mobile satellite),
+  the Berlin UMi campus and square tables and the 5G-ALLSTAR D3.1 set.
+
+## 2.14.0 - Scenario library, part 1: 100 cities (Phase 2)
+- Propagon Atlas 1: 100 real cities on six continents, each ray traced by Propagon at 3.5, 7,
+  15, 28, 60 and 140 GHz with reflection (up to two bounces), diffraction and diffuse
+  scattering: three rooftop base stations, a user grid at 1.5 m (5 m spacing over a 400 m
+  square), base station to user and base station to base station links, polarimetric paths.
+  4.8 GB in 100 `.pgs` files, published as GitHub release `atlas-1` and on Zenodo
+  (DOI 10.5281/zenodo.25509358), with the setup that made each file.
+- The library index ships with the package (`propagon/atlas/data/library_atlas-1.json`):
+  `atlas.search(...)` works offline, and `atlas.load("chicago-loop")` downloads once, checks
+  the SHA-256 and opens the scenario from the cache.
+- Data: buildings by Overture Maps Foundation and OpenStreetMap contributors (ODbL 1.0, the
+  scenario files are shared under the same licence); terrain Copernicus DEM GLO-30.
 
 ## 2.13.1 - The last Sionna RT gaps
 - Perfect absorber: new material `"absorber"` (`Material.absorber=True`). Every path that
