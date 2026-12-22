@@ -145,6 +145,13 @@ def test_unknown_elements_survive():
     assert old.encode("Move", dict(elements=got)) == data
 
 
+def test_elements_that_have_to_be_there():
+    lax, _ = codecs(ELEMENTS.replace("Speed PRESENCE mandatory", "Speed PRESENCE optional"))
+    data = lax.encode("Move", dict(elements=dict(name=["car"])))
+    with pytest.raises(ValueError, match="speed"):
+        codecs(ELEMENTS)[0].decode("Move", data)
+
+
 def test_compiler_names_what_is_missing():
     with pytest.raises(ValueError, match="Wheel"):
         compile_asn1("Car ::= SEQUENCE { wheels SEQUENCE OF Wheel }")
@@ -165,6 +172,8 @@ def test_e2ap_message():
         e2ap_encode("RICsubscriptionDeleteRequest", {"RICrequestID": dict(ricRequestorID=1, ricInstanceID=0)})
     with pytest.raises(ValueError, match="no message"):
         e2ap_encode("RICsubscribe", {})
+    with pytest.raises(ValueError, match="kind"):
+        e2ap_decode(b"\x80\0\1\0")                                  # of a later version
 
 
 def test_e2ap_tables_are_complete():

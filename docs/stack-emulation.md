@@ -114,6 +114,10 @@ The messages are those of [the simulated controller](stack-oran.md), E2AP v04.00
 `transport="sctp"` they travel as TS 104 038 wants it, each in one SCTP message with the payload protocol identifier 70.
 Over `"tcp"`, for systems without SCTP, each one has its length in four bytes in front; that is Propagon's own format.
 
+Neither end stops when the other one sends something that makes no sense: it answers with an Error Indication, and
+`RicServer.strange` counts those messages. A base station that sets up again replaces its old connection, and one that
+lacks a function which an xApp asks for refuses the subscription.
+
 ## Your own loop
 
 `Outside` is the simulation without a clock. Another program decides how far it runs and hands over packets at
