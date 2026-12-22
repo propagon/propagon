@@ -16,7 +16,7 @@ Module 4 (v2.18): neural radio maps, a convolutional network that predicts the
 path gain on a ground grid from a building map in a fraction of a second,
 trained on the ray tracer. See :mod:`propagon.ai.radiomap`.
 
-Module 6 (v2.24): learned calibration, model parameters and wall materials fitted to
+Module 6 (v2.23): learned calibration, model parameters and wall materials fitted to
 measurements by gradient descent or Hamiltonian Monte Carlo, with their
 uncertainty. See :mod:`propagon.ai.calibration` and :mod:`propagon.ai.bayes`.
 """

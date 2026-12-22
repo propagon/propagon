@@ -1132,7 +1132,7 @@ The small-scale paths of two users are independent even when they stand close to
 archive, does not hold this report. The map-based part of METIS has a counterpart here in the ray tracer and the map-based
 hybrid model of TR 38.901 Clause 8 (`propagon.hybrid`).
 
-## Learned calibration (`propagon.ai.calibration`, `propagon.ai.bayes`, v2.24)
+## Learned calibration (`propagon.ai.calibration`, `propagon.ai.bayes`, v2.23)
 
 A fit returns samples of the posterior `p(parameters | measurements)`, proportional to the
 likelihood times the prior.

@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.24.0 - Learned calibration (AI part 2)
+## 2.23.0 - Learned calibration (AI part 2)
 - New `propagon.ai.calibration`: model parameters fitted to measurements with their uncertainty.
   `infer_materials` (permittivity, conductivity, thickness, roughness and scattering of a
   ray-traced scene, from path gains or single multipath powers), `infer_reflections` (from
@@ -19,6 +19,7 @@
 - `tools/check_calibration.py` (simulated fits with known answers, an independent sampler, both
   real datasets; results in `docs/learned-calibration.json`), `tools/extract_hall_reflections.py`,
   example 46.
+
 ## 2.21.0 - Every other channel model (Phase 3)
 - **IMT-2020** (`M.2412-InH_A` ... `M.2412-RMa_B`): channel models A and B of Report ITU-R M.2412 with their
   own tables, for the four test environments.
