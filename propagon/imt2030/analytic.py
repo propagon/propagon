@@ -73,10 +73,13 @@ def inspection(c: Candidate) -> dict:
 
 def user_data_rate(c: Candidate, p5_se: float) -> dict:
     """5th percentile downlink user data rate = bandwidth x 5th percentile
-    spectral efficiency (clause 7.2.3)."""
-    w = c.bandwidth_hz
+    spectral efficiency (clause 7.2.3). The spectral efficiency refers to the
+    downlink part of a TDD frame; ``tdd_mbps`` in the inputs is the rate over
+    all slots."""
+    w, f = c.bandwidth_hz, c.frame.upper()
+    share = (f.count("D") + f.count("S") * c.special[0] / 14) / len(f)
     return {"user_data_rate/DU-IC/DL": _item(p5_se * w / 1e6, "Bandwidth times 5th percentile spectral efficiency",
-                                             p5_se=p5_se, bandwidth_mhz=w / 1e6)}
+                                             p5_se=p5_se, bandwidth_mhz=w / 1e6, tdd_mbps=p5_se * w * share / 1e6)}
 
 
 def area_traffic_capacity(c: Candidate, average_se: float, trxp: int = 12, area_m2: float = 120.0 * 50.0) -> dict:

@@ -36,7 +36,7 @@ from .candidate import Candidate, nr_reference
 from .spec import configuration
 from .uplink import UplinkMIMO
 
-__all__ = ["ANTENNAS", "case", "interval", "spectral_efficiency", "uplink_sinr", "mobility", "reliability",
+__all__ = ["ANTENNAS", "case", "interval", "spectral_efficiency", "uplink_user_rate", "uplink_sinr", "mobility", "reliability",
            "connection_density", "composite", "energy_loaded", "positioning", "sensing_uma"]
 
 #: Reference antennas per test configuration: base station ``bs`` (M, N, P)
@@ -188,15 +188,13 @@ def spectral_efficiency(environment: str = "DU-IC", config: str = "A", direction
     if direction == "DL":
         from ..system.imt2020_se import evaluate_se
         s = dict(bandwidth=20e6, n_prb=51, scs=30e3, frame=cand.frame, special=cand.special,
-                 calibration=_BASE[environment], power_dbm=c["power_dbm"], bs=c["bs"], spacing=c["spacing"],
+                 calibration="Rural-C" if c["name"] == "RU-IC/D" else _BASE[environment], power_dbm=c["power_dbm"], bs=c["bs"], spacing=c["spacing"],
                  txru=c["txru"], tilt=c["tilt"], ue=c["ue"], speed_kmh=c["drop"]["speed_kmh"], name=c["name"],
                  fc=c["fc"], h_bs=c["h_bs"], bs_nf=c["bs_nf"], ue_nf=c["ue_nf"],
                  max_layers=min(16, 2 * math.prod(c["txru"])), su_max_rank=min(4, math.prod(c["ue"])),
                  drop={k: v for k, v in c["drop"].items() if k != "speed_kmh"})
         if environment != "InH-IC":
             s["isd"] = c["isd"]
-        if environment == "RU-IC" and config == "D":
-            s["scenario"] = c["scenario"]
         r = evaluate_se(s, drops=drops, n_slots=slots or 300, seed=seed, ues_per_trxp=ues_per_trxp, release=19, **kw)
         per_drop, user = r.cell_se, r.user_se
         cells = None
@@ -228,6 +226,36 @@ def spectral_efficiency(environment: str = "DU-IC", config: str = "A", direction
                                                  interval=interval(over), samples=np.asarray(over).tolist()),
             f"p5_se/{env}/{direction}": dict(value=_p5(user), how=how, inputs=inputs, interval=interval(user, _p5),
                                             samples=np.sort(user).tolist())}
+
+
+def uplink_user_rate(config: str = "A", candidate: Candidate | None = None, bandwidth_hz: float | None = None,
+                     drops: int = 1, seed: int = 0, slots: int = 40, **kw) -> dict:
+    """5th percentile uplink user data rate (clause 7.1.10): the dense urban
+    simulation of :func:`spectral_efficiency` over a wider carrier
+    (``bandwidth_hz``, default the candidate's first carrier), with the
+    phone's power spread over what it is granted. The rate counts all the
+    time, the downlink slots of the frame included."""
+    from ..system.imt2030 import peak_rate
+    cand = candidate or nr_reference()
+    c = case("DU-IC", config, cand)
+    x = cand.carriers[0]
+    bw = float(bandwidth_hz or x["bandwidth_hz"])
+    n_prb = peak_rate(1, 2, bw, x["scs_hz"], "UL", x["fr"])["n_prb"]
+    frame = cand.frame.upper()
+    mu = dict(max_layers=min(12, 2 * math.prod(c["txru"])), snapshots=2, slots=max(1, slots // 2), warmup=30,
+              n_prb=int(n_prb), scs=float(x["scs_hz"]), prb_per_rbg=max(4, int(round(n_prb / 17))))
+    mu.update(kw)
+    rate = []
+    for j, lb in enumerate(_drops(c, drops, 10, seed)):
+        u = _uplink(c, lb, seed + 1000 + j, **mu)
+        re_per_s = n_prb * (168 - u.dmrs_re_per_prb) * (1 - MARGIN) * x["scs_hz"] / 15e3 * 1e3
+        rate.append(u.user_bits * re_per_s * frame.count("U") / len(frame) / 1e6)
+    rate = np.concatenate(rate)
+    return {"user_data_rate/DU-IC/UL": dict(
+        value=_p5(rate), how="System simulation, uplink multi-user MIMO, over all slots of the frame",
+        inputs=dict(configuration=c["name"], bandwidth_mhz=bw / 1e6, frame=frame, uplink_share=frame.count("U") / len(frame),
+                    median_mbps=float(np.median(rate)), users=int(rate.size), drops=int(drops), seed=int(seed)),
+        interval=interval(rate, _p5), samples=np.sort(rate).tolist())}
 
 
 # --------------------------------------------------------------------------- #
@@ -537,41 +565,50 @@ def video_traffic(n_users: int, duration_s: float, rates_mbps=(30.0, 10.0), fps:
     return Packets.concat(parts)
 
 
-def composite(config: str = "A", candidate: Candidate | None = None, users=(6,), frame: str = "DDDSU",
+def composite(config: str = "A", candidate: Candidate | None = None, users=(6, 4, 2), frame: str = "DDDSU",
               special=(10, 2, 2), duration_s: float = 1.0, warmup_s: float = 0.1, latency_ms=(10.0, 30.0), seed: int = 0) -> dict:
     """Composite requirement (clause 7.1.9, non-full buffer method): 30 Mbit/s
     down and 10 Mbit/s up of 60 frames per second video over 100 MHz TDD. A
     user is satisfied when 99 % of its frames arrive within 10 ms (down) and
     30 ms (up); frames of the first ``warmup_s`` seconds, in which the link
-    adaptation settles, do not count. ``users``: loads per TRxP to simulate;
-    the value is the largest one with at least 90 % satisfied users."""
+    adaptation settles, do not count. ``users``: loads per TRxP, tried from
+    the highest until 90 % of the users are satisfied; that load is the
+    value of the ``users`` item (0 when none is). The success probability and
+    latency items describe the first load tried: what 90 % of its users
+    reach (a frame that never arrives counts until the end of the run)."""
     c = case("DU-IC", config, candidate)
-    curve = {}
-    for n in users:
+    curve, first, n_max = {}, None, 0
+    for n in sorted((int(u) for u in users), reverse=True):
         length = duration_s + warmup_s
         slots = int(round((length + 0.05) / 0.5e-3))
-        res, lb = _traffic_run(c, int(n), lambda u: video_traffic(u, length, seed=seed), frame, special, slots, seed)
-        good = np.ones(len(lb.ues), bool)
-        for r, limit in ((res.dl, latency_ms[0]), (res.ul, latency_ms[1])):
+        res, lb = _traffic_run(c, n, lambda u: video_traffic(u, length, seed=seed), frame, special, slots, seed)
+        n_ue = len(lb.ues)
+        share, lat = np.ones((2, n_ue)), np.zeros((2, n_ue))
+        for d, (r, limit) in enumerate(((res.dl, latency_ms[0]), (res.ul, latency_ms[1]))):
             p = r.packets
-            t_ok = np.isfinite(p["done"]) & (p["done"] - p["t"] <= limit * 1e-3 + 1e-12)
-            late = p["t"] >= warmup_s
-            n_pk = np.bincount(p["ue"][late], minlength=len(good))
-            share = np.bincount(p["ue"][late], weights=t_ok[late], minlength=len(good)) / np.maximum(n_pk, 1)
-            good &= share >= 0.99
-        curve[int(n)] = float(good.mean())
-    ok = [n for n, s in curve.items() if s >= 0.9]
-    n_max = max(ok) if ok else 0
+            keep = p["t"] >= warmup_s
+            done = np.where(np.isfinite(p["done"]), p["done"], slots * 0.5e-3)
+            delay = 1e3 * (done - p["t"])
+            ok = np.isfinite(p["done"]) & (delay <= limit + 1e-9)
+            for u in range(n_ue):
+                k = keep & (p["ue"] == u)
+                if k.any():
+                    share[d, u], lat[d, u] = ok[k].mean(), np.percentile(delay[k], 99)
+        curve[n] = float((share >= 0.99).all(axis=0).mean())
+        if first is None:
+            first = dict(users=n, success=float(np.percentile(share.min(axis=0), 10)),
+                         latency=dict(DL=float(np.percentile(lat[0], 90)), UL=float(np.percentile(lat[1], 90))))
+        if curve[n] >= 0.9:
+            n_max = n
+            break
     how = "Packet simulation of 60 frames per second video in both directions"
-    inputs = dict(configuration=c["name"], satisfied_share=curve, frame=frame, bandwidth_mhz=100.0,
-                  frames_per_user=int(duration_s * 60), seed=int(seed))
+    inputs = dict(configuration=c["name"], satisfied_share={str(k): v for k, v in curve.items()}, frame=frame,
+                  bandwidth_mhz=100.0, frames_per_user=int(duration_s * 60), described_load=first["users"], seed=int(seed))
     k = "composite/DU-IC/"
-    met = n_max > 0
     return {k + "users": dict(value=float(n_max), how=how, inputs=inputs),
-            k + "rate": dict(value=dict(DL=30.0, UL=10.0) if met else dict(DL=0.0, UL=0.0), how=how, inputs=inputs),
-            k + "latency": dict(value=dict(DL=latency_ms[0], UL=latency_ms[1]) if met else
-                                dict(DL=math.inf, UL=math.inf), how=how, inputs=inputs),
-            k + "success": dict(value=0.99 if met else 0.0, how=how, inputs=inputs)}
+            k + "rate": dict(value=dict(DL=30.0, UL=10.0), how=how + "; the rate every user is offered", inputs=inputs),
+            k + "latency": dict(value=first["latency"], how=how, inputs=inputs),
+            k + "success": dict(value=first["success"], how=how, inputs=inputs)}
 
 
 def energy_loaded(config: str = "A", candidate: Candidate | None = None, users: int = 2, n_slots: int = 2000,
