@@ -366,6 +366,17 @@ def test_two_pairs_and_cars():
     assert r.ratio() > 0.95 and len(r.born) > 20
 
 
+def test_the_narrowest_channel():
+    """One sub-channel of 10 resource blocks: with the lowest MCS a block has
+    7 bytes, less than the headers, so the devices begin with a higher one."""
+    pool = ResourcePool(scs_khz=30, subchannels=1, subchannel_prb=10, psfch_period=1)
+    assert pool.block_bytes(0, 1) == 7
+    r, link = pair([Ping(user=0, peer=1, interval=0.02)], 0.3, pool=pool)
+    assert link.state == "connected" and link.setup < 0.03
+    assert link.trace[0][0][3] >= 24 and link.trace[1][0][3] >= 24     # bytes of the first blocks
+    assert np.isfinite(r.apps["ping"].rtt[1:-1]).all()
+
+
 def test_what_is_refused():
     with pytest.raises(ValueError, match="peer must be another device"):
         Sidelink(steady(80), apps=[Ping(user=0)])

@@ -10,8 +10,8 @@ Two base stations at once (4.5):
 - `XnLink`: the link between the base stations, with delay, rate, jitter and loss. What crosses it are GTP-U packets with
   the frames of TS 38.425: flow control, reports of lost packets, and of a radio link that has failed.
 - With `ControlConfig` the network adds, changes and releases the second base station with the messages of TS 38.331.
-  When the second link breaks, the first one carries on.
-- Checks: Wireshark reads 75,389 values of the link and 828 of the messages without a difference
+  When the second link breaks, or lets hardly anything through, the first one carries on.
+- Checks: Wireshark reads 75,329 values of the link and 828 of the messages without a difference
   (`tools/check_xn_wireshark.py`). A simulation of TR 36.842 (Figure 8.1.1.11-3), repeated: large files get 13.3 Mbit/s
   over two links with 10 Mbit/s each, 13.2 there (`tools/check_dual_connectivity.py`).
 

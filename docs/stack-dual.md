@@ -70,8 +70,11 @@ simulation runs: the network at once, the phone with a control element. `net.out
 `XnLink(delay, rate, jitter, loss)` is the wire. The secondary node asks for data before its queue runs dry: for as
 much as its radio takes until the next packets can be there, `hold` seconds more to be safe, and twice as much
 when it ran empty although there was more. When nothing gets through to a phone for `outage` seconds, it says so,
-and the master node sends again on its own radio what is stuck there. These rules are Propagon's own; the reports
-that carry them are those of TS 38.425. `r.xn()` counts what crossed the link.
+and the master node sends again on its own radio what is stuck there. A radio link that is only very weak still gets
+a block through now and then. When a packet waits at the secondary node longer than `limit` (three times what a
+request for data and its answer take, at least 50 ms), it goes over the first radio as well, and nothing new is sent
+to the secondary node until it has caught up. These rules are Propagon's own; the reports that carry them are those
+of TS 38.425. `r.xn()` counts what crossed the link.
 
 ## A second base station that comes and goes
 
@@ -89,7 +92,7 @@ the two radios, and `write_rrc_pcap(path, r.second.driver)` writes the messages 
 
 ## Checks
 
-- **Wireshark.** `tools/check_xn_wireshark.py`: 75,389 values of random frames and of a simulation, and 828 values of
+- **Wireshark.** `tools/check_xn_wireshark.py`: 75,329 values of random frames and of a simulation, and 828 values of
   RRC messages. Wireshark 4.2 and 4.6 read all of them as they were written.
 - **Speeds add up.** Two radios carry the sum of what each of them carries alone, within 3 % in both directions and
   with 0 to 30 ms between the base stations (tests).
@@ -128,7 +131,7 @@ station carries 35 Mbit/s, the second one 70; both take 5 Mbit/s from the phone.
 | both | 0 ms | 99.5 Mbit/s | 9.7 Mbit/s |
 | both | 5 ms | 100.2 Mbit/s | 9.8 Mbit/s |
 | both | 20 ms | 91.0 Mbit/s | 9.8 Mbit/s |
-| both | 60 ms | 46.2 Mbit/s | 8.9 Mbit/s |
+| both | 60 ms | 45.9 Mbit/s | 8.9 Mbit/s |
 | every packet both ways | 5 ms | 67.1 Mbit/s | 4.9 Mbit/s |
 
 The values are averages from 0.5 to 2.5 s. With 60 ms between the base stations TCP is slower to find out how much
@@ -153,10 +156,10 @@ base station loses 10.2 % of the messages and two lose 1.0 %.
 | 4,195 ms | | *the phone has reached cell 22 by random access* | |
 | 7,160 ms | network | `ulInformationTransferMRDC`: cell 22 has become too weak (A2) | 10 |
 | 7,168 ms | phone | `rrcReconfiguration`: go on without a second base station | 16 |
-| 7,187 ms | network | `rrcReconfigurationComplete` | 2 |
+| 7,185 ms | network | `rrcReconfigurationComplete` | 2 |
 
 A download runs at 33 Mbit/s in the wide cell and at 167 Mbit/s next to a small one. Between the small cells it stays
-above what the wide cell gives, and it drops to 18 Mbit/s for 0.2 s when the last one is released.
+above what the wide cell gives, and it drops to 27 Mbit/s for 0.2 s when the last one is released.
 
 **A hand in front of the antenna.** An upload with 28 GHz and the wide cell, Mbit/s in the 1.5 s from the moment
 that the hand comes:
