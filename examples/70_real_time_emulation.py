@@ -11,6 +11,7 @@ out on other systems; part 5 works everywhere.
 """
 import http.server
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -100,7 +101,6 @@ if linux:
 # of their own, as a mobile network does.
 TALK = """
 import socket, struct, time
-import subprocess
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 s.bind(("", 5004))
 data, phone = s.recvfrom(100)
