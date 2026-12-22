@@ -88,7 +88,9 @@ jobs:
             dist/*.dmg
             dist/*-setup.exe
   release:
-    if: github.event_name == 'release'
+    # also when one build is missing (GitHub sometimes has no Mac free): the others are attached,
+    # and "Re-run failed jobs" adds the missing one
+    if: always() && github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v')
     needs: build
     runs-on: ubuntu-latest
     permissions:
