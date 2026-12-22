@@ -40,8 +40,9 @@ _SCS = 30e3
 class Event:
     """Something the twin noticed. ``kind``: ``"silent"``, ``"back"``, ``"power"``,
     ``"azimuth"`` or ``"tilt"``; ``since`` when it began, as far as the
-    measurements tell; ``old`` and ``new`` the value in the twin; ``corrected``
-    whether the twin took the change over."""
+    measurements tell; ``old`` and ``new`` the value in the twin; ``change`` the
+    difference (dB or degrees; an azimuth goes from 170 to -170 by +20);
+    ``corrected`` whether the twin took the change over."""
     time: float
     kind: str
     cell: str
@@ -51,6 +52,7 @@ class Event:
     new: float | None = None
     evidence: float = 0.0
     corrected: bool = True
+    change: float | None = None
 
 
 @dataclass
@@ -172,6 +174,7 @@ class LiveTwin:
         self._recent: dict[str, deque] = {}                 # per cell: paths of the newest measurements
         self._untested: dict[str, int] = {}
         self._missed: dict[str, deque] = {}
+        self._silent: set[str] = set()                      # reported as silent, and not heard since
         self._tracked: dict[str, float] = {}
         self._rate = None
 
@@ -450,8 +453,9 @@ class LiveTwin:
         for i, c in enumerate(names):
             on = self.site.things["cell"][c]["on"]
             heard = np.isfinite(y[i])
-            if not on:
+            if not on or c in self._silent:
                 if heard.any():
+                    self._silent.discard(c)
                     j = int(np.flatnonzero(heard)[0])
                     out.append(self._take(c, "back", "on", False, True, reports[j].time, 0.0, f"{c} is back on the air"))
                 continue
@@ -465,14 +469,13 @@ class LiveTwin:
                 out.append(self._take(c, "silent", "on", True, False, q[0][0], float(len(q)),
                                       f"{c} is silent: {len(q)} reports in a row lack it where it should be strong"))
                 q.clear()
-        return [e for e in out if e]
+                self._silent.add(c)
+        return out
 
-    def _take(self, cell, kind, what, old, new, since, evidence, text) -> Event:
+    def _take(self, cell, kind, what, old, new, since, evidence, text, change=None) -> Event:
         if self.correct:
             self.site.apply(dict(op="set", what="cell", id=cell, value={what: new}), undoable=False)
-        elif what == "on":
-            pass
-        return Event(self.now, kind, cell, text, since, float(old), float(new), float(evidence), self.correct)
+        return Event(self.now, kind, cell, text, since, float(old), float(new), float(evidence), self.correct, change)
 
     def _changed(self, name, cell) -> Event | None:
         """Ask the follower whether the cell changed, with every other direction
@@ -526,7 +529,7 @@ class LiveTwin:
             f.t = f.t[:0]                                   # start over, or the same change is found again and again
             f.xy, f.r, f.s, f.v, f._offset = f.xy[:0], f.r[:0], f.s[:0], f.v[:0], None
             self._recent[name].clear()
-        return self._take(name, found.what, key, old, new, found.since, found.evidence, text)
+        return self._take(name, found.what, key, old, new, found.since, found.evidence, text, found.change)
 
     def accuracy(self, last: int | None = None) -> dict:
         """How well the twin foresaw the measurements, before it learned from

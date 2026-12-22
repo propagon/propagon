@@ -1,0 +1,263 @@
+"""The live digital twin (propagon.twin)."""
+import json
+import socket
+import time
+
+import numpy as np
+import pytest
+
+import propagon as pg
+from propagon import objects as ob
+from propagon.coverage import Site
+from propagon.twin import (Follower, Inbox, LiveTracer, LiveTwin, PracticeNetwork, Replay, Report,
+                           SiteModel, Track, read_reports, report_from_rrc, report_to_rrc, write_reports)
+
+FC = 3.5e9
+
+
+def small_site(n=4, seed=1):
+    s = pg.city_grid(n, n, height=(12, 28), seed=seed)
+    a = pg.AntennaArray(8, 1, element="3gpp", electrical_tilt=90.0)
+    c = Site.tri_sector([-80, 0, 32], 43, a, name="west") + Site.tri_sector([80, 0, 32], 43, a, name="east")
+    return SiteModel.from_scene(s, c, fc=FC, bandwidth=100e6)
+
+
+def by_route(p):
+    """{(kind, points): (amplitude, delay, doppler)} for each receiver."""
+    out = []
+    for i in range(p.n_rx):
+        d = {}
+        for j in np.flatnonzero(p.valid[i]):
+            x = p.points[i, j][np.isfinite(p.points[i, j])]
+            d[(int(p.kind[i, j]), *np.round(x, 3))] = (np.abs(p.a[i, j]).sum(), p.delay[i, j], p.doppler[i, j])
+        out.append(d)
+    return out
+
+
+# --------------------------------------------------------------------------- tracer
+@pytest.mark.parametrize("depth", [1, 2])
+def test_live_tracer_finds_the_paths_of_the_full_tracer(depth):
+    s = pg.city_grid(4, 4)
+    rng = np.random.default_rng(0)
+    for i in range(10):
+        lane, q, east = 80 * rng.integers(-1, 2) + 3, rng.uniform(-140, 140), i % 2
+        s.add_object([ob.car, ob.bus, ob.van][i % 3](f"v{i}", position=[q, lane, 0] if east else [lane, q, 0],
+                                                     orientation=[0 if east else 90, 0, 0],
+                                                     velocity=[12, 0, 0] if east else [0, 12, 0]))
+    rx = np.c_[rng.uniform(-140, 140, 20), 80 * rng.integers(-1, 2, 20) - 6.0, np.full(20, 1.5)]
+    tx, v = [0, 2, 6.0], np.array([1.0, 0.5, 0])
+    full, live = pg.RayTracer(s, max_depth=depth), LiveTracer(s, max_depth=depth)
+    moving = 0
+    for _ in range(3):
+        a = by_route(full.trace(tx, rx, FC, rx_velocity=v))
+        b = by_route(live.trace(tx, rx, FC, rx_velocity=v))
+        for x, y in zip(a, b):
+            assert not set(x) - set(y)                      # nothing is missing
+            assert len(set(y) - set(x)) <= 1                # aimed rays may hit what a fan of rays misses
+            for k in x:
+                np.testing.assert_allclose(y[k][0], x[k][0], rtol=1e-9)
+                np.testing.assert_allclose(y[k][1:], x[k][1:], rtol=1e-9, atol=1e-6)
+                moving += abs(x[k][2]) > 20
+        s.step(0.2)
+    assert moving                                           # paths by way of vehicles were among them
+    assert live.stats["retraced"] == 0 and live.stats["kept"]  # and the still part was not traced again
+
+
+def test_live_tracer_follows_edits():
+    s = pg.city_grid(4, 4)
+    lt = LiveTracer(s, max_depth=1)
+    rx = [[60.0, 0, 1.5]]
+    assert lt.trace([-60, 0, 10], rx, FC).los()[0]
+    s.add_building(pg.Building([[-5, -8], [5, -8], [5, 8], [-5, 8]], 30.0, name="new"))
+    assert not lt.trace([-60, 0, 10], rx, FC).los()[0]
+    s.remove("new")
+    assert lt.trace([-60, 0, 10], rx, FC).los()[0]
+
+
+# --------------------------------------------------------------------------- feeds
+def test_rrc_report_round_trip():
+    origin, cells = (41.88, -87.63), {7: "a", 501: "b", 1007: "c"}
+    r = Report(5.0, "p", {"a": -87.5, "b": -101.5, "c": -110.5}, (120.0, -45.0), (3.0, 4.0), "b")
+    msg = report_to_rrc(r, cells, origin)
+    assert len(msg) < 60
+    q = report_from_rrc(msg, cells, 5.0, "p", origin)
+    assert q.serving == "b" and set(q.levels) == set(r.levels)
+    assert max(abs(q.levels[c] - r.levels[c]) for c in cells.values()) <= 0.5
+    assert np.hypot(*np.subtract(q.position, r.position)) < 2.0
+    np.testing.assert_allclose(q.velocity, r.velocity, atol=0.2)
+    assert set(report_from_rrc(msg, {7: "a"}, 0.0).levels) == {"a"}
+
+
+def test_files_replay_and_inbox(tmp_path):
+    items = [Track(1.0, "bus", (0, 0, 0), (5, 0, 0), kind="bus"), Report(0.0, "p", {"a": -80}, (1, 2))]
+    back = read_reports(write_reports(items, tmp_path / "day.jsonl"))
+    assert [type(x).__name__ for x in back] == ["Report", "Track"] and back[1] == items[0]
+    f = Replay(back)
+    assert f.start == 0.0 and len(f.poll(0.5)) == 1 and not f.done and len(f.poll(2.0)) == 1 and f.done
+    box = Inbox(limit=3)
+    port = box.listen()
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.sendto(b'{"time": 1, "phone": "q", "levels": {"a": -90}}\nnonsense\n{"levels": 3}', ("127.0.0.1", port))
+    s.close()
+    for _ in range(100):
+        if box.dropped >= 2 and box.received:
+            break
+        time.sleep(0.02)
+    box.close()
+    assert box.received == 1 and box.dropped == 2 and box.poll()[0].phone == "q"
+    assert box.put(*items, items[0], items[0]) == 3 and box.dropped == 3
+
+
+# --------------------------------------------------------------------------- follower
+def fake_cell(rng, n, step=0.0, at=None):
+    """Differences of a cell: offset 3 dB, local error with 40 m correlation, noise."""
+    xy = rng.uniform(0, 300, (n, 2))
+    d = np.linalg.norm(xy[:, None] - xy[None], axis=-1)
+    r = 3 + np.linalg.cholesky(49 * np.exp(-d / 40) + 1e-6 * np.eye(n)) @ rng.normal(size=n) + rng.normal(0, 2.5, n)
+    if at is not None:
+        r[at:] += step
+    return np.arange(n, dtype=float), xy, r
+
+
+def test_follower_is_better_than_the_model_and_knows_how_good_it_is():
+    rng = np.random.default_rng(2)
+    t, xy, r = fake_cell(rng, 500)
+    f = Follower()
+    f.add(t[:400], xy[:400], r[:400])
+    m, sd = f.predict(xy[400:], 400.0)
+    e = r[400:] - m
+    assert np.sqrt(np.mean(e ** 2)) < 0.75 * np.sqrt(np.mean(r[400:] ** 2))
+    assert 0.8 < np.std(e / np.hypot(sd, 2.5)) < 1.25
+    far, sd_far = f.predict([[9000.0, 0]], 400.0)
+    assert sd_far[0] > 6.9 and abs(far[0] - f.offset()[0]) < 1e-3
+    assert f.test() is None
+
+
+def test_follower_notices_a_weaker_cell():
+    t, xy, r = fake_cell(np.random.default_rng(3), 300, step=-12.0, at=250)
+    f = Follower()
+    f.add(t, xy, r)
+    e = f.test()
+    assert e.what == "power" and abs(e.change + 12) < 4 and 235 <= e.since <= 262
+    f.shift(e.change, e.n)
+    assert f.test() is None
+
+
+# --------------------------------------------------------------------------- document
+def test_site_edits_undo_and_scene():
+    m = small_site()
+    before = json.dumps(m.to_dict(), sort_keys=True)
+    scene, n = m.scene, m.scene.n_triangles
+    tower = m.add("building", footprint=[[-5, -5], [5, -5], [5, 5], [-5, 5]], height=40)
+    m.apply(dict(op="set", what="building", id=tower, value=dict(height=50, material="itu-glass")),
+            dict(op="add", what="object", id="bus", value=dict(kind="bus", position=[20, 0, 0])),
+            dict(op="set", what="cell", id="west-1", value=dict(azimuth_deg=10)))
+    assert m.scene is scene and scene.n_triangles > n and "bus" in scene.objects
+    assert m.cells["west-1"].azimuth_deg == 10
+    after = json.dumps(m.to_dict(), sort_keys=True)
+    m.undo()
+    m.undo()
+    assert json.dumps(m.to_dict(), sort_keys=True) == before and scene.n_triangles == n and not scene.objects
+    assert m.undo() == []
+    m.redo()
+    m.redo()
+    assert json.dumps(m.to_dict(), sort_keys=True) == after
+
+
+@pytest.mark.parametrize("op", [
+    dict(op="add", what="building", value=dict(footprint=[[0, 0], [10, 10], [10, 0], [0, 10]])),    # crosses itself
+    dict(op="add", what="building", value=dict(height=5)),
+    dict(op="set", what="cell", id="nobody", value=dict(power_dbm=3)),
+    dict(op="set", what="cell", id="west-1", value=dict(power_dbm=float("nan"))),
+    dict(op="set", what="cell", id="west-1", value=dict(colour="red")),
+    dict(op="add", what="object", value=dict(kind="ship")),
+    dict(op="explode"), "text"])
+def test_bad_edits_change_nothing(op):
+    m = small_site()
+    before = json.dumps(m.to_dict())
+    with pytest.raises(ValueError):
+        m.apply(dict(op="set", what="cell", id="west-1", value=dict(power_dbm=20)), op)
+    assert json.dumps(m.to_dict()) == before and m.undo() == []
+
+
+def test_site_file(tmp_path):
+    m = small_site()
+    m.save(tmp_path / "s.json")
+    q = SiteModel.load(tmp_path / "s.json")
+    assert q.to_dict() == m.to_dict()
+    with pytest.raises(ValueError):
+        SiteModel.from_dict({"hello": 1})
+
+
+# --------------------------------------------------------------------------- live twin
+@pytest.fixture(scope="module")
+def followed():
+    """A twin that has followed a practice network, whose cells then changed."""
+    site = small_site()
+    net = PracticeNetwork(site, phones=16, vehicles=4, seed=3)
+    tw = LiveTwin(site, net)
+    for k in range(40):
+        tw.step(2.0 * k)
+    quiet = list(tw.events)
+    net.change("west-2", on=False)
+    net.change("east-1", power_dbm=30.0)
+    for k in range(40, 70):
+        tw.step(2.0 * k)
+    return tw, net, quiet
+
+
+def test_twin_learns_and_notices(followed):
+    tw, net, quiet = followed
+    assert quiet == []                                      # nothing changed, nothing said
+    found = {(e.kind, e.cell) for e in tw.events}
+    assert ("silent", "west-2") in found and ("power", "east-1") in found
+    assert not tw.site.things["cell"]["west-2"]["on"]
+    assert abs(tw.site.things["cell"]["east-1"]["power_dbm"] - 30) < 5
+    P = tw.map(spacing=20).points
+    learned, model = tw.predict(P), tw.predict(P, live=False)
+    out = ~learned.indoor
+    true = net.levels(P[out])
+    ok = np.isfinite(true) & np.isfinite(learned.level[:, out])
+    rms = [np.sqrt(np.mean((x.level[:, out][ok] - true[ok]) ** 2)) for x in (learned, model)]
+    assert rms[0] < 0.85 * rms[1]
+    assert 0.8 < tw.accuracy()["within_2sd"] <= 1
+
+
+def test_twin_answers(followed):
+    tw, *_ = followed
+    n = tw.site.version
+    w = tw.what_if(dict(op="set", what="cell", id="west-1", value=dict(on=False)), spacing=20)
+    assert np.nanmin(w.gain_db) < -3 and tw.site.version == n
+    p = w.before
+    assert p.grid(p.sinr_db).shape == p.shape and np.isnan(p.sinr_db[p.indoor]).all()
+    s = p.summary()
+    assert 0 <= s["covered"] <= 1 and s["rate_p50"] > 1e6 and abs(sum(s["share"].values()) - 1) < 1e-9
+    r = tw.rate(np.array([-30.0, 0, 10, 20, 40]))
+    assert r[0] == 0 and (np.diff(r) > 0).all() and 0.4e9 < r[-1] < 0.8e9
+    q = tw.simulate(p.points[~p.indoor][::60][:4], n_slots=60)
+    assert q.summary()["cell_throughput_mbps"] > 0
+
+
+def test_twin_only_watches_when_told_so():
+    site = small_site()
+    net = PracticeNetwork(site, phones=16, seed=3)
+    tw = LiveTwin(site, net, correct=False)
+    net.change("west-2", on=False)
+    for k in range(25):
+        tw.step(2.0 * k)
+    net.change("west-2", on=True)
+    for k in range(25, 32):
+        tw.step(2.0 * k)
+    kinds = [e.kind for e in tw.events if e.cell == "west-2"]
+    assert kinds[:2] == ["silent", "back"] and len(kinds) == 2
+    assert site.things["cell"]["west-2"]["on"]
+
+
+def test_vehicles_come_go_and_coast():
+    m = small_site()
+    tw = LiveTwin(m, Replay([Track(0.0, "bus", (0, 0, 0), (10, 0, 0), kind="bus"), Track(8.0, "bus", gone=True)]))
+    tw.step(0.0)
+    tw.step(2.0)
+    assert m.scene.objects["bus"].position[0] == pytest.approx(20)
+    tw.step(8.0)
+    assert not m.scene.objects and m.undo() == []
