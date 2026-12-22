@@ -1,0 +1,101 @@
+# The iPhone and Android app in mobile/: tests, then the real apps on an emulator and a simulator.
+# Artifacts: propagon-android (APK to install on a phone), propagon-ios (simulator app and an
+# unsigned .ipa), and the pictures taken on both phones.
+name: mobile
+on:
+  push:
+    branches: [main]
+    paths: ["mobile/**", ".github/workflows/mobile.yml"]
+  pull_request:
+    paths: ["mobile/**", ".github/workflows/mobile.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: mobile
+jobs:
+  interface:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: python -m pip install numpy pytest && npm ci
+      - run: npm install --no-save playwright@1.56.1 && npx playwright install --with-deps chromium
+      - run: python -m pytest -q tests
+      - run: npm run build && node tests/app.test.mjs
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: python -m pip install numpy && npm ci
+      - name: Build the app with the self-test inside
+        run: |
+          python tests/test_mobile_api.py --reference > /tmp/reference.json
+          SELFTEST=/tmp/reference.json npm run build && npx cap sync android
+          cd android && ./gradlew --no-daemon assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk /tmp/selftest.apk
+      - name: Let the emulator use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Run it on an Android phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          disable-animations: true
+          working-directory: mobile
+          script: adb install /tmp/selftest.apk && node tests/watch.mjs /tmp/pictures android
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pictures-android, path: /tmp/pictures }
+      - name: Build the app
+        run: |
+          npm run build && npx cap sync android
+          cd android && ./gradlew --no-daemon assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk /tmp/propagon.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: propagon-android, path: /tmp/propagon.apk }
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: python3 -m pip install numpy && npm ci
+      - name: Build the app with the self-test inside
+        run: |
+          python3 tests/test_mobile_api.py --reference > /tmp/reference.json
+          SELFTEST=/tmp/reference.json npm run build && npx cap sync ios
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO build | tail -40
+      - name: Run it on an iPhone simulator
+        run: |
+          ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print([x["udid"] for k in sorted(d) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")][-1])')
+          xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install booted /tmp/dd/Build/Products/Debug-iphonesimulator/App.app
+          node tests/watch.mjs /tmp/pictures ios
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pictures-ios, path: /tmp/pictures }
+      - name: Build the app for a real iPhone (unsigned)
+        run: |
+          npm run build && npx cap sync ios
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath /tmp/dev CODE_SIGNING_ALLOWED=NO build | tail -20
+          mkdir -p /tmp/ipa/Payload && cp -R /tmp/dev/Build/Products/Release-iphoneos/App.app /tmp/ipa/Payload/ && cd /tmp/ipa && zip -qry propagon-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: propagon-ios, path: /tmp/ipa/propagon-unsigned.ipa }
