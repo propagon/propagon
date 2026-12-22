@@ -1164,4 +1164,8 @@ set, not the randomness of training. `evaluate_codec` counts a payload from the 
 Reference methods (`reference.py`) are deliberately plain. `materials / ray-tracer-fit` is a
 regularised Gauss-Newton inversion of the tracer that made the data, so it shows what the noise
 allows rather than what a real street would. `radio-map / network-real` is the network of
-`propagon.ai.radiomap` trained on the 60 training cities.
+`propagon.ai.radiomap` trained on the 60 training cities. `csi-prediction / network` sees one series
+at a time (one beam, delay tap and receive antenna) and learns from the 30 km/h training split;
+`network-any-speed` adds as many random series, each the sum of one to four clusters of ten waves at a
+speed drawn between 0 and 66 km/h. At 30 km/h both reach -5.1 dB. At 60 km/h the first fails (9.6 dB)
+and the second holds (-3.5 dB).

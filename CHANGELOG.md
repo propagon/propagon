@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.23.0 - Benchmarks for AI channel models (AI part 2)
+## 2.22.0 - Benchmarks for AI channel models (AI part 2)
 - New `propagon.benchmarks`: eight tasks with frozen data, fixed train, val, test and shift splits, one
   scoring function and a leaderboard each. Radio maps of 100 real cities, CSI compression and
   prediction, beam prediction in space and time, indoor positioning, material calibration, and
@@ -8,7 +8,7 @@
 - `bench.load` downloads a split once (63 MB for all 32 files) and checks its SHA-256 checksum.
   `bench.score` computes every metric and a 95 % interval of the main one. `bench.evaluate_codec`
   counts the bits a CSI decoder really gets.
-- 29 reference methods (`bench.run_baseline`), from simple rules and 3GPP codebooks to small networks.
+- 31 reference methods (`bench.run_baseline`), from simple rules and 3GPP codebooks to small networks.
 - Leaderboards that can be checked: `bench.entry` writes the scores with a checksum of the predictions,
   `bench.verify` recomputes them, `bench.format_table` prints the ranking.
 - Command line: `propagon benchmark list | leaderboard | download | run | score | entry | verify`.

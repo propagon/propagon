@@ -20,6 +20,8 @@ from propagon import benchmarks as bench                                      # 
 warnings.simplefilter("ignore")
 BOARD = Path(__file__).parents[1] / "propagon/benchmarks/data/leaderboard_v1.json"
 CODE = "https://github.com/propagon/propagon/blob/main/propagon/benchmarks/reference.py"
+DATA = {"network-real": "the benchmark's train split", "network-generated": "1,240 generated cities",
+        "network-any-speed": "the benchmark's train split and as many random sums of waves"}
 
 
 def merge(entries):
@@ -50,8 +52,7 @@ else:
                 continue
             t0 = time.time()
             pred = {sp: bench.run_baseline(t.name, m, sp) for sp in ("test", "shift")}
-            data = "the benchmark's train split" if info["trained"] or m == "network-real" else \
-                "1,240 generated cities" if m == "network-generated" else "none"
+            data = DATA.get(m, "the benchmark's train split" if info["trained"] else "none")
             e = bench.entry(t.name, m, pred, title=info["title"], by="Propagon", code=CODE, training_data=data)
             out.append(e)
             print(f"{t.name} {m}: test {e['results']['test'][t.primary]}, shift {e['results']['shift'][t.primary]} "
