@@ -24,20 +24,20 @@ is copied or bundled.
 |---|---|---|---|---|
 | 1. Simulation parameters (`qd_simulation_parameters`) | 11 | 10 | 1 | 0 |
 | 2. Antennas (`qd_arrayant`) | 35 | 32 | 2 | 1 |
-| 3. Tracks (`qd_track`) | 20 | 19 | 1 | 0 |
-| 4. Layouts (`qd_layout`) | 16 | 9 | 4 | 3 |
+| 3. Tracks (`qd_track`) | 20 | 20 | 0 | 0 |
+| 4. Layouts (`qd_layout`) | 16 | 11 | 4 | 1 |
 | 5. Meshes and site geometry (`qd_mesh`, `qext`) | 17 | 14 | 0 | 3 |
 | 6. Satellites (`qd_satellite`) | 15 | 14 | 1 | 0 |
-| 7. Channel builder (`qd_builder`) | 35 | 22 | 9 | 4 |
+| 7. Channel builder (`qd_builder`) | 35 | 34 | 0 | 1 |
 | 8. Random generators (`qd_sos`) | 11 | 8 | 3 | 0 |
-| 9. Channel output (`qd_channel`) | 17 | 15 | 2 | 0 |
+| 9. Channel output (`qd_channel`) | 17 | 17 | 0 | 0 |
 | 10. Helper functions (`qf`) | 13 | 11 | 2 | 0 |
-| 11. Parameter table and path-loss models | 15 | 13 | 2 | 0 |
+| 11. Parameter table and path-loss models | 15 | 14 | 1 | 0 |
 | 12. Scenario library | 27 | 22 | 5 | 0 |
-| 13. Model physics (manual chapter 3) | 22 | 18 | 4 | 0 |
+| 13. Model physics (manual chapter 3) | 22 | 22 | 0 | 0 |
 | 14. Data exchange formats | 6 | 3 | 3 | 0 |
 | 15. Tutorials and calibration | 19 | 15 | 3 | 1 |
-| **Total** | **279** | **225 (81%)** | **42 (15%)** | **12 (4%)** |
+| **Total** | **279** | **247 (89%)** | **25 (9%)** | **7 (3%)** |
 
 Rows marked "Propagon-only" (features QuaDRiGa does not have) are not counted.
 
@@ -154,7 +154,7 @@ biggest gaps:
 | positions + initial_position, orientation (bank, tilt, heading) per snapshot | ✅ | `Track(positions, orientations)` (bearing, downtilt, slant) |
 | `generate('linear')` | ✅ | `Track.linear` |
 | `generate('circular')` | ✅ | `Track.circular` (closed tracks, arcs) (v1.7) |
-| `generate('street')` (Berlin street-length statistics, turns, curve radius) | ◐ | `Track.street`: street lengths, turn probability, curve radius (own default statistics, not the Berlin fit) (v1.7) |
+| `generate('street')` (Berlin street-length statistics, turns, curve radius) | ✅ | `Track.street(street_length="berlin")`: crossing-to-crossing lengths measured on the open map of Berlin (v2.17), turn probability, curve radius |
 | piecewise-linear waypoints | ✅ | `Track.from_waypoints` (Propagon-only convenience) |
 | `movement_profile` (time vs distance, variable speed, stops) | ✅ | `set_movement_profile`, `at_times` (v1.7) |
 | `set_speed` | ✅ | `Track.set_speed` (v1.7) |
@@ -184,8 +184,8 @@ biggest gaps:
 | `set_pairing('all' / 'power' threshold)` | ✅ | (v1.7) |
 | `power_map` ('quick', 'sf', 'detailed', 'phase'; per-TX maps, TX power) | ◐ | quick / sf / detailed per TX with TX power (v1.7); no 'phase' map |
 | `get_channels` (full pipeline, multi-freq, merge, interpolation to sample rate) | ✅ | `Layout.get_channels`, `run_multifrequency`, `Channel.interpolate` (v1.7) |
-| `get_channels_seg` (streaming, cached, per segment/frequency) | ✗ | |
-| `init_builder` (builder per scenario × TX, split_tx) | ✗ | |
+| `get_channels_seg` (streaming, cached, per segment/frequency) | ✅ | `Simulation.stream` yields one piece per segment (v2.17) |
+| `init_builder` (builder per scenario × TX, split_tx) | ✅ | `pg.Builder`, `Layout.builders(split_tx=)` (v2.17) |
 | `gen_o2i_loss` ('3GPP 38.901' / 'mmMAGIC', low-loss fraction, SC lambda, max indoor dist, per-BS option) | ◐ | 38.901 O2I incl. Rel-19 low-loss A and car loss; mmMAGIC D2.2 model (v2.16), no spatially consistent low/high-loss choice |
 | `set_satellite_pos` (lat, el, az, height → TX position) | ✅ | `orbit.satellite_from_ue` (globe, orbit through the point) and `ntn.satellite_position` (v1.9) |
 | `kml2layout` / `layout2kml` (Google Earth, segments, embedded antennas) | ◐ | `Layout.from_kml` / `to_kml` with segments (v1.7); antennas not embedded |
@@ -241,26 +241,26 @@ biggest gaps:
 
 | QD feature | Status | Note |
 |---|---|---|
-| Builder per scenario holding SCENPAR, SOS, LSF, SSF, scatterers | ◐ | internal to `Simulation._segment`; not user-editable |
+| Builder per scenario holding SCENPAR, SOS, LSF, SSF, scatterers | ✅ | `pg.Builder`: every `Link` holds `large_scale`, `clusters`, `scatterers`; the simulation holds the fields (v2.17) |
 | `scenpar` / `plpar` editable parameter tables | ✅ | `ScenarioParameters`, `GenericScenario.tables` (v1.3) |
-| `gen_parameters(usage 0-5)` (staged LSF/SSF/scatterer generation, reuse) | ✗ | |
+| `gen_parameters(usage 0-5)` (staged LSF/SSF/scatterer generation, reuse) | ✅ | `Builder.generate(stage)` keeps existing stages, `discard`, `redo=`, and each stage can be recomputed from the next (v2.17) |
 | `gen_lsf_parameters` | ✅ | correlated LSPs (`large_scale`) |
 | `gen_ssf_parameters` | ✅ | `generate_clusters` (38.901 steps 5-10) |
 | `gen_fbs_lbs` (multi-bounce, angle-matched FBS/LBS; single-bounce in baseline) | ✅ | `Simulation(drifting='multi', scatterer_min_distance=)`; single-bounce fallback (v1.4) |
 | `gen_ssf_from_scatterers` (user-supplied scatterer positions) | ✅ | `pg.scatterer_channel(sim, tx, rx, scatterers, first_bounce=)` (v1.4) |
 | `gen_lsf_from_ssf` (recompute LSPs from paths) | ✅ | `pg.channel_lsps(ch)` (v1.4) |
-| `add_paths` (combine several scenarios' paths in one link; 7 LOS/NLOS/GR combination rules) | ◐ | `pg.add_paths(*channels, weights=)`; no GR rules yet (GR in v1.5) |
-| `add_sdc` (semi-deterministic clusters; 9 position refs, 3 power refs, radius, sub-paths) | ◐ | `scatterer_channel` + `add_paths`; no position/power reference modes or SDC sub-paths |
+| `add_paths` (combine several scenarios' paths in one link; 7 LOS/NLOS/GR combination rules) | ✅ | `Builder.add_paths(scenario)` with one direct and one ground path (v2.17) |
+| `add_sdc` (semi-deterministic clusters; 9 position refs, 3 power refs, radius, sub-paths) | ✅ | `Builder.add_clusters`: 9 position and 3 power references, radius, rays per cluster, XPR (v2.17) |
 | `check_los` (LOS/GR detection states −2..3) | ✅ | `analysis.check_los` (LOS / LOS+GR / GR-only states, path indices, LOS power share) (v1.9) |
-| `check_dual_mobility` | ◐ | implicit |
+| `check_dual_mobility` | ✅ | `Builder.dual_mobility` (v2.17) |
 | `get_los_channels` (fast LOS-only preview, 'coeff'/'raw', TX mask) | ✅ | `analysis.los_channels` (with or without free-space loss); `Freespace`/`LOSonly` scenarios (v1.9) |
 | `get_lsp_map` (8 LSP maps on x/y/z grid) | ✅ | `pg.lsp_map(sim, tx, x, y, z, state=)` (v1.4) |
 | `get_pl` (path loss on any track / alternative plpar) | ✅ | `scenario.pathloss()`, `pathloss.evaluate(table)` (v1.3) |
-| `get_sf_profile` (SF and KF along a track) | ◐ | SF evaluated per snapshot; KF not |
-| `get_angles`, `get_distances` | ◐ | internal |
-| `init_sos(usage)` (persisted random generators → reproducible) | ◐ | `seed` + position hashing |
+| `get_sf_profile` (SF and KF along a track) | ✅ | `Simulation.sf_profile`; `k_profile=True` applies the K-factor along the track (v2.17) |
+| `get_angles`, `get_distances` | ✅ | `Link.angles`, `Link.distance` (v2.17) |
+| `init_sos(usage)` (persisted random generators → reproducible) | ✅ | fields are seeded, kept by the simulation and shared by its builders (v2.17) |
 | `split_multi_freq` | ✅ | `run_multifrequency` (shared or anchor-frequency delays and angles, v1.5) |
-| `split_rx` | ✗ | |
+| `split_rx` | ✅ | `Builder.split("rx")` (v2.17) |
 | `gen_cdl_model` (TDL/CDL generator, delay/angle scaling, spatial filtering) | ✅ | `propagon.cdl.CDL` / `TDL` (v1.8), see section 12b |
 | `supported_scenarios` (incl. short names) | ✅ | `SCENARIOS`, `list_tables()`, `list_families()` (v1.3) |
 | `write_conf_file` | ✅ | `ScenarioParameters.write_conf` (v1.3) |
@@ -272,10 +272,10 @@ biggest gaps:
 | `xprmat` (4-element complex polarization transfer matrix per path) | ✅ | `ClusterSet.jones` with `polarization="geometric"`; 3GPP random-phase form by default (v1.5) |
 | `pin` (initial phases per sub-path, spatially consistent) | ✅ | `ssf_consistency=True` (v1.4) |
 | `subpath_coupling` (SC random coupling of sub-paths per angle) | ✅ | `ssf_consistency=True`: coupling from ranked SC uniforms (v1.4) |
-| `fbs_pos`, `lbs_pos` exposed | ◐ | internal |
+| `fbs_pos`, `lbs_pos` exposed | ✅ | `Link.scatterers`, editable (v2.17) |
 | per-cluster delay offsets SOS (`clst_dl_sos`) | ✅ | cluster delays SC with `ssf_consistency=True` (v1.4) |
-| `dual_mobility` builders (spatially consistent across TX positions) | ◐ | SSF draws use reciprocal 6-D fields when the TX moves (v1.4); LSP fields still RX-only |
-| `split_tx` (spatial consistency across TXs of the same scenario) | ✗ | |
+| `dual_mobility` builders (spatially consistent across TX positions) | ✅ | LOS state, LSPs and SSF use reciprocal fields of both positions (v2.17) |
+| `split_tx` (spatial consistency across TXs of the same scenario) | ✅ | `link_consistency="both"`, `Builder.split("tx")` (v2.17) |
 | `call_private_fcn` | n/a | MATLAB internals |
 
 ## 8. Random generators (`qd_sos`)
@@ -298,12 +298,12 @@ biggest gaps:
 
 | QD feature | Status | Note |
 |---|---|---|
-| `coeff [rx, tx, path, snap]`, `delay` (shared or per-antenna `individual_delays`) | ◐ | `(T, rx, tx, P)`; delays shared per path only |
+| `coeff [rx, tx, path, snap]`, `delay` (shared or per-antenna `individual_delays`) | ✅ | `(T, rx, tx, P)`; `element_delays=True` adds a delay per antenna pair (v2.17) |
 | `tx_position`, `rx_position` per snapshot, `center_frequency`, `name`, `par` | ✅ | (`path_info`, `lsp`, `segments`) |
 | `initial_position` (segment start) | ✅ | `segments` |
 | `fr(bandwidth, carriers or carrier positions, snapshots, gpu)` | ✅ | `frequency_response(bandwidth, n, carriers=)` (v1.7) |
 | `interpolate(dist, linear/cubic)` (variable speed) | ✅ | `Channel.interpolate` (v1.7) |
-| `merge(overlap, optimize)` (birth/death of clusters, power-matched coupling) | ◐ | built into `run`; not a standalone, overlap fixed per run, no power-matched pairing |
+| `merge(overlap, optimize)` (birth/death of clusters, power-matched coupling) | ✅ | `merge_segments(channels, overlap, transition="paired")` (v2.17) |
 | `quantize_delays` (two-tap fractional delays, max taps, fix_taps modes) | ✅ | `Channel.quantize_delays` (v1.7) |
 | `split_rx`, `split_tx`, `split_snap` | ✅ | (v1.7) |
 | `combine_tx_rx` | ✅ | `combine_channels` (v1.7) |
@@ -343,7 +343,7 @@ biggest gaps:
 | Generic LSP model: µ and σ with frequency (γ, ω, δ), 2-D distance (ε, κ), BS height (ζ, τ), elevation (α, β) dependence for DS, KF, SF, ASD, ASA, ESD, ESA, XPR | ✅ | `ScenarioParameters.lsp_moments` (v1.3) |
 | ESD µ distance law (`ES_D_mu_A`, `ES_D_mu_min`) | ✅ | v1.3 |
 | Decorrelation distances for 8 LSPs (incl. XPR) | ✅ | all 8 in tables (v1.3); XPR decorrelation used with SSF consistency (v1.4) |
-| 28 inter-parameter correlations incl. XPR | ◐ | 21 (no XPR) |
+| 28 inter-parameter correlations incl. XPR | ✅ | 28; XPR correlations of parameter tables give a per-link XPR (v2.17) |
 | Cluster parameters: NumClusters, NumSubPaths, `SubpathMethod` (legacy/Laplacian/mmMAGIC), r_DS, `LNS_ksi`, per-cluster DS (+γ, min), per-cluster AS/ES | ✅ | any NumSubPaths; legacy/Laplacian/3GPP wideband (7.6.2.2) (v1.4); frequency-dependent per-cluster DS (`PerClusterDS_gamma`); mmMAGIC sub-paths `subpath_method="mmmagic"` (v2.16) |
 | `SC_lambda` (SSF spatial consistency) | ✅ | table `SC_lambda`, else TR 38.901 Table 7.6.3.1-2 (v1.4) |
 | `GR_enabled`, `GR_epsilon` | ✅ | table keys `GR_enabled`, `GR_epsilon` switch on the 7.6.8 ground path (v1.5) |
@@ -407,16 +407,16 @@ biggest gaps:
 | 3.2 LSF model with frequency/distance/height/elevation dependence | ✅ | generic tables (v1.3) |
 | 3.3 Multi-frequency SSF model (frequency-dependent cluster powers, shared delays/angles) | ✅ | `run_multifrequency(method="alternative")` / `anchor_fc=`: TR 38.901 7.6.5.1 Steps 5'-7' (v1.5) |
 | 3.3.2 Initial delays and angles (3GPP forms) | ✅ | |
-| 3.3.3 Path powers incl. LNS_ksi | ◐ | 3GPP ζ |
-| 3.3.4 Exact DS/AS/KF application so channel statistics match targets (Table 25 limits) | ◐ | 3GPP scaling (C_DS, C_φ...) |
+| 3.3.3 Path powers incl. LNS_ksi | ✅ | per-cluster shadowing ζ |
+| 3.3.4 Exact DS/AS/KF application so channel statistics match targets (Table 25 limits) | ✅ | `spread_matching=True` (v2.17) |
 | 3.3.5 Sub-paths: 3GPP offsets / Laplacian / mmMAGIC | ✅ | legacy, Laplacian, 3GPP wideband (v1.4), mmMAGIC (v2.16) |
 | 3.4 Drifting with single- and multi-bounce scatterers (angle-matched FBS/LBS) | ✅ | `drifting='single'|'multi'` (v1.4) |
 | 3.4 Spherical waves at both ends | ✅ | `spherical_waves=True` |
 | 3.5 Geometric polarization (Jones calculus; LOS from geometry; NLOS rotation by XPR-derived angle; circular-XPR phase) | ✅ | `polarization="geometric"` (v1.5), after Jaeckel et al., IEEE TAP 2012 |
 | 3.5.2 Antenna orientation (bank/tilt/heading) | ✅ | |
 | 3.6 Combining sub-paths into paths | ✅ | |
-| 3.7 Path gain, SF and KF along the track (KF profile too) | ◐ | SF along track; KF fixed per segment |
-| 3.8 Segment transitions (birth/death with power-matched cluster pairing) | ◐ | sin²/cos² cross-fade in two banks, no pairing |
+| 3.7 Path gain, SF and KF along the track (KF profile too) | ✅ | SF and, with `k_profile=True`, KF along the track (v2.17) |
+| 3.8 Segment transitions (birth/death with power-matched cluster pairing) | ✅ | `run(transition="paired")` (v2.17) |
 | 3.9 Ground reflection (Fresnel coefficient, ITU-R P.527 / frequency-dependent ε, elevation, polarization, SC ε) | ✅ | `ground_reflection=`: TR 38.901 7.6.8 Fresnel coefficients, ITU-R P.2040 ground materials, SC ground type (v1.5) |
 | 3.10 Satellite orbital motion (Kepler, Earth rotation) | ✅ | `propagon.orbit` (v1.9) |
 | ATOA (3GPP 7.6.9) | ✅ | `absolute_toa=True` (v1.4) |

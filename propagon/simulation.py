@@ -761,7 +761,9 @@ class Simulation:
             a = np.linalg.pinv(params.corr) @ r
             g8 = self._draw(("lsp", state, "XPR"), tx,
                             max(float(params.extra.get("xpr_lambda") or 50.0), 1e-3), P[0], Ptx[0])
-            v = float(a @ x[0]) + np.sqrt(max(1.0 - float(a @ r), 0.0)) * float(np.ravel(g8)[0])
+            q = float(a @ r)       # above 1 when the table's correlations contradict each other
+            v = float(a @ x[0]) / max(np.sqrt(q), 1.0) + \
+                np.sqrt(max(1.0 - q, 0.0)) * float(np.ravel(g8)[0])
             lsp["XPR"] = float(params.xpr_mu + params.xpr_sigma * v)
 
         u_env = rng.random(2)

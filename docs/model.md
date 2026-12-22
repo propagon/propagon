@@ -632,6 +632,44 @@ angular spread, and then gets the closest one.
 of lognormal length, a Loo distribution within each event, and linear transitions in dB. The
 predicted distribution of the statistical method agrees with synthesised series within 0.05.
 
+## Builders and spatial consistency at both ends (v2.17)
+
+**Stages.** `Simulation.run` calls four steps per segment: `large_scale` (state, loss, spreads, K),
+clusters (TR 38.901 Steps 5-10), scatterers (Sec. "Drifting") and coefficients. A `Builder` stores
+the result of each step, and the state of the random generator before it, per link. A later
+stage always reads the stored earlier ones, so edits carry through.
+
+**Combining paths.** Received powers are conserved. A link with loss `L` and K-factor `K` has direct
+power `K / (K + 1) / L` and scattered power `1 / (K + 1) / L`. Added clusters append their powers to
+the scattered part; the loss, the K-factor and the normalised cluster powers follow. Along the
+track, added clusters share the path-loss and shadowing trend of the link. Clusters with fewer rays
+are padded with rays of zero power (group -1).
+
+**Both ends.** With `link_consistency="both"` a parameter of the link between `a` and `b` is
+`f(a, b) = sum [cos(k_n a + q_n b + phi_n) + cos(k_n b + q_n a + phi_n)]`, scaled to unit variance: the
+link is reciprocal, and moving one end by `r` decorrelates it like the ACF at `r`. TR 38.901 gives
+one decorrelation distance per parameter; it is used at both ends.
+
+**Paired transitions.** The overlap is cut into as many intervals as the two segments have scattered
+paths in common. Paths are paired by power rank. In the interval of a pair the old path falls as
+`cos^2` and the new one rises as `sin^2`; the order of the pairs is random. Paths without a partner
+(the weakest of the richer segment) share the intervals.
+
+**K-factor along the track.** The direct and scattered amplitudes are rescaled at each snapshot
+so that their mean power ratio is `K(x)` and their sum stays constant.
+
+**Delays per antenna pair.** Each path stores the mean change of its length across the receive and
+transmit arrays. A port gets the average over its elements, weighted with the squared port
+weights. The two array offsets are added, which leaves out their product term (relevant only
+when both arrays are in each other's near field).
+
+**XPR.** When a parameter table correlates XPR with other parameters, the link draws an XPR from
+the conditional distribution given the other seven, and the rays scatter around it.
+
+**Streets of Berlin.** `tools/measure_street_lengths.py --box 52.47 13.30 52.56 13.47` on Overture
+release 2026-12-16.0: 7,475 ways between crossings (junctions closer than 35 m merged), median 126 m,
+mean 150 m, 5 % below 46 m, 5 % above 321 m; a lognormal with log-standard deviation 0.586.
+
 ## Satellites, meshes, analysis and calibrations (v1.9)
 
 `propagon.orbit` propagates Keplerian elements with Kepler's equation (Newton iteration) and

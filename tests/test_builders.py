@@ -297,10 +297,13 @@ def test_element_delays_survive_saving(tmp_path):
 
 # ------------------------------------------------------------------ XPR and spreads
 def test_xpr_correlation():
+    from propagon.params import LSPS, corr_key
     from propagon.scenarios.generic import GenericScenario
     tab = pg.get_scenario("3GPP_38.901_UMi_NLOS").tables["NLOS"]
     tab = copy.deepcopy(tab)
-    tab.values.update({"xpr_ds": -0.8, "XPR_sigma": 3.0, "XPR_lambda": 20.0})
+    ds = tab.correlation()[0]              # correlations with DS; XPR follows -0.8 DS
+    tab.values.update({corr_key(n, "XPR"): -0.8 * float(c) for n, c in zip(LSPS[:7], ds)})
+    tab.values.update({"XPR_sigma": 3.0, "XPR_lambda": 20.0})
     sim = pg.Simulation(GenericScenario({"NLOS": tab}), fc=3.5e9, seed=2)
     v = np.array([[ls["XPR"], np.log10(ls["DS"])] for ls in
                   (sim.large_scale(TX, _rx(60, 60 * k))["lsp"] for k in range(400))])

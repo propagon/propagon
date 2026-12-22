@@ -73,6 +73,17 @@ class Link:
         return self.tx.positions(self.rx.track.n_snapshots)[self.snapshots[0]]
 
     @property
+    def distance(self) -> float:
+        """Distance between the terminals at the reference snapshot [m]."""
+        return float(np.linalg.norm(self.tx_position - self.rx_position))
+
+    @property
+    def angles(self) -> dict:
+        """Departure and arrival angles of the direct line [deg]: ``aod``, ``zod``, ``aoa``, ``zoa``."""
+        a = _los_angles(self.tx_position - self.rx_position)
+        return {k: float(np.ravel(v)[0]) for k, v in a.items()}
+
+    @property
     def moves_at_both_ends(self) -> bool:
         return bool(self.tx.moving and self.rx.track.length > 0)
 
