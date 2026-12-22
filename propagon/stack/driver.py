@@ -71,9 +71,18 @@ class _Side:
     def fill(self, u: int, tbs: int, need: np.ndarray):
         return self.driver._fill(self.d, u, int(tbs), need)
 
+    def valid(self, u: int, segs) -> bool:
+        """Is a block that waits for its retransmission still of use? Not
+        when the user has changed its cell."""
+        return segs[2] == self.driver.epoch[u]
+
+    def listens(self, u: int) -> bool:
+        """Can the user be scheduled in this slot? Not when it sleeps."""
+        return self.driver._listens(self.d, u)
+
     def attempt(self, u: int, segs, t_end: float, ok: bool):
-        """A radio may report every transmission of a block and whether it
-        was decoded."""
+        """A radio reports every transmission of a block and whether it was
+        decoded."""
         self.driver._attempt(self.d, u, segs, t_end, ok)
 
     def acked(self, u: int, segs, t_done: float):
@@ -81,6 +90,7 @@ class _Side:
 
     def failed(self, u: int, segs):
         self.driver.lost_blocks[self.d] += 1
+        self.driver._lost(self.d, u, segs)
 
     def result(self) -> dict:
         return self.driver.packets(self.d)
@@ -115,7 +125,7 @@ class StackDriver:
         self.pk = pk = traffic.sort()
         self.n_users, self.mtu, self.k2, self.grant = int(n_users), int(mtu), int(k2), grant
         self.tx_delay, self.rx_delay, self.sched_delay = tx_delay, rx_delay, sched_delay
-        self.sr_period = int(sr_period)
+        self.sr_period, self.sr_grant = int(sr_period), int(sr_grant)
         self.bearers: list[BearerConfig] = []
         keys: list = []
         self.flow_bearer = []
@@ -146,6 +156,7 @@ class StackDriver:
         self.ptr = 0
         self.side = {d: _Side(self, d) for d in ("DL", "UL")}
         self.lost_blocks = {"DL": 0, "UL": 0}
+        self.duplicates = 0
         self.record = set(range(self.n_users)) if record is True else set(record)
         self.log: list = []
         self._air: list = []                                          # (time, number, direction, user, PDU, order)
@@ -207,9 +218,13 @@ class StackDriver:
         for u in sorted(self._busy):
             s = self.stacks[u]
             s.tick(t)
-            dl[u] = 8.0 * s.demand("DL", t)
+            dl[u] = self._wanted(u, t)
             if s.idle():
                 self._busy.discard(u)
+
+    def _wanted(self, u: int, t: float) -> float:
+        """Bits that wait for user ``u`` and may be sent now."""
+        return 8.0 * self.stacks[u].demand("DL", t)
 
     def _until(self, t: float):
         """Everything that happens until ``t``: transport blocks that were
@@ -293,11 +308,20 @@ class StackDriver:
         h = self._harq[d][u]
         self._harq[d][u] = (h + 1) % 16
         if u in self.record:
-            self.log.append((t, d, u, h, self.n, pdu))
+            self._record(t, d, u, h, pdu)
         return (pdu, order, self.epoch[u], h), 8.0 * used
+
+    def _record(self, t: float, d: str, u: int, harq: int, pdu: bytes):
+        self.log.append((t, d, u, harq, self.n, pdu))
+
+    def _listens(self, d: str, u: int) -> bool:
+        return True
 
     def _attempt(self, d: str, u: int, segs, t_end: float, ok: bool):
         """A block was sent (again) in this slot."""
+
+    def _lost(self, d: str, u: int, segs):
+        """The radio gave up a block after its last retransmission."""
 
     def _delivered(self, d: str, u: int, segs, t_done: float):
         if segs[2] == self.epoch[u]:
@@ -308,6 +332,9 @@ class StackDriver:
     def _deliver(self, d: str, packet: bytes, now: float):
         k = ip_tag(packet)
         i = self.of_ip[k]
+        if self.ip_done[k] == self.ip_done[k]:                        # again, after a connection was resumed
+            self.duplicates += 1
+            return
         self.ip_done[k] = now
         self.got_bytes[i] += len(packet)
         self.left[i] -= 1
@@ -347,11 +374,14 @@ class StackDriver:
     def weights(self, d: str, gain: float) -> np.ndarray:
         """Urgency of every user for :class:`QosScheduler`: 1 + gain times
         the largest -log10(error rate) x waiting time / delay budget over
-        its bearers with a deadline (UM bearers) that have data waiting. In
-        the uplink the network only knows which logical channel groups have
-        data and since when."""
+        its bearers with a deadline (UM bearers) that have data waiting;
+        signalling goes before all data. In the uplink the network only knows
+        which logical channel groups have data and since when."""
         w = np.ones(self.n_users)
         for u in np.flatnonzero(self.side[d].unsent > 0):
+            if self.stacks[u].signalling(d) if d == "DL" else 0 in self.views[u].groups:
+                w[u] = 1e6
+                continue
             if d == "DL":
                 waits = self.stacks[u].head_delay("DL", self.now)
             else:

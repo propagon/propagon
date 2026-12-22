@@ -212,6 +212,8 @@ class Drx:
         """A PDCCH for new data (either direction) ended at ``t``: the
         inactivity timer starts again."""
         c = self.config
+        if t + c.inactivity <= self.inactivity_end:                   # a grant that is older than the last one
+            return
         self.inactivity_end = e = t + c.inactivity
         if self._short:                                                # its expiry starts the short cycle
             self._spans = [s for s in self._spans if s[0] <= t and s[1] > t - c.on_duration - 1e-3]
@@ -245,9 +247,9 @@ class Drx:
         if self._short and not long:
             self._spans.append((t, t + self.config.short_cycles * self.config.short_cycle))
 
-    def reset(self) -> None:
-        """MAC reset (Clause 5.12): stop all timers."""
-        self.command(max(self.inactivity_end, self._stopped, self.since), long=True)
+    def reset(self, t: float) -> None:
+        """MAC reset (Clause 5.12) at ``t``: stop all timers."""
+        self.command(t, long=True)
         self._spans, self._windows = [], {}
         self.awake.clear()
 

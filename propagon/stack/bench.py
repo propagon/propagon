@@ -15,8 +15,11 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..system.scheduler import make_scheduler
+from .connection import ControlConfig
+from .control import ConnectionDriver
 from .driver import QosScheduler, SlotClock, StackDriver, StackResult
 from .latency import _PATTERNS, processing_symbols, tdd_masks
+from .rrc import NrCell
 
 __all__ = ["ProtocolBench"]
 
@@ -45,7 +48,11 @@ class ProtocolBench:
     retransmission; ``capability``: UE processing capability, which sets all
     processing times as in :mod:`propagon.stack.latency`; ``scheduler``:
     ``"pf"``, ``"rr"``, ``"max-rate"``, ``"qos"`` or a scheduler;
-    ``stack``: further arguments of :class:`StackDriver`."""
+    ``stack``: further arguments of :class:`StackDriver`.
+
+    With ``control`` (:class:`ControlConfig`) the users are phones that start
+    without a connection (:class:`ConnectionDriver`); ``cell``: the
+    :class:`NrCell` they find, by default one with this pattern."""
     traffic: object
     flows: dict
     n_users: int = 1
@@ -63,6 +70,8 @@ class ProtocolBench:
     scheduler: object = "pf"
     seed: int | None = 0
     stack: dict = field(default_factory=dict)
+    control: ControlConfig | None = None
+    cell: NrCell | None = None
 
     def __post_init__(self):
         self.slot_s = 1e-3 / (self.scs_khz / 15)
@@ -70,6 +79,15 @@ class ProtocolBench:
         self.pat = "F" if self.pattern.upper() == "FDD" else _PATTERNS.get(self.pattern.upper(), self.pattern.upper())
         self.dl_mask, self.ul_mask = tdd_masks(self.pattern, self.special)
         self.serving = np.zeros(self.n_users, int)
+        if self.control is not None:
+            if self.cell is None:
+                fc = 28e9 if self.scs_khz > 60 else 2.14e9 if self.pattern.upper() == "FDD" else 3.5e9
+                self.cell = NrCell(fc=fc, scs_khz=self.scs_khz, pattern=self.pattern, special=self.special,
+                                   prbs={15: 106, 30: 273}.get(self.scs_khz, 66))
+            elif (self.cell.pattern, tuple(self.cell.special), self.cell.scs_khz) != (
+                    self.pattern, tuple(self.special), self.scs_khz):
+                raise ValueError("the cell needs the pattern and subcarrier spacing of the radio")
+            self.cells = [self.cell]
 
     # -- timing -----------------------------------------------------------
     def _symbol(self, ready: float, mask) -> int:
@@ -112,7 +130,9 @@ class ProtocolBench:
         rng = np.random.default_rng(self.seed)
         U, K, sym = self.n_users, self.rbgs, self.slot_s / 14
         kw = dict(tx_delay=self.n2 / 2 * sym, rx_delay=self.n1 / 2 * sym, sched_delay=self.n1 / 2 * sym)
-        drv = StackDriver(self.traffic, self.flows, U, **{**kw, **self.stack})
+        kw.update(self.stack)
+        drv = (StackDriver(self.traffic, self.flows, U, **kw) if self.control is None
+               else ConnectionDriver(self.traffic, self.flows, U, self.control, self.seed, **kw))
         self.clock = self._clock()
         self.sched = QosScheduler() if self.scheduler == "qos" else make_scheduler(self.scheduler)
         buf = drv.attach(self)
@@ -135,7 +155,9 @@ class ProtocolBench:
                 avail[d] += K
                 now, free = [], K
                 for b in [b for b in waiting[d] if b.due <= n]:       # retransmissions first
-                    if b.rbgs <= free:
+                    if not buf[d].valid(b.u, b.segs):
+                        waiting[d].remove(b)
+                    elif b.rbgs <= free and buf[d].listens(b.u):
                         free -= b.rbgs
                         now.append(b)
                         waiting[d].remove(b)

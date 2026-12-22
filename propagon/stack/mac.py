@@ -190,12 +190,14 @@ def prioritize(channels, room: int, now: float) -> tuple[list, int]:
 @dataclass
 class UeMacConfig:
     """BSR and SR parameters (names of TS 38.331): timers in seconds, the SR
-    period in slots."""
+    period in slots. ``data_inactivity_timer``: a phone that has had no data
+    for this time takes its connection for lost (``inf``: never)."""
     periodic_bsr_timer: float = 0.010
     retx_bsr_timer: float = 0.080
     sr_period: int = 10
     sr_prohibit_timer: float = 0.0
     sr_trans_max: int = 64
+    data_inactivity_timer: float = math.inf
 
 
 class UeMac:
@@ -205,6 +207,7 @@ class UeMac:
     def __init__(self, channels, config: UeMacConfig | None = None):
         self.channels = channels if isinstance(channels, list) else list(channels)     # a list may still grow
         self.cfg = config or UeMacConfig()
+        self.on_sr_failure = None                                     # called when requests stay without an answer
         self.reset()
         self.stats = dict(sr=0, sr_failures=0, bsr_regular=0, bsr_periodic=0, bsr_padding=0, pdus=0, padding_bytes=0,
                           sdu_bytes=0)
@@ -256,9 +259,13 @@ class UeMac:
         """At an SR occasion: True when the UE sends a scheduling request."""
         if not self.sr_pending or now < self.t_prohibit - 1e-9:
             return False
-        if self.sr_counter >= self.cfg.sr_trans_max:                  # random access would follow
+        if self.sr_counter >= self.cfg.sr_trans_max:                  # random access follows
             self.stats["sr_failures"] += 1
             self.sr_counter = 0
+            if self.on_sr_failure is not None:
+                self.sr_pending = False
+                self.on_sr_failure()
+                return False
         self.sr_counter += 1
         self.t_prohibit = now + self.cfg.sr_prohibit_timer
         self.stats["sr"] += 1
@@ -311,7 +318,8 @@ class UeMac:
         if room >= 3 + n:
             return LCID.LONG_BSR, encode_bsr(LCID.LONG_BSR, groups)
         if n <= 1:
-            return LCID.SHORT_BSR, encode_bsr(LCID.SHORT_BSR, groups or {self.channels[0].group: 0})
+            return LCID.SHORT_BSR, encode_bsr(LCID.SHORT_BSR, groups or {
+                self.channels[0].group if self.channels else 0: 0})
         prio = {g: min(c.priority for c in self.channels if c.group == g) for g in groups}
         order = sorted(groups, key=lambda g: (prio[g], g))
         if room == 2:

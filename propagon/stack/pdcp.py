@@ -137,6 +137,10 @@ class PdcpEntity:
         self.recover()
         return out
 
+    def held(self) -> list:
+        """The SDUs whose delivery is not confirmed, oldest first."""
+        return [self._sdu(c, p) for c, p in sorted(self.unacked.items())] + [sdu for sdu, _ in self.queue]
+
     def suspend(self, now: float = 0.0) -> list:
         """The connection goes to sleep (Clause 5.1.4): counting starts at 0
         again; SDUs whose delivery was not confirmed go back to the head of

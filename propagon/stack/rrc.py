@@ -543,6 +543,8 @@ def cell_group(bearers=(), mac: UeMacConfig | None = None, drx=None, sync: dict 
             m["bsr-Config"] = {"periodicBSR-Timer": choose(mac.periodic_bsr_timer, "BSR-Config", "periodicBSR-Timer"),
                                "retxBSR-Timer": choose(mac.retx_bsr_timer, "BSR-Config", "retxBSR-Timer")}
             m["tag-Config"] = {"tag-ToAddModList": [{"tag-Id": 0, "timeAlignmentTimer": "infinity"}]}
+            if mac.data_inactivity_timer < math.inf:
+                m["dataInactivityTimer"] = {"setup": choose(mac.data_inactivity_timer, "DataInactivityTimer")}
         m["skipUplinkTxDynamic"] = False
         out["mac-CellGroupConfig"] = m
         if mac is not None:
@@ -568,7 +570,9 @@ def read_cell_group(v: dict) -> dict:
         sr, bsr = m["schedulingRequestConfig"]["schedulingRequestToAddModList"][0], m["bsr-Config"]
         out["mac"] = UeMacConfig(enum_number(bsr["periodicBSR-Timer"]), enum_number(bsr["retxBSR-Timer"]),
                                  sr_prohibit_timer=enum_number(sr.get("sr-ProhibitTimer", "ms0")),
-                                 sr_trans_max=int(enum_number(sr["sr-TransMax"])))
+                                 sr_trans_max=int(enum_number(sr["sr-TransMax"])),
+                                 data_inactivity_timer=enum_number(m.get("dataInactivityTimer", {}).get(
+                                     "setup", "infinity")))
     if "drx-Config" in m:
         d, ext = m["drx-Config"], m.get("drx-ConfigExt2-v1800", {})
         out["drx"] = DrxConfig.read(d["setup"], ext.get("setup")) if "setup" in d else False

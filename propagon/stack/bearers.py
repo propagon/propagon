@@ -209,12 +209,17 @@ class UserStack:
                 s.headers.add(b.lcid)
         self._index()
 
-    def release(self, end: str, lcids=None):
+    def release(self, end: str, lcids=None, now: float = 0.0):
         """Remove bearers (default: all) and the common control channel at
         one ``end``; what they hold is lost."""
         for k in list(self.rlc[end]) if lcids is None else lcids:
             if k in self.pdcp[end]:
-                self._past.append(("pdcp", end, self.pdcp[end].pop(k).stats))
+                p = self.pdcp[end].pop(k)
+                self._past.append(("pdcp", end, p.stats))
+                if k >= 4:
+                    head = int(k in self.sdap[end].headers)
+                    for sdu in p.held():
+                        self._discarded(sdu[head:], now)
             self._past.append(("rlc", end, self.rlc[end].pop(k).stats))
             s = self.sdap[end]
             s.mapping = {q: x for q, x in s.mapping.items() if x != k}
@@ -264,6 +269,13 @@ class UserStack:
             self._index()
         self.rlc["DL"][0].submit(message)
 
+    def quiet(self):
+        """Forget what waits outside the bearers: downlink control elements
+        and messages on the common control channel."""
+        self.elements.clear()
+        if 0 in self.rlc["DL"]:
+            self.rlc["DL"][0].reestablish()
+
     def _index(self):
         self._all = [e for d in ("DL", "UL") for e in self.rlc[d].values()]
         self._rx = {d: list(self.pdcp[_OTHER[d]].items()) for d in ("DL", "UL")}
@@ -278,16 +290,23 @@ class UserStack:
         lcid, pdu = self.sdap[d].pack(flow + 1, packet)
         self.pdcp[d][lcid].submit(pdu, now)
 
+    def signalling(self, d: str) -> bool:
+        """Does signalling wait for its transmission in direction ``d``?"""
+        return bool(self.elements and d == "DL") or any(
+            c.lcid < 4 and (c.rlc.pieces() or (c.rlc.source is not None and c.rlc.source.waiting()))
+            for c in self.channels[d])
+
     def demand(self, d: str, now: float) -> int:
         """Transport block bytes that would empty the buffers of ``d``."""
         n = sum(c.demand(now) for c in self.channels[d])
         return n + sum(1 + len(body) for _, body in self.elements) if d == "DL" and self.elements else n
 
-    def build(self, d: str, size: int, now: float) -> tuple[bytes, int]:
-        """(MAC PDU of ``size`` bytes, bytes of it that are not padding)."""
+    def build(self, d: str, size: int, now: float, first=()) -> tuple[bytes, int]:
+        """(MAC PDU of ``size`` bytes, bytes of it that are not padding).
+        ``first``: control elements that must be in an uplink PDU."""
         if d == "UL":
             pad = self.ue_mac.stats["padding_bytes"]
-            pdu = self.ue_mac.build(size, now)
+            pdu = self.ue_mac.build(size, now, first)
             self.stats["ul_bytes"] += size
             return pdu, size - (self.ue_mac.stats["padding_bytes"] - pad)
         ces, room = [], size
