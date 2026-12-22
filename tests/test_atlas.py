@@ -133,6 +133,74 @@ def test_dataset_tools(scen, tmp_path):
     np.testing.assert_array_equal(d2.H, ds.H)
 
 
+def test_changed_orientation_is_used(scen):
+    """4.0: with_params(orientation=...) kept the old orientation, so the channels did not change."""
+    s, _ = scen
+    P = dict(scenario=dict(carrier=28e9, tx_index=[0, 1]), ofdm=dict(subcarriers=4))
+    arr = dict(rows=2, cols=2, element="3gpp")
+    ds = atlas.generate(s, dict(P, tx_array=dict(arr, orientation=[0, 0, 0])))
+    want = atlas.generate(s, dict(P, tx_array=dict(arr, orientation=[90, 10, 0])))
+    turned = ds.with_params(tx_array=dict(orientation=[90, 10, 0]))
+    np.testing.assert_array_equal(turned.H, want.H)
+    assert not np.allclose(turned.H, ds.H)
+    centre = ds.with_params(tx_array=dict(orientation="toward_center"))
+    np.testing.assert_allclose(centre.tx_orientations, ds.look_at(ds.rx_positions.mean(0)).tx_orientations)
+    # an array that looks at a user in line of sight serves it better than one that looks away
+    tx, rx = np.argwhere(ds.los)[0]
+    link = ds.filter_paths(kinds=["LOS"]).select(rx=[rx], tx=[tx])
+    behind = 2 * link.tx_positions[0] - link.rx_positions[0]
+    at, away = link.look_at(link.rx_positions[0]), link.look_at(behind)
+    assert np.sum(np.abs(at.H) ** 2) > 100 * np.sum(np.abs(away.H) ** 2)
+    broadside = atlas.generator.make_array(dict(arr), 28e9).field_gcs(np.array([[1.0, 0, 0]]), (0, 0, 0))
+    gain = np.sum(np.abs(at.H[0, 0, 0, :, 0]) ** 2) / (np.sum(np.abs(link.paths["a"][0]) ** 2) / 2)
+    assert gain == pytest.approx(np.sum(np.abs(np.array(broadside)) ** 2), rel=0.05)
+    with pytest.raises(ValueError, match="stored"):
+        ds.with_params(tx_array=dict(orientation="stored"))
+
+
+def test_time_series_select_and_merge(scen):
+    """4.0: select and merge took the instants of a time series for transmitters."""
+    s, _ = scen
+    ds = atlas.generate(s, dict(scenario=dict(carrier=3.5e9, rx_index={"stop": 10}), ofdm=dict(subcarriers=4)))
+    t = [0.0, 1e-3, 2e-3]
+    ts = ds.with_velocity(rx_velocity=(0, 20, 0)).time_series(t)
+    part = ts.select(rx=[2, 5, 7], tx=[1])
+    np.testing.assert_array_equal(part.H, ts.H[:, 1:2][:, :, [2, 5, 7]])
+    both = atlas.merge(ts.select(rx=np.arange(4)), ts.select(rx=np.arange(4, 10)))
+    np.testing.assert_array_equal(both.H, ts.H)
+    faster = ts.with_velocity(rx_velocity=(0, 40, 0))          # the channels follow the new velocity
+    np.testing.assert_allclose(faster.H[1], ts.H[2], atol=2e-3 * np.abs(ts.H).max())
+    with pytest.raises(ValueError, match="instants"):
+        atlas.merge(ts.select(rx=[0]), ts.time_series([0.0, 1.0, 2.0]).select(rx=[1]))
+
+
+def test_path_tracks_late_power_and_csv(tmp_path):
+    """A route past a single building: the direct path lives all the way, the wall reflection lives between two points."""
+    sc = pg.Scene()
+    sc.add_building([[-10.0, 10], [10, 10], [10, 30], [-10, 30]], 20.0)
+    route = np.c_[np.linspace(-40, 40, 81), np.zeros(81), np.full(81, 1.5)]
+    s = atlas.trace_scenario("street", sc, {"bs": np.array([[0.0, -20.0, 5.0]])}, {"ue": route}, 3.5e9, max_depth=1,
+                             diffraction=False, scattering=False)
+    ds = atlas.generate(s, dict(ofdm=dict(subcarriers=16, bandwidth=20e6)))
+    tr = ds.path_tracks()
+    kind = ds.paths["kind"][tr["rows"]]
+    assert len(tr["first"]) == 3                                 # direct, ground and wall
+    height = ds.paths["points"][tr["rows"], 0, 2]
+    los, wall = tr["track"][kind == 0][0], tr["track"][(kind == 1) & (height > 0.1)][0]
+    assert tr["length_m"][los] == pytest.approx(80.0)
+    # image source at y = 40: the wall |x| <= 10 at y = 10 is seen from |x| <= 40 / 3
+    assert tr["length_m"][wall] == pytest.approx(26.0, abs=1.01)
+    late = ds.late_power()
+    assert late.shape == (1, 81) and np.all(late == 0)
+    g = 10 ** (ds.gain_db[0, 40] / 10)
+    direct = 0.5 * np.sum(np.abs(ds.paths["a"][tr["rows"][(tr["receiver"] == 40) & (kind == 0)]]) ** 2)
+    assert ds.late_power(1e-9)[0, 40] == pytest.approx(1 - direct / g)
+    table = np.genfromtxt(ds.to_csv(tmp_path / "d.csv"), delimiter=",", names=True)
+    np.testing.assert_allclose(table["path_gain_db"], ds.gain_db[0], atol=1e-3)
+    stats = s.scene_stats()
+    assert stats["volume_m3"] == pytest.approx(8000) and stats["height_m"]["max"] == 20
+
+
 def test_ground_from_dsm_and_base_stations():
     from propagon.terrain import Terrain
     x = np.arange(-200, 201, 10.0)
@@ -224,6 +292,14 @@ def test_special_scenes_and_variants():
     assert {"route", "grid"} <= set(s.rx_sets) and "sat" in s.tx_sets
     p = s.paths("bs", "route", 28e9)
     assert np.abs(p.doppler[p.valid]).max() > 100        # 50 km/h at 28 GHz: up to 1.3 kHz
+
+
+def test_search_by_transmitters_and_size():
+    every = atlas.search()
+    assert len(atlas.search(min_transmitters=3, bs_to_bs=True)) == len(every) > 0
+    assert not atlas.search(min_transmitters=4) and not atlas.search(bs_to_bs=False)
+    small = atlas.search(max_bytes=40e6)
+    assert 0 < len(small) < len(every) and all(e["bytes"] <= 40e6 for e in small)
 
 
 def test_bundled_library_1_index():

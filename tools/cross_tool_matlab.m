@@ -40,6 +40,7 @@ for i = 1:numel(c.links)
         'LDPCDecodingAlgorithm', 'Belief propagation', 'MaximumLDPCIterationCount', double(c.iterations));
     n = size(tb, 1);
     ok = false(numel(link.snr), n);
+    okun = ok;
     keep = double(c.saved);
     bits = zeros(keep, info.G);
     for b = 1:n
@@ -48,7 +49,7 @@ for i = 1:numel(c.links)
         grid = nrResourceGrid(carrier, v);
         grid(ind) = nrPDSCH(carrier, pdsch, coded);
         % 3 dB more power on the DM-RS with two CDM groups without data (TS 38.214 Table 4.1-1)
-        grid(nrPDSCHDMRSIndices(carrier, pdsch)) = sqrt(2) * nrPDSCHDMRS(carrier, pdsch);
+        grid(nrPDSCHDMRSIndices(carrier, pdsch)) = 10 ^ (3 / 20) * nrPDSCHDMRS(carrier, pdsch);
         if b <= keep
             bits(b, :) = coded;
             grids(b, :, :, :) = permute(grid, [3 1 2]); %#ok<AGROW>
@@ -65,20 +66,28 @@ for i = 1:numel(c.links)
             n0 = 10 ^ (-link.snr(s) / 10);
             [rx, hest] = nrExtractResources(ind, y0 + sqrt(n0) * noise, he);
             [eq, csi] = nrEqualizeMMSE(rx, hest, n0);
-            llr = nrPDSCHDecode(carrier, pdsch, eq, n0);
-            csi = nrLayerDemap(csi);
-            weight = repmat(csi{1}.', double(link.qm), 1);
-            [out, failed] = dec(llr{1} .* weight(:), pdsch.Modulation, v, 0);
-            ok(s, b) = ~failed && isequal(double(out(:)), tb(b, :).');
-            resetSoftBuffer(dec, 0);
+            ok(s, b) = decode(eq, csi, n0);
+            % The output of nrEqualizeMMSE is mu * x + noise, demapped as if mu were 1;
+            % once more with mu divided out
+            mu = 1 - n0 ./ csi;
+            okun(s, b) = decode(eq ./ mu, csi .* mu, n0);
         end
     end
-    r = struct('version', release, 'ok', ok, 'bits', int8(bits), 'grid', grids, 'wave', wave, 'H', H, ...
+    r = struct('version', release, 'ok', ok, 'okun', okun, 'bits', int8(bits), 'grid', grids, 'wave', wave, 'H', H, ...
         'propagon_channel_grid_error', gridError, 'seconds', toc(started));
     save(fullfile(folder, sprintf('result_matlab_%d.mat', i)), '-struct', 'r', '-v7');
     fprintf('%s link %d: BLER %s, %.0f s\n', release, i, mat2str(1 - mean(ok, 2).', 3), toc(started));
     clear grids wave
 end
+
+    function good = decode(eq, csi, n0)
+        llr = nrPDSCHDecode(carrier, pdsch, eq, n0);
+        csi = nrLayerDemap(csi);
+        weight = repmat(csi{1}.', double(link.qm), 1);
+        [out, failed] = dec(llr{1} .* weight(:), pdsch.Modulation, v, 0);
+        good = ~failed && isequal(double(out(:)), tb(b, :).');
+        resetSoftBuffer(dec, 0);
+    end
 end
 
 function h = toolbox_channel(carrier, d)

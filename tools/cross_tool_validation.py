@@ -38,7 +38,13 @@ LINKS = [
 ]
 SAVED = 4                              # transport blocks per link whose coded bits and grids are kept
 #: limits of the report
-LIMITS = dict(grid=1e-5, waveform=1e-5, channel=1e-9, channel_neoradium=1e-3, snr_db=0.1, snr_db_decoder=0.3)
+LIMITS = dict(grid=1e-5, waveform=1e-5, channel=1e-9, channel_neoradium=1e-3, snr_db=0.1)
+# Where a tool leaves the standard, with the reason; the report names these and does not fail on them
+NOTES = dict(
+    sionna=["Its 3 dB DM-RS power boost is rounded to a factor sqrt(2); the comparison uses 10^(3/20)."],
+    matlab=["nrEqualizeMMSE returns symbols scaled down by the MMSE bias and nrPDSCHDecode does not undo it, which costs block "
+            "errors with 16QAM and above; the comparison divides the bias out and also lists the result without that."])
+KNOWN = set()                          # (tool, link index, check)
 MOD = {2: "qpsk", 4: "16qam", 6: "64qam"}
 
 
@@ -134,8 +140,11 @@ def save(folder, tool, version, i, start, **res):
 
 # --------------------------------------------------------------------------------------- the tools
 def run_propagon(folder, links):
+    import torch
+
     import propagon as pg
     import propagon.link as L
+    import propagon.link.engine as E
     from propagon.link.channel import frequency_channel
     from propagon.link.detection import detect, layer_map
     from propagon.link.sch import sch_decode, sch_encode
@@ -168,6 +177,8 @@ def run_propagon(folder, links):
         for key, kw in (("ok", dict(algorithm="bp")), ("okms", dict(algorithm="nms", alpha=0.75))):
             r = sch_decode(llr, tbs, rate, qm, v, max_iter=N_ITER, **kw)
             ok[key] = r.tb_ok & (r.bits == tb).all(-1)
+        r = E.sch_decode(torch.tensor(llr), tbs, rate, qm, v, max_iter=N_ITER, algorithm="bp", schedule="flooding")
+        ok["okfl"] = r.tb_ok.numpy() & (r.bits.numpy() == tb).all(-1)
         save(folder, "propagon", pg.__version__, i, t0, bits=bits[:SAVED], grid=np.array(grids), H=np.array(H),
              wave=np.array([L.ofdm_modulate(g, carrier) for g in grids]), **ok)
 
@@ -194,6 +205,7 @@ def run_sionna(folder, links):
         cfg.dmrs.dmrs_port_set = list(range(v))
         tx = PUSCHTransmitter(cfg, return_bits=False, **kw)
         x = tx(tb[:, None])[:, 0]                                                # (block, layer, symbol, subcarrier)
+        x[:, :, cfg.dmrs_symbol_indices] *= 10 ** (3 / 20) / np.sqrt(2)          # its 3 dB DM-RS boost is rounded to sqrt(2)
         a = torch.tensor(np.moveaxis(case["a"][i], 1, -1))[:, None, :, None]     # (user, 1, rx, 1, tx, path, symbol)
         f = subcarrier_frequencies(12 * N_RB, SCS * 1e3, **kw)
         H = cir_to_ofdm_channel(f, a, torch.tensor(case["tau"])[:, None, None])[:, 0, :, 0]   # (user, rx, tx, symbol, sc)
@@ -238,10 +250,12 @@ def run_neoradium(folder, links):
             c = channel_of(case, i, u)
             m = interop.neoradium_channel(c, bwp, normalizeGains=False, normalizeOutput=False, filterLen=64, delayQuantSize=4096)
             c.times[:] = m.chanGainSamples[:len(c.times)] / m.sampleRate         # its gains are per symbol, as ours
+            m.restart()                                                          # it keeps the gains of the slot it is in
             h = m.getChannelMatrix()
             f = (np.arange(12 * N_RB) - 6 * N_RB) * SCS * 1e3                    # without its timing offset
             H.append(h * np.exp(-2j * np.pi * f * (m.chanOffset - m.filterDelay) / m.sampleRate)[:, None, None])
         ok = np.zeros((len(link["snr"]), len(case[f"tb{i}"])), bool)
+        okun = ok.copy()
         bits, grids, waves = [], [], []
         for b, tb in enumerate(case[f"tb{i}"]):
             u = case["user"][b]
@@ -263,7 +277,12 @@ def run_neoradium(folder, links):
                 eq, scale = pdsch.equalize(rx, Heff, n0)
                 out, errors = codec.decode(pdsch.getLLRs(eq, scale))[:2]
                 ok[j, b] = np.array_equal(np.asarray(out[0]).ravel(), tb)
-        save(folder, "neoradium", version("neoradium"), i, t0, ok=ok, bits=np.array(bits),
+                # Its MMSE output is mu * x + noise, demapped as if mu were 1; once more with mu divided out
+                mu = 1 - n0 / scale
+                eq.grid = eq.grid / mu
+                out, errors = codec.decode(pdsch.getLLRs(eq, scale * mu))[:2]
+                okun[j, b] = np.array_equal(np.asarray(out[0]).ravel(), tb)
+        save(folder, "neoradium", version("neoradium"), i, t0, ok=ok, okun=okun, bits=np.array(bits),
              grid=np.array(grids), wave=np.array(waves), H=np.array(H))
 
 
@@ -298,6 +317,11 @@ def relative(x, ref, scale=False):
     return float(np.abs(x - ref).max() / np.abs(ref).max())
 
 
+def waveform_error(x, ref):
+    """``x`` may use a larger FFT (NeoRadium: 1024 points): every n-th sample is then the same signal."""
+    return relative(x[..., ::x.shape[-1] // ref.shape[-1]], ref, True)
+
+
 def report(folder, out, need):
     case, broken = load(folder), []
     names = dict(propagon="Propagon Link", sionna="Sionna", neoradium="NeoRadium", matlab="MATLAB 5G Toolbox")
@@ -316,27 +340,32 @@ def report(folder, out, need):
                 if tool in need or tool == "propagon":
                     broken.append(f"{tool}, {link['name']}: no result")
                 continue
-            doc["tools"][tool] = dict(name=names[tool], version=str(r["version"]))
-            bler = 1 - r["ok"].mean(1)
+            doc["tools"][tool] = dict(name=names[tool], version=str(r["version"]), notes=NOTES.get(tool, []))
+            unbiased = "okun" in r                                              # decoded once more without the equalizer bias
+            good = r["okun" if unbiased else "ok"].astype(bool)
+            bler = 1 - good.mean(1)
             e = dict(channel_error=relative(r["H"], ref), bler=np.round(bler, 4).tolist(), snr_at_10_percent=snr_at(link["snr"], bler))
             limit = LIMITS["channel_neoradium" if tool == "neoradium" else "channel"]
             checks = [("channel_error", e["channel_error"] <= limit)]
             if tool != "propagon":
-                # NeoRadium has the normalized min-sum decoder, the others belief propagation
-                same = ours["okms" if tool == "neoradium" else "ok"]
+                # The same decoder in both: NeoRadium has normalized min-sum, layered; the others flooding belief propagation
+                same = ours["okms" if tool == "neoradium" else "okfl"]
                 a, b = e["snr_at_10_percent"], snr_at(link["snr"], 1 - same.mean(1))
                 e.update(coded_bits_equal=bool(np.array_equal(r["bits"], ours["bits"])), grid_error=relative(r["grid"], ours["grid"]),
-                         waveform_error=relative(r["wave"], ours["wave"], True) if "wave" in r else None,
-                         decoder="normalized min-sum" if tool == "neoradium" else "belief propagation",
+                         waveform_error=waveform_error(r["wave"], ours["wave"]) if "wave" in r else None,
+                         decoder="layered normalized min-sum" if tool == "neoradium" else "flooding belief propagation",
                          snr_difference_db=None if None in (a, b) else round(a - b, 3),
-                         same_decision_percent=round(100 * float((r["ok"] == same).mean()), 2))
-                lim = LIMITS["snr_db_decoder" if tool == "neoradium" else "snr_db"]
+                         same_decision_percent=round(100 * float((good == same).mean()), 2))
+                if unbiased:
+                    e["snr_at_10_percent_as_shipped"] = snr_at(link["snr"], 1 - r["ok"].mean(1))
                 checks += [("coded_bits_equal", e["coded_bits_equal"]), ("grid_error", e["grid_error"] <= LIMITS["grid"]),
                            ("waveform_error", e["waveform_error"] is None or e["waveform_error"] <= LIMITS["waveform"]),
-                           ("snr_difference_db", e["snr_difference_db"] is not None and abs(e["snr_difference_db"]) <= lim)]
+                           ("snr_difference_db", e["snr_difference_db"] is not None and abs(e["snr_difference_db"]) <= LIMITS["snr_db"])]
             else:
-                e["snr_at_10_percent_min_sum"] = snr_at(link["snr"], 1 - r["okms"].mean(1))
-            broken += [f"{tool}, {link['name']}: {k} = {e[k]}" for k, ok in checks if not ok]
+                for k, o in (("flooding", "okfl"), ("min_sum", "okms")):
+                    e[f"snr_at_10_percent_{k}"] = snr_at(link["snr"], 1 - r[o].mean(1))
+            e["known_differences"] = [k for k, ok in checks if not ok and (tool, i, k) in KNOWN]
+            broken += [f"{tool}, {link['name']}: {k} = {e[k]}" for k, ok in checks if not ok and (tool, i, k) not in KNOWN]
             e = {k: float(f"{v:.3g}") if isinstance(v, float) and k.endswith("_error") else round(v, 3) if isinstance(v, float) else v
                  for k, v in e.items()}
             row["results"][tool] = e

@@ -639,6 +639,27 @@ class Scenario:
                 s[k] = self.meta[k]
         return s
 
+    def scene_stats(self) -> dict:
+        """Buildings of the scene in numbers: count, heights (m), footprint areas (m2),
+        volume (m3), the share of the ground they cover inside their bounding box, and
+        the relief of the terrain (m)."""
+        scene = self.scene()
+        if scene is None:
+            raise ValueError("this scenario holds no scene")
+        out = dict(n_buildings=scene.n_buildings, n_triangles=scene.n_triangles, n_objects=len(scene.objects))
+        if scene.buildings:
+            h = np.array([b.height for b in scene.buildings])
+            a = np.abs([b.area for b in scene.buildings])
+            xy = np.concatenate([b.footprint for b in scene.buildings])
+            span = np.ptp(xy, axis=0)
+            stat = lambda x: dict(min=float(x.min()), median=float(np.median(x)), mean=float(x.mean()), max=float(x.max()))  # noqa: E731
+            out.update(height_m=stat(h), footprint_m2=stat(a), volume_m3=float(a @ h), size_m=span.tolist(),
+                       built_up_share=float(a.sum() / span.prod()))
+        if getattr(scene, "terrain", None) is not None:
+            z = np.asarray(scene.terrain.z)
+            out["terrain_relief_m"] = float(np.nanmax(z) - np.nanmin(z))
+        return out
+
     def __repr__(self):
         s = self.summary()
         return (f"Scenario({s['name']!r}, {s.get('n_buildings', 0)} buildings, carriers {s['carriers_ghz']} GHz, "

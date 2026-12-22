@@ -15,15 +15,20 @@ them, so filters on paths recompute the channels exactly.
 * motion: :meth:`~Dataset.with_velocity` (Doppler from transmitter and
   receiver velocities on any scenario), :meth:`~Dataset.time_series`
   (channels at several instants);
+* arrays: :meth:`~Dataset.look_at` points them at a target, :meth:`~Dataset.with_params`
+  changes any generator parameter;
+* paths along a route: :meth:`~Dataset.path_tracks` (how long each one lives) and
+  :meth:`~Dataset.late_power` (power beyond one OFDM symbol);
 * :func:`merge` (datasets of the same scenario and parameters, or any with
   the same channel shape), :meth:`~Dataset.stats`, plots, :meth:`~Dataset.save`,
-  :func:`load_dataset`, :meth:`~Dataset.to_torch`.
+  :func:`load_dataset`, :meth:`~Dataset.to_csv`, :meth:`~Dataset.to_torch`.
 """
 from __future__ import annotations
 
 import copy
 import json
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -173,8 +178,8 @@ class Dataset:
                 setattr(out, k, getattr(self, k)[r])
         for k in _PER_LINK:
             setattr(out, k, getattr(self, k)[np.ix_(t, r)])
-        if self.H is not None:
-            out.H = self.H[np.ix_(t, r)]
+        if self.H is not None:                     # a time series has the instants in front
+            out.H = self.H[np.ix_(t, r)] if self.times is None else self.H[:, t[:, None], r]
         if self.grid is not None:
             out.grid = dict(self.grid, cell=self.grid["cell"][r])
         return out
@@ -295,13 +300,35 @@ class Dataset:
         return out._recompute()
 
     def with_params(self, **sections) -> Dataset:
-        """The same links with other generator parameters (arrays, OFDM, output)."""
+        """The same links with other generator parameters (arrays with their
+        ``orientation``, OFDM, output). ``"toward_center"`` points at the centre of this
+        dataset's devices at the other end."""
+        from .generator import _orientations
         out = copy.copy(self)
         out.params = copy.deepcopy(self.params)
         for sec, vals in sections.items():
             out.params.setdefault(sec, {}).update(vals)
-        from .generator import _orientations  # noqa: F401
+        for end, other in (("tx", "rx"), ("rx", "tx")):
+            spec = sections.get(end + "_array", {}).get("orientation", ...)
+            if spec is ...:
+                continue
+            if spec is None or isinstance(spec, str) and spec == "stored":
+                raise ValueError("this dataset does not hold the stored orientations: generate it again")
+            ends = {k: SimpleNamespace(positions=getattr(self, k + "_positions")) for k in ("tx", "rx")}
+            n = len(ends[end].positions)
+            setattr(out, end + "_orientations", _orientations(spec, ends[end], ends[other], np.arange(n)))
         return out._recompute()
+
+    def look_at(self, target, end: str = "tx") -> Dataset:
+        """Turn the arrays of the transmitters (or of the receivers with
+        ``end="rx"``) so that their boresight points at ``target``, one position ``(3,)``
+        or one per device, and recompute the channels."""
+        if end not in ("tx", "rx"):
+            raise ValueError("end must be 'tx' or 'rx'")
+        d = np.asarray(target, float) - getattr(self, end + "_positions")
+        down = np.degrees(np.arctan2(-d[:, 2], np.hypot(d[:, 0], d[:, 1])))
+        turn = np.c_[np.degrees(np.arctan2(d[:, 1], d[:, 0])), down, np.zeros(len(d))]
+        return self.with_params(**{end + "_array": dict(orientation=turn.tolist())})
 
     # ---------------------------------------------------------------- motion
     def doppler(self) -> np.ndarray:
@@ -329,7 +356,7 @@ class Dataset:
             out.rx_velocities = np.broadcast_to(np.asarray(rx_velocity, float), (self.n_rx, 3)).copy()
         if tx_velocity is not None:
             out.tx_velocities = np.broadcast_to(np.asarray(tx_velocity, float), (self.n_tx, 3)).copy()
-        return out
+        return out if self.times is None else out.time_series(self.times)
 
     def time_series(self, times) -> Dataset:
         """Channels at the instants ``times`` (s): each path turns by its Doppler
@@ -366,6 +393,66 @@ class Dataset:
         out.H = H.reshape(len(t), self.n_tx, self.n_rx, U, S, len(f))
         out.times = t
         return out
+
+    def path_tracks(self, tx: int = 0, slack: float = 1.5) -> dict:
+        """How long each path lives along a route.
+
+        The receivers must follow each other along the route (:meth:`along`, or a route
+        of the scenario). A path continues at the next receiver if one there has
+        the same interactions, its length changed by at most the step between the
+        receivers, and its interaction points moved by at most ``slack`` steps.
+
+        Returns ``track`` (number of the track of every path row), ``rows`` (the path
+        rows of this transmitter), ``receiver`` (of each of these rows), ``first`` and ``last``
+        receiver of every track, its ``length_m`` along the route and its strongest
+        ``gain_db``."""
+        f, off = self.paths, self.paths["offsets"][tx * self.n_rx:(tx + 1) * self.n_rx + 1].astype(int)
+        rows = np.arange(off[0], off[-1])
+        receiver = np.repeat(np.arange(self.n_rx), np.diff(off))
+        step = np.r_[0.0, np.linalg.norm(np.diff(self.rx_positions, axis=0), axis=1)]
+        track, n = np.full(len(rows), -1), 0
+        for r in range(self.n_rx):
+            here = np.arange(off[r], off[r + 1]) - off[0]
+            before = np.arange(off[r - 1], off[r]) - off[0] if r else here[:0]
+            if len(here) and len(before):
+                i, j = rows[here], rows[before]
+                same = np.all(f["interactions"][i][:, None] == f["interactions"][j][None], axis=-1)
+                same &= f["kind"][i][:, None] == f["kind"][j][None]
+                jump = np.abs(f["delay"][i][:, None] - f["delay"][j][None]) * SPEED_OF_LIGHT
+                gap = np.linalg.norm(f["points"][i][:, None] - f["points"][j][None], axis=-1)
+                moved = np.max(np.nan_to_num(gap, nan=0.0), axis=-1)
+                cost = np.where(same & (jump <= step[r] * 1.01 + 1e-6) & (moved <= slack * step[r] + 1e-6), jump + moved, np.inf)
+                for _ in range(min(cost.shape)):                    # closest pairs first
+                    a, b = np.unravel_index(np.argmin(cost), cost.shape)
+                    if not np.isfinite(cost[a, b]):
+                        break
+                    track[here[a]] = track[before[b]]
+                    cost[a], cost[:, b] = np.inf, np.inf
+            new = here[track[here] < 0]
+            track[new] = n + np.arange(len(new))
+            n += len(new)
+        first, last, best = np.full(n, self.n_rx), np.full(n, -1), np.zeros(n)
+        np.minimum.at(first, track, receiver)
+        np.maximum.at(last, track, receiver)
+        np.maximum.at(best, track, 0.5 * np.sum(np.abs(f["a"][rows]) ** 2, axis=(1, 2)))
+        way = np.cumsum(step)
+        return dict(track=track, rows=rows, receiver=receiver, first=first, last=last, length_m=way[last] - way[first],
+                    gain_db=10 * np.log10(np.maximum(best, 1e-30)))
+
+    def late_power(self, limit: float | None = None) -> np.ndarray:
+        """Share of the power of each link, ``(n_tx, n_rx)``, on paths that arrive more
+        than ``limit`` seconds after the first one (NaN without paths). The default limit is
+        one OFDM symbol, 1 / subcarrier spacing: later paths alias in ``H``."""
+        if limit is None:
+            f = self.params["ofdm"]
+            limit = 1 / float(f["spacing"]) if f.get("spacing") else int(f["subcarriers"]) / float(f["bandwidth"])
+        n = self.n_tx * self.n_rx
+        link = np.repeat(np.arange(n), np.diff(self.paths["offsets"]))
+        g = 0.5 * np.sum(np.abs(self.paths["a"]) ** 2, axis=(1, 2))
+        late = self.paths["delay"] - self.first_delay.ravel()[link] > limit
+        total = np.bincount(link, g, minlength=n)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            return (np.bincount(link, g * late, minlength=n) / total).reshape(self.n_tx, self.n_rx)
 
     # ---------------------------------------------------------------- stats / plots
     def stats(self) -> dict:
@@ -463,6 +550,18 @@ class Dataset:
             a["paths_" + k] = v
         return a
 
+    def to_csv(self, path, tx: int | None = None) -> str:
+        """Write one line per receiver, for a spreadsheet or a map tool: position, line of
+        sight, number of paths, path gain (dB) and delay spread (ns) of transmitter
+        ``tx``, or of the strongest one."""
+        t = np.argmax(self.gain_db, axis=0) if tx is None else np.full(self.n_rx, tx)
+        r = np.arange(self.n_rx)
+        cols = [self.rx_index, *self.rx_positions.T, self.tx_index[t], self.los[t, r].astype(int), self.n_paths[t, r],
+                self.gain_db[t, r], self.delay_spread[t, r] * 1e9]
+        np.savetxt(path, np.column_stack(cols), delimiter=",", comments="", fmt=["%d"] + ["%.3f"] * 3 + ["%d"] * 3 + ["%.3f"] * 2,
+                   header="receiver,x_m,y_m,z_m,transmitter,line_of_sight,paths,path_gain_db,delay_spread_ns")
+        return str(path)
+
     def save(self, path) -> str:
         """Write a compressed ``.npz`` (arrays) with the parameters as JSON."""
         meta = dict(scenario=self.scenario, scenario_sha256=self.scenario_sha256, tx_set=self.tx_set,
@@ -516,8 +615,10 @@ def merge(*datasets) -> Dataset:
     for d in datasets[1:]:
         if d.fc != a.fc or not np.array_equal(d.tx_index, a.tx_index) or d.tx_set != a.tx_set:
             raise ValueError("merge needs the same transmitters and carrier")
-        if (a.H is None) != (d.H is None) or (a.H is not None and a.H.shape[2:] != d.H.shape[2:]):
+        if (a.H is None) != (d.H is None) or (a.H is not None and a.H.shape[-3:] != d.H.shape[-3:]):
             raise ValueError("merge needs the same channel shape (arrays and subcarriers)")
+        if (a.times is None) != (d.times is None) or (a.times is not None and not np.array_equal(a.times, d.times)):
+            raise ValueError("merge needs the same instants")
     out = copy.copy(a)
     out.rx_index = np.concatenate([d.rx_index for d in datasets])
     for k in ("rx_positions", "rx_orientations", "rx_velocities", "_traced_rx_velocities"):
@@ -526,7 +627,7 @@ def merge(*datasets) -> Dataset:
     for k in _PER_LINK:
         setattr(out, k, np.concatenate([getattr(d, k) for d in datasets], axis=1))
     if a.H is not None:
-        out.H = np.concatenate([d.H for d in datasets], axis=1)
+        out.H = np.concatenate([d.H for d in datasets], axis=-4)
     out.rx_set = "+".join(dict.fromkeys(d.rx_set for d in datasets))
     out.grid = None if any(d.grid is None for d in datasets) or len({d.rx_set for d in datasets}) > 1 else \
         dict(a.grid, cell=np.concatenate([d.grid["cell"] for d in datasets]))
