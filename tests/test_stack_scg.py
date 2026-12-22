@@ -143,6 +143,24 @@ def test_a_download_uses_both_and_goes_on_alone():
     assert a.summary()["retransmissions"] == 0
 
 
+def test_a_weak_second_link_does_not_stop_the_first():
+    """A hand in front of the antenna takes 45 dB. A block still gets through
+    now and then, so nobody reports an outage, but what waits there goes the
+    first way, and the second one is used again as soon as it can."""
+    t = np.arange(190) / 100
+    level = np.where((t >= 0.9) & (t < 1.3), -125.0, -80.0)
+    pair = DualConnectivity(
+        ProtocolBench(apps=[Download()], internet=Internet(100), duration=1.9, dl_bits=430.0, ul_bits=215.0, seed=1),
+        DriveTest([NrCell(pci=7, fc=28e9, scs_khz=60, prbs=24)], traces=[RadioTrace(level[:, None])], duration=1.9,
+                  load=0.0, seed=2))
+    r = pair.run()
+    a, split = r.apps["download"], pair.splits[0]["DL"][4]
+    one, both, weak, again = (a.goodput(*x) / 1e6 for x in ((0.1, 0.3), (0.6, 0.9), (0.95, 1.3), (1.35, 1.9)))
+    assert 9 < one < 10.5 and both > 5 * one and weak > 0.9 * one and again > 2.5 * one
+    assert split.stats["rescued"] > 50 and split.stats["recovered"] == 0 and not r.failures()
+    assert a.summary()["retransmissions"] == 0
+
+
 # ------------------------------------------------------------ failure and release
 def test_the_phone_tells_what_happened():
     """TS 38.331 Clause 5.7.3: why, how long after the last command, and what
