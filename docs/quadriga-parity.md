@@ -44,7 +44,7 @@ Rows marked "Propagon-only" (features QuaDRiGa does not have) are not counted.
 **Status at v2.16.0:** 225 of 279 items present, 42 partial, 12 missing. What is left: scenario
 sets without an open source (MIMOSA, the IEEE UD2D paper, the Berlin UMi tables and 5G-ALLSTAR
 D3.1, each covered by the closest published model), MATLAB-style `visualize` plots, RtOpteriX
-`.par` files and the external ray-tracer importer (v2.18), and the per-scenario builder objects
+`.par` files and the external ray-tracer importer (v2.19), and the per-scenario builder objects
 (v2.17), whose effect Propagon reaches through `Simulation`/`Layout`. The partial rows are mostly
 narrower variants (see the notes).
 
