@@ -54,8 +54,9 @@ PLANS = {
         dict(function="energy_loaded", args=dict(n_slots=400)),
         dict(function="sensing_uma", args=dict(drops=2, empty=2)),
         dict(function="sensing_factory", args=dict(drops=2, empty=2))],
-    # everything the package simulates
-    "full": _CALCULATED + _LINKS + _se(("DL", "UL"), drops=3) + [
+    # everything the package simulates; rural with its second antenna configuration as well, because one that meets
+    # the requirements is enough
+    "full": _CALCULATED + _LINKS + _se(("DL", "UL"), drops=3) + _se(("DL", "UL"), drops=3, environments=("RU-IC",), config="B") + [
         dict(function="uplink_user_rate", args=dict(drops=3)),
         dict(function="composite", args={}),
         dict(function="energy_loaded", args={}),

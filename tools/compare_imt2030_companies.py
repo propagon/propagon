@@ -23,6 +23,7 @@ import json
 import os
 import sys
 import time
+from pathlib import Path
 
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
@@ -36,10 +37,16 @@ MOBILITY = {
                   p0=-86.0, alpha=0.9, antennas=dict(bs=(8, 4, 2), txru=(1, 4), ue=(1, 1, 1))),
     "RU-IC": dict(book="03_Rural", sinr="MedianSINR_700MHz", rate="Mobility_700MHz", scheme="1x4 SIMO", speeds=(120.0, 500.0),
                   p0=-76.0, alpha=0.8, antennas=dict(bs=(8, 2, 2), txru=(1, 2), ue=(1, 1, 1)))}
-# spectral efficiency: environment and rows of se_imt2020.json, Propagon's IMT-2020 case and users per block
-EFFICIENCY = {"DenseUrban-A-32T": dict(max_users=1, max_layers=4, max_rank=4, p0_dbm=-80.0),
-              "Rural-A-8T": dict(max_users=1, max_layers=2, max_rank=2, p0_dbm=-80.0),
-              "InH-A-12-32T": dict(max_users=1, max_layers=4, max_rank=4, p0_dbm=-60.0, alpha=0.6)}
+# uplink spectral efficiency: Propagon's IMT-2020 case and settings, and the companies' TDD rows in se_imt2020.json
+EFFICIENCY = {
+    "indoor, one user per block": dict(case="InH-A-12-32T", sheet=("InH-eMBB", "Results_4GHz_12TRxP"), scheme="4x32 SU-MIMO",
+                                       settings=dict(max_users=1, max_layers=4, max_rank=4, p0_dbm=-60.0, alpha=0.6)),
+    "indoor, multi-user MIMO": dict(case="InH-A-12-32T", sheet=("InH-eMBB", "Results_4GHz_12TRxP"), scheme="4x32 MU-MIMO",
+                                    settings=dict(max_rank=2, p0_dbm=-60.0, alpha=0.6)),
+    "dense urban, one user per block": dict(case="DenseUrban-A-32T", sheet=("DenseUrban-eMBB", "Results_4GHz"), scheme="4x32 SU-MIMO",
+                                            settings=dict(max_users=1, max_layers=4, max_rank=4, p0_dbm=-80.0)),
+    "rural, one user per block": dict(case="Rural-A-8T", sheet=("Rural-eMBB", "Results_700MHz"), scheme="2x8 SU-MIMO",
+                                      settings=dict(max_users=1, max_layers=2, max_rank=2, p0_dbm=-80.0))}
 PERCENTILES = (1, 5, 10, 20, 50, 80, 95)
 
 
@@ -64,7 +71,13 @@ def _text(x):
 
 def companies(directory: str) -> dict:
     """The companies' results for NR, channel model A."""
-    out = dict(mobility={}, connection_density={})
+    out = dict(mobility={}, connection_density={}, efficiency={})
+    data = json.loads((Path(__file__).resolve().parents[1] / "propagon" / "data" / "se_imt2020.json").read_text())["environments"]
+    for name, q in EFFICIENCY.items():
+        rows = [r["A"] for r in data[q["sheet"][0]]["results"][q["sheet"][1]] if (r["link"], r["duplex"], r["rit"]) == ("UL", "TDD", "NR")
+                and r["scheme"].startswith(q["scheme"]) and r["A"]]
+        out["efficiency"][name] = {k: {n: [round(r[k]["companies"][n], 3) for r in rows if n in r.get(k, {}).get("companies", {})]
+                                       for n in sorted({n for r in rows for n in r.get(k, {}).get("companies", {})})} for k in ("avg", "p5")}
     for env, q in MOBILITY.items():
         book = _open(directory, q["book"])
         rows = list(book[q["sinr"]].iter_rows(min_row=25, max_row=27, max_col=31, values_only=True))
@@ -105,24 +118,22 @@ def companies(directory: str) -> dict:
     return out
 
 
-def efficiency() -> dict:
-    """Uplink spectral efficiency with one user per block, IMT-2020 cases."""
+def efficiency(name: str) -> dict:
+    """Uplink spectral efficiency of an IMT-2020 case."""
     from propagon.imt2030.simulate import uplink_factor
     from propagon.imt2030.uplink import UplinkMIMO
     from propagon.system import link_budget
     from propagon.system.imt2020 import bs_array_imt2020, network_imt2020, ue_array_imt2020
     from propagon.system.imt2020_se import _layout
-    out = {}
-    for name, kw in EFFICIENCY.items():
-        c = _layout(name)
-        rng = np.random.default_rng(1)
-        net = network_imt2020(c)
-        lb = link_budget(net, net.drop_ues(10, rng=rng), release=18, association="coupling", rng=rng)
-        r = UplinkMIMO(lb, bs_antenna=bs_array_imt2020(c)[0], ue_antenna=ue_array_imt2020(c), release=18, seed=2, snapshots=2,
-                       slots=40, warmup=30, **kw).run()
-        f = uplink_factor(r.dmrs_re_per_prb)
-        out[name] = dict(average=float(r.cell_bits.mean() * f), p5=float(np.percentile(r.user_bits, 5) * f), settings=kw)
-    return out
+    q = EFFICIENCY[name]
+    c = _layout(q["case"])
+    rng = np.random.default_rng(1)
+    net = network_imt2020(c)
+    lb = link_budget(net, net.drop_ues(10, rng=rng), release=18, association="coupling", rng=rng)
+    r = UplinkMIMO(lb, bs_antenna=bs_array_imt2020(c)[0], ue_antenna=ue_array_imt2020(c), release=18, seed=2, snapshots=2,
+                   slots=40, warmup=30, **q["settings"]).run()
+    f = uplink_factor(r.dmrs_re_per_prb)
+    return dict(avg=float(r.cell_bits.mean() * f), p5=float(np.percentile(r.user_bits, 5) * f), settings=q["settings"])
 
 
 def mobility_check(env: str) -> dict:
@@ -173,12 +184,14 @@ def main():
     out = sys.argv[2] if len(sys.argv) > 2 else "docs/imt2030-companies.json"
     t0 = time.time()
     theirs = companies(sys.argv[1])
-    jobs = [("density_check", theirs["connection_density"]["sinr_db"]), *[("mobility_check", e) for e in MOBILITY], ("efficiency",)]
-    with ProcessPoolExecutor(3) as pool:
-        ours = dict(zip(["density", *MOBILITY, "efficiency"], pool.map(_run, jobs)))
+    jobs = [("density_check", theirs["connection_density"]["sinr_db"]), *[("mobility_check", e) for e in MOBILITY],
+            *[("efficiency", e) for e in EFFICIENCY]]
+    with ProcessPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
+        ours = dict(zip(["density", *MOBILITY, *EFFICIENCY], pool.map(_run, jobs)))
     d = dict(source="3GPP TR 37.910 V19.0.0, attachments B.4.1, B.4.2 and B.4.5 (IMT-2020 self-evaluation of NR, channel model A)",
              propagon=propagon.__version__, companies=theirs,
-             ours=dict(mobility={e: ours[e] for e in MOBILITY}, connection_density=ours["density"], efficiency=ours["efficiency"]))
+             ours=dict(mobility={e: ours[e] for e in MOBILITY}, connection_density=ours["density"],
+                       efficiency={e: ours[e] for e in EFFICIENCY}))
     with open(out, "w", encoding="utf-8") as f:
         json.dump(d, f, indent=1, ensure_ascii=False)
         f.write("\n")
@@ -194,8 +207,8 @@ def main():
     for n, v in dict(Propagon=m["sinr_db"], **c["sinr_db"]).items():
         print(f"   SINR percentiles {PERCENTILES}: {n}", [round(v[p - 1], 1) for p in PERCENTILES])
     print("   bit/s/Hz at a SINR", {k: (round(v, 3), np.round(sorted(c["link_se"][k]), 3).tolist()) for k, v in m["link_se"].items()})
-    for k, x in ours["efficiency"].items():
-        print(k, f"average {x['average']:.2f}, 5th percentile {x['p5']:.3f}")
+    for k, x in theirs["efficiency"].items():
+        print(f"uplink, {k}: {ours[k]['avg']:.2f} / {ours[k]['p5']:.3f}, companies", x)
     print(f"{out} in {time.time() - t0:.0f} s")
 
 

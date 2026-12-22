@@ -623,6 +623,33 @@ policies of the operator. The messages are the same as those of two independent 
 without a difference. Guide: [docs/stack-oran.md](docs/stack-oran.md), example:
 [examples/66_oran_xapps.py](examples/66_oran_xapps.py).
 
+## IMT-2030 evaluation toolkit (v9.0)
+
+IMT-2030 is the ITU's name for 6G. In December 2026 the ITU-R published what a 6G radio technology must reach (Report
+M.2576), how it is tested (M.2577) and the forms of a submission (M.2578). `propagon.imt2030` runs that evaluation for a
+technology you describe, compares every result with its requirement and writes a report that others can repeat.
+
+```python
+from propagon.imt2030 import Candidate, Evaluation, nr_reference, plan, report
+
+nr_reference().save("mine.json")                       # 5G NR as the start, edit the file
+ev = Evaluation(Candidate.load("mine.json"), evaluator="My group")
+ev.run(plan("quick"))                                  # or "calculated" (seconds), "full" (hours)
+print(ev.table())                                      # required, result, met or not
+ev.save("evaluation.json")                             # inputs, seeds, versions, checksum
+report(ev, "evaluation.html")
+```
+
+```bash
+propagon imt2030 run --candidate mine.json --plan full --out evaluation.json
+propagon imt2030 verify evaluation.json                # somebody else runs it again
+propagon imt2030 fill evaluation.json R-REP-M.2578-2026-MSW-E.docx --out submission.docx
+```
+
+No 6G radio interface is specified yet, so the technology that comes with the package is 5G NR, as a reference. Guide with
+its full results: [docs/imt2030.md](docs/imt2030.md), example:
+[examples/90_imt2030_evaluation.py](examples/90_imt2030_evaluation.py).
+
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
 ```bash

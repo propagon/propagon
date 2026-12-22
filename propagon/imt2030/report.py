@@ -17,7 +17,7 @@ from .linkbudget import ENVIRONMENTS as _LB_ENV
 from .linkbudget import _cell, link_budget_table
 from .spec import ENVIRONMENTS, documents, requirements
 
-__all__ = ["report", "fill_template", "format_value", "format_required"]
+__all__ = ["report", "fill_template", "format_value", "format_required", "format_where"]
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
@@ -68,7 +68,9 @@ def _md(rows, head):
         ["| " + " | ".join(cell(x) for x in r) + " |" for r in rows]
 
 
-def _where(r) -> str:
+def format_where(r: dict) -> str:
+    """Test environment, direction, speed, metric and load of a requirement
+    as text."""
     env = r["environment"]
     out = ENVIRONMENTS[env][0] + "-" + ENVIRONMENTS[env][1] if env in ENVIRONMENTS else env or r["usage_scenario"] or ""
     out = "Rural-IC, configuration D (optional)" if env == "RU-IC-D" else "all" if out == "-" else out
@@ -90,7 +92,7 @@ def _markdown(ev, link_budgets: bool) -> str:
             "This is an evaluation made with Propagon. It is not a decision of the ITU-R, which takes that decision itself.",
             "", "## Compliance", ""]
     mark = {True: "yes", False: "no", None: "open"}
-    out += _md([(r["name"], _where(r), r["unit"] or "", format_required(r), format_value(r),
+    out += _md([(r["name"], format_where(r), r["unit"] or "", format_required(r), format_value(r),
                  mark[r["met"]] + (" (interval crosses the limit)" if r["certain"] is False else "")) for r in rows],
                ("Requirement", "Where", "Unit", "Required", "Result", "Met"))
     out += ["", "## Acceptance (M.2578-0 clause 4.2)", ""]
@@ -113,7 +115,7 @@ def _markdown(ev, link_budgets: bool) -> str:
     out += _md(detail, ("Requirement", "Result", "95 % interval", "Source", "Method", "Inputs"))
     missing = [r for r in rows if r["met"] is None and not r["optional"]]
     if missing:
-        out += ["", "## Without a result", ""] + [f"- {r['name']}: {_where(r)} ({r['method']})" for r in missing]
+        out += ["", "## Without a result", ""] + [f"- {r['name']}: {format_where(r)} ({r['method']})" for r in missing]
     if link_budgets:
         out += ["", "## Link budgets (M.2578-0 clause 5.2.3.2)", ""]
         for e in _LB_ENV:
