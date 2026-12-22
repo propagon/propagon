@@ -60,6 +60,7 @@ propagon = ["data/*.json", "data/*.js", "data/scenarios/*.json", "py.typed"]
 "propagon.interop" = ["matlab/*.m"]
 "propagon.benchmarks" = ["data/*.json"]
 "propagon.stack" = ["data/*.json"]
+"propagon.twin" = ["data/*.json", "data/*.js", "data/*.html", "data/*.css"]
 "propagon.oran" = ["data/*.json", "data/*.asn"]
 
 [tool.pytest.ini_options]
