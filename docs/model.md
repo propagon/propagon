@@ -1298,3 +1298,35 @@ Limits: material fits need the geometry and positions to be right first
 (`propagon.measurement.calibrate_location`). One path gain per link hardly constrains a
 permittivity; the powers of single paths do. Material fits have been checked on simulated scenes and
 on one real wall, not on a full measured scene.
+
+## Model hub (`propagon.ai.hub`, v3.0)
+
+`propagon/data/model_cards.json` holds one card per trained model, written by
+`tools/build_model_cards.py`, which runs the full evaluation of the models it can evaluate in
+minutes (the two generative models, at the carriers left out of their training) and reads the
+results the training tools stored for the others (radio map, CSI and receivers, measured on unseen
+data when they were trained). A card has the task, inputs and outputs, training data, valid range,
+metrics with their reference method, limits, intended uses, the number of weights, file size and
+SHA-256.
+
+**Checks.** Each card stores a check: a small evaluation with fixed seeds (one unseen city for the
+radio map, 150 unseen users for each compressor, 8 slots for each receiver, 400 users or links for
+the generative models). `verify(id)` checks the file hash and reruns the check; the result is
+deterministic, so it matches the card exactly on the same NumPy, and the tolerance (0.002 for
+rates and SGCS, 0.02 for KS distances, 0.05 dB for the radio map) allows for other BLAS libraries.
+All ten checks take about 20 s.
+
+**Files.** `save_model(path, card, payload)` writes `{"format": "propagon-model", "card", "payload"}`,
+where the payload is the model's `to_dict()` with a `kind` naming a Propagon class; the card's
+SHA-256 is the hash of the payload, so `load_file` refuses a changed file. `register(folder)` adds
+such files to the hub. `fetch(id)` reads `/models/index.json` on the website (`index()` writes it),
+downloads the file into `~/.cache/propagon/models`, checks its SHA-256 and loads it.
+
+| Model | Task | Headline result on unseen data | Reference |
+|---|---|---|---|
+| channel-statistics-diffusion | network statistics | median KS 0.040 to the generator; coupling loss 1.2 dB from the 3GPP curves | generator 0.7 dB |
+| channel-link-diffusion | link statistics | median KS 0.041 | |
+| neural-radio-map | coverage map | LOS RMSE 1.1 dB, NLOS 10.6 dB, 0.07 s | ray tracer 4 s |
+| csi-compressor-80 / 129 / 234 | CSI feedback | SGCS 0.812 / 0.847 / 0.882 | eType II 0.757 / 0.831 / 0.895 |
+| csi-predictor | CSI prediction, 30 km/h | gain +0.170 over the last report | companies +0.172 |
+| neural-receiver-qpsk / 16qam / 64qam | PDSCH receiver, 120 km/h, 1 DM-RS | BMD rate 0.897 / 0.831 / 0.764 | LMMSE 0.827 / 0.544 / 0.461 |
