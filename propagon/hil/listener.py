@@ -60,7 +60,8 @@ class DataChannel:
 
     ``carrier`` and ``channel``: :class:`propagon.link.Carrier` and
     :class:`propagon.link.SharedChannel` (resource blocks, symbols, reference
-    symbols, RNTI). ``mcs`` with ``table`` as in :func:`propagon.link.mcs`.
+    symbols, RNTI). ``mcs`` with ``table`` as in :func:`propagon.link.mcs`, or
+    the bits per symbol and the code rate, ``(4, 490 / 1024)``.
     ``frequency``: the centre of the carrier (Hz), for the phase that real
     transmitters put on every symbol; None when there is none. ``slots``:
     numbers of the slots in a frame that may hold the channel, None for all.
@@ -70,7 +71,7 @@ class DataChannel:
     limit."""
     carrier: Carrier
     channel: SharedChannel
-    mcs: int = 0
+    mcs: int | tuple = 0
     table: str = "qam64"
     frequency: float | None = None
     cell_id: int = 0
@@ -81,7 +82,7 @@ class DataChannel:
     _grids: dict = field(default_factory=dict, repr=False)
 
     def __post_init__(self):
-        self.qm, self.rate = mcs(self.mcs, self.table)
+        self.qm, self.rate = self.mcs if isinstance(self.mcs, tuple) else mcs(self.mcs, self.table)
         self.scheme = scheme_name(_SCHEMES[self.qm])
         if self.channel.n_layers > 4:
             raise ValueError("one codeword has at most four layers")
