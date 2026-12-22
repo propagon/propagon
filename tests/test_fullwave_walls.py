@@ -127,3 +127,27 @@ def test_array_element():
     front, behind = np.abs(np.degrees(p.azimuth)) < 80, np.abs(np.degrees(p.azimuth)) > 100
     assert g[:, front].max() > 0 and np.all(g[:, behind] == 0)
     assert abs(p.e_phi[0, 2, 4]) > 10 * abs(p.e_theta[0, 2, 4])                # fed along x: horizontal polarisation straight ahead
+
+
+def test_field_inside_a_wall():
+    """The loss density of the computed field adds up to the lost power, and the field has no step at the faces."""
+    c = fw.hollow_blocks(length=0.2, thickness=0.1, web=0.02)
+    s = c.solve(FC, 30, order=2)
+    lines, (q, w) = s.system.lines, np.polynomial.legendre.leggauss(4)
+    (x, wx), (z, wz) = (((a[:-1, None] + np.diff(a)[:, None] * 0.5 * (1 + q)).ravel(), (np.diff(a)[:, None] * 0.5 * w).ravel())
+                        for a in (lines[0], lines[2]))
+    X, Z = (v.ravel() for v in np.meshgrid(x, z, indexing="ij"))
+    E = s.field(np.c_[X, np.full(X.size, 0.4), Z])
+    eps = s.system._eps_map()[0][:, 0]
+    loss = -eps[np.searchsorted(lines[0], X) - 1, np.searchsorted(lines[2], Z) - 1].imag
+    lost = np.einsum("p,p,pcr->r", np.outer(wx, wz).ravel(), loss, np.abs(E) ** 2)          # times eps0 w / 2
+    assert np.allclose(lost * s.k0 / (np.cos(np.radians(30)) * c.period[0]), s.absorbed(), rtol=1e-6)
+    x = np.linspace(-0.3, 0.3, 25)                                            # several periods: the phase goes on
+    for face, side in ((0.0, -1), (0.1, 1)):
+        a, b = (s.field(np.c_[x, 0 * x, np.full(25, face + side * d)])[:, :2] for d in (1e-9, -1e-9))
+        assert np.abs(a - b).max() < 0.05
+    pw = fw.Cell((0.05, None), 0.02, 1.0).solve(FC, 40, order=3)              # nothing there: a plane wave
+    r = np.random.default_rng(1).uniform(-0.05, 0.07, (30, 3))
+    k = pw.k0 * np.array([np.sin(np.radians(40)), 0, -np.cos(np.radians(40))])
+    e = pw.field(r)[:, :, 0]
+    assert np.allclose(np.abs(e[:, 1]), 1, atol=2e-3) and np.allclose(e[:, 1] / e[0, 1], np.exp(-1j * (r - r[0]) @ k), atol=5e-3)

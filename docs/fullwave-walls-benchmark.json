@@ -1,0 +1,332 @@
+{
+ "about": "Checks of the finite-element walls of propagon.fullwave (tools/check_walls.py); errors are relative to the incident field unless a unit is given.",
+ "slabs": [
+  {
+   "wall": "concrete, 20 cm",
+   "ghz": 3.5,
+   "max_error": 0.00099
+  },
+  {
+   "wall": "concrete, 20 cm",
+   "ghz": 28.0,
+   "max_error": 0.00034
+  },
+  {
+   "wall": "double glazing",
+   "ghz": 3.5,
+   "max_error": 2.8e-05
+  },
+  {
+   "wall": "double glazing",
+   "ghz": 28.0,
+   "max_error": 0.0016
+  },
+  {
+   "wall": "resistive sheet",
+   "ghz": 3.5,
+   "max_error": 1.3e-07
+  }
+ ],
+ "bricks": [
+  {
+   "ghz": 1.8,
+   "theta": 0,
+   "phi": 0,
+   "unknowns": 1170,
+   "orders": 2,
+   "error": 0.00108,
+   "modal_method_change": 8e-05,
+   "transmission_db": [
+    -2.81,
+    -4.36
+   ]
+  },
+  {
+   "ghz": 1.8,
+   "theta": 40,
+   "phi": 0,
+   "unknowns": 1170,
+   "orders": 4,
+   "error": 0.00157,
+   "modal_method_change": 8e-05,
+   "transmission_db": [
+    -3.99,
+    -1.29
+   ]
+  },
+  {
+   "ghz": 1.8,
+   "theta": 55,
+   "phi": 90,
+   "unknowns": 1170,
+   "orders": 2,
+   "error": 0.00284,
+   "modal_method_change": 0.00022,
+   "transmission_db": [
+    -1.59,
+    -1.37
+   ]
+  },
+  {
+   "ghz": 1.8,
+   "theta": 40,
+   "phi": 35,
+   "unknowns": 1170,
+   "orders": 4,
+   "error": 0.001,
+   "modal_method_change": 5e-05,
+   "transmission_db": [
+    -3.86,
+    -2.74
+   ]
+  },
+  {
+   "ghz": 3.5,
+   "theta": 0,
+   "phi": 0,
+   "unknowns": 2241,
+   "orders": 6,
+   "error": 0.00126,
+   "modal_method_change": 0.00025,
+   "transmission_db": [
+    -5.77,
+    -16.37
+   ]
+  },
+  {
+   "ghz": 3.5,
+   "theta": 40,
+   "phi": 0,
+   "unknowns": 2241,
+   "orders": 6,
+   "error": 0.00022,
+   "modal_method_change": 3e-05,
+   "transmission_db": [
+    -9.29,
+    -6.36
+   ]
+  },
+  {
+   "ghz": 3.5,
+   "theta": 55,
+   "phi": 90,
+   "unknowns": 2241,
+   "orders": 2,
+   "error": 0.00074,
+   "modal_method_change": 0.00012,
+   "transmission_db": [
+    -13.97,
+    -2.05
+   ]
+  },
+  {
+   "ghz": 3.5,
+   "theta": 40,
+   "phi": 35,
+   "unknowns": 2241,
+   "orders": 6,
+   "error": 0.00039,
+   "modal_method_change": 5e-05,
+   "transmission_db": [
+    -12.84,
+    -7.84
+   ]
+  },
+  {
+   "ghz": 5.8,
+   "theta": 0,
+   "phi": 0,
+   "unknowns": 7008,
+   "orders": 10,
+   "error": 0.00026,
+   "modal_method_change": 0.00023,
+   "transmission_db": [
+    -5.09,
+    -2.7
+   ]
+  },
+  {
+   "ghz": 5.8,
+   "theta": 40,
+   "phi": 0,
+   "unknowns": 7008,
+   "orders": 8,
+   "error": 0.00128,
+   "modal_method_change": 0.00058,
+   "transmission_db": [
+    -24.52,
+    -7.54
+   ]
+  },
+  {
+   "ghz": 5.8,
+   "theta": 55,
+   "phi": 90,
+   "unknowns": 7008,
+   "orders": 6,
+   "error": 0.0003,
+   "modal_method_change": 0.00019,
+   "transmission_db": [
+    -7.91,
+    -7.14
+   ]
+  },
+  {
+   "ghz": 5.8,
+   "theta": 40,
+   "phi": 35,
+   "unknowns": 7008,
+   "orders": 8,
+   "error": 0.00089,
+   "modal_method_change": 0.00031,
+   "transmission_db": [
+    -11.41,
+    -13.75
+   ]
+  }
+ ],
+ "metal": [
+  {
+   "check": "Babinet, strip width 0.3 periods",
+   "error": 0.00078
+  },
+  {
+   "check": "Babinet, strip width 0.5 periods",
+   "error": 0.00062
+  },
+  {
+   "check": "Babinet, strip width 0.7 periods",
+   "error": 0.00078
+  },
+  {
+   "check": "round wires, radius 1 mm",
+   "reflection_db": -7.81,
+   "thin_wire_formula_db": -7.85,
+   "error": 0.0046
+  },
+  {
+   "check": "round wires, radius 2.5 mm",
+   "reflection_db": -4.66,
+   "thin_wire_formula_db": -4.46,
+   "error": 0.0237
+  }
+ ],
+ "blindness": [
+  {
+   "eps": 2.55,
+   "height_wavelengths": 0.19,
+   "surface_wave": 1.2825,
+   "exact_angle": 45.85,
+   "found_angle": 45.86
+  },
+  {
+   "eps": 2.55,
+   "height_wavelengths": 0.12,
+   "surface_wave": 1.1236,
+   "exact_angle": 61.21,
+   "found_angle": 61.22
+  },
+  {
+   "eps": 6.0,
+   "height_wavelengths": 0.1,
+   "surface_wave": 1.422,
+   "exact_angle": 35.31,
+   "found_angle": 35.31
+  },
+  {
+   "eps": 12.8,
+   "height_wavelengths": 0.06,
+   "surface_wave": 1.2858,
+   "exact_angle": 45.58,
+   "found_angle": 45.58
+  }
+ ],
+ "array": {
+  "elements": 25,
+  "unknowns": 5050,
+  "E": {
+   "angle": [
+    -60.0,
+    -45.0,
+    -30.0,
+    -15.0,
+    0.0,
+    15.0,
+    30.0,
+    45.0,
+    60.0
+   ],
+   "infinite": [
+    -3.45,
+    1.69,
+    4.2,
+    4.17,
+    3.88,
+    4.17,
+    4.2,
+    1.69,
+    -3.45
+   ],
+   "finite": [
+    -3.53,
+    1.34,
+    4.64,
+    5.31,
+    4.28,
+    4.9,
+    4.42,
+    0.79,
+    -4.04
+   ]
+  },
+  "H": {
+   "angle": [
+    -60.0,
+    -45.0,
+    -30.0,
+    -15.0,
+    0.0,
+    15.0,
+    30.0,
+    45.0,
+    60.0
+   ],
+   "infinite": [
+    1.79,
+    3.36,
+    3.85,
+    3.9,
+    3.88,
+    3.9,
+    3.85,
+    3.36,
+    1.79
+   ],
+   "finite": [
+    2.51,
+    4.37,
+    3.89,
+    3.43,
+    4.28,
+    3.46,
+    3.82,
+    4.38,
+    2.52
+   ]
+  }
+ },
+ "scene": [
+  {
+   "receivers": "same side",
+   "unknowns": 9955,
+   "error_percent": 3.9,
+   "without_extra_directions_percent": 12.9
+  },
+  {
+   "receivers": "behind",
+   "unknowns": 9955,
+   "error_percent": 13.6,
+   "without_extra_directions_percent": 58.3
+  }
+ ]
+}

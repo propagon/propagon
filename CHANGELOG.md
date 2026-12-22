@@ -17,6 +17,21 @@ wavelength (7.1):
 - `pip install propagon[fast]` fills the matrix about ten times faster.
 - Example `examples/80_full_wave.py`.
 
+Walls that are not solid, windows and antenna panels (7.2):
+- `Cell`: one period of a structure that repeats every few centimetres, solved by finite elements (edge elements of any
+  order). Boxes, round bars, metal and resistive sheets, feeds. A solution gives reflection and transmission for any
+  direction, every extra direction into which a periodic wall sends power, the loss, and the field inside (`field`).
+- `wall_material` turns such a cell into a material of the ray tracer (`wall_model="slab"`): reflection, transmission,
+  and the extra directions as paths of kind 8. Ready-made: `hollow_blocks`, `stud_wall`, `reinforced_wall`,
+  `coated_window` (with or without a pattern of lines in the coating) and `corrugated_sheet`.
+- `Cell.element_pattern`: the pattern of one element inside a large antenna panel, coupling and mismatch included.
+- Checks (`tools/check_walls.py`, results in `docs/fullwave-walls-benchmark.json`): plain and layered walls are at most
+  0.0016 of the incident field from the exact solution, brick walls at most 0.003 from a second method (Fourier modal
+  method), the angle at which a panel goes blind is exact within 0.02 degrees, and a ray-traced metal fence is 4 % from
+  one solution of the whole fence on the side of the transmitter and 14 % behind it (13 % and 58 % without the extra
+  directions).
+- Example `examples/81_walls_with_an_inside.py`.
+
 ## 4.4.0 - The network stack: protocols, connections, applications and O-RAN
 Releases 4.1 to 4.4 of the roadmap in one: the first four parts of the full network stack. The new packages
 `propagon.stack` and `propagon.oran` run the protocols of 5G NR over Propagon's radio, message by message.

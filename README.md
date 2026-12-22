@@ -644,6 +644,19 @@ radar cross section of a metal almond is 0.6 to 1.7 dB from published measuremen
 measurements are to each other (`tools/check_fullwave.py`, `docs/fullwave-benchmark.json`).
 Example: `examples/80_full_wave.py`.
 
+Walls that are not solid, windows with patterned coatings and large antenna panels repeat every few centimetres. One
+period is solved by finite elements (v7.2) and becomes a material of the ray tracer:
+
+```python
+fw.wall_material("hollow-blocks", fw.hollow_blocks())          # or stud_wall, reinforced_wall, coated_window, ...
+scene.add_mesh(vertices, faces, material="hollow-blocks")
+rt = pg.RayTracer(scene, wall_model="slab", refraction=True)   # the extra directions of such a wall are paths too
+fw.Cell((0.043, 0.043), 0.0017, 2.55, backing="metal")         # your own period: .box() .bar() .sheet() .port()
+```
+
+Checks: `tools/check_walls.py`, results in `docs/fullwave-walls-benchmark.json`.
+Example: `examples/81_walls_with_an_inside.py`.
+
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
 ```bash

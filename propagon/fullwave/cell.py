@@ -514,7 +514,33 @@ class _System:
         if open_below:
             bot[[i0, half + i0], [2, 3]] -= 1
         Z = -(J.conj().T @ x)
-        return CellSolution(self.cell, self.fc, self.k0, np.degrees(self.angles), f, top, bot, Z, J.shape[1], open_below, int(keep.sum()))
+        return CellSolution(self.cell, self.fc, self.k0, np.degrees(self.angles), f, top, bot, Z, J.shape[1], open_below, int(keep.sum()), self, x)
+
+    def field(self, x, points):
+        """Electric field ``(P, 3, columns)`` of the solution ``x`` at ``points (P, 3)`` inside the cell."""
+        P, at, val, bloch = len(points), [], [], np.ones(len(points), complex)
+        for d, a in enumerate(self.axes):
+            u = points[:, d]
+            if a.uniform:
+                at.append(np.zeros(P, int))
+                val.append((np.ones((P, 1)), np.ones((P, 1))))
+                bloch = bloch * np.exp(-1j * a.kt * u)
+                continue
+            if a.periodic:
+                turn = np.floor((u - a.lines[0]) / a.length)
+                u = u - turn * a.length
+                bloch = bloch * np.exp(-1j * a.kt * a.length * turn)
+            e = np.clip(np.searchsorted(a.lines, u, side="right") - 1, 0, a.n - 1)
+            t = (u - a.lines[e]) / np.diff(a.lines)[e]
+            at.append(e)
+            val.append((_lagrange(a.gn, t)[0], _lagrange(a.ge, t)[0]))
+        (ex, ey, ez), out = at, np.zeros((P, 3, x.shape[1]), complex)
+        for k in np.unique(ez):
+            q = np.nonzero(ez == k)[0]
+            for c, (idx, phase) in enumerate(self._index(k)):
+                f = [val[d][1 if d == c else 0][q] for d in range(3)]
+                out[q, c] = np.einsum("pijkr,pijk,pi,pj,pk->pr", x[idx[ex[q], ey[q]]], phase[ex[q], ey[q]], *f)
+        return out * bloch[:, None, None]
 
     def _port_vectors(self):
         """``int W* . J`` for 1 A through every port."""
@@ -609,6 +635,8 @@ class CellSolution:
     n_ports: int
     open_below: bool
     n_unknowns: int
+    system: object = field(default=None, repr=False)
+    x: np.ndarray = field(default=None, repr=False)
 
     def _at(self, order):
         f = self.floquet
@@ -660,6 +688,40 @@ class CellSolution:
                 out.append(dict(order=(int(f["m"][i]), int(f["n"][i])), side=side, power=p / np.array([ci, 1 / ci]),
                                 direction=np.array([f["kx"][i], f["ky"][i], s * co * self.k0]) / self.k0))
         return out
+
+    def field(self, points, below: bool = False):
+        """Electric field ``(P, 3, 2)`` at ``points`` (m, cell axes) inside and
+        outside the structure, for an incident TE and TM wave of 1 V/m from
+        above (or from ``below``). The phase of the wave is zero at the origin
+        of the face it reaches first."""
+        r = np.atleast_2d(np.asarray(points, float))
+        f, d, k0 = self.floquet, self.cell.thickness, self.k0
+        half, i0, cols = len(f["m"]), self._at((0, 0)), [2, 3] if below else [0, 1]
+        unit = np.array([1.0, -(f["kz"][i0] / k0).real])                      # tangential parts of 1 V/m, signs as in reflection()
+        kt = np.c_[f["kx"], f["ky"]]
+        kr = np.hypot(*kt.T)
+        te, tm = np.c_[-kt[:, 1], kt[:, 0]] / kr[:, None], kt / kr[:, None]
+        out = np.zeros((len(r), 3, 2), complex)
+
+        def waves(on, amp, up, z0, modes):                                    # plane waves that leave the plane z0
+            wave = np.exp(-1j * (r[on][:, :2] @ kt[modes].T) - 1j * up * f["kz"][modes] * (r[on][:, 2:] - z0))
+            a, b = amp[modes], amp[half + modes]
+            for c in range(2):
+                out[on, c] += wave @ (te[modes, c, None] * a + tm[modes, c, None] * b)
+            out[on, 2] -= wave @ (up * kr[modes, None] / f["kz"][modes, None] * b)
+        every, first = np.arange(half), np.array([i0])
+        inc = np.zeros((2 * half, 2), complex)
+        inc[i0, 0] = inc[half + i0, 1] = 1.0
+        above, under = np.nonzero(r[:, 2] > d)[0], np.nonzero(r[:, 2] < 0)[0]
+        waves(above, self.top[:, cols], 1, d, every)
+        if self.open_below:
+            waves(under, self.bottom[:, cols], -1, 0.0, every)
+        waves(*((under, inc, 1, 0.0) if below else (above, inc, -1, d)), first)
+        inside = np.nonzero((r[:, 2] >= 0) & (r[:, 2] <= d))[0]
+        if len(inside):
+            area = (self.cell.period[0] or 1.0) * (self.cell.period[1] or 1.0)
+            out[inside] = self.system.field(self.x[:, cols], r[inside]) * np.sqrt(area)
+        return out * unit
 
     def absorbed(self):
         """Fraction of the incident TE and TM power lost in the materials."""
