@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased - Import and export of ray-tracing results (3.2)
+- New package `propagon.interop` (`pip install propagon[interop]` for SciPy, PyArrow and
+  OpenUSD): scenes, devices and paths of other ray tracers as a `propagon.atlas.Scenario`,
+  and back. Every importer writes what it assumed or left out to `meta["import_report"]`.
+  - Sionna RT: `save_sionna` (inside Sionna's environment), `load_sionna`, `to_sionna`
+    (arrays named, shaped and coded like Sionna's `Paths`). Full 2x2 field matrices from
+    `"VH"` or `"cross"` arrays.
+  - Wireless InSite: `load_insite` (`.p2m` paths, `.xml`, `.setup`, `.txrx`),
+    `load_insite_scene` (`.city`, `.ter`, `.flp`, `.object`), `save_insite`.
+  - NVIDIA Aerial Omniverse Digital Twin: `load_aodt`, `save_aodt` (Parquet result tables),
+    with length unit, radiated power, polarizations and wall crossings.
+  - MATLAB ray tracing: `load_matlab`, `save_matlab` and two MATLAB functions
+    (`matlab_tools`) that turn `comm.Ray` objects into a MAT-file and back; Cartesian and
+    geographic sites.
+  - OpenUSD scenes: `load_usd`, `save_usd`.
+- `interop.compare_paths` pairs two sets of paths by delay and arrival direction;
+  `interop.regenerate` traces an imported scene again and compares.
+- Checked with live Sionna RT 2.2.1 (`tools/compare_interop.py`, `docs/interop-benchmark.json`):
+  all 318 line-of-sight and reflected paths of a city and of Sionna's street canyon found
+  again, at most 0.023 dB apart per path. Diffracted paths pair up (2,839 of 2,840) but their
+  strengths differ by 3.5 dB (median), as before: the tools use different formulas for lossy
+  edges. InSite, AODT and MATLAB were checked by round trips of files written by Propagon
+  (1,815 of 1,815 paths) and their documentation, not with the tools themselves; the InSite
+  path reader also read a real result file, and the MATLAB functions ran in GNU Octave.
+- Fixed: Mitsuba scenes written by `save_scene` could not be opened by Sionna RT when a
+  Propagon material had the name of an ITU material (`Found material with name ...`).
+
 ## 2.13.1 - The last Sionna RT gaps
 - Perfect absorber: new material `"absorber"` (`Material.absorber=True`). Every path that
   reflects on, diffracts on, scatters from or passes through an absorbing surface is dropped.
