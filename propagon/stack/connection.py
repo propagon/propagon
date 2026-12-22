@@ -395,6 +395,7 @@ class PhoneRrc(_End):
         self.start("T304", enum_number(sync["t304"]), lambda: self.fail("handoverFailure"))
         self._before = dict(pci=self.cell.pci, rnti=self.c_rnti, keys=copy.copy(self.keys))
         self._since, self._reported = {}, set()
+        self.link.leaves("handover", target.pci)
         self.link.detach()
         self.c_rnti, self.cell = sync["newUE-Identity"], target
         self.keys.move(ext["masterKeyUpdate"]["nextHopChainingCount"], target.pci, target.arfcn_dl)
@@ -448,6 +449,7 @@ class PhoneRrc(_End):
             old = dict(pci=self.cell.pci, rnti=self.c_rnti)
         self._before = None
         self.procedure = "reestablishment"
+        self.link.leaves("reestablishment", None)
         self.link.detach()
         self.link.stack.pause("UL")
         self.start("T311", self.rlf.t311, lambda: self._give_up("T311"))
@@ -588,6 +590,7 @@ class NetworkRrc(_End):
         self.stop()
         self._drop_work()
         self.link.leave()
+        self.link.detour = False
         self.procedure, self._before, self._target = None, None, None
         if state == "idle":
             self._clear()
@@ -666,6 +669,7 @@ class NetworkRrc(_End):
     def _path_switched(self):
         """The core network sends its data to the new cell and has given it
         a fresh key for the next move."""
+        self.link.detour = False
         if self.keys is not None:
             self.keys.fresh = True
 
@@ -789,6 +793,7 @@ class NetworkRrc(_End):
                                            for b in self.bearers.values()]
         self._target = (target, rnti, preamble, ncc)
         self.handovers.append((self.link.now, self.cell.pci, target.pci, None))
+        self.link.detour = True                                       # the source cell passes on what arrives
         self.link.stack.pause("DL", keep=(1,))
         self._send("rrcReconfiguration", {
             "radioBearerConfig": _renewal(self.bearers.values()), "nonCriticalExtension": {
@@ -832,6 +837,7 @@ class NetworkRrc(_End):
             self.cell, self.c_rnti = cell, rnti
             self.procedure, self._before, self._target = "reestablishment", old, None
             self.link.settled()
+            self.link.detour = away > 0
             self.link.serve(cell)
             stack, srb1 = self.link.stack, self._security(self.bearers["SRB1"])
             stack.pause("DL", keep=(1,))

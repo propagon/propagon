@@ -143,7 +143,7 @@ class SlotRadio:
                 self.sched.begin(d)
                 need = buf[d].unsent.copy()
                 wants = np.flatnonzero(need > 0)
-                for c in np.unique(drv.group[wants]):
+                for c in np.unique(drv.group[wants]) if wants.size else ():
                     cand = wants[drv.group[wants] == c]
                     rate = self._rates(d, cand, n, share)
                     cand, rate = cand[rate > 0], rate[rate > 0]

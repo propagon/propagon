@@ -7,7 +7,9 @@ Sources (all from https://www.3gpp.org/ftp/Specs/archive/):
   codes of the NAS messages, Tables 11.2.3.1.1A.1, 9.3.1, 9.7.1, 9.11.3.4.1
   and 9.11.3.50.1;
 * TS 38.104 V19.6.0 (38104-j60.docx): operating bands, Tables 5.2-1 and
-  5.2-2; global frequency raster, Table 5.4.2.1-1;
+  5.2-2; global frequency raster, Table 5.4.2.1-1; SNR at which a base
+  station with two antennas detects 99 % of the preambles, Tables 8.4.2.2-1
+  to -3, 11.4.2.2.2-1 and -2;
 * TS 38.133 V19.6.0 (38133-j60_1_s0-7.docx): the longest times for a
   handover and a re-establishment, Clauses 6.1.1.2.2 and 6.2.1.2.1;
 * TS 38.211 V19.6.0 (38211-j60.docx): PRACH formats, Table 6.3.3.1-1; size
@@ -289,6 +291,21 @@ def bands(*tables) -> dict:
     return out
 
 
+def preamble_snr(tables) -> dict:
+    """Subcarrier spacing (kHz) -> format -> SNR (dB) for 1 % missed
+    detection: one transmit and two receive antennas, AWGN."""
+    out = {}
+    for name in ("8.4.2.2-1", "8.4.2.2-2", "8.4.2.2-3", "11.4.2.2.2-1", "11.4.2.2.2-2"):
+        caption = next(c for c in tables if c.startswith(f"Table {name}:"))
+        scs = re.search(r"([\d.]+) kHz SCS", caption).group(1)
+        rows = tables[caption]
+        head = next(r for r in rows if any("Burst format" in c for c in r))
+        snr = next(r for r in rows if "2" in r[:2] and "AWGN" in r)
+        n = sum("Burst format" in c for c in head)
+        out[scs] = {f.replace("Burst format", "").strip(): value(v) for f, v in zip(head[-n:], snr[-n:])}
+    return out
+
+
 def codes(rows, width) -> dict:
     """Name -> value of a table with one column per bit; the first name of a
     value counts, and rows without a complete value are left out."""
@@ -325,6 +342,7 @@ def main():
         sources=dict(nas="TS 24.007 V19.5.0 Table 11.2.3.1.1A.1; TS 24.501 V19.9.0 Tables 9.3.1, 9.7.1, 9.11.3.4.1 and "
                          "9.11.3.50.1",
                      bands="TS 38.104 V19.6.0 Tables 5.2-1, 5.2-2 and 5.4.2.1-1",
+                     preamble_snr_db="TS 38.104 V19.6.0 Tables 8.4.2.2-1 to -3, 11.4.2.2.2-1 and -2",
                      prach="TS 38.211 V19.6.0 Tables 6.3.3.1-1, 6.3.3.2-1 to -4",
                      pusch="TS 38.214 V19.5.0 Tables 6.1.2.1.1-2, -4, -5",
                      mobility_ms="TS 38.133 V19.6.0 Clauses 6.1.1.2.2 and 6.2.1.2.1",
@@ -346,7 +364,7 @@ def main():
         prach_columns=["format", "x", "y", "subframes", "start", "slots", "per_slot", "duration"],
         prach=dict(paired=prach(table(t211, "Table 6.3.3.2-2:")), unpaired=prach(table(t211, "Table 6.3.3.2-3:")),
                    fr2=prach(table(t211, "Table 6.3.3.2-4:"))),
-        prach_formats=formats, prach_blocks=rb,
+        prach_formats=formats, prach_blocks=rb, preamble_snr_db=preamble_snr(t104),
         pusch_default_columns=["mapping", "k2_minus_j", "start", "length"], pusch_default=pusch,
         pusch_j=pairs(table(t214, "Table 6.1.2.1.1-4:")), msg3_delta=pairs(table(t214, "Table 6.1.2.1.1-5:")),
         rnti={r[1].strip(): int(r[0], 16) for r in table(t321, "Table 7.1-1:")[1:] if re.fullmatch("[0-9A-F]{4}", r[0])

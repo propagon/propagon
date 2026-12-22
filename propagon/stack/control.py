@@ -32,7 +32,7 @@ from .random_access import PrachOccasions, RandomAccess, Rar, RarGrant, encode_r
 from .rrc import NrCell, read_message, rrc_message
 from .tables import l3_tables
 
-__all__ = ["ConnectionDriver", "Link", "RadioCell", "Signal"]
+__all__ = ["ConnectionDriver", "Link", "Move", "RadioCell", "Signal"]
 
 _FRAME = 0.010
 _FIRST_RNTI, _LAST_RNTI = 0x4601, 0xFFEF
@@ -51,6 +51,30 @@ class Signal:
     data: bytes = field(repr=False)
     sent: float
     received: float | None = None
+
+
+@dataclass
+class Move:
+    """A connection that went on after its radio link had ended. ``user``;
+    ``kind``: ``"handover"`` or ``"reestablishment"``; ``source`` and
+    ``target``: physical cell identities (``target`` None: no cell found);
+    ``left``: when the phone stopped to listen to the source cell (s);
+    ``arrived``: when its random access in the target cell succeeded, or
+    None; ``last`` and ``first``: the last user packet that one end got
+    before and the first one after that, or None."""
+    user: int
+    kind: str
+    source: int
+    target: int | None
+    left: float
+    arrived: float | None = None
+    last: float | None = None
+    first: float | None = None
+
+    @property
+    def interruption(self) -> float | None:
+        """Time without a radio link (s)."""
+        return None if self.arrived is None else self.arrived - self.left
 
 
 class RadioCell:
@@ -124,7 +148,7 @@ class RadioCell:
         d, found = self.driver, {}
         entries = [e for e in entries if e[0].ra is e[1]]             # the others gave up in the meantime
         for link, ra, o in entries:
-            if d.happens(link.u, self, "preamble"):
+            if d.happens(link.u, self, "preamble", power=ra.target_power_dbm()):
                 found.setdefault(o.rnti, set()).add(ra.preamble)
         if not found:
             return
@@ -217,6 +241,10 @@ class Link:
         self.ra: RandomAccess | None = None
         self.drx: Drx | None = None
         self.last_data = self.last_seen = 0.0                         # user data; any block at the phone
+        self.last_got: float | None = None                            # a user packet that arrived
+        self.moves: list = []                                         # handovers and re-establishments
+        self.detour = False                                           # downlink packets still go to the source cell
+        self._way = 0.0                                               # when the last of them is in the target cell
         self.states: list = [(0.0, "idle")]
         self.signals: list = []
         self.arrivals: list = []                                      # (time, cell) of every successful random access
@@ -350,6 +378,12 @@ class Link:
         """An IP packet arrives at the sending end."""
         if d == "DL":
             self.last_data = self.now
+            self._way = max(self._way, self.now + (self.cfg.xn if self.detour else 0.0))
+            if self._way > self.now:                                  # through the source cell; the order stays
+                return self.driver.at(self._way, lambda: self._enters(d, flow, packet, arrival))
+        self._enters(d, flow, packet, arrival)
+
+    def _enters(self, d: str, flow: int, packet: bytes, arrival: float):
         if self.flowing[d]:
             self.stack.send(d, flow, packet, arrival)
             return
@@ -496,9 +530,26 @@ class Link:
         self.driver.at(n * cell.slot_s, lambda: self._send(cell, ra, r, n, alone, 1))
 
     def _arrived(self, cell: RadioCell):
-        self.arrivals.append((self.now, cell.index))
+        self._reached(cell)
         self._tune(cell)
         self.phone.arrived()
+
+    def _reached(self, cell: RadioCell):
+        """Random access has succeeded."""
+        self.arrivals.append((self.now, cell.index))
+        m = self.moves[-1] if self.moves else None
+        if m is not None and m.arrived is None and self.phone.procedure == m.kind:
+            m.target, m.arrived = cell.cell.pci, self.now
+
+    def leaves(self, kind: str, target: int | None):
+        """The phone leaves its cell for another one, or has lost it."""
+        self.moves.append(Move(self.u, kind, self.phone.cell.pci, target, self.now, last=self.last_got))
+
+    def got(self, now: float):
+        """A user packet has arrived at one of the two ends."""
+        self.last_data = self.last_got = now
+        if self.moves and self.moves[-1].arrived is not None and self.moves[-1].first is None:
+            self.moves[-1].first = now
 
     def _send(self, cell: RadioCell, ra: RandomAccess, r: Rar, n: int, alone: bool, tries: int):
         """Msg3, or the first block after a contention-free random access."""
@@ -521,7 +572,7 @@ class Link:
             ra.msg3_sent(end)
             self._watch()
             self._tune(cell)
-        if alone and d.happens(self.u, cell, "msg3"):
+        if alone and d.happens(self.u, cell, "msg3", grant=r.grant, tries=tries):
             d.at(end + d.rx_delay, lambda: self._reaches(cell, r.tc_rnti, pdu))
         elif tries < d.control.msg3_transmissions:
             m = cell.granted_slot(end + d.rx_delay)
@@ -547,7 +598,7 @@ class Link:
                 ra.resolved()
                 self._touch()
                 self.ra, self._msg4, self.phone.c_rnti = None, None, ra.tc_rnti
-                self.arrivals.append((now, self.tuned.index))
+                self._reached(self.tuned)
             else:
                 ra.collided(now)
                 self._again()
@@ -749,9 +800,11 @@ class ConnectionDriver(StackDriver):
     The radio gives ``cells``, a list of :class:`NrCell`; optionally
     ``camp(user)``: index of the best cell for a phone without a connection,
     ``level(user, cell index)``: its RSRP (dBm), ``beam(user, cell index)``
-    and ``chance(user, cell index, what)``: probability that a
-    ``"preamble"``, ``"response"``, ``"msg3"`` or ``"paging"`` message gets
-    through. ``links`` has a :class:`Link` for every user, ``activity``
+    and ``chance(user, cell index, what, **how)``: probability that a
+    ``"preamble"`` (``power``: its target power, dBm), a ``"response"``, a
+    ``"msg3"`` (``grant``: its :class:`RarGrant`, ``tries``: how often it was
+    sent) or a ``"paging"`` message gets through. ``links`` has a
+    :class:`Link` for every user, ``activity``
     (users, slots) what its phone does in every slot, in the bits of
     :class:`propagon.stack.PowerModel`."""
 
@@ -807,10 +860,10 @@ class ConnectionDriver(StackDriver):
         f = getattr(self.radio, "beam", None)
         return int(f(u, cell.index)) if f else 0
 
-    def happens(self, u: int, cell: RadioCell, what: str) -> bool:
+    def happens(self, u: int, cell: RadioCell, what: str, **how) -> bool:
         """Does a message outside the data channel get through?"""
         f = getattr(self.radio, "chance", None)
-        p = f(u, cell.index, what) if f else 0.9 if what == "msg3" else 0.99
+        p = f(u, cell.index, what, **how) if f else 0.9 if what == "msg3" else 0.99
         return bool(self.rng.random() < p)
 
     def lead(self, u: int) -> int:
@@ -892,7 +945,7 @@ class ConnectionDriver(StackDriver):
             self.links[u].network.check()
 
     def _got(self, u: int, d: str, packet: bytes, now: float):
-        self.links[u].last_data = now
+        self.links[u].got(now)
         self._deliver(d, packet, now)
 
     def finish(self, t_end: float):
