@@ -32,6 +32,7 @@ from pathlib import Path
 import numpy as np
 
 FC, N_RB, SCS, RNTI, CELL, N_ITER = 3.5e9, 24, 30, 17, 42, 20
+BASE_STATION = np.array([-42.0, -42.0, 10.0])
 #: name, MCS index (TS 38.214 Table 5.1.3.1-1), layers, SNR per receive antenna (dB)
 LINKS = [
     dict(name="QPSK, 1 layer", mcs=4, layers=1, snr=[-6, -5.5, -5, -4.5, -4, -3.5, -3]),
@@ -55,6 +56,8 @@ NOTES = dict(
 #: (tool, link index, check) that these differences break: QPSK by the CRC, 64QAM by the shifts (lifting size 288)
 KNOWN = {("neoradium", i, k) for i in (0, 2) for k in ("coded_bits_equal", "grid_error", "waveform_error")}
 MOD = {2: "qpsk", 4: "16qam", 6: "64qam"}
+#: Propagon's layered decoders: belief propagation (its default) and the min-sum decoder that NeoRadium has
+DECODERS = dict(ok=dict(algorithm="bp"), okms=dict(algorithm="nms", alpha=0.75))
 
 
 # --------------------------------------------------------------------------------------- the case
@@ -69,12 +72,11 @@ def link_setup(link):
     return carrier, sg, qm, rate, sg.tbs(qm, rate)
 
 
-def make_case(folder, users=20, slots=12, seed=4):
+def draw_case(users=20, slots=12, seed=4):
     """Trace the city and draw transport blocks and noise. Channel ``a`` is
-    (users, symbols, rx, tx, paths), scaled to unit received power per antenna."""
+    (links, users, symbols, rx, tx, paths), scaled to unit received power per antenna."""
     import propagon as pg
     import propagon.link as L
-    from propagon import interop
     from propagon.link.channel import channel_times, frequency_channel
     carrier = L.Carrier(n_rb=N_RB, scs_khz=SCS)
     times = channel_times(carrier)
@@ -84,18 +86,17 @@ def make_case(folder, users=20, slots=12, seed=4):
     rx = rx[scene.inside(rx) < 0]
     heading = rng.uniform(0, 2 * np.pi, len(rx))
     velocity = 10 * np.c_[np.cos(heading), np.sin(heading), 0 * heading]
-    paths = pg.RayTracer(scene, max_depth=2).trace(np.array([-42.0, -42.0, 10.0]), rx, FC, rx_velocity=velocity)
+    paths = pg.RayTracer(scene, max_depth=2).trace(BASE_STATION, rx, FC, rx_velocity=velocity)
     los = np.array([bool((paths.kind[i][paths.valid[i]] == 0).any()) for i in range(len(rx))])
     n = paths.valid.sum(1)
     pick = np.r_[np.flatnonzero(los & (n > 2))[:users // 2], np.flatnonzero(~los & (n > 2))[:users - users // 2]]
     channels = paths.to_channel(pg.AntennaArray(rows=2, cols=2, polarization="X"),
                                 pg.AntennaArray(rows=1, cols=1, polarization="X"), rx_index=pick, times=times)
-    folder.mkdir(parents=True, exist_ok=True)
     P = max(c.n_paths for c in channels)
     U, V = channels[0].coeff.shape[1:3]
     a = np.zeros((len(LINKS), users, len(times), U, V, P), complex)
     tau = np.zeros((users, P))
-    out = dict(times=times, los=los[pick], positions=rx[pick])
+    case = dict(times=times, los=los[pick], positions=rx[pick], a=a, tau=tau, user=np.repeat(np.arange(users), slots))
     for u, c in enumerate(channels):
         c.delays = np.repeat(c.delays[:1] - c.delays[0].min(), len(times), axis=0)
         tau[u, :c.n_paths] = c.delays[0]
@@ -103,24 +104,34 @@ def make_case(folder, users=20, slots=12, seed=4):
         _, _, vh = np.linalg.svd(np.einsum("skrt,skrv->tv", H.conj(), H).T.conj())
         for i, link in enumerate(LINKS):
             W = vh[:link["layers"]].conj().T / np.sqrt(link["layers"])          # wideband precoder, total power 1
-            out.setdefault(f"W{i}", np.zeros((users,) + W.shape, complex))[u] = W
+            case.setdefault(f"W{i}", np.zeros((users,) + W.shape, complex))[u] = W
             g = np.sqrt(np.mean(np.sum(np.abs(H @ W) ** 2, axis=-1)))
             a[i, u, ..., :c.n_paths] = c.coeff / g
-            d = c.copy()
-            d.coeff = c.coeff / g
-            interop.save_matlab_channel(folder / f"channel_{i + 1}_{u + 1}.mat", d)
     blocks = users * slots
     for i, link in enumerate(LINKS):
-        out[f"tb{i}"] = rng.integers(0, 2, (blocks, link_setup(link)[-1]), dtype=np.int8)
-    noise = (rng.standard_normal((blocks, U, carrier.n_sc, 14, 2)) @ [1, 1j]).astype(np.complex64) / np.sqrt(2)
-    np.savez(folder / "case.npz", a=a, tau=tau, noise=noise, user=np.repeat(np.arange(users), slots), **out)
+        case[f"tb{i}"] = rng.integers(0, 2, (blocks, link_setup(link)[-1]), dtype=np.int8)
+    case["noise"] = (rng.standard_normal((blocks, U, carrier.n_sc, 14, 2)) @ [1, 1j]).astype(np.complex64) / np.sqrt(2)
+    return case
+
+
+def make_case(folder, **kw):
+    """Write the case for every tool: ``case.npz`` for Python, MAT-files for MATLAB."""
+    from propagon import interop
     from scipy.io import savemat
+    case = draw_case(**kw)
+    users, P = case["tau"].shape
+    folder.mkdir(parents=True, exist_ok=True)
+    np.savez(folder / "case.npz", **case)
+    for i in range(len(LINKS)):
+        for u in range(users):
+            c, there = channel_of(case, i, u), np.abs(case["a"][i, u]).max((0, 1, 2)) > 0     # drop the padding
+            c.coeff, c.delays = c.coeff[..., there], c.delays[:, there]
+            interop.save_matlab_channel(folder / f"channel_{i + 1}_{u + 1}.mat", c)
     links = [dict(mcs=l["mcs"], layers=l["layers"], snr=np.array(l["snr"], float), qm=link_setup(l)[2],
-                  rate=float(link_setup(l)[3]), W=out[f"W{i}"], tb=out[f"tb{i}"]) for i, l in enumerate(LINKS)]
-    savemat(folder / "case.mat", dict(noise=noise, user=np.repeat(np.arange(users), slots) + 1.0, links=links,
-                                      times=times, nRB=N_RB, scs=SCS, rnti=RNTI, cell=CELL, iterations=N_ITER,
-                                      saved=SAVED))
-    print(f"{users} users ({int(los[pick].sum())} with line of sight), up to {P} paths, {blocks} blocks per link and SNR")
+                  rate=float(link_setup(l)[3]), W=case[f"W{i}"], tb=case[f"tb{i}"]) for i, l in enumerate(LINKS)]
+    savemat(folder / "case.mat", dict(noise=case["noise"], user=case["user"] + 1.0, links=links, times=case["times"], nRB=N_RB,
+                                      scs=SCS, rnti=RNTI, cell=CELL, iterations=N_ITER, saved=SAVED))
+    print(f"{users} users ({int(case['los'].sum())} with line of sight), up to {P} paths, {len(case['user'])} blocks per link and SNR")
 
 
 def load(folder):
@@ -131,8 +142,8 @@ def channel_of(case, i, u):
     """The channel of user ``u`` as a Propagon ``Channel``."""
     import propagon as pg
     a, tau = case["a"][i, u], case["tau"][u]
-    return pg.Channel(a.copy(), np.repeat(tau[None], len(a), axis=0), FC, case["times"].copy(), np.zeros((len(a), 3)),
-                      np.zeros(3), "O2O", bool(case["los"][u]), np.zeros(len(a)), {})
+    return pg.Channel(a.copy(), np.repeat(tau[None], len(a), axis=0), FC, case["times"].copy(),
+                      np.repeat(case["positions"][u][None], len(a), axis=0), BASE_STATION, "O2O", bool(case["los"][u]), np.zeros(len(a)), {})
 
 
 def reference(case, i, u):
@@ -148,48 +159,58 @@ def save(folder, tool, version, i, start, **res):
 
 
 # --------------------------------------------------------------------------------------- the tools
+def transmit(case, i, snr, blocks):
+    """Send transport blocks over link ``i`` with Propagon: coded bits, grids (block, layer, subcarrier,
+    symbol), channels (user, symbol, subcarrier, rx, tx) and LLRs (SNR, block, bit)."""
+    import propagon.link as L
+    from propagon.link.channel import frequency_channel
+    from propagon.link.detection import detect, layer_map
+    from propagon.link.sch import sch_encode
+    from propagon.link.sequences import descramble, scramble, scrambling_cinit
+    carrier, sg, qm, rate, _ = link_setup(LINKS[i])
+    v = LINKS[i]["layers"]
+    G, cinit = sg.n_data_re * qm * v, scrambling_cinit(RNTI, CELL)
+    H = np.array([frequency_channel(channel_of(case, i, u), carrier) for u in range(case["a"].shape[1])])
+    bits = sch_encode(case[f"tb{i}"][blocks], rate, G, qm, v)
+    llr, grids = np.empty((len(snr), len(blocks), G), np.float32), []
+    for k, b in enumerate(blocks):
+        u = case["user"][b]
+        grids.append(sg.map(layer_map(L.modulate(scramble(bits[k], cinit), MOD[qm]), v)))
+        Heff = H[u] @ case[f"W{i}"][u]
+        y0 = np.einsum("skrv,vks->rks", Heff, grids[-1])
+        He = sg.extract_channel(Heff)
+        for j, s in enumerate(snr):
+            n0 = 10 ** (-s / 10)
+            y = sg.extract(y0 + np.sqrt(n0) * case["noise"][b]).T
+            llr[j, k] = descramble(detect(y, He, n0, MOD[qm], "mmse", demapper="maxlog").reshape(-1), cinit)
+    return bits, np.array(grids), H, llr
+
+
+def received(case, i, llr, blocks, **decoder):
+    """Decode with Propagon: (SNR, block), True where the transport block arrived."""
+    from propagon.link.sch import sch_decode
+    _, _, qm, rate, tbs = link_setup(LINKS[i])
+    r = sch_decode(llr, tbs, rate, qm, LINKS[i]["layers"], max_iter=N_ITER, **decoder)
+    return r.tb_ok & (r.bits == case[f"tb{i}"][blocks]).all(-1)
+
+
 def run_propagon(folder, links):
     import torch
 
     import propagon as pg
     import propagon.link as L
     import propagon.link.engine as E
-    from propagon.link.channel import frequency_channel
-    from propagon.link.detection import detect, layer_map
-    from propagon.link.sch import sch_decode, sch_encode
-    from propagon.link.sequences import descramble, scramble, scrambling_cinit
     case = load(folder)
-    users = case["a"].shape[1]
+    blocks = np.arange(len(case["user"]))
     for i in links:
         link, t0 = LINKS[i], time.time()
-        carrier, sg, qm, rate, tbs = link_setup(link)
-        v, G = link["layers"], sg.n_data_re * qm * link["layers"]
-        cinit = scrambling_cinit(RNTI, CELL)
-        tb, W = case[f"tb{i}"], case[f"W{i}"]
-        H = [frequency_channel(channel_of(case, i, u), carrier) for u in range(users)]
-        bits = sch_encode(tb, rate, G, qm, v)
-        llr = np.empty((len(link["snr"]), len(tb), G), np.float32)
-        grids = []
-        for b in range(len(tb)):
-            u = case["user"][b]
-            grid = sg.map(layer_map(L.modulate(scramble(bits[b], cinit), MOD[qm]), v))
-            if b < SAVED:
-                grids.append(grid)
-            Heff = H[u] @ W[u]
-            y0 = np.einsum("skrv,vks->rks", Heff, grid)
-            He = sg.extract_channel(Heff)
-            for j, snr in enumerate(link["snr"]):
-                n0 = 10 ** (-snr / 10)
-                y = sg.extract(y0 + np.sqrt(n0) * case["noise"][b]).T
-                llr[j, b] = descramble(detect(y, He, n0, MOD[qm], "mmse", demapper="maxlog").reshape(-1), cinit)
-        ok = {}
-        for key, kw in (("ok", dict(algorithm="bp")), ("okms", dict(algorithm="nms", alpha=0.75))):
-            r = sch_decode(llr, tbs, rate, qm, v, max_iter=N_ITER, **kw)
-            ok[key] = r.tb_ok & (r.bits == tb).all(-1)
-        r = E.sch_decode(torch.tensor(llr), tbs, rate, qm, v, max_iter=N_ITER, algorithm="bp", schedule="flooding")
-        ok["okfl"] = r.tb_ok.numpy() & (r.bits.numpy() == tb).all(-1)
-        save(folder, "propagon", pg.__version__, i, t0, bits=bits[:SAVED], grid=np.array(grids), H=np.array(H),
-             wave=np.array([L.ofdm_modulate(g, carrier) for g in grids]), **ok)
+        carrier, _, qm, rate, tbs = link_setup(link)
+        bits, grids, H, llr = transmit(case, i, link["snr"], blocks)
+        ok = {k: received(case, i, llr, blocks, **DECODERS[k]) for k in DECODERS}
+        r = E.sch_decode(torch.tensor(llr), tbs, rate, qm, link["layers"], max_iter=N_ITER, algorithm="bp", schedule="flooding")
+        ok["okfl"] = r.tb_ok.numpy() & (r.bits.numpy() == case[f"tb{i}"]).all(-1)
+        save(folder, "propagon", pg.__version__, i, t0, bits=bits[:SAVED], grid=grids[:SAVED], H=H,
+             wave=np.array([L.ofdm_modulate(g, carrier) for g in grids[:SAVED]]), **ok)
 
 
 def run_sionna(folder, links):
