@@ -30,7 +30,7 @@ from .bearers import BearerConfig, RadioBearer, UserStack, bearer_for, ip_packet
 from .bench import ProtocolBench
 from .connection import ControlConfig, NetworkRrc, PhoneRrc
 from .control import Connection, ConnectionDriver, Link, Move, RadioCell, Signal
-from .drive import DriveResult, DriveTest
+from .drive import DriveResult, DriveTest, RadioTrace
 from .driver import QosScheduler, SlotClock, StackDriver, StackResult, flow_statistics
 from .drx import Drx, DrxConfig, PowerModel, PowerResult, SleepResult, compare_tr38840, idle_study, sleep_study
 from .latency import compare_tr37910, latency_samples, processing_symbols, tdd_masks, user_plane_latency
@@ -53,8 +53,8 @@ __all__ = ["BearerConfig", "Connection", "ConnectionDriver", "ControlConfig", "D
            "DrxConfig", "FiveQI", "KeyChain", "LCID", "Link", "LogicalChannel", "Move", "Nack", "NetworkRrc", "NrCell",
            "PagingConfig", "PdcpConfig", "PdcpEntity", "PhoneRrc", "PowerModel", "PowerResult", "PrachConfig",
            "PrachOccasions", "ProtocolBench", "QosScheduler", "RaConfig", "RachLoad", "RachLoadResult", "RadioBearer",
-           "RadioCell", "RandomAccess", "Rar", "RarGrant", "RlcAM", "RlcConfig", "RlcTM", "RlcUM", "RlfTimers",
-           "SdapEntity", "Security", "Signal", "SleepResult", "SlotClock", "StackDriver", "StackResult",
+           "RadioCell", "RadioTrace", "RandomAccess", "Rar", "RarGrant", "RlcAM", "RlcConfig", "RlcTM", "RlcUM",
+           "RlfTimers", "SdapEntity", "Security", "Signal", "SleepResult", "SlotClock", "StackDriver", "StackResult",
            "StackSimulation", "UeMac", "UeMacConfig", "UplinkView", "UserStack", "bearer_config", "bearer_for",
            "beta_arrivals", "bsr_index", "bsr_value", "cell_group", "compare_tr37868", "compare_tr37910",
            "compare_tr38840", "decode_bsr", "decode_header", "decode_mac_pdu", "decode_rar", "decode_status",

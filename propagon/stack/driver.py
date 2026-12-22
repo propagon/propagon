@@ -273,10 +273,11 @@ class StackDriver:
             return
         for u in self._busy:
             c = self.group[u]
-            if ck.sr[c, p] and self.linked[u]:
+            if ck.sr[c, p] and self._may_ask(u):
                 k = (self.n // ck.sr.shape[1]) * self._sr_per[c] + self._sr_index[c, p]
                 if (k - u) % self._sr_every[c] == 0 and self.stacks[u].ue_mac.scheduling_request(t):
-                    self._events[u].append((t + ck.sr_end[c, p] + self.sched_delay, None, None))
+                    if self.linked[u]:
+                        self._events[u].append((t + ck.sr_end[c, p] + self.sched_delay, None, None))
                     self._requested(u)
         for u, ev in enumerate(self._events):
             c = self.group[u]
@@ -297,6 +298,10 @@ class StackDriver:
                         v.report(e[1], e[2], e[0])
                 self._events[u] = later
             ul[u] = 8.0 * math.ceil(v.bytes)
+
+    def _may_ask(self, u: int) -> bool:
+        """Does user ``u`` have resources for scheduling requests?"""
+        return True
 
     def _requested(self, u: int):
         """User ``u`` sent a scheduling request in this slot."""

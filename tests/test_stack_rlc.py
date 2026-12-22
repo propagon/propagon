@@ -232,7 +232,7 @@ def test_am_retransmission_and_resegmentation_7_1_2_3_10():
     for _ in range(4):
         e.receive(encode_status(3, [Nack(2)], 18), 0)
         assert e.pull(94, 0)[3:] == sdu[2]
-    assert not bad and not e.failed                                   # RETX_COUNT = maxRetxThreshold - 1 ... 
+    assert not bad and not e.failed                                   # RETX_COUNT = maxRetxThreshold - 1 ...
     e.receive(encode_status(3, [Nack(2)], 18), 0)
     assert bad == [2] and e.failed                                    # ... and then the threshold
     e.receive(encode_status(3, [], 18), 0)

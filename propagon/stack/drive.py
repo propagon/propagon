@@ -15,13 +15,14 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field, replace
+from statistics import NormalDist
 
 import numpy as np
 
 from ..system.abstraction import LinkAbstraction, MIESMAbstraction, rbg_size
 from ..system.budget import thermal_noise_dbm
 from ..system.mobility import (DT, Handover, Hotspot, MobilitySimulation, RadioLinkMonitoring, TapFading, WrapAround,
-                               _l3, _Slot)
+                               _l3, _Slot, _sliding_l1)
 from ..system.scheduler import OuterLoop
 from .bench import SlotRadio
 from .connection import ControlConfig
@@ -30,15 +31,82 @@ from .driver import StackResult
 from .rrc import NrCell
 from .tables import l3_tables
 
-__all__ = ["DriveResult", "DriveTest"]
+__all__ = ["DriveResult", "DriveTest", "RadioTrace"]
 
 
 def _db(x):
     return 10.0 * np.log10(np.maximum(x, 1e-30))
 
 
+@dataclass
+class RadioTrace:
+    """What a phone receives over time, every 10 ms: from a measurement, a
+    ray tracer or a script. ``rsrp_dbm``: (frames, cells) received power per
+    resource element; ``sinr_db``: (frames, cells) downlink SINR from each
+    cell, or None: from the RSRP, thermal noise and the load of the drive
+    test; ``xy``: (frames, 2) position (m), if known."""
+    rsrp_dbm: np.ndarray
+    sinr_db: np.ndarray | None = None
+    xy: np.ndarray | None = None
+
+
 class _Way:
-    """What one phone receives on its way, every 10 ms."""
+    """What one phone receives on its way, every 10 ms: ``cells`` that it
+    sees, ``level``: their layer 3 filtered RSRP (dBm) every ``every``
+    frames."""
+
+    def __init__(self, T: int, ho: Handover, errors, l1, r_every: int):
+        w = 1 if ho.error_per_sample else max(1, int(round(ho.l1_window / ho.rsrp_period)))
+        self.level, inst = _l3(l1(w, errors, ho.meas_error_db * math.sqrt(w)), ho, r_every, T)
+        self.every = int(inst[1] - inst[0]) if len(inst) > 1 else T
+        self._sinr: dict = {}
+        self._sum: dict = {}
+        self._gain: dict = {}
+
+    def sinr(self, c: int) -> np.ndarray:
+        """(T,) downlink SINR (linear) when cell ``c`` serves the phone."""
+        raise NotImplementedError
+
+    def mean_sinr(self, c: int, first: int, last: int) -> float:
+        """Mean over the frames ``first`` to ``last``."""
+        if c not in self._sum:
+            self._sum[c] = np.r_[0.0, np.cumsum(self.sinr(c))]
+        return float(self._sum[c][last + 1] - self._sum[c][first]) / (last + 1 - first)
+
+
+class _TraceWay(_Way):
+    """A given :class:`RadioTrace`. ``sent_dbm``: transmitted power per
+    resource element of every cell; ``noise_mw``: per resource element."""
+
+    def __init__(self, trace: RadioTrace, T: int, ho: Handover, rng, load: float, sent_dbm, noise_mw: float):
+        x = np.asarray(trace.rsrp_dbm, float)
+        if x.ndim != 2 or x.shape != (T, len(sent_dbm)):
+            raise ValueError(f"the trace needs {T} frames of 10 ms for {len(sent_dbm)} cells, it has {x.shape}")
+        r = int(round(ho.rsrp_period / DT))
+        z = rng.standard_normal(((T + r - 1) // r, x.shape[1]))
+        super().__init__(T, ho, z, lambda w, z, scale: _sliding_l1(x[::r], z * scale, w), r)
+        self.cells = list(range(x.shape[1]))
+        self.xy = np.zeros((T, 2)) if trace.xy is None else np.asarray(trace.xy, float)
+        self.trace, self.rsrp, self.sent, self.load, self.noise = trace, x, sent_dbm, load, noise_mw
+        self.power = 10 ** (x / 10)
+
+    def sinr(self, c):
+        if self.trace.sinr_db is not None:
+            return 10 ** (np.asarray(self.trace.sinr_db, float)[:, c] / 10)
+        p = self.power[:, c]
+        return p / (self.load * np.maximum(self.power.sum(1) - p, 0.0) + self.noise)
+
+    def gain(self, c):
+        """(T,) channel gain between the phone and cell ``c`` (linear)."""
+        return self.power[:, c] / 10 ** (self.sent[c] / 10)
+
+    def path_loss_db(self, c, k):
+        """Path loss that the phone measures (dB)."""
+        return float(self.sent[c] - self.rsrp[k, c])
+
+
+class _ChannelWay(_Way):
+    """A trajectory through a :class:`propagon.system.MobilitySimulation`."""
 
     def __init__(self, sim: MobilitySimulation, u: int, ho: Handover, load: float):
         T = int(round(sim.duration / DT))
@@ -48,12 +116,7 @@ class _Way:
         self.load, self.n_rx = load, sim.n_rx
         self.cells = [int(c) for c in s.tracked]
         z = np.random.default_rng([base, u, 2]).standard_normal(((T + s.r_every - 1) // s.r_every, len(s.tracked)))
-        w = 1 if ho.error_per_sample else max(1, int(round(ho.l1_window / ho.rsrp_period)))
-        self.level, inst = _l3(s.l1(w, z, ho.meas_error_db * math.sqrt(w)), ho, s.r_every, T)
-        self.every = int(inst[1] - inst[0]) if len(inst) > 1 else T   # frames between two layer 3 results
-        self._sinr: dict = {}
-        self._sum: dict = {}
-        self._gain: dict = {}
+        super().__init__(T, ho, z, s.l1, s.r_every)
 
     def _branches(self, c: int) -> np.ndarray:
         """(antennas, T) received power of cell ``c`` per resource element
@@ -64,30 +127,22 @@ class _Way:
             s[:, a:b] *= self.slot.f50[c]
         return s
 
-    def sinr(self, c: int) -> np.ndarray:
-        """(T,) downlink SINR (linear) when cell ``c`` serves the phone and
-        the others transmit during the share ``load`` of the time."""
+    def sinr(self, c):
         if c not in self._sinr:
             s, noise = self._branches(c), self.slot.noise_mw
             others = np.maximum(self.slot.rx_total - noise - s, 0.0)
             self._sinr[c] = (s / (self.load * others + noise)).sum(0)
         return self._sinr[c]
 
-    def mean_sinr(self, c: int, first: int, last: int) -> float:
-        """Mean over the frames ``first`` to ``last``."""
-        if c not in self._sum:
-            self._sum[c] = np.r_[0.0, np.cumsum(self.sinr(c))]
-        return float(self._sum[c][last + 1] - self._sum[c][first]) / (last + 1 - first)
-
-    def gain(self, c: int) -> np.ndarray:
+    def gain(self, c):
         """(T,) channel gain between the phone and cell ``c`` (linear), the
         sum over two receive branches."""
         if c not in self._gain:
             self._gain[c] = self._branches(c).sum(0) / 10 ** (self.slot.p_re[c] / 10)
         return self._gain[c]
 
-    def path_loss_db(self, c: int, k: int) -> float:
-        """Path loss that the phone measures, without fast fading."""
+    def path_loss_db(self, c, k):
+        """Path loss that the phone measures (dB), without fast fading."""
         return float(self.slot.p_re[c] - _db(self.slot.mean_power(c)[k]))
 
 
@@ -113,18 +168,23 @@ class DriveTest(SlotRadio):
     ``p0_dbm`` (per resource block at 15 kHz), ``alpha`` and ``p_max_dbm``:
     uplink power control; ``ul_rise_db``: uplink interference over noise.
     One layer, two receive branches at both ends, the whole band has one
-    SINR. ``measurement``: :class:`propagon.system.Handover`, of which the
+    SINR. Assignments and grants on the control channel get lost with the
+    error rates that define the thresholds of radio link monitoring in TS
+    38.133: 10 % at ``rlm.q_out_db``, 2 % at ``rlm.q_in_db``.
+    ``measurement``: :class:`propagon.system.Handover`, of which the
     L1 and layer 3 periods and the measurement error count; ``rlm``:
     :class:`propagon.system.RadioLinkMonitoring`, of which the thresholds and
     windows count; ``radio``: further arguments of
     :class:`propagon.system.MobilitySimulation` (``fading``,
     ``propagation``, ``tracked``, ``ue_height`` ...). With the same seed the
-    phones have the same ways and channels as there.
+    phones have the same ways and channels as there. With ``traces`` (a
+    :class:`RadioTrace` for every user) ``net`` is the list of the
+    :class:`NrCell` in them, and nothing else is simulated.
 
     ``scheduler``, ``harq_max_tx``, ``capability`` and ``stack`` as in
-    :class:`ProtocolBench`. Not modelled: beams, errors of the control
-    channels and of measurement reports beyond those of their transport
-    blocks, and the load that the simulated phones add in other cells."""
+    :class:`ProtocolBench`. Not modelled: beams, errors of the uplink control
+    channel (scheduling requests, HARQ feedback), and the load that the
+    simulated phones add in other cells."""
     net: object
     traffic: object
     flows: dict
@@ -150,19 +210,29 @@ class DriveTest(SlotRadio):
     seed: int | None = 0
     stack: dict = field(default_factory=dict)
     radio: dict = field(default_factory=dict)
+    traces: list | None = None
 
     def __post_init__(self):
-        first = self.net.cells[0]
-        if any((c.fc, c.bandwidth) != (first.fc, first.bandwidth) for c in self.net.cells):
-            raise ValueError("a drive test needs all cells on one carrier")
-        cell = self.cell or self._usual_cell(first)
+        if self.traces is not None:
+            self.cells = list(self.net)
+            cell = self.cells[0]
+            if len(self.traces) != self.n_users:
+                raise ValueError("every user needs a trace")
+            if any((c.fc, c.prbs, c.scs_khz, c.pattern, c.special) != (cell.fc, cell.prbs, cell.scs_khz, cell.pattern,
+                                                                       cell.special) for c in self.cells):
+                raise ValueError("the cells need the same carrier and duplex pattern")
+        else:
+            first = self.net.cells[0]
+            if any((c.fc, c.bandwidth) != (first.fc, first.bandwidth) for c in self.net.cells):
+                raise ValueError("a drive test needs all cells on one carrier")
+            cell = self.cell or self._usual_cell(first)
+            self.cells = [replace(cell, pci=(cell.pci + i) % 1008, identity=cell.identity + 16 * i, fc=first.fc,
+                                  ssb_power_dbm=round(c.power_dbm - 10 * math.log10(12 * cell.prbs)))
+                          for i, c in enumerate(self.net.cells)]
         self.scs_khz, self.pattern, self.special = cell.scs_khz, cell.pattern, tuple(cell.special)
         self._timing()
         self.rbg_prbs = rbg_size(cell.prbs)
         self.rbgs = cell.prbs // self.rbg_prbs
-        self.cells = [replace(cell, pci=(cell.pci + i) % 1008, identity=cell.identity + 16 * i, fc=first.fc,
-                              ssb_power_dbm=round(c.power_dbm - 10 * math.log10(12 * cell.prbs)))
-                      for i, c in enumerate(self.net.cells)]
         ab = self.link or MIESMAbstraction()
         self._ab = {1.0: ab}
         if "S" in self.pat:
@@ -180,8 +250,19 @@ class DriveTest(SlotRadio):
         c = self.control
         self.measurement = replace(self.measurement or Handover(), filter_k=c.filter_k, a3_offset_db=c.offset_db,
                                    hysteresis_db=c.hysteresis_db, ttt=0.0)
-        self.rlm = self.rlm or RadioLinkMonitoring()
+        self.rlm = m = self.rlm or RadioLinkMonitoring()
+        z = NormalDist().inv_cdf                                      # the control channel, see _heard
+        self._slope = (z(0.98) - z(0.90)) / (m.q_in_db - m.q_out_db)
+        self._shift = z(0.90) - self._slope * m.q_out_db
         scs = self.scs_khz * 1e3
+        self.frames = int(round(self.duration / DT))
+        prb = thermal_noise_dbm(12 * scs, 0.0) + self.ul_rise_db
+        if self.traces is not None:
+            seed, sent = 0 if self.seed is None else self.seed, [float(c.ssb_power_dbm) for c in self.cells]
+            self.ways = [_TraceWay(x, self.frames, self.measurement, np.random.default_rng([seed, u, 2]), self.load,
+                                   sent, 10 ** (thermal_noise_dbm(scs, 9.0) / 10)) for u, x in enumerate(self.traces)]
+            self._ul_noise = np.full(len(self.cells), 10 ** ((prb + 5.0) / 10))
+            return
         radio = {"fading": "TDL-C", "subcarrier_spacing": scs, **self.radio}
         if isinstance(radio["fading"], str):                          # SS/PBCH block and the whole band
             radio["fading"] = TapFading(radio["fading"], radio.get("n_rx", 2), scs,
@@ -192,9 +273,7 @@ class DriveTest(SlotRadio):
             self.mobility = WrapAround(self.net) if self.net.wrap is not None else Hotspot(xy.mean(0), max(far, 100.0))
         sim = MobilitySimulation(self.net, self.measurement, self.mobility, speed_kmh=self.speed_kmh,
                                  duration=self.duration, n_ues=self.n_users, rlm=self.rlm, seed=self.seed, **radio)
-        self.ways = [_Way(sim, u, self.measurement, self.load) for u in range(self.n_users)]
-        self.frames = int(round(self.duration / DT))
-        prb = thermal_noise_dbm(12 * scs, 0.0) + self.ul_rise_db
+        self.ways = [_ChannelWay(sim, u, self.measurement, self.load) for u in range(self.n_users)]
         self._ul_noise = np.array([10 ** ((prb + c.noise_figure_db) / 10) for c in self.net.cells])
 
     def _frame(self, t: float) -> int:
@@ -211,6 +290,13 @@ class DriveTest(SlotRadio):
         if d == "DL":
             return float(w.sinr(c)[k])
         return self._ul_power(u, c, k, prbs) * float(w.gain(c)[k]) / self._ul_noise[c]
+
+    def _heard(self, u: int, c: int, k: int) -> float:
+        """Probability that a phone decodes the downlink control channel in
+        frame ``k``: a normal distribution over the SINR in dB through the
+        two points that define Qout and Qin."""
+        x = 10 * math.log10(max(float(self.ways[u].sinr(c)[k]), 1e-30))
+        return 0.5 * math.erfc(-(self._slope * x + self._shift) / math.sqrt(2.0))
 
     # -- what the slot loop asks ----------------------------------------------------
     def _estimate(self, d: str, u: int, n: int, prbs: int) -> float:
@@ -253,8 +339,11 @@ class DriveTest(SlotRadio):
 
     def _decoded(self, d, block, n):
         ab, m, bits, prbs, _ = how = block.how
-        how[4] += self._quality(d, block.u, int(self.drv.group[block.u]), self._frame(n * self.slot_s), prbs)
-        ok = self._rng.random() >= float(ab.bler(how[4], m, bits, ab.n_re(prbs)))
+        c, k = int(self.drv.group[block.u]), self._frame(n * self.slot_s)
+        ok = bool(self._rng.random() < self._heard(block.u, c, k))
+        if ok:                                                        # chase combining of what was sent and heard
+            how[4] += self._quality(d, block.u, c, k, prbs)
+            ok = self._rng.random() >= float(ab.bler(how[4], m, bits, ab.n_re(prbs)))
         if block.tx == 1 and (ok or m > 0):
             self._offset[d][block.u] = self._loop_filter.update(self._offset[d][block.u], ok)
         return ok
@@ -276,8 +365,9 @@ class DriveTest(SlotRadio):
     def chance(self, u: int, c: int, what: str, power: float = 0.0, grant=None, tries: int = 1) -> float:
         """Probability that a message outside the data channel gets through.
         Preambles: the 99 % that TS 38.104 asks for when they reach the SNR
-        of its tables, else nothing; responses and paging: a small QPSK block
-        with the lowest code rate; Msg3: the block of its grant."""
+        of its tables, else nothing; responses and paging: the control channel
+        and a small QPSK block with the lowest code rate; Msg3: the block of
+        its grant."""
         k, w = self._frame(self.drv.now), self.ways[u]
         if what == "preamble":
             prach = self.cells[c].access.prach
@@ -294,7 +384,7 @@ class DriveTest(SlotRadio):
             x = tries * self._quality("UL", u, c, k, prbs)
             return 1.0 - float(self._ab[1.0].bler(x, grant.mcs, 8 * grant.bytes(self.cells[c].prbs), 132 * prbs))
         prbs = min(24, self.cells[c].prbs)
-        return 1.0 - float(self._robust.bler(w.sinr(c)[k], 0, 104, self._robust.n_re(prbs)))
+        return self._heard(u, c, k) * (1.0 - float(self._robust.bler(w.sinr(c)[k], 0, 104, self._robust.n_re(prbs))))
 
     # -- the phones measure ---------------------------------------------------------------
     def _measure(self, k: int):

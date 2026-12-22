@@ -276,7 +276,7 @@ class Link:
         self._camping: object = None
         self._reserved: tuple | None = None
         self._pos = 0                                                 # slots before are in the activity record
-        self.ue_id = driver.new_id(u)
+        self.ue_id = 0                                                # number in the capture, new with every key
         self.stack.ue_mac.on_sr_failure = self._no_grant
         self.phone = PhoneRrc(self, self.cfg, self.best(), tmsi, k_amf, self.rng)
         self.network = NetworkRrc(self, self.cfg, bearers, tmsi, k_amf)
@@ -616,7 +616,11 @@ class Link:
             d.at(m * cell.slot_s, lambda: self._send(cell, ra, r, m, alone, tries + 1))
 
     def _reaches(self, cell: RadioCell, rnti: int, pdu: bytes):
-        """The network has decoded Msg3."""
+        """The network has decoded Msg3. It ignores an identity that it does
+        not know."""
+        known = self.network.expected_rnti, self.network.c_rnti if self.served is cell else None
+        if self._message is None and self.phone.c_rnti not in known:
+            return
         self._from = (cell, rnti)
         bsr = self.stack.receive("UL", pdu, self.now)
         if self._message is None:                                     # a grant tells the phone that it was heard
@@ -810,8 +814,12 @@ class Link:
         if self.drx is not None:
             self.advance(self.driver.n)
             self.drx.new_transmission(n * self.driver.clock.slot_s + 2 * self.drx.symbol)
-            if d == "UL" and not self.stack.ue_mac.sr_pending:
-                self.drx.awake.discard("scheduling request")
+
+    def built(self):
+        """The phone has filled an uplink block; a buffer status report in it
+        cancels a scheduling request."""
+        if self.drx is not None and not self.stack.ue_mac.sr_pending:
+            self.drx.awake.discard("scheduling request")
 
     def transmitted(self, d: str, harq: int, t_end: float, ok: bool):
         """A block was sent (again) and ended at ``t_end``."""
@@ -957,12 +965,18 @@ class ConnectionDriver(StackDriver):
             if not self.linked[u] or (self.grant == "dynamic" and not self.links[u].heard(self.n - self.lead(u))):
                 ul[u] = 0.0
 
+    def _may_ask(self, u: int) -> bool:
+        return self.links[u].tuned is not None                        # also when the network does not listen any more
+
     def _requested(self, u: int):
         self.links[u].requested()
 
     def _fill(self, d: str, u: int, tbs: int, need: np.ndarray):
         self.links[u].new_block(d)
-        return super()._fill(d, u, tbs, need)
+        out = super()._fill(d, u, tbs, need)
+        if d == "UL":
+            self.links[u].built()
+        return out
 
     def _attempt(self, d: str, u: int, segs, t_end: float, ok: bool):
         if segs[2] == self.epoch[u]:
