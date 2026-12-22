@@ -18,6 +18,15 @@
   segments; `building=` adds the loss into a building; `los_model="squared"`.
 - Scenarios may define their own indoor distance (`draw_d_in` receives the carrier) and wall loss.
 - Example 47 runs all of them in a few seconds.
+- **Fixed in the dataset tools (`propagon.atlas`):**
+  - `Dataset.with_params` ignored a changed array `orientation` and kept the old one, without an error.
+    **Channels made this way with earlier versions are wrong; generate them again.** Datasets whose
+    orientation was given to `atlas.generate` are not affected.
+  - Time series: `select` and `merge` took the instants for transmitters, `with_velocity` kept the old
+    channels, and `with_params` and `filter_paths` returned channels without the time axis.
+  - TOML and YAML parameter files were rejected.
+  - An array given by its `kind` also received the default rows and columns.
+  - `merge` failed when the datasets had different numbers of interactions per path.
 
 ## 2.19.0 - QuaDRiGa complete, calibration gaps closed (Phase 3)
 - **Fixed:** indoor users of UMa and UMi (38.901 and 36.873) now take the zenith departure spread and offset
