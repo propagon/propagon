@@ -8,6 +8,8 @@ Sources (all from https://www.3gpp.org/ftp/Specs/archive/):
   9.11.3.50.1;
 * TS 38.104 V19.6.0 (38104-j60.docx): operating bands, Tables 5.2-1 and
   5.2-2; global frequency raster, Table 5.4.2.1-1;
+* TS 38.133 V19.6.0 (38133-j60_1_s0-7.docx): the longest times for a
+  handover and a re-establishment, Clauses 6.1.1.2.2 and 6.2.1.2.1;
 * TS 38.211 V19.6.0 (38211-j60.docx): PRACH formats, Table 6.3.3.1-1; size
   in resource blocks, Table 6.3.3.2-1; random access configurations, Tables
   6.3.3.2-2 to -4;
@@ -28,7 +30,7 @@ Sources (all from https://www.3gpp.org/ftp/Specs/archive/):
 * TR 38.840 V16.0.0 (38840-g00.docx): UE power model, Tables 18 to 21 and
   Clause 8.1.3, and the calibration results of Clause 8.2.
 
-Usage:  python tools/extract_l3_tables.py <folder with the thirteen .docx> [out.json]
+Usage:  python tools/extract_l3_tables.py <folder with the fourteen .docx> [out.json]
 """
 from __future__ import annotations
 
@@ -232,6 +234,24 @@ def power(tables, paras):
                 companies=[re.sub(r"\s*\[.*", "", c) for c in rows[0][2:]], calibration=calib)
 
 
+def mobility(tables, paras):
+    """Longest times that TS 38.133 allows a phone (ms). ``handover``: from
+    the end of the RRC processing to the preamble in a known target cell, on
+    top of one period of the synchronisation signals and one association
+    period of the random access channel; ``identify``: time to find a cell
+    after a radio link failure, as [ms, periods of the synchronisation
+    signals], whichever is longer."""
+    def first(pattern):
+        return int(next(m[1] for m in (re.search(pattern, p) for p in paras) if m))
+
+    row = next(r for r in table(tables, "Table 6.2.1.2.1-1") if "≥" in r[0] and r[1].strip() == "FR1")
+    return dict(handover=dict(processing=first(r"Tprocessing can be up to (\d+) ms"),
+                              margin=first(r"Tmargin can be up to (\d+) ms"),
+                              occasion=first(r"TIU can be up to .* association period and (\d+) ms")),
+                reestablishment=dict(detection=first(r"^TUE_re-establish_delay=(\d+) ms"),
+                                     known=numbers(row[2]), unknown=numbers(row[3])))
+
+
 def keys(tables, paras):
     fc = {}
     for clause in ("A.8", "A.9", "A.10", "A.11"):
@@ -288,6 +308,7 @@ def main():
     t007, _ = blocks(find("24007"), text)
     t24, _ = blocks(find("24501"), text)
     t104, _ = blocks(find("38104"), text)
+    t133, p133 = blocks(find("38133"), text)
     t211, _ = blocks(find("38211"), text)
     t214, _ = blocks(find("38214"), text)
     t321, _ = blocks(find("38321"), text)
@@ -306,6 +327,7 @@ def main():
                      bands="TS 38.104 V19.6.0 Tables 5.2-1, 5.2-2 and 5.4.2.1-1",
                      prach="TS 38.211 V19.6.0 Tables 6.3.3.1-1, 6.3.3.2-1 to -4",
                      pusch="TS 38.214 V19.5.0 Tables 6.1.2.1.1-2, -4, -5",
+                     mobility_ms="TS 38.133 V19.6.0 Clauses 6.1.1.2.2 and 6.2.1.2.1",
                      mac="TS 38.321 V19.5.0 Tables 7.1-1, 7.2-1, 7.3-1, 7.3-2",
                      rrc="TS 38.331 V19.5.0 Table 12.1-1 and Clause 9.2", keys="TS 33.501 V19.7.0 Annexes A.8 to A.11",
                      rach_study="TR 37.868 V11.0.0 Tables 6.2.2.1.1, 6.2.2.1.2, 6.4.1.1.1, 6.4.1.2.1; TR 36.912 "
@@ -330,7 +352,7 @@ def main():
               and r[1].strip() != "N/A"},
         backoff_ms=[int(r[1]) for r in table(t321, "Table 7.2-1:")[1:] if r[1].strip().isdigit()],
         delta_preamble=delta_preamble(table(t321, "Table 7.3-1:"), table(t321, "Table 7.3-2:")),
-        rrc_delay_ms=rrc_delays(table(t331, "Table 12.1-1:")), keys=keys(t501, p501),
+        rrc_delay_ms=rrc_delays(table(t331, "Table 12.1-1:")), mobility_ms=mobility(t133, p133), keys=keys(t501, p501),
         rach_study=rach_study(find("37868"), blocks(find("36912"), text)[0], blocks(find("36211"), text)[0]),
         control_latency_columns=["pattern", "prach_symbols", "capability", "scs_khz", "mapping", "symbols", "ms"],
         control_latency=control_latency(find("37910")), power=power(t840, p840), defaults=clause_9_2(find("38331")))
