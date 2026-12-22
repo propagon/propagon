@@ -161,13 +161,26 @@ V19 Clause 7.8, extracted by `tools/extract_r19_calibration.py`. Results with 15
 | SMa 7 GHz, ISD 1732 m | -108.8 / -111.3 dB | 6.2 / 6.6 dB | 53 / 58 ns | 40.2 / 39.1 deg |
 
 ZSA, ZSD and ASA agree within about 5 %. Delay spreads are 10-20 % low, as in the original
-campaign, and UMa ZSD is about 0.6 deg high (a known difference since v0.1). Propagon gives
-O2I users the NLOS ZSD parameters, as QuaDRiGa does. TR 38.900 V14.0.0, which the 2016
-campaign used, headed Table 7.5-7 "LOS / LOS O-to-I | NLOS / NLOS O-to-I", so O2I users took
-the ZSD of their outdoor LOS state; that reading closes the UMi gap but only part of the UMa
-one (median 2.4 against 1.9 deg). In the 2016 InH case the azimuth spreads stay 20-45 % below
-the 3GPP curves: serving links are mostly LOS with a high K-factor, and the InH angle
-parameters changed between TR 38.900 and TR 38.901 (QuaDRiGa's calibration notes say the same).
+campaign (see below).
+
+**Zenith spread of indoor users.** Note 5 of Table 7.5-6 and the heading of Table 7.5-7 give an O2I link the ZSD and
+the ZOD offset of its outdoor LOS state (TR 36.873 Note 2 says the same). Since 2.19 Propagon
+does so; before, every O2I link used the NLOS values, which made the UMa ZSD 40-50 % too large.
+
+**Release 14 tables.** The 2016 campaign ran on TR 38.900 V14.0.0, whose indoor-office
+table differs from every version of TR 38.901. `get_scenario("InH", release=14)` holds it
+(`tools/extract_38900_tables.py`). With it the InH arrival azimuth spread is 44 deg against 47 deg
+of the companies; with the later table it was 31 deg.
+
+**Fast-fading calibration.** `calibration.run_full_calibration` follows Table 7.8-2 for both antenna
+configurations, and `full_reference` returns the company curves of R1-165975 (median, 10 and 90 % of 15
+to 19 companies, `tools/extract_38901_full_calibration.py`). Medians at 6 GHz, configuration 2:
+
+| Case | Largest singular value (Propagon / 3GPP) | Smallest | Ratio |
+|---|---|---|---|
+| UMa | 10.5 / 10.5 dB | -4.3 / -5.4 dB | 14.8 / 15.8 dB |
+| UMi | 10.6 / 10.6 dB | -5.6 / -6.4 dB | 16.1 / 16.9 dB |
+| InH | 10.5 / 10.4 dB | -16.3 / -19.1 dB | 26.3 / 29.5 dB |
 
 Angle spreads in the calibration use the TR 25.996 Annex A definition that Table 7.8-2
 (metric 3) asks for, `metrics.angle_spread_25996` (since 2.1.1; before, the Annex A.1
@@ -177,11 +190,11 @@ drawing the shadow fading that selects the serving cell and the spreads of that 
 one correlated LSP vector: with DS-SF correlation -0.4 to -0.7, the serving links have the
 lower delay spreads. Drawing the serving link's spreads independently of the selection
 brings the outdoor medians within about 3 % of the 3GPP averages. The direction of this bias
-depends on the sign of SF, which Clause 7.5 leaves open (Step 12 only says "apply pathloss and
-shadowing"). Propagon applies SF as a power gain, as QuaDRiGa does; applied as a loss, the way
-the 38.901 sensing equations write it (7.9.4-14), the serving-link medians come out 2-11 %
-above the 3GPP averages, where the gain convention puts them 11-21 % below (UMa, UMi and SMa
-at 6-7 GHz, 2000 UEs, seed 1). The 3GPP curves sit between the two conventions.
+depends on the sign of SF. Note 2 of Table 7.5-6 defines it: a positive SF means more received power
+than the path loss predicts, which is what Propagon does. With the opposite sign the serving-link
+medians come out 2-11 % above the 3GPP averages, where the specified one puts them 11-21 % below (UMa,
+UMi and SMa at 6-7 GHz, 2000 UEs, seed 1). The company averages lie between the two, so the
+campaign most likely mixed both. `run_full_calibration(shadowing=)` shows each choice.
 
 ## Non-terrestrial networks, TR 38.811 (v0.8)
 
@@ -347,10 +360,8 @@ Results (medians):
   indoor UEs is not modelled.
 
 Known differences:
-- In InF-SH, the full-calibration coupling loss of TRP-target links is 20-25 dB below the
-  3GPP curves. The spec's LOS probability makes these links almost always NLOS, and one-by-one
-  coupling of about 500 NLOS rays keeps only about 1/500 of the power. The companies' curves
-  sit near the large-scale values, which points to a different reading of that step.
+- In InF-SH, the full-calibration coupling loss of the target channel is 2-7 dB above the 3GPP curves.
+  Up to 2.13.0 it was 20-25 dB below them; the LOS probability of InF-SH was wrong.
 - In some TRP-UE sheets the companies' ASD and ASA look swapped relative to ours (STX = TRP).
 
 **Not modelled.**
@@ -698,8 +709,10 @@ average (company spread) than the beam roll-off alone gives.
 scenarios of v1.8. In phase 2 the channel of the strongest four sites is computed ray by ray
 (TR 38.901 eq. 7.5-22 form) for 50 PRBs at t = 0; the other sectors enter the SINR with their
 LOS-direction coupling loss. Eigenvalues are those of H H^H with path loss and shadowing
-removed. Known gap: with the K=M=10 cross-polarized arrays the eigenvalues and coupling loss
-are about 3 dB below the 3GPP median while the co-polarized 2 x 2 case matches.
+removed. The co-polarized 2 x 2 case matches. With the K=M=10 cross-polarized arrays the
+eigenvalues and coupling loss are about 3 dB below the 3GPP median. Two of the 21 companies
+report our values, and the later 38.901 campaign with cross-polarized ports matches Propagon in absolute
+coupling loss, so the 3 dB look like a port-power convention of the 2014 campaign.
 
 `propagon.mesh.diffraction_loss` approximates the Fresnel-Kirchhoff integral over the
 obstructed Fresnel zone: rays run along curves of constant Fresnel parameter (nu_x, nu_y)
@@ -996,3 +1009,27 @@ data from the release-18 TR 38.901 tables):
 `fit` takes any arrays, so the same model learns from measured statistics conditioned on
 whatever the measurement records.
 
+
+## Building loss, probe antenna and channel files (v2.19)
+
+**Building loss.** `Simulation(o2i_low_loss=p)` chooses the low-loss wall model of TR 38.901 Table 7.4.3-2 with
+probability `p`, otherwise the high-loss one. The choice comes from one random field over the
+receiver position with `o2i_corr_dist` (50 m) as decorrelation distance, so neighbours share a
+kind of building. `o2i_shared=True` seeds the wall loss, its random part and the indoor distance
+from the receiver only, so every site sees the same building.
+
+**Probe antenna.** `analysis.sphere_test_array` puts 28 vertical and 28 horizontal elements at one point, each
+with the power pattern ((1 + cos psi)/2)^4 around one of 28 nearly equidistant directions.
+Without spacing between the elements their amplitudes alone identify the direction, at any carrier.
+`estimate_angles` finds it by least squares over both polarizations and `estimate_xpr` solves for the two
+field components. A cluster of many rays gives its power-weighted mean direction.
+
+**Beam explorer.** `plotting.mrt_pattern` uses the weights w = conj(j_v F_theta + j_h F_phi) of the elements at the target
+direction, scaled to unit norm, and evaluates |F w|^2 everywhere.
+
+**MAT-files.** `matfile` writes the MAT-file Level 5 format from its public description, in NumPy only. Dimensions
+are `[rx, tx, path, snapshot]` with snapshots last, so in uncompressed files a block of
+snapshots is contiguous on disk and partial reads touch only that block. One variable can hold up to 4 GB.
+
+**External ray tracers.** `read_paths_csv` turns rows of delay, gain and optional phase and angles into channels:
+h = sqrt(g) exp(j (phase - 2 pi fc tau)).

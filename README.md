@@ -185,6 +185,12 @@ and scatterer positions of every link, so you can change them, add clusters at c
 combine two scenarios before the channels are made (`examples/43_builders.py`). Links can be
 spatially consistent at both ends, and long tracks can be streamed segment by segment.
 
+v2.19 completes the QuaDRiGa checklist: MATLAB channel files (`pg.save_channels`), plots
+(`pip install "propagon[plot]"`, `pg.plotting`), several carriers in one simulation, antennas inside KML
+files, building-loss options and the import of any ray tracer's path list
+(`examples/44_drive_plots_matlab.py`). The fast-fading calibration of TR 38.901, with its singular
+values, runs with `calibration.run_full_calibration`.
+
 v2.16 adds the last scenario families:
 
 ```python
