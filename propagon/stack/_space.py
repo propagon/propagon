@@ -16,8 +16,9 @@ except ImportError:                                                   # Windows:
     fcntl = None
 
 TUNSETIFF, IFF_TUN, IFF_NO_PI = 0x400454CA, 1, 0x1000
-SIOCSIFADDR, SIOCSIFNETMASK, SIOCSIFFLAGS, SIOCSIFMTU, SIOCSIFTXQLEN = 0x8916, 0x891C, 0x8914, 0x8922, 0x8943
+SIOCSIFADDR, SIOCSIFNETMASK, SIOCSIFFLAGS, SIOCSIFMTU = 0x8916, 0x891C, 0x8914, 0x8922
 SIOCADDRT = 0x890B
+RTM_NEWLINK, IFLA_TXQLEN = 16, 13
 CLONE_NEWUSER, CLONE_NEWNET = 0x10000000, 0x40000000
 
 
@@ -30,6 +31,18 @@ def _call(name, *args):
 
 def _address(a: str) -> bytes:
     return struct.pack("HH4s8x", socket.AF_INET, 0, socket.inet_aton(a))
+
+
+def _queue(name: str, n: int):
+    """Set the length of a device's queue. Only netlink allows that in a user
+    namespace, the ioctl does not."""
+    with socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, socket.NETLINK_ROUTE) as s:
+        s.bind((0, 0))
+        body = struct.pack("BxHiII", 0, 0, socket.if_nametoindex(name), 0, 0) + struct.pack("HHI", 8, IFLA_TXQLEN, n)
+        s.send(struct.pack("IHHII", 16 + len(body), RTM_NEWLINK, 1 | 4, 1, 0) + body)            # request, answer
+        code = struct.unpack_from("i", s.recv(4096), 16)[0]
+    if code:
+        raise OSError(-code, f"queue of {name}: {os.strerror(-code)}")
 
 
 def open_tun(name: str, address: str, prefix: int, mtu: int, queue: int, everything: bool) -> int:
@@ -49,14 +62,14 @@ def open_tun(name: str, address: str, prefix: int, mtu: int, queue: int, everyth
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         for request, a in ((SIOCSIFADDR, address), (SIOCSIFNETMASK, mask)):
             fcntl.ioctl(s, request, label + _address(a) + bytes(8))
-        for request, n in ((SIOCSIFMTU, mtu), (SIOCSIFTXQLEN, queue)):
-            fcntl.ioctl(s, request, label + struct.pack("i20x", n))
+        fcntl.ioctl(s, SIOCSIFMTU, label + struct.pack("i20x", mtu))
         fcntl.ioctl(s, SIOCSIFFLAGS, label + struct.pack("H22x", 1 | 64))                      # up, running
         if everything:                                                # struct rtentry
             dev = ctypes.create_string_buffer(name.encode())
             zero = _address("0.0.0.0")
             fcntl.ioctl(s, SIOCADDRT, struct.pack("@L16s16s16sHhLPhPLLH", 0, zero, zero, zero, 1, 0, 0, 0, 0,
                                                   ctypes.addressof(dev), 0, 0, 0))
+    _queue(name, queue)
     return fd
 
 

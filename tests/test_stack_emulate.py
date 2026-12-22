@@ -343,6 +343,14 @@ sys.exit(back != data[::-1])
 
 
 @spaces
+def test_the_queue_of_a_space():
+    ask = "import fcntl, socket, struct; r = fcntl.ioctl(socket.socket(), 0x8942, b'tun0'.ljust(40, b'\\0')); " \
+          "print(struct.unpack_from('i', r, 16)[0])"
+    with NetworkSpace("10.45.0.2", queue=77) as s:
+        assert int(s.run([sys.executable, "-c", ask], capture_output=True).stdout) == 77
+
+
+@spaces
 def test_programs_in_spaces():
     """The TCP of Linux at both ends."""
     with NetworkSpace("10.45.0.2") as phone, NetworkSpace("10.45.0.1") as server:
