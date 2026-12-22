@@ -1,5 +1,54 @@
 # Changelog
 
+## Unreleased - Propagon channels in other link simulators (3.3)
+- Sionna PHY: `interop.CIRSource` gives channels of any origin (`Simulation`, ray-traced,
+  stored or imported scenarios) as `(a, tau)` impulse responses with Sionna's antenna and time
+  axes, for one or several base stations and users; `.dataset(batch_size)` is a Sionna
+  `CIRDataset`. `interop.cir_arrays` returns the same as plain NumPy arrays for any other
+  Python link simulator.
+- NeoRadium: `interop.neoradium_channel` gives an object of NeoRadium's own `ChannelModel`
+  class with the gains and delays of a Propagon channel, or of a list of channels along a
+  trajectory. NeoRadium is an InterDigital product with its own licence; Propagon does not
+  contain or install it.
+- MATLAB 5G Toolbox: `interop.save_matlab_channel` writes path gains, delays and sample times
+  to a version 7.3 MAT-file (`interop.save_mat73`); `interop.cdl_profile` and `tdl_profile`
+  give custom delay profiles for `nrCDLChannel` and `nrTDLChannel` from traced paths, simulated
+  channels or TR 38.901 profiles. New MATLAB functions from `interop.matlab_tools`:
+  `propagon_nr_channel`, `propagon_apply_channel`, `propagon_channel_grid` and
+  `propagon_read_scenario` (reads `.pgs` scenario files).
+- Checked with live Sionna 2.2.1 (`tools/compare_link_tools.py`,
+  `docs/link-tools-benchmark.json`): Sionna's OFDM channel equals Propagon's to rounding
+  error. In NeoRadium 0.5.3 the channel matrix agrees within 0.5 % with its default channel
+  filter and 0.009 % with a 64-tap one. The MATLAB functions ran in GNU Octave and match Propagon's time and frequency
+  responses; the 5G Toolbox objects themselves were not run.
+
+## Unreleased - Import and export of ray-tracing results (3.2)
+- New package `propagon.interop` (`pip install propagon[interop]` for SciPy, PyArrow and
+  OpenUSD): scenes, devices and paths of other ray tracers as a `propagon.atlas.Scenario`,
+  and back. Every importer writes what it assumed or left out to `meta["import_report"]`.
+  - Sionna RT: `save_sionna` (inside Sionna's environment), `load_sionna`, `to_sionna`
+    (arrays named, shaped and coded like Sionna's `Paths`). Full 2x2 field matrices from
+    `"VH"` or `"cross"` arrays.
+  - Wireless InSite: `load_insite` (`.p2m` paths, `.xml`, `.setup`, `.txrx`),
+    `load_insite_scene` (`.city`, `.ter`, `.flp`, `.object`), `save_insite`.
+  - NVIDIA Aerial Omniverse Digital Twin: `load_aodt`, `save_aodt` (Parquet result tables),
+    with length unit, radiated power, polarizations and wall crossings.
+  - MATLAB ray tracing: `load_matlab`, `save_matlab` and two MATLAB functions
+    (`matlab_tools`) that turn `comm.Ray` objects into a MAT-file and back; Cartesian and
+    geographic sites.
+  - OpenUSD scenes: `load_usd`, `save_usd`.
+- `interop.compare_paths` pairs two sets of paths by delay and arrival direction;
+  `interop.regenerate` traces an imported scene again and compares.
+- Checked with live Sionna RT 2.2.1 (`tools/compare_interop.py`, `docs/interop-benchmark.json`):
+  all 318 line-of-sight and reflected paths of a city and of Sionna's street canyon found
+  again, at most 0.023 dB apart per path. Diffracted paths pair up (2,839 of 2,840) but their
+  strengths differ by 3.5 dB (median), as before: the tools use different formulas for lossy
+  edges. InSite, AODT and MATLAB were checked by round trips of files written by Propagon
+  (1,815 of 1,815 paths) and their documentation, not with the tools themselves; the InSite
+  path reader also read a real result file, and the MATLAB functions ran in GNU Octave.
+- Fixed: Mitsuba scenes written by `save_scene` could not be opened by Sionna RT when a
+  Propagon material had the name of an ITU material (`Found material with name ...`).
+
 ## 2.18.0 - Neural radio maps (AI part 2)
 - New `propagon.ai.radiomap`: `NeuralRadioMap` predicts the path gain and a no-path flag on a
   4 m grid from the building map in about 0.1 s, against 3-6 s for the ray tracer it learned
