@@ -20,7 +20,7 @@ The JSON holds numbers and short labels, not the text of the reports:
 * ``link_level``: M.2577 Tables 6 and 7;
 * ``characteristics`` / ``link_budget``: item numbers and short titles of the
   description templates of M.2578, and which cells they prescribe;
-* ``channel_tables``: the parameter tables A-2 to A-29 of the M.2577 channel model,
+* ``channel_tables``: the parameter tables A-2 to A-34 (A-30 to A-34: the clustered delay lines) of the M.2577 channel model,
   cell by cell, for the comparison with TR 38.901
   (:func:`propagon.imt2030.compare_channel_tables`).
 
@@ -450,7 +450,7 @@ def channel(its):
                 cap = m.group(1)
             elif re.match(r"^A[5-7](\.\d)? ", x):
                 cap = None
-        elif cap and re.match(r"A-([2-9]|1\d|2[0-9])$", cap) and cap not in ("A-6", "A-10"):
+        elif cap and re.match(r"A-([2-9]|1\d|2[0-9]|3[0-4])$", cap) and cap not in ("A-6", "A-10"):
             out.setdefault(cap, []).append(x)
     return out
 
