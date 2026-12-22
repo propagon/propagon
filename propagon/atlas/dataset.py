@@ -17,8 +17,9 @@ them, so filters on paths recompute the channels exactly.
   (channels at several instants);
 * arrays: :meth:`~Dataset.look_at` points them at a target, :meth:`~Dataset.with_params`
   changes any generator parameter;
-* paths along a route: :meth:`~Dataset.path_tracks` (how long each one lives) and
-  :meth:`~Dataset.late_power` (power beyond one OFDM symbol);
+* paths of one link: :meth:`~Dataset.link_paths`; along a route:
+  :meth:`~Dataset.path_tracks` (how long each one lives); :meth:`~Dataset.late_power`
+  (power beyond one OFDM symbol);
 * :func:`merge` (datasets of the same scenario and parameters, or any with
   the same channel shape), :meth:`~Dataset.stats`, plots, :meth:`~Dataset.save`,
   :func:`load_dataset`, :meth:`~Dataset.to_csv`, :meth:`~Dataset.to_torch`.
@@ -49,6 +50,7 @@ class Dataset:
     aod, zod, aoa, zoa : angles (deg) of the strongest path, ``(n_tx, n_rx)``.
     paths : flat path arrays of the links (``offsets`` over ``n_tx * n_rx``).
     params : the generator parameters; fc : carrier (Hz); freqs : subcarrier offsets.
+    origin : latitude and longitude of the point (0, 0) of a place on the map, or ``None``.
     """
 
     def __init__(self):
@@ -57,6 +59,7 @@ class Dataset:
         self.paths: dict = {}
         self.params: dict = {}
         self.times = None
+        self.origin = None
         self.tx_velocities = None
         self.rx_velocities = None
 
@@ -277,7 +280,7 @@ class Dataset:
         codes; ``max_order``: interactions; ``min_power_db``: path gain;
         ``max_paths``: strongest per link; ``tx_fov`` / ``rx_fov``: ``[azimuth
         centre, azimuth width, elevation centre, elevation width]`` degrees."""
-        from .generator import path_mask
+        from .generator import copy_params, path_mask
         spec = dict(kinds=kinds, max_order=max_order, min_power_db=min_power_db, tx_fov=tx_fov, rx_fov=rx_fov)
         f = self.paths
         n = self.n_tx * self.n_rx
@@ -291,7 +294,7 @@ class Dataset:
             rank[order] = np.arange(len(order)) - starts[lnk[order]]
             keep &= rank < int(max_paths)
         out = copy.copy(self)
-        out.params = copy.deepcopy(self.params)
+        out.params = copy_params(self.params)
         out.params["paths"].update({k: v for k, v in spec.items() if v is not None})
         if max_paths is not None:
             out.params["paths"]["max_paths"] = max_paths
@@ -303,15 +306,16 @@ class Dataset:
         """The same links with other generator parameters (arrays with their
         ``orientation``, OFDM, output). ``"toward_center"`` points at the centre of this
         dataset's devices at the other end."""
-        from .generator import _orientations
+        from .generator import _orientations, copy_params, merge_section
         out = copy.copy(self)
-        out.params = copy.deepcopy(self.params)
+        out.params = copy_params(self.params)
         for sec, vals in sections.items():
-            out.params.setdefault(sec, {}).update(vals)
+            merge_section(out.params, sec, vals)
         for end, other in (("tx", "rx"), ("rx", "tx")):
-            spec = sections.get(end + "_array", {}).get("orientation", ...)
-            if spec is ...:
+            vals = sections.get(end + "_array")
+            if not isinstance(vals, dict) or "orientation" not in vals:
                 continue
+            spec = vals["orientation"]
             if spec is None or isinstance(spec, str) and spec == "stored":
                 raise ValueError("this dataset does not hold the stored orientations: generate it again")
             ends = {k: SimpleNamespace(positions=getattr(self, k + "_positions")) for k in ("tx", "rx")}
@@ -392,6 +396,27 @@ class Dataset:
         out = copy.copy(self)
         out.H = H.reshape(len(t), self.n_tx, self.n_rx, U, S, len(f))
         out.times = t
+        return out
+
+    def link_paths(self, rx: int, tx: int = 0) -> list[dict]:
+        """The paths of one link, strongest first, as one dictionary each: ``kind``,
+        ``order`` (number of interactions), ``gain_db``, ``delay_ns``, the angles
+        ``aod``, ``zod``, ``aoa`` and ``zoa`` (deg), ``doppler_hz`` and ``points``, the
+        places where the path meets the scene."""
+        from ..raytrace import KIND_NAMES
+        rows, _ = self._link_rows([tx], [rx])
+        f = self.paths
+        g = 0.5 * np.sum(np.abs(f["a"][rows]) ** 2, axis=(1, 2))
+        doppler = self.doppler()
+        out = []
+        for i in np.argsort(-g, kind="stable"):
+            k, pts = rows[i], f["points"][rows[i]]
+            d = {"kind": KIND_NAMES[int(f["kind"][k])], "order": int(f["order"][k]),
+                 "gain_db": float(10 * np.log10(g[i])), "delay_ns": float(f["delay"][k] * 1e9)}
+            for end, u in (("d", f["dod"][k]), ("a", f["doa"][k])):
+                d["ao" + end] = float(np.degrees(np.arctan2(u[1], u[0])))
+                d["zo" + end] = float(np.degrees(np.arccos(np.clip(u[2], -1, 1))))
+            out.append({**d, "doppler_hz": float(doppler[k]), "points": pts[~np.isnan(pts[:, 0])]})
         return out
 
     def path_tracks(self, tx: int = 0, slack: float = 1.5) -> dict:
@@ -476,32 +501,49 @@ class Dataset:
                     paths_by_kind={KIND_NAMES.get(int(k), str(k)): int(np.sum(kinds == k)) for k in np.unique(kinds)},
                     channel_shape=None if self.H is None else list(self.H.shape))
 
-    def gain_map(self, tx: int | None = None):
+    def _user_values(self, values, tx):
+        """One value per receiver: an array, or a per-link quantity of transmitter ``tx`` or of the strongest one."""
+        if not isinstance(values, str):
+            v = np.asarray(values, float)
+            if v.shape != (self.n_rx,):
+                raise ValueError(f"values must have one entry for each of the {self.n_rx} receivers")
+            return v
+        if values not in _PER_LINK:
+            raise ValueError(f"values must be an array or one of {_PER_LINK}")
+        t = np.argmax(self.gain_db, axis=0) if tx is None else np.full(self.n_rx, tx)
+        return np.asarray(getattr(self, values)[t, np.arange(self.n_rx)], float)
+
+    def gain_map(self, tx: int | None = None, values="gain_db"):
         """``(ny, nx)`` map of path gain (dB) of transmitter ``tx`` or of the best
-        one, NaN where there is no receiver (grid receivers only)."""
+        one, NaN where there is no receiver (grid receivers only). ``values`` maps something
+        else: the name of another quantity per link (``"delay_spread"``, ``"los"``, ``"n_paths"``,
+        ``"aoa"``, ...) or an array with one value per receiver."""
         rc = self.grid_rc()
         if rc is None:
             raise ValueError("these receivers are not on a grid")
-        g = np.max(self.gain_db, axis=0) if tx is None else self.gain_db[tx]
+        g = self._user_values(values, tx)
         m = np.full(self.grid["shape"], np.nan)
         m[rc[0], rc[1]] = np.where(np.isfinite(g), g, np.nan)
         return m
 
-    def plot_coverage(self, tx: int | None = None, ax=None, **kw):
-        """Path-gain map (matplotlib)."""
+    def plot_coverage(self, tx: int | None = None, ax=None, values="gain_db", label: str | None = None, **kw):
+        """Map of the path gain, or of other ``values`` (as in :meth:`gain_map`) with the
+        colour bar title ``label`` (matplotlib)."""
         import matplotlib.pyplot as plt
         ax = ax or plt.gca()
+        g = self._user_values(values, tx)
         try:
-            m = self.gain_map(tx)
+            m = self.gain_map(tx, values)
             x, y = self.grid["x"], self.grid["y"]
             im = ax.imshow(m, origin="lower", extent=(x[0], x[-1], y[0], y[-1]), **kw)
         except ValueError:
-            g = np.max(self.gain_db, 0) if tx is None else self.gain_db[tx]
             im = ax.scatter(self.rx_positions[:, 0], self.rx_positions[:, 1], c=g, s=4, **kw)
         ax.plot(*self.tx_positions[:, :2].T, "r^")
         ax.set_xlabel("x (m)")
         ax.set_ylabel("y (m)")
-        plt.colorbar(im, ax=ax, label="path gain (dB)")
+        if label is None:
+            label = "path gain (dB)" if isinstance(values, str) and values == "gain_db" else values if isinstance(values, str) else ""
+        plt.colorbar(im, ax=ax, label=label)
         return ax
 
     def plot_rays(self, rx: int, tx: int = 0, ax=None):
@@ -553,19 +595,27 @@ class Dataset:
     def to_csv(self, path, tx: int | None = None) -> str:
         """Write one line per receiver, for a spreadsheet or a map tool: position, line of
         sight, number of paths, path gain (dB) and delay spread (ns) of transmitter
-        ``tx``, or of the strongest one."""
+        ``tx``, or of the strongest one. Places on the map also get latitude and longitude."""
         t = np.argmax(self.gain_db, axis=0) if tx is None else np.full(self.n_rx, tx)
         r = np.arange(self.n_rx)
         cols = [self.rx_index, *self.rx_positions.T, self.tx_index[t], self.los[t, r].astype(int), self.n_paths[t, r],
                 self.gain_db[t, r], self.delay_spread[t, r] * 1e9]
-        np.savetxt(path, np.column_stack(cols), delimiter=",", comments="", fmt=["%d"] + ["%.3f"] * 3 + ["%d"] * 3 + ["%.3f"] * 2,
-                   header="receiver,x_m,y_m,z_m,transmitter,line_of_sight,paths,path_gain_db,delay_spread_ns")
+        head = "receiver,x_m,y_m,z_m,transmitter,line_of_sight,paths,path_gain_db,delay_spread_ns"
+        form = ["%d"] + ["%.3f"] * 3 + ["%d"] * 3 + ["%.3f"] * 2
+        if self.origin is not None:
+            from ..scene import latlon_from_enu
+            cols += latlon_from_enu(self.rx_positions[:, 0], self.rx_positions[:, 1], self.origin)
+            head, form = head + ",latitude,longitude", form + ["%.7f"] * 2
+        np.savetxt(path, np.column_stack(cols), delimiter=",", comments="", fmt=form, header=head)
         return str(path)
 
     def save(self, path) -> str:
-        """Write a compressed ``.npz`` (arrays) with the parameters as JSON."""
+        """Write a compressed ``.npz`` (arrays) with the parameters as JSON. An antenna array
+        that was given as an object is stored by name only."""
+        params = {sec: {k: v if k != "array" else f"<{type(v).__name__}>" for k, v in vals.items()}
+                  for sec, vals in self.params.items()}
         meta = dict(scenario=self.scenario, scenario_sha256=self.scenario_sha256, tx_set=self.tx_set,
-                    rx_set=self.rx_set, fc=self.fc, params=self.params,
+                    rx_set=self.rx_set, fc=self.fc, params=params, origin=self.origin,
                     grid=None if self.grid is None else {k: v for k, v in self.grid.items() if k != "cell"})
         np.savez_compressed(path, _meta=np.frombuffer(json.dumps(meta, default=_jd).encode(), np.uint8),
                             **self._arrays())
@@ -592,6 +642,7 @@ def load_dataset(path) -> Dataset:
     ds = Dataset()
     ds.scenario, ds.scenario_sha256 = meta["scenario"], meta.get("scenario_sha256")
     ds.tx_set, ds.rx_set, ds.fc, ds.params = meta["tx_set"], meta["rx_set"], float(meta["fc"]), meta["params"]
+    ds.origin = meta.get("origin")
     for k in ("tx_index", "rx_index", "tx_positions", "rx_positions", "tx_orientations", "rx_orientations",
               "tx_velocities", "rx_velocities") + _PER_LINK:
         setattr(ds, k, z[k])
@@ -608,7 +659,9 @@ def load_dataset(path) -> Dataset:
 def merge(*datasets) -> Dataset:
     """Join datasets along the receivers: same scenario link (transmitters,
     carrier, parameters) with different receivers, e.g. two parts of a grid
-    or two receiver sets."""
+    or two receiver sets. Datasets of different places can be joined too, for example
+    to train on both, but the result keeps the transmitter positions of the first."""
+    from .format import merge_flat
     if len(datasets) == 1 and isinstance(datasets[0], (list, tuple)):
         datasets = datasets[0]
     a = datasets[0]
@@ -619,6 +672,9 @@ def merge(*datasets) -> Dataset:
             raise ValueError("merge needs the same channel shape (arrays and subcarriers)")
         if (a.times is None) != (d.times is None) or (a.times is not None and not np.array_equal(a.times, d.times)):
             raise ValueError("merge needs the same instants")
+        if not np.allclose(d.tx_positions, a.tx_positions):
+            warnings.warn("these datasets have transmitters at different places: the result keeps the positions of the first",
+                          stacklevel=2)
     out = copy.copy(a)
     out.rx_index = np.concatenate([d.rx_index for d in datasets])
     for k in ("rx_positions", "rx_orientations", "rx_velocities", "_traced_rx_velocities"):
@@ -632,20 +688,10 @@ def merge(*datasets) -> Dataset:
     out.grid = None if any(d.grid is None for d in datasets) or len({d.rx_set for d in datasets}) > 1 else \
         dict(a.grid, cell=np.concatenate([d.grid["cell"] for d in datasets]))
     # paths: rebuild tx-major order over the joined receivers
-    n_tx = a.n_tx
-    parts, offs, base = {k: [] for k in a.paths if k != "offsets"}, [np.zeros(1, np.intp)], 0
-    for t in range(n_tx):
+    parts = []
+    for t in range(a.n_tx):
         for d in datasets:
-            rows, o = d._link_rows([t], np.arange(d.n_rx))
-            for k in parts:
-                parts[k].append(d.paths[k][rows])
-            offs.append(o[1:] + base)
-            base += int(o[-1])
-    out.paths = {k: np.concatenate(v) for k, v in parts.items()}
-    D = max((p.shape[1] for p in parts["points"]), default=1)
-    if any(p.shape[1] != D for p in parts["points"]):
-        from .format import merge_flat
-        out.paths = merge_flat([{**{k: parts[k][i] for k in parts}, "offsets": np.r_[0, len(parts["delay"][i])]}
-                                for i in range(len(parts["delay"]))])
-    out.paths["offsets"] = np.concatenate(offs)
+            rows, off = d._link_rows([t], np.arange(d.n_rx))
+            parts.append({**{k: v[rows] for k, v in d.paths.items() if k != "offsets"}, "offsets": off})
+    out.paths = merge_flat(parts)
     return out

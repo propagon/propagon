@@ -39,12 +39,17 @@ LINKS = [
 SAVED = 4                              # transport blocks per link whose coded bits and grids are kept
 #: limits of the report
 LIMITS = dict(grid=1e-5, waveform=1e-5, channel=1e-9, channel_neoradium=1e-3, snr_db=0.1)
-# Where a tool leaves the standard, with the reason; the report names these and does not fail on them
+#: Where a tool differs, and why. The comparison allows for these and the report lists them.
 NOTES = dict(
-    sionna=["Its 3 dB DM-RS power boost is rounded to a factor sqrt(2); the comparison uses 10^(3/20)."],
-    matlab=["nrEqualizeMMSE returns symbols scaled down by the MMSE bias and nrPDSCHDecode does not undo it, which costs block "
-            "errors with 16QAM and above; the comparison divides the bias out and also lists the result without that."])
-KNOWN = set()                          # (tool, link index, check)
+    sionna=["Its 3 dB power boost of the DM-RS is rounded to a factor sqrt(2); the comparison uses 10^(3/20)."],
+    matlab=["nrEqualizeMMSE returns symbols that are scaled down by the MMSE bias and nrPDSCHDecode does not undo it, which costs "
+            "block errors with 16QAM and above. The comparison divides the bias out and also lists the result without that."],
+    neoradium=["It always adds a 24-bit CRC to a transport block; TS 38.212 Section 7.2.1 has 16 bits for blocks of 3,824 bits or less.",
+               "Two shifts of its LDPC base graph 1 (row 6, column 0) are 15 and 16 where TS 38.212 Table 5.3.2-2 has 158 and 80, which "
+               "changes some parity bits with the lifting sizes 7 * 2^j and 9 * 2^j.",
+               "Its equalizer output keeps the MMSE bias, as in MATLAB, and is treated in the same way."])
+#: (tool, link index, check) that these differences break: QPSK by the CRC, 64QAM by the shifts (lifting size 288)
+KNOWN = {("neoradium", i, k) for i in (0, 2) for k in ("coded_bits_equal", "grid_error", "waveform_error")}
 MOD = {2: "qpsk", 4: "16qam", 6: "64qam"}
 
 
@@ -323,7 +328,7 @@ def waveform_error(x, ref):
 
 
 def report(folder, out, need):
-    case, broken = load(folder), []
+    case, broken, gone = load(folder), [], []
     names = dict(propagon="Propagon Link", sionna="Sionna", neoradium="NeoRadium", matlab="MATLAB 5G Toolbox")
     doc = dict(scenario=dict(users=int(case["a"].shape[1]), line_of_sight=int(case["los"].sum()), paths=int(case["a"].shape[-1]),
                              carrier_ghz=FC / 1e9, resource_blocks=N_RB, subcarrier_spacing_khz=SCS, tx_antennas=int(case["a"].shape[4]),
@@ -366,6 +371,7 @@ def report(folder, out, need):
                     e[f"snr_at_10_percent_{k}"] = snr_at(link["snr"], 1 - r[o].mean(1))
             e["known_differences"] = [k for k, ok in checks if not ok and (tool, i, k) in KNOWN]
             broken += [f"{tool}, {link['name']}: {k} = {e[k]}" for k, ok in checks if not ok and (tool, i, k) not in KNOWN]
+            gone += [f"{tool}, {link['name']}: {k}" for k, ok in checks if ok and (tool, i, k) in KNOWN]
             e = {k: float(f"{v:.3g}") if isinstance(v, float) and k.endswith("_error") else round(v, 3) if isinstance(v, float) else v
                  for k, v in e.items()}
             row["results"][tool] = e
@@ -377,6 +383,8 @@ def report(folder, out, need):
             print(f"  {names[tool]:18s}", {k: v for k, v in e.items() if k != "bler"})
     if out:
         out.write_text(json.dumps(doc, indent=1) + "\n")
+    if gone:                                                                    # a new version of a tool may have fixed them
+        print("\nKnown differences that are gone (update NOTES and KNOWN):\n  " + "\n  ".join(gone))
     print("\n" + ("BROKEN:\n  " + "\n  ".join(broken) if broken else f"All limits kept: {', '.join(doc['tools'])}"))
     return 1 if broken else 0
 

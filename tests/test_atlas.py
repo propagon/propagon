@@ -197,6 +197,12 @@ def test_path_tracks_late_power_and_csv(tmp_path):
     assert ds.late_power(1e-9)[0, 40] == pytest.approx(1 - direct / g)
     table = np.genfromtxt(ds.to_csv(tmp_path / "d.csv"), delimiter=",", names=True)
     np.testing.assert_allclose(table["path_gain_db"], ds.gain_db[0], atol=1e-3)
+    assert "latitude" not in table.dtype.names
+    s.meta["origin"] = [41.88, -87.63]                         # a place on the map: its coordinates come along
+    there = atlas.load_dataset(atlas.generate(s, dict(ofdm=dict(subcarriers=2))).select(rx=[0, 80]).save(tmp_path / "there"))
+    table = np.genfromtxt(there.to_csv(tmp_path / "there.csv"), delimiter=",", names=True)
+    x, y = pg.scene.enu_from_latlon(table["latitude"], table["longitude"], (41.88, -87.63))
+    np.testing.assert_allclose(np.c_[x, y], route[[0, 80], :2], atol=0.02)
     stats = s.scene_stats()
     assert stats["volume_m3"] == pytest.approx(8000) and stats["height_m"]["max"] == 20
 
@@ -340,9 +346,74 @@ def test_user_choice_field_of_view_and_parameter_file(scen, tmp_path):
         assert len(half.paths["order"]) == np.count_nonzero(ds.paths[d][:, 0] >= 0)
 
 
+def test_arrays_by_kind_file_and_object(scen, tmp_path):
+    """4.0: ``kind`` failed because the default rows and columns were passed along."""
+    s, _ = scen
+    P = dict(scenario=dict(carrier=28e9, rx_index={"stop": 8}), ofdm=dict(subcarriers=4, excess_delay=False))
+    arr = pg.arrayant.generate("3gpp-3d", M=2, N=2, fc=28e9, pol=2, tilt_deg=6)
+    kind = atlas.generate(s, P, tx_array=dict(kind="3gpp-3d", M=2, N=2, pol=2, tilt_deg=6, orientation=[45, 0, 0]))
+    assert kind.H.shape == (2, 8, 1, arr.n_ports, 4) and np.abs(kind.H).max() > 0
+    # the same channel as the stored paths with that array
+    r = int(np.argmax(kind.gain_db[1]))
+    ch = s.paths("bs", "grid", 28e9, 1).to_channel(arr, pg.AntennaArray(1, 1), tx_orientation=(45, 0, 0), rx_index=[r])[0]
+    f = atlas.generator.subcarrier_offsets(kind.params["ofdm"])
+    ref = np.moveaxis(ch.frequency_response(1.0, carriers=f, excess_delay=False)[0], 0, -1)
+    np.testing.assert_allclose(kind.H[1, r], ref, atol=1e-6 * np.abs(ref).max())
+    obj = atlas.generate(s, P, tx_array=dict(array=arr, orientation=[45, 0, 0]))
+    np.testing.assert_array_equal(obj.H, kind.H)
+    pg.arrayant.write_qdant(tmp_path / "a.xml", [pg.arrayant.generate("dipole", fc=28e9), arr])
+    file = atlas.generate(s, P, tx_array=dict(file=str(tmp_path / "a.xml"), number=1, orientation=[45, 0, 0]))
+    np.testing.assert_allclose(file.H, kind.H, atol=1e-3 * np.abs(kind.H).max())
+    # swapping arrays keeps the orientation; the array table can be the object itself
+    plain = atlas.generate(s, P, tx_array=dict(rows=2, orientation=[45, 0, 0]))
+    np.testing.assert_array_equal(plain.with_params(tx_array=arr).H, kind.H)
+    np.testing.assert_array_equal(kind.with_params(tx_array=dict(tilt_deg=6)).H, kind.H)
+    # a file of the dataset names the object, and says so when the channels are computed again
+    back = atlas.load_dataset(obj.save(tmp_path / "d"))
+    np.testing.assert_array_equal(back.H, obj.H)
+    with pytest.raises(ValueError, match="pass the array again"):
+        back.with_params(ofdm=dict(subcarriers=8))
+    np.testing.assert_array_equal(back.with_params(tx_array=arr).H, obj.H)
+
+
+def test_merge_with_other_path_depths_and_places():
+    """4.0: merge failed when the datasets held different numbers of interactions per path."""
+    sc = pg.city_grid(2, 2, seed=1)
+    bs, ue = np.array([[-45.0, -45, 60]]), np.array([[-45.0, 0, 1.5], [0, -45, 1.5], [0.0, 0, 1.5], [45, 0, 1.5]])
+    ue = ue[sc.inside(ue) < 0]
+    P = dict(ofdm=dict(subcarriers=4))
+    deep, flat = (atlas.generate(atlas.trace_scenario("t", sc, {"bs": bs}, {"ue": ue}, 3.5e9, max_depth=d, scattering=False), P)
+                  for d in (2, 1))
+    assert deep.paths["points"].shape[1] != flat.paths["points"].shape[1]
+    m = atlas.merge(deep, flat)
+    np.testing.assert_array_equal(m.H, np.concatenate([deep.H, flat.H], axis=1))
+    np.testing.assert_array_equal(m._recompute().H, np.concatenate([deep.H, flat.H], axis=1))
+    np.testing.assert_array_equal(m.n_paths, np.concatenate([deep.n_paths, flat.n_paths], axis=1))
+    other = atlas.generate(atlas.trace_scenario("u", sc, {"bs": bs + [1, 0, 0]}, {"ue": ue}, 3.5e9, max_depth=1, scattering=False), P)
+    with pytest.warns(UserWarning, match="different places"):
+        assert atlas.merge(flat, other).n_rx == 2 * len(ue)
+
+
 def test_tensors_and_plots(scen):
     s, _ = scen
     ds = atlas.generate(s, dict(scenario=dict(carrier=3.5e9), ofdm=dict(subcarriers=4))).active()
+    # the paths of one user
+    user = int(np.argmax(ds.n_paths[0]))
+    rows = ds.link_paths(user)
+    assert len(rows) == ds.n_paths[0, user] and rows[0]["gain_db"] == max(q["gain_db"] for q in rows)
+    assert 10 * np.log10(sum(10 ** (q["gain_db"] / 10) for q in rows)) == pytest.approx(ds.gain_db[0, user])
+    assert [rows[0][k] for k in ("aod", "zod", "aoa", "zoa")] == pytest.approx(
+        [getattr(ds, k)[0, user] for k in ("aod", "zod", "aoa", "zoa")])
+    for q in rows:                                             # the points explain the delay
+        line = np.r_[ds.tx_positions[:1], q["points"], ds.rx_positions[[user]]]
+        assert np.linalg.norm(np.diff(line, axis=0), axis=1).sum() / 0.299792458 == pytest.approx(q["delay_ns"], abs=0.01)
+        assert len(q["points"]) == q["order"] and (q["kind"] == "LOS") == (q["order"] == 0)
+    # any quantity as a map
+    row, col = ds.grid_rc()
+    np.testing.assert_array_equal(ds.gain_map(0, "n_paths")[row, col], ds.n_paths[0])
+    np.testing.assert_array_equal(ds.gain_map(values=np.arange(ds.n_rx))[row, col], np.arange(ds.n_rx))
+    with pytest.raises(ValueError, match="one entry"):
+        ds.gain_map(values=[1.0, 2.0])
     try:
         import torch  # noqa: F401
         np.testing.assert_array_equal(ds.to_torch().numpy(), ds.H)
@@ -352,7 +423,8 @@ def test_tensors_and_plots(scen):
     mpl.use("Agg")
     import matplotlib.pyplot as plt
     tx, rx = np.argwhere(ds.n_paths > 0)[0]
-    for draw in (lambda ax: ds.plot_coverage(ax=ax), lambda ax: ds.plot_rays(rx, tx, ax=ax), lambda ax: ds.plot_pdp(rx, tx, ax=ax)):
+    for draw in (lambda ax: ds.plot_coverage(ax=ax), lambda ax: ds.plot_coverage(1, ax, "delay_spread"),
+                 lambda ax: ds.select(rx=[0, 1, 2]).plot_coverage(ax=ax, values=[1, 2, 3], label="user"), lambda ax: ds.plot_rays(rx, tx, ax=ax), lambda ax: ds.plot_pdp(rx, tx, ax=ax)):
         fig, ax = plt.subplots()
         draw(ax)
         assert ax.has_data()

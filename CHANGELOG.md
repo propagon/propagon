@@ -1,19 +1,25 @@
 # Changelog
 
 ## Unreleased - Cross-tool validation and the feature checklist (4.0)
-- One ray-traced city scenario runs end to end in Propagon Link, Sionna and the MATLAB 5G
-  Toolbox, with the same transport blocks and noise samples (`tools/cross_tool_validation.py`,
+- One ray-traced city scenario runs end to end in Propagon Link, Sionna, NeoRadium and the MATLAB
+  5G Toolbox, with the same transport blocks and noise samples (`tools/cross_tool_validation.py`,
   `tools/cross_tool_matlab.m`, results in `docs/cross-tool.json`). It compares coded bits,
   resource grids, waveforms, channels and block errors, and runs on GitHub on every release.
 - `docs/generator-checklist.json`: every feature of today's dataset generators with its Propagon
   equivalent. A test checks that each function and test it names exists.
-- New in `atlas.Dataset`: `look_at` (point arrays at a target), `path_tracks` (how long each path
-  lives along a route), `late_power` (power beyond one OFDM symbol) and `to_csv`. New:
-  `Scenario.scene_stats`; `atlas.search` also filters by transmitters, paths between base stations
-  and file size.
+- `interop.load` finds out by itself whether files come from Sionna, Wireless InSite, AODT or the
+  MATLAB ray tracer and calls the right import; `interop.detect` only names the tool.
+- `atlas.generate` takes arrays by their `kind`, from a QDANT `file` (measured patterns) or as an
+  `AntennaArray` object.
+- New in `atlas.Dataset`: `look_at` (point arrays at a target), `link_paths` (the paths of one
+  user as a table), `path_tracks` (how long each path lives along a route), `late_power` (power
+  beyond one OFDM symbol) and `to_csv` (with latitude and longitude for places on the map);
+  `gain_map` and `plot_coverage` draw any quantity. New: `Scenario.scene_stats`; `atlas.search`
+  also filters by transmitters, paths between base stations and file size.
 - Fixed in `propagon.atlas`: `with_params` ignored a changed array orientation; `select` and
   `merge` of a time series mixed up instants and transmitters; `with_velocity` kept the old
-  channels of a time series; TOML and YAML parameter files for `atlas.generate` were rejected.
+  channels of a time series; TOML and YAML parameter files and arrays given by their `kind`
+  failed in `atlas.generate`; `merge` failed for datasets with different path depths.
 
 ## Unreleased - Propagon channels in other link simulators (3.3)
 - Sionna PHY: `interop.CIRSource` gives channels of any origin (`Simulation`, ray-traced,
