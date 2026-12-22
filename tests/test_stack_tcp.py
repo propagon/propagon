@@ -31,6 +31,8 @@ def test_checksum_and_addresses():
         x = rng.randbytes(n)
         assert checksum(x) == plain_sum(x)
     assert ip_text(ip_address("198.18.0.53")) == "198.18.0.53" and ip_address(5) == 5
+    end = TcpEndpoint(EventClock(), None, ("198.18.0.1", 443), (B, 5))
+    assert (end.local, end.remote) == ((A, 443), (B, 5))
     for bad in ("1.2.3", "1.2.3.256"):
         with pytest.raises(ValueError):
             ip_address(bad)

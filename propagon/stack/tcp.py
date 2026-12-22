@@ -28,7 +28,7 @@ from collections import OrderedDict, deque
 from dataclasses import dataclass, field
 
 from .congestion import AckSample, CongestionControl, make_congestion
-from .ip import ACK, CE, CWR, ECE, ECT0, ECT1, FIN, PSH, RST, SYN, IpPacket, tcp_packet
+from .ip import ACK, CE, CWR, ECE, ECT0, ECT1, FIN, PSH, RST, SYN, IpPacket, ip_address, tcp_packet
 
 __all__ = ["TcpConfig", "TcpEndpoint"]
 
@@ -118,10 +118,10 @@ class TcpEndpoint:
 
     ``clock``: has the time ``now`` (s) and ``at(time, action)``;
     ``output``: called with every packet to send; ``local`` and ``remote``:
-    (address, port). ``on_open()``, ``on_data(bytes)`` and ``on_close()`` tell
-    the application that the connection is open, that data arrived in order,
-    and that the peer has closed its direction. ``number``: initial sequence
-    number.
+    (address, port), the address as text or as a number. ``on_open()``,
+    ``on_data(bytes)`` and ``on_close()`` tell the application that the
+    connection is open, that data arrived in order, and that the peer has
+    closed its direction. ``number``: initial sequence number.
 
     The application calls :meth:`connect` or :meth:`listen`, :meth:`write`
     and :meth:`close`; the network calls :meth:`receive`. ``stats`` counts
@@ -130,7 +130,8 @@ class TcpEndpoint:
 
     def __init__(self, clock, output, local: tuple, remote: tuple, config: TcpConfig | None = None, on_open=None,
                  on_data=None, on_close=None, number: int = 0):
-        self.clock, self.output, self.local, self.remote = clock, output, local, remote
+        self.clock, self.output = clock, output
+        self.local, self.remote = ((ip_address(address), port) for address, port in (local, remote))
         self.cfg = cfg = config or TcpConfig()
         ignore = lambda *_: None                                      # noqa: E731
         self.on_open, self.on_data, self.on_close = on_open or ignore, on_data or ignore, on_close or ignore
@@ -204,7 +205,8 @@ class TcpEndpoint:
         self._push()
 
     def close(self):
-        """No more data after what was written."""
+        """No more data after what was written. A connection that is not open
+        yet is given up (RFC 9293 Section 3.10.4)."""
         self._closing = True
         if self.state in ("CLOSED", "LISTEN", "SYN-SENT"):
             self.state = "CLOSED"
