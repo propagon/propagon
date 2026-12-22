@@ -195,14 +195,16 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
     else:
         # Step 5: delays
         x = rng.random(N)
-        tau = -p.r_tau * ds * np.log(np.maximum(x, 1e-12))
+        t_max = (p.extra or {}).get("uniform_delays")   # WINNER II B1 NLOS: tau ~ U(0, t_max)
+        tau = x * t_max if t_max else -p.r_tau * ds * np.log(np.maximum(x, 1e-12))
         order = np.argsort(tau, kind="stable")   # variables stay with their cluster when sorted
         tau = np.sort(tau - tau.min())
 
         # Step 6: powers
         z = rng.standard_normal(N)
         z = (z[order] if full_draws else z) * p.zeta
-        pw = np.exp(-tau * (p.r_tau - 1) / (p.r_tau * ds)) * 10 ** (-z / 10)
+        decay = 1.0 / ds if t_max else (p.r_tau - 1) / (p.r_tau * ds)   # WINNER II (4.6) / (4.5)
+        pw = np.exp(-tau * decay) * 10 ** (-z / 10)
         pw = pw / pw.sum()
         if los:
             p_ang = pw / (k_lin + 1)
@@ -212,9 +214,20 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
         else:
             p_ang = pw.copy()
 
-        keep = p_ang >= p_ang.max() * 10 ** (-25 / 10)
+        # Tables fitted at high K (satellites) give the delay spread with the direct path
+        # included. The scaling above is a fit for moderate K, and weighing clusters
+        # against the direct path would remove all of them, so match the spread instead.
+        match_ds = bool((p.extra or {}).get("match_delay_spread")) and N > 1
+        ref = pw if match_ds else p_ang
+        keep = ref >= ref.max() * 10 ** (-25 / 10)
         if los:
             keep[0] = True
+        if match_ds:
+            w = np.where(keep, p_ang, 0.0)
+            w = w / w.sum()
+            rms = np.sqrt(max(w @ tau ** 2 - (w @ tau) ** 2, 0.0))
+            if rms > 0:
+                tau = tau * ds / rms
         tau, pw, p_ang = tau[keep], pw[keep], p_ang[keep]
         pw = pw / pw.sum()
         n = tau.size
@@ -230,13 +243,19 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
         # Step 7: angles
         c_phi = _table((p.extra or {}).get("c_phi_table") or _C_PHI, N)
         c_theta = _table((p.extra or {}).get("c_theta_table") or _C_THETA, N)
+        lap_az = bool((p.extra or {}).get("laplacian_azimuth"))     # ITU-R M.2135 InH
+        gauss_ze = bool((p.extra or {}).get("gaussian_zenith"))     # WINNER II step 7b
         if los:
-            c_phi *= 1.1035 - 0.028 * k_db - 0.002 * k_db ** 2 + 0.0001 * k_db ** 3
+            q = (p.extra or {}).get("c_phi_los") or (1.1035, -0.028, -0.002, 0.0001)
+            c_phi *= q[0] + q[1] * k_db + q[2] * k_db ** 2 + q[3] * k_db ** 3
             c_theta *= 1.3086 + 0.0339 * k_db - 0.0077 * k_db ** 2 + 0.0002 * k_db ** 3
         rel = np.maximum(p_ang / p_ang.max(), 1e-12)
 
         def azimuth(spread, centre):
-            phi_p = 2 * (spread / 1.4) * np.sqrt(-np.log(rel)) / c_phi
+            if lap_az:
+                phi_p = -spread * np.log(rel) / c_phi
+            else:
+                phi_p = 2 * (spread / 1.4) * np.sqrt(-np.log(rel)) / c_phi
             xs = draw(lambda sh: rng.choice([-1.0, 1.0], size=sh))
             ys = draw(lambda sh: rng.standard_normal(sh)) * spread / 7
             a = xs * phi_p + ys
@@ -245,7 +264,10 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
             return a + centre
 
         def zenith(spread, centre, offset=0.0):
-            th_p = -spread * np.log(rel) / c_theta
+            if gauss_ze:
+                th_p = 2 * (spread / 1.4) * np.sqrt(-np.log(rel)) / c_phi
+            else:
+                th_p = -spread * np.log(rel) / c_theta
             xs = draw(lambda sh: rng.choice([-1.0, 1.0], size=sh))
             ys = draw(lambda sh: rng.standard_normal(sh)) * spread / 7
             a = xs * th_p + ys

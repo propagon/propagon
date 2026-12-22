@@ -592,7 +592,7 @@ class Simulation:
         h_bs = Ptx[:, 2]
         h_ut = P[:, 2]
 
-        indoor = bool(rx.indoor) and not sc.indoor
+        indoor = (bool(rx.indoor) or getattr(sc, "always_o2i", False)) and not sc.indoor
         in_scene = (self.scene is not None and not sc.indoor
                     and int(self.scene.inside(P[0])[0]) >= 0)
         if in_scene:  # the receiver stands inside a building of the map
@@ -646,7 +646,10 @@ class Simulation:
         lsp["K"] = float(params.mu["K"] + params.sigma["K"] * x[0, 1]) if state == "LOS" else -np.inf
 
         u_env = rng.random(2)
-        pl, sf_sigma = sc.pathloss(d2d, d3d, h_bs, h_ut, self.fc_ghz, los, u_env=u_env)
+        if hasattr(sc, "pathloss_xy"):     # street-grid laws need both distances, not only d_2D
+            pl, sf_sigma = sc.pathloss_xy(d[:, 0], d[:, 1], d3d, h_bs, h_ut, self.fc_ghz, los)
+        else:
+            pl, sf_sigma = sc.pathloss(d2d, d3d, h_bs, h_ut, self.fc_ghz, los, u_env=u_env)
         if indoor and getattr(sc, "o2i_sf_sigma", None):
             sf_sigma = sc.o2i_sf_sigma
         pl = pl + extra_loss
