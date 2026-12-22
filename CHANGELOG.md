@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased - Cross-tool validation and the feature checklist (4.0)
+## 4.0.0 - Cross-tool validation and the feature checklist
 - One ray-traced city scenario runs end to end in Propagon Link, Sionna, NeoRadium and the MATLAB
   5G Toolbox, with the same transport blocks and noise samples (`tools/cross_tool_validation.py`,
   `tools/cross_tool_matlab.m`, results in `docs/cross-tool.json`). It compares coded bits,
@@ -19,8 +19,8 @@
   `set_object_velocities` (new speeds for scene objects without a new trace) and `objects_at`
   (what a path meets). `atlas.search` also filters by transmitters, paths between base stations
   and file size.
-- Link: `ldpc_decode` and `sch_decode` take `schedule="flooding"`, the decoder of Sionna and the
-  MATLAB 5G Toolbox, also without PyTorch.
+- Link 3.5.1: `ldpc_decode` and `sch_decode` take `schedule="flooding"`, the decoder of Sionna and
+  the MATLAB 5G Toolbox, also without PyTorch.
 - Example `62_inside_datasets_and_links.py`.
 
 ## 3.3.0 - Other ray tracers and link simulators
