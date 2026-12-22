@@ -253,13 +253,27 @@ def home() -> Path:
     src = Path(propagon.__file__).resolve().parent
     if not getattr(sys, "frozen", False):
         return src.parent
-    dest = system.data_dir() / "propagon"
-    mark = dest / "version.txt"
-    stamp = f"{propagon.__version__} {src.stat().st_mtime:.0f}"
-    if not mark.exists() or mark.read_text() != stamp:
-        shutil.rmtree(dest, ignore_errors=True)
-        shutil.copytree(src, dest / "propagon")
-        mark.write_text(stamp)
+    return _copy(src, system.data_dir() / "propagon", f"{propagon.__version__}-{src.stat().st_mtime:.0f}")
+
+
+_COPYING = threading.Lock()
+
+
+def _copy(src, root, version) -> Path:
+    """A folder per version of the app, complete as soon as it has its name: a program may start at any moment."""
+    dest = root / version
+    with _COPYING:
+        if not dest.exists():
+            new = root / f"{version}.{os.getpid()}.new"
+            shutil.rmtree(new, ignore_errors=True)
+            shutil.copytree(src, new / "propagon")
+            try:
+                new.rename(dest)
+            except OSError:                        # a second window was faster
+                shutil.rmtree(new, ignore_errors=True)
+            for old in root.iterdir():
+                if old != dest and old.is_dir() and not old.name.endswith(".new"):
+                    shutil.rmtree(old, ignore_errors=True)
     return dest
 
 

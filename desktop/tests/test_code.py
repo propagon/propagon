@@ -207,6 +207,19 @@ def test_example_that_reads_earlier_results(api):
     assert not s["failed"] and s["files"] == ["docs/new.json"], s
 
 
+def test_programs_that_start_together_find_the_whole_package(tmp_path):
+    """The packaged app copies Propagon for its environments; the window and a program may ask at once."""
+    from concurrent.futures import ThreadPoolExecutor
+    src = Path(scripts.__file__).parent
+    count = len(list(src.rglob("*.py")))
+
+    def copy(k):
+        return len(list(envs._copy(src, tmp_path / "propagon", "1").rglob("*.py")))
+    with ThreadPoolExecutor(8) as pool:
+        assert set(pool.map(copy, range(8))) == {count}
+    assert envs._copy(src, tmp_path / "propagon", "2").name == "2" and [p.name for p in (tmp_path / "propagon").iterdir()] == ["2"]
+
+
 def test_built_in_environment_is_fixed(api):
     assert dict(api.env_packages(envs.BUILT_IN))["numpy"]
     with pytest.raises(ValueError, match="Create an environment"):
