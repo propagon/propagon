@@ -16,7 +16,7 @@ function go(to) {
   if (to === 'code') return guard(openCode);
 }
 function buttons() {
-  const on = { channel: !!running, link: labRun === 'link', system: labRun === 'system', library: false, code: !!(codeNow && codeNow.running) }[ws];
+  const on = { channel: !!running, link: labRun === 'link', system: labRun === 'system', library: false, code: !!(codeNow && codeNow.running) || !!(conNow && conNow.busy) }[ws];
   $('b-run').hidden = on || ws === 'library'; $('b-stop').hidden = !on;
 }
 document.querySelectorAll('[data-ws]').forEach(b => { b.onclick = () => go(b.dataset.ws); });
@@ -24,11 +24,11 @@ const own = { ...actions };
 const inChannel = fn => async (...a) => { if (ws !== 'channel') go('channel'); return fn(...a); };
 for (const n of ['mapfile', 'place', 'undo', 'redo', 'view2', 'view3', 'fit', 'dataset', 'jobopen']) actions[n] = inChannel(own[n]);
 actions.run = async () => { if (ws === 'channel') { try { await own.run(); } finally { buttons(); } } else if (ws === 'code') await runCode(); else if (ws !== 'library') await runStudy(); };
-actions.stop = async () => { if (ws === 'channel') await own.stop(); else if (ws === 'code') codeShow(await api('code_stop')); else if (labRun) await api('study_stop'); };
-actions.new = (...a) => ws === 'code' ? newCode() : inChannel(own.new)(...a);
+actions.stop = async () => { if (ws === 'channel') await own.stop(); else if (ws === 'code') await stopCode(); else if (labRun) await api('study_stop'); };
+actions.new = (...a) => ws === 'code' ? newTab() : inChannel(own.new)(...a);
 actions.open = (...a) => ws === 'code' ? openFile() : inChannel(own.open)(...a);
-actions.save = (...a) => ws === 'code' ? saveCode(codeFile.path) : inChannel(own.save)(...a);
-actions.saveas = (...a) => ws === 'code' ? saveCode(null) : inChannel(own.saveas)(...a);
+actions.save = (...a) => ws === 'code' ? saveTab(cur()) : inChannel(own.save)(...a);
+actions.saveas = (...a) => ws === 'code' ? saveTab(cur(), true) : inChannel(own.saveas)(...a);
 actions.export = (...a) => ws === 'code' ? exportCode() : ws === 'link' || ws === 'system' ? saveStudy() : inChannel(own.export)(...a);
 actions.workspace = to => go(to);
 
@@ -189,68 +189,3 @@ async function firstStart() {
   $('d-first').addEventListener('cancel', () => { document.querySelector('[name=first][value=none]').checked = true; });
   $('d-first').showModal();
 }
-
-// ------------------------------------------------------------------ code
-let shelf = null, codeFile = { path: null, name: 'program.py', example: null }, codeNow = null, codeTimer = 0, codeText = '';
-const START = `# Any Python that uses propagon and NumPy runs here. Figures of matplotlib appear below the output.
-import matplotlib.pyplot as plt
-import numpy as np
-
-import propagon as pg
-
-scene = pg.city_grid(3, 3, seed=1)
-rays = pg.RayTracer(scene, max_depth=2, diffraction=True)
-street = np.array([[40.0, y, 1.5] for y in np.arange(-110, 111, 2.0)])
-paths = rays.trace([-40, -40, 10], street, fc=28e9)
-gain = 10 * np.log10(np.sum(np.where(paths.valid, paths.path_gain(), 0), axis=1))
-print(f"best {gain.max():.1f} dB, worst {gain.min():.1f} dB")
-
-plt.plot(street[:, 1], gain)
-plt.xlabel("Position along the street (m)")
-plt.ylabel("Path gain (dB)")
-plt.show()
-`;
-async function openCode() {
-  if (!shelf) {
-    shelf = await api('examples'); const L = $('x-list'), groups = [...new Set(shelf.map(e => e.group))];
-    L.replaceChildren(mk('button', { type: 'button', textContent: 'Your program', onclick: () => act('new') }), ...groups.flatMap(g => [mk('h3', { textContent: g }), ...shelf.filter(e => e.group === g).map(e => {
-      const b = mk('button', { type: 'button', title: e.needs ? `Needs ${e.needs}, which the app does not include` : '', onclick: () => guard(() => loadExample(e)) }, mk('span', { className: 'n', textContent: e.number }), e.about); b.dataset.ex = e.path; return b;
-    })]));
-    setCode({ path: null, name: 'program.py', example: null }, START);
-  }
-}
-function setCode(file, text, args = '') {
-  codeFile = file; $('x-code').value = text; $('x-code').scrollTop = 0; $('x-name').textContent = file.example || file.name; $('x-args').value = args; codeEdited(false); gutter();
-  [...$('x-list').querySelectorAll('button')].forEach(b => b.classList.toggle('on', (b.dataset.ex || null) === file.example));
-}
-function codeEdited(d) { edited.code = d; $('x-dirty').hidden = !d; tellDirty(); }
-async function leaveCode() {
-  if (!edited.code) return true;
-  const a = await ask('Save the changes to this program?', 'They are lost if you go on without saving.', [['cancel', 'Cancel'], ['drop', "Don't save"], ['save', 'Save']]);
-  return a === 'drop' || (a === 'save' && await saveCode(codeFile.path));
-}
-async function loadExample(e) { if (!await leaveCode()) return; setCode({ path: null, name: base(e.path), example: 'examples/' + e.path }, await api('example', { path: e.path }), e.args); $('x-list').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.ex === e.path)); sayAt('code', e.needs ? `This example needs ${e.needs}, which the app does not include.` : '', !!e.needs); }
-async function newCode() { if (await leaveCode()) setCode({ path: null, name: 'program.py', example: null }, START); }
-async function openFile() { if (!await leaveCode()) return; const r = await api('code_open'); if (r) setCode({ path: r.path, name: r.name, example: null }, r.code); }
-async function saveCode(path) { const r = await api('code_save', { code: $('x-code').value, path, name: codeFile.name }); if (r) { codeFile = { path: r.path, name: r.name, example: null }; $('x-name').textContent = r.name; codeEdited(false); sayAt('code', 'Saved ' + r.name); } return !!r; }
-async function runCode() { if (codeNow && codeNow.running) return; sayAt('code', ''); $('x-out').textContent = ''; $('x-pics').replaceChildren(); codeText = ''; codeShow(await api('code_run', { name: codeFile.example || codeFile.name, code: $('x-code').value, args: $('x-args').value })); }
-function codeShow(r) {
-  clearTimeout(codeTimer); if (!r) return; codeNow = r; buttons();
-  const box = $('x-out').parentElement, end = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-  if (r.text !== codeText) { codeText = r.text; $('x-out').textContent = r.text; if (end) box.scrollTop = box.scrollHeight; }
-  const n = r.files.length; $('x-state').textContent = r.running ? `Running, ${time(r.seconds)}` : `${r.stopped ? 'Stopped' : r.failed ? 'Ended with an error' : 'Finished'} after ${time(r.seconds)}.` + (n ? ` It wrote ${n} ${n === 1 ? 'file' : 'files'}.` : '');
-  $('x-state').classList.toggle('bad', !r.running && r.failed); $('b-x-save').disabled = r.running;
-  if (r.running) codeTimer = setTimeout(async () => { try { codeShow(await api('code_state')); } catch { codeTimer = setTimeout(() => codeShow(codeNow), 2000); } }, 500);
-  else if (r.pictures.length) guard(async () => { const p = await Promise.all(r.pictures.map(name => api('code_picture', { name }))); $('x-pics').replaceChildren(...p.map((src, i) => mk('img', { src, alt: r.pictures[i] }))); });
-}
-async function exportCode() { const r = await api('code_export'); if (r) sayAt('code', `Saved ${r.files} files in ${base(r.path)}`); }
-$('b-x-save').onclick = () => guard(exportCode);
-function gutter() { const n = $('x-code').value.split('\n').length; if (+$('x-lines').dataset.n !== n) { $('x-lines').dataset.n = n; $('x-lines').textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n') + '\n\n'; } $('x-lines').scrollTop = $('x-code').scrollTop; }
-$('x-code').addEventListener('input', () => { if (!edited.code) codeEdited(true); gutter(); });
-$('x-code').addEventListener('scroll', gutter);
-$('x-code').addEventListener('keydown', ev => { if (ev.key === 'Tab' && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey) { ev.preventDefault(); document.execCommand('insertText', false, '    '); } });
-$('x-split').addEventListener('pointerdown', ev => {
-  const h0 = $('x-res').offsetHeight, y0 = ev.clientY; $('x-split').setPointerCapture(ev.pointerId);
-  $('x-split').onpointermove = e => { $('x-res').style.height = Math.max(110, Math.min(innerHeight - 260, h0 + y0 - e.clientY)) + 'px'; };
-  $('x-split').onpointerup = () => { $('x-split').onpointermove = null; };
-});

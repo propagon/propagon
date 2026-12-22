@@ -12,7 +12,7 @@ It has five workspaces:
 | Link | 19 studies of the physical layer: the coded 5G NR chain, codes, estimation, MIMO, beams, HARQ, hardware, 6G waveforms, sensing, neural receivers, conformance, satellites, surfaces |
 | System | 19 studies of whole networks: coverage, scheduling, XR, massive and cell-free MIMO, handover, duplex, energy, satellites, drones, the IMT-2030 scorecard, 3GPP calibration, ray-traced cities, planning, sidelink |
 | Cities | The Propagon Atlas ([DOI 10.5281/zenodo.25509358](https://doi.org/10.5281/zenodo.25509358)): download any of 100 traced cities, look at them, make channel datasets, open their maps in Channel |
-| Code | Every example of this repository and your own Python programs, run inside the app |
+| Code | A Python editor for your programs and projects, with every example of this repository, a console and environments with any package |
 
 The Windows installer, or the first start on a Mac, asks which cities to download: 9 starter cities (162 MB), all
 100 (4.8 GB) or none. Downloads run in the background and go on after a restart. They come from the GitHub release
@@ -20,7 +20,23 @@ The Windows installer, or the first start on a Mac, asks which cities to downloa
 `propagon.atlas` in Python. For a silent install on Windows: `Propagon-<version>-windows-setup.exe /VERYSILENT /CITIES=starter`.
 
 The studies start small, so that a first result takes seconds to about two minutes; raise blocks, drops or slots for
-smooth curves. The app has no PyTorch, pyarrow or shapely: the four examples that need them only run in Python, and are marked.
+smooth curves. The four examples that need PyTorch or pyarrow say so; create an
+environment with them in the Code workspace.
+
+## Writing programs
+
+- **Editor**: suggestions while you type (Tab or Enter takes one), the parameters of a call, documentation on hover,
+  go to definition, rename in all files, problems marked with fixes, formatting, find and replace, several cursors.
+  "Shortcuts" below the editor lists the keys; they are those of VS Code.
+- **Projects**: open a folder and work on several files in tabs. Unsaved text comes back after a restart, and a file
+  that another program changed is never overwritten without a question.
+- **Console**: Shift+Enter runs the line or the selection and keeps the variables; the Variables tab lists them.
+- **Environments**: create one with Python 3.10 to 3.13 and any packages from PyPI, or add one you already have. The app
+  downloads Python itself, so nothing has to be installed first. PyTorch comes in the version for the graphics card.
+  Propagon is always included. Environments are in `~/Library/Application Support/Propagon` on a Mac and
+  `%LOCALAPPDATA%\Propagon` on Windows.
+
+Suggestions, problems and formatting work offline, and no code leaves the computer.
 
 ## Datasets
 
@@ -33,7 +49,8 @@ the computer awake while it works. The folder holds the map and `job.json`, so a
 cd desktop && python -m propagon_desktop.jobs run /path/to/folder --processes 16
 ```
 
-Ray tracing uses all processor cores; the app does not use a graphics card.
+Ray tracing uses all processor cores. The forms of the app do not use a graphics card; a program in an environment
+with PyTorch can.
 
 ## Install
 
@@ -67,10 +84,15 @@ python desktop/packaging/build.py             # installer for this system, in di
 - `propagon_desktop/server.py`: serves the page and the calls on 127.0.0.1, protected by a token.
 - `propagon_desktop/studies/`: the studies of Link and System. A study is a function with a list of form fields; the
   window builds the form and draws the charts it returns, so a new study needs no JavaScript.
-- `propagon_desktop/library.py`: downloads of the cities, their view and datasets. `scripts.py`: the Code workspace.
+- `propagon_desktop/library.py`: downloads of the cities, their view and datasets. `scripts.py`: runs programs and
+  the console.
+- `propagon_desktop/ide/`: suggestions (jedi) and problems (ruff) in a process of their own, environments (uv), files.
+  `runner.py` runs inside the chosen environment and uses only the standard library.
+- `editor/`: the text editor (CodeMirror 6). After a change: `npm install && npm run build`, which writes
+  `propagon_desktop/ui/editor.js` and the licences; both are committed.
 - `propagon_desktop/app.py`: the native window (pywebview), menus and file dialogs; `--self-test` runs every model
   and each workspace.
-- `propagon_desktop/ui/`: the page, without a build step.
+- `propagon_desktop/ui/`: the page; all but `editor.js` is without a build step.
 - `.github/workflows/desktop.yml`: builds, installs and tests the app on macOS and Windows, and attaches the
   installers to a version release.
 

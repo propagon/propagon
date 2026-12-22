@@ -19,7 +19,7 @@ SHIPPED = ("numpy", "numba", "llvmlite", "pywebview", "bottle", "proxy-tools", "
            "clr-loader", "cffi", "pycparser", "pyobjc-core", "pyobjc-framework-Cocoa", "pyobjc-framework-WebKit",
            "pyobjc-framework-Quartz", "pyobjc-framework-Security", "pyobjc-framework-UniformTypeIdentifiers",
            "pyinstaller", "certifi", "matplotlib", "contourpy", "cycler", "fonttools", "kiwisolver", "packaging", "pillow",
-           "pyparsing", "python-dateutil", "six")
+           "pyparsing", "python-dateutil", "six", "uv", "ruff", "jedi", "parso")
 
 
 def run(*cmd):
@@ -41,6 +41,7 @@ def licenses() -> str:
         out.append(f"{'=' * 78}\n{d.metadata['Name']} {d.version}: "
                    f"{d.metadata.get('License-Expression') or (d.metadata.get('License') or '').splitlines()[:1]}")
         out += [Path(d.locate_file(p)).read_text(encoding="utf-8", errors="replace") for p in texts]
+    out.append("=" * 78 + "\nThe code editor\n\n" + (HERE.parent / "editor" / "LICENSES.txt").read_text(encoding="utf-8"))
     return "\n\n".join(out)
 
 

@@ -151,14 +151,36 @@
   </div>
 </main>
 <main id="w-code" hidden>
-  <aside class="list" id="x-list" aria-label="Examples"></aside>
+  <aside class="wide">
+    <div class="tabs" id="x-side"><button type="button" data-side="files" class="on">Files</button><button type="button" data-side="examples">Examples</button><span class="grow"></span><button type="button" class="small" id="b-x-new" hidden>New file</button></div>
+    <div class="scroll list" id="x-files"></div><div class="scroll list" id="x-list" hidden></div>
+  </aside>
   <div class="out">
-    <div class="tabs"><b id="x-name"></b><span id="x-dirty" class="note" hidden>Edited</span><span class="grow"></span><label class="inline">Options<input id="x-args" type="text" spellcheck="false" autocomplete="off"></label></div>
-    <div class="editor"><pre id="x-lines" aria-hidden="true"></pre><textarea id="x-code" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="Program"></textarea></div>
+    <div class="tabs" id="x-bar"><div id="x-tabs" role="tablist"></div><label class="inline">Environment<select id="x-env"></select></label><button id="b-x-env" type="button">Environments</button></div>
+    <div id="x-editor"></div>
+    <div id="x-foot"><span id="x-problems"></span><span class="grow"></span><span id="x-pos"></span><button type="button" class="small" id="b-x-format">Format</button><button type="button" class="small" id="b-x-keys">Shortcuts</button></div>
     <div id="x-split" class="splitter" role="separator" aria-orientation="horizontal"></div>
-    <div id="x-res"><div class="tabs"><span id="x-state" class="note">Press Run to start this program.</span><span class="grow"></span><button id="b-x-save" type="button" disabled>Save output</button></div><div class="scroll"><pre id="x-out"></pre><div id="x-pics"></div></div></div>
+    <div id="x-res"><div class="tabs" id="x-panes"><button type="button" data-pane="out" class="on">Output</button><button type="button" data-pane="con">Console</button><button type="button" data-pane="var">Variables</button><span id="x-state" class="note">Press Run to start this program.</span><span class="grow"></span>
+      <label class="inline" id="x-args-l">Options<input id="x-args" type="text" spellcheck="false" autocomplete="off"></label><button id="b-x-save" type="button" disabled>Save output</button><button id="b-con-restart" type="button" hidden>Restart</button></div>
+      <div class="scroll" id="p-out"><pre id="x-out"></pre><form id="x-ask" hidden><input type="text" aria-label="Answer to the program" autocomplete="off" spellcheck="false"><button type="submit">Send</button></form><div id="x-pics"></div></div>
+      <div class="scroll" id="p-con" hidden><pre id="con-out"></pre><div id="con-pics"></div><form id="con-form"><span>&gt;&gt;&gt;</span><textarea id="con-in" rows="1" spellcheck="false" autocomplete="off" aria-label="Python to run"></textarea></form></div>
+      <div class="scroll" id="p-var" hidden></div></div>
   </div>
 </main>
+<dialog id="d-keys"><h2>Shortcuts</h2><div id="keys-list"></div><div class="row end"><button type="button" class="primary" id="keys-close">Close</button></div></dialog>
+<dialog id="d-env"><div class="env"><aside><div id="env-list"></div><button type="button" id="env-new">New environment</button><button type="button" id="env-add">Add existing</button></aside>
+  <section id="env-one"><h2 id="env-name"></h2><p class="note" id="env-text"></p>
+    <form id="env-install" class="line"><input type="text" id="env-want" placeholder="scipy, torch, pandas==2.3" autocomplete="off" spellcheck="false" aria-label="Packages to install"><button type="submit">Install</button></form>
+    <div class="row" id="env-more"><button type="button" id="env-req">Install a package list</button><button type="button" id="env-save">Save package list</button><button type="button" id="env-del">Remove</button></div>
+    <div id="env-packs"></div></section>
+  <section id="env-form" hidden><form><h2>New environment</h2><p class="note">A Python of its own with any packages. The app downloads what it needs; Propagon is always included.</p>
+    <div class="two"><label>Name<input type="text" id="en-name" required maxlength="40" autocomplete="off" spellcheck="false"></label><label>Python<select id="en-python"></select></label></div>
+    <fieldset class="set"><legend>Also install</legend><div id="en-extras"></div></fieldset>
+    <label>Other packages<input type="text" id="en-packs" placeholder="scikit-learn, h5py" autocomplete="off" spellcheck="false"></label>
+    <div class="row end"><button type="button" id="en-cancel">Cancel</button><button type="submit" class="primary">Create</button></div></form></section></div>
+  <div id="env-job" hidden><div class="row"><span id="env-job-t"></span><button type="button" id="env-stop">Stop</button></div><pre id="env-log"></pre></div>
+  <p class="err" id="env-err"></p><div class="row end"><button type="button" class="primary" id="env-close">Done</button></div></dialog>
+<dialog id="d-name"><form method="dialog"><h2 id="nm-title"></h2><label><span id="nm-label"></span><input id="nm-text" type="text" autocomplete="off" spellcheck="false" required></label><div class="row end"><button type="button" id="nm-cancel">Cancel</button><button type="submit" class="primary" id="nm-ok">OK</button></div></form></dialog>
 <dialog id="d-first"><h2>Download ray-traced cities?</h2>
   <p class="note">The Propagon Atlas has 100 cities, traced at 3.5, 7, 15, 28, 60 and 140 GHz. Downloaded cities work offline. You can change this later under Cities.</p>
   <div class="choices" id="first-choices"></div>
@@ -181,6 +203,8 @@
 <script src="map.js"></script>
 <script src="charts.js"></script>
 <script src="app.js"></script>
+<script src="editor.js"></script>
 <script src="lab.js"></script>
+<script src="code.js"></script>
 </body>
 </html>
