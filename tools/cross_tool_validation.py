@@ -56,8 +56,8 @@ NOTES = dict(
 #: (tool, link index, check) that these differences break: QPSK by the CRC, 64QAM by the shifts (lifting size 288)
 KNOWN = {("neoradium", i, k) for i in (0, 2) for k in ("coded_bits_equal", "grid_error", "waveform_error")}
 MOD = {2: "qpsk", 4: "16qam", 6: "64qam"}
-#: Propagon's layered decoders: belief propagation (its default) and the min-sum decoder that NeoRadium has
-DECODERS = dict(ok=dict(algorithm="bp"), okms=dict(algorithm="nms", alpha=0.75))
+#: Propagon's decoders: its default, layered belief propagation; the flooding one of Sionna and MATLAB; NeoRadium's min-sum
+DECODERS = dict(ok=dict(algorithm="bp"), okfl=dict(algorithm="bp", schedule="flooding"), okms=dict(algorithm="nms", alpha=0.75))
 
 
 # --------------------------------------------------------------------------------------- the case
@@ -195,22 +195,16 @@ def received(case, i, llr, blocks, **decoder):
 
 
 def run_propagon(folder, links):
-    import torch
-
     import propagon as pg
     import propagon.link as L
-    import propagon.link.engine as E
     case = load(folder)
     blocks = np.arange(len(case["user"]))
     for i in links:
         link, t0 = LINKS[i], time.time()
-        carrier, _, qm, rate, tbs = link_setup(link)
         bits, grids, H, llr = transmit(case, i, link["snr"], blocks)
-        ok = {k: received(case, i, llr, blocks, **DECODERS[k]) for k in DECODERS}
-        r = E.sch_decode(torch.tensor(llr), tbs, rate, qm, link["layers"], max_iter=N_ITER, algorithm="bp", schedule="flooding")
-        ok["okfl"] = r.tb_ok.numpy() & (r.bits.numpy() == case[f"tb{i}"]).all(-1)
         save(folder, "propagon", pg.__version__, i, t0, bits=bits[:SAVED], grid=grids[:SAVED], H=H,
-             wave=np.array([L.ofdm_modulate(g, carrier) for g in grids[:SAVED]]), **ok)
+             wave=np.array([L.ofdm_modulate(g, link_setup(link)[0]) for g in grids[:SAVED]]),
+             **{k: received(case, i, llr, blocks, **DECODERS[k]) for k in DECODERS})
 
 
 def run_sionna(folder, links):

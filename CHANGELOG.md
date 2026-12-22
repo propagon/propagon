@@ -18,6 +18,8 @@
   `set_object_velocities` (new speeds for scene objects without a new trace) and `objects_at`
   (what a path meets). `atlas.search` also filters by transmitters, paths between base stations
   and file size.
+- Link: `ldpc_decode` and `sch_decode` take `schedule="flooding"`, the decoder of Sionna and the
+  MATLAB 5G Toolbox, also without PyTorch.
 - Example `62_inside_datasets_and_links.py`.
 - Fixed in `propagon.atlas`: `with_params` ignored a changed array orientation; `select` and
   `merge` of a time series mixed up instants and transmitters; `with_velocity` kept the old
