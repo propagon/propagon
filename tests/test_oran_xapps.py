@@ -178,6 +178,9 @@ def test_wishes_for_a_phone_and_for_a_slice():
     assert (where(ric), where(ric, 1)) == (1, 2)
     ric, _ = drive([TrafficSteering(floor_dbm=-85)], pings, duration=3.0, policies=[q])
     assert (where(ric), where(ric, 1)) == (1, 1)                      # the other cell is too weak
+    p = steering_policy(phone=0, shall=CELLS[1:])
+    ric, _ = drive([TrafficSteering(floor_dbm=-85)], pings, duration=3.0, policies=[p])
+    assert where(ric) == 1 and not p.enforced
 
 
 def test_wishes_that_cannot_be_followed():

@@ -15,9 +15,10 @@ This is Phase 6 of the roadmap (v4.1 to v5.0). v4.1 brings layer 2 of the user p
 
 v4.2 adds [connection control](stack-control.md): the messages of RRC, random access, paging, sleep cycles,
 handover and lost links. v4.3 adds the [Internet and applications](stack-internet.md): web pages, videos,
-calls, games and downloads over TCP and UDP, with the way to their servers. Later releases add O-RAN E2
-(v4.4), edge computing, sidelink and dual connectivity (v4.5), real-time emulation (v4.6) and live
-co-simulation (v5.0).
+calls, games and downloads over TCP and UDP, with the way to their servers. v4.4 adds
+[O-RAN](stack-oran.md): network slices, measurements, and controllers that steer the network over the E2
+interface. Later releases add edge computing, sidelink and dual connectivity (v4.5), real-time emulation
+(v4.6) and live co-simulation (v5.0).
 
 ## Quick start
 

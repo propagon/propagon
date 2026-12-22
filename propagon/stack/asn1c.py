@@ -63,12 +63,12 @@ def compile_asn1(text: str, source: str = "", aligned: bool = False, known=None)
     """
     c = _Compiler(text, known)
     types = {k: c.finish(c.type_at(k)) for k in c.where if c.where[k][0] == "type"}
-    more = [r for t in types.values() for r in _references(t)]
+    more = [r for t in types.values() for r in sorted(_references(t))]
     while more:
         r = more.pop()
         if r not in types and r in c.known:
             types[r] = c.known[r]
-            more += _references(c.known[r])
+            more += sorted(_references(c.known[r]))
     missing = {r for t in types.values() for r in _references(t)} - set(types)
     if missing:
         raise ValueError(f"undefined types: {', '.join(sorted(missing)[:10])}")

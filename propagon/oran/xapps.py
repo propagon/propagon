@@ -207,7 +207,8 @@ class TrafficSteering(XApp):
     the type ``ORAN_TrafficSteeringPreference_4.0.1`` for a phone or for the
     phones that use a slice. The base stations get them as rules for
     handovers; a connected phone in the wrong cell is sent to a better one
-    that it hears with at least ``floor_dbm``."""
+    that it hears with at least ``floor_dbm``. A policy counts as enforced
+    while no connected phone is in a cell that it should not use."""
     policy_types = ("ORAN_TrafficSteeringPreference_4.0.1",)
 
     def __init__(self, floor_dbm: float = -105.0, every: float = 0.5):
@@ -242,26 +243,29 @@ class TrafficSteering(XApp):
         for p in self.policies:
             if not any(row.get("primary") for row in p.body["tspResources"]):
                 self.enforce(p, False, "STATEMENT_NOT_APPLICABLE")
-            else:
-                self.enforce(p, bool(self._wishes(p)))
+            elif not self._wishes(p):
+                self.enforce(p, False)
 
     def on_lost(self, node):
         self._rules.pop(node.id, None)
         self._watch.pop(node.id, None)
 
     def on_phones(self, node):
-        here = {c.pci for c in node.cells}
+        here, wishes = {c.pci for c in node.cells}, [(p, x) for p in self.policies for x in self._wishes(p)]
+        status = {p.id: True for p, _ in wishes}
         for u, at in list(self.phones.items()):
-            if at.cell not in here:
-                continue
+            mine = [(p, x) for p, x in wishes if (x.phones is None or u in x.phones)
+                    and (x.slice is None or x.slice in at.slices)]
             cells = sorted((c for c, (level, age) in at.levels.items() if c in self.cells and self.cells[c].on
                             and level >= self.floor_dbm and age < 3 * self.period), key=lambda c: -at.levels[c][0])
-            rules = [x for p in self.policies for x in self._wishes(p)
-                     if (x.phones is None or u in x.phones) and (x.slice is None or x.slice in at.slices)]
-            for x in rules:
+            for _, x in mine:
                 cells = _sorted(cells, x)
-            if cells and cells[0] != at.cell and any(_bad(at.cell, cells, x) for x in rules):
+            wrong = {p.id: False for p, x in mine if _bad(at.cell, cells, x)}
+            status.update(wrong)
+            if wrong and at.cell in here and cells and cells[0] != at.cell:
                 self.hand_over(u, cells[0])
+        for p, _ in wishes:
+            self.enforce(p, status[p.id])
 
 
 def _sorted(cells: list, x: Preference) -> list:

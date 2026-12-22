@@ -526,7 +526,7 @@ print(mm.catalog_table())                             # all of them (docs/scenar
 
 See `examples/50_multimodal.py`.
 
-## Network stack (v4.1 to v4.3)
+## Network stack (v4.1 to v4.4)
 
 `propagon.stack` runs the user-plane protocols of 5G NR (SDAP, PDCP, RLC, MAC) over a simulated radio, byte for byte: real
 IP packets in, transport blocks over the channel, IP packets out with the delay and the losses that the protocols cause.
@@ -583,6 +583,36 @@ r.apps["call"].quality("DL"), r.apps["download"].goodput()     # delay, lost spe
 Transfers are as fast as between two Linux kernels (12 cases, at most 3 % apart), and Propagon's TCP talks to the
 kernel's. Guide: [docs/stack-internet.md](docs/stack-internet.md), example:
 [examples/62_internet_and_applications.py](examples/62_internet_and_applications.py).
+
+`propagon.oran` opens the base stations to controllers. Your own control program (xApp) subscribes to measurements and
+sends orders over the E2 interface of the O-RAN ALLIANCE, in its real messages:
+
+```python
+from propagon.oran import Label, Ric, XApp, write_e2_pcap
+from propagon.stack import Download, ProtocolBench, RrmPolicyRatio, Slice
+
+FAST, PUBLIC = Slice(1, 1), Slice(1, 2)
+
+class Promise(XApp):                                           # at least 30 Mbit/s for one network slice
+    def on_node(self, node):
+        self.share = 50
+        self.measure({"DRB.MacSduTransmittedVolumeDL": [Label(slice=FAST)]}, every=0.1, cell=node.cells[0].pci)
+
+    def on_report(self, report):                               # kbit in 0.1 s
+        mbps = report.get("DRB.MacSduTransmittedVolumeDL", slice=FAST) / 100
+        self.share = min(max(self.share + (5 if mbps < 30 else -1), 0), 100)
+        self.set_shares(report.cell, {FAST: RrmPolicyRatio(minimum=self.share)})
+
+ric = Ric([Promise()])
+r = ProtocolBench(apps=[Download(user=u, qos=(9, FAST if u == 0 else PUBLIC)) for u in range(4)], n_users=4,
+                  duration=3.0, dl_bits=3000.0, ric=ric).run()
+r.apps["download"].goodput(1.0), ric.actions[-1], write_e2_pcap("e2.pcap", ric)
+```
+
+There are 106 measurements as 3GPP defines them, ready-made xApps for slices, load, energy and traffic steering, and A1
+policies of the operator. The messages are the same as those of two independent ASN.1 programs, and Wireshark reads them
+without a difference. Guide: [docs/stack-oran.md](docs/stack-oran.md), example:
+[examples/63_oran_xapps.py](examples/63_oran_xapps.py).
 
 ## Setup files, command line and ns-3 export (2.0, module 8)
 

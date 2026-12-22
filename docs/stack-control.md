@@ -211,8 +211,9 @@ processing, 20 ms for the synchronisation signals, up to 20 ms until a preamble 
 
 - Connection control works on `ProtocolBench` and `DriveTest`, not yet on `StackSimulation`: there users stay
   connected to their cell, as before.
-- `DriveTest` has one SINR for the whole band and one value every 10 ms, no beams, one layer, and other
-  cells with a constant load. Scheduling requests and HARQ feedback always arrive.
+- `DriveTest` has one SINR for the whole band and one value every 10 ms, no beams and one layer. Other cells
+  transmit a constant share of the time, or as much as their phones need with `mutual=True`. Scheduling
+  requests and HARQ feedback always arrive.
 - The core network is a delay (`core`). It sends the service accept and new keys, nothing else. Registration
   and session management are not simulated.
 - Broadcast, random access responses, Msg3 and paging do not take resources away from the data.
