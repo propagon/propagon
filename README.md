@@ -95,6 +95,12 @@ angle parameters changed after the 2016 campaign), UMa ZSD is about 50 % high, a
 delay spreads are 14 to 25 % low (they depend on the sign convention of shadow fading). See
 the docs for details.
 
+Against other tools: one ray-traced city scenario runs end to end in Propagon Link, Sionna,
+NeoRadium and the MATLAB 5G Toolbox on every release, with the same data and noise, and is
+compared block by block ([docs/cross-tool.json](docs/cross-tool.json),
+`tools/cross_tool_validation.py`). [docs/generator-checklist.json](docs/generator-checklist.json)
+lists the features of today's dataset generators with their Propagon equivalent.
+
 ```bash
 pytest -q
 python examples/02_calibration.py

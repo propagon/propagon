@@ -388,7 +388,7 @@
     {
      "feature": "Which object a path meets",
      "generators": "The object at each interaction.",
-     "propagon": "The name of the object, building, terrain or ground at each interaction, and the wall it hits.",
+     "propagon": "The name of the object, building, terrain or ground at each interaction.",
      "api": [
       "atlas.Scenario.objects_at",
       "atlas.Dataset.link_paths"

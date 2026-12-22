@@ -22,6 +22,8 @@ NeoRadium has a licence of its own that limits its use: check it before you inst
 from __future__ import annotations
 
 import argparse
+import datetime
+import hashlib
 import json
 import sys
 import time
@@ -47,7 +49,9 @@ NOTES = dict(
     neoradium=["It always adds a 24-bit CRC to a transport block; TS 38.212 Section 7.2.1 has 16 bits for blocks of 3,824 bits or less.",
                "Two shifts of its LDPC base graph 1 (row 6, column 0) are 15 and 16 where TS 38.212 Table 5.3.2-2 has 158 and 80, which "
                "changes some parity bits with the lifting sizes 7 * 2^j and 9 * 2^j.",
-               "Its equalizer output keeps the MMSE bias, as in MATLAB, and is treated in the same way."])
+               "Its equalizer output keeps the MMSE bias, as in MATLAB, and is treated in the same way.",
+               "Its channel model delays the paths with an interpolation filter. The comparison uses a long one (filterLen=64, "
+               "delayQuantSize=4096), which leaves an error of about 10^-4 in the channel."])
 #: (tool, link index, check) that these differences break: QPSK by the CRC, 64QAM by the shifts (lifting size 288)
 KNOWN = {("neoradium", i, k) for i in (0, 2) for k in ("coded_bits_equal", "grid_error", "waveform_error")}
 MOD = {2: "qpsk", 4: "16qam", 6: "64qam"}
@@ -330,7 +334,12 @@ def waveform_error(x, ref):
 def report(folder, out, need):
     case, broken, gone = load(folder), [], []
     names = dict(propagon="Propagon Link", sionna="Sionna", neoradium="NeoRadium", matlab="MATLAB 5G Toolbox")
-    doc = dict(scenario=dict(users=int(case["a"].shape[1]), line_of_sight=int(case["los"].sum()), paths=int(case["a"].shape[-1]),
+    curve = lambda ok: np.round(1 - ok.mean(1), 4).tolist()                     # noqa: E731
+    blocks = lambda ok: [np.packbits(o).tobytes().hex() for o in ok]            # noqa: E731
+    doc = dict(date=datetime.date.today().isoformat(),
+               about=dict(blocks="for every SNR one bit per block, 1 = received, as a hexadecimal number",
+                          coded_bits_sha256=f"SHA-256 of the coded bits of the first {SAVED} blocks before scrambling, 8 per byte"),
+               scenario=dict(users=int(case["a"].shape[1]), line_of_sight=int(case["los"].sum()), paths=int(case["a"].shape[-1]),
                              carrier_ghz=FC / 1e9, resource_blocks=N_RB, subcarrier_spacing_khz=SCS, tx_antennas=int(case["a"].shape[4]),
                              rx_antennas=int(case["a"].shape[3]), speed_kmh=36, blocks_per_point=len(case["user"]),
                              decoder_iterations=N_ITER), limits=LIMITS, tools={}, links=[])
@@ -349,7 +358,8 @@ def report(folder, out, need):
             unbiased = "okun" in r                                              # decoded once more without the equalizer bias
             good = r["okun" if unbiased else "ok"].astype(bool)
             bler = 1 - good.mean(1)
-            e = dict(channel_error=relative(r["H"], ref), bler=np.round(bler, 4).tolist(), snr_at_10_percent=snr_at(link["snr"], bler))
+            e = dict(channel_error=relative(r["H"], ref), coded_bits_sha256=hashlib.sha256(np.packbits(r["bits"].astype(np.uint8))).hexdigest(),
+                     blocks=blocks(good), bler=curve(good), snr_at_10_percent=snr_at(link["snr"], bler))
             limit = LIMITS["channel_neoradium" if tool == "neoradium" else "channel"]
             checks = [("channel_error", e["channel_error"] <= limit)]
             if tool != "propagon":
@@ -362,13 +372,13 @@ def report(folder, out, need):
                          snr_difference_db=None if None in (a, b) else round(a - b, 3),
                          same_decision_percent=round(100 * float((good == same).mean()), 2))
                 if unbiased:
-                    e["snr_at_10_percent_as_shipped"] = snr_at(link["snr"], 1 - r["ok"].mean(1))
+                    e.update(bler_as_shipped=curve(r["ok"]), snr_at_10_percent_as_shipped=snr_at(link["snr"], 1 - r["ok"].mean(1)))
                 checks += [("coded_bits_equal", e["coded_bits_equal"]), ("grid_error", e["grid_error"] <= LIMITS["grid"]),
                            ("waveform_error", e["waveform_error"] is None or e["waveform_error"] <= LIMITS["waveform"]),
                            ("snr_difference_db", e["snr_difference_db"] is not None and abs(e["snr_difference_db"]) <= LIMITS["snr_db"])]
             else:
                 for k, o in (("flooding", "okfl"), ("min_sum", "okms")):
-                    e[f"snr_at_10_percent_{k}"] = snr_at(link["snr"], 1 - r[o].mean(1))
+                    e.update({f"blocks_{k}": blocks(r[o]), f"bler_{k}": curve(r[o]), f"snr_at_10_percent_{k}": snr_at(link["snr"], 1 - r[o].mean(1))})
             e["known_differences"] = [k for k, ok in checks if not ok and (tool, i, k) in KNOWN]
             broken += [f"{tool}, {link['name']}: {k} = {e[k]}" for k, ok in checks if not ok and (tool, i, k) not in KNOWN]
             gone += [f"{tool}, {link['name']}: {k}" for k, ok in checks if ok and (tool, i, k) in KNOWN]
@@ -380,7 +390,7 @@ def report(folder, out, need):
     for row in doc["links"]:
         print(f"\n{row['name']} (MCS {row['mcs']}, {row['transport_block']} bits)")
         for tool, e in row["results"].items():
-            print(f"  {names[tool]:18s}", {k: v for k, v in e.items() if k != "bler"})
+            print(f"  {names[tool]:18s}", {k: v for k, v in e.items() if not k.startswith(("bler", "blocks", "coded_bits_sha"))})
     if out:
         out.write_text(json.dumps(doc, indent=1) + "\n")
     if gone:                                                                    # a new version of a tool may have fixed them
