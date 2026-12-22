@@ -201,7 +201,7 @@ def run(setup: dict, osm_text: str | None = None) -> dict:
                 pts = [p.tx.tolist()] + [q.tolist() for q in p.points[i, j] if np.all(np.isfinite(q))] + [p.rx[i].tolist()]
                 kind = int(p.kind[i, j])
                 rays.append(dict(kind=KIND_NAMES.get(kind, "cluster"),
-                                 pts=[[round(c, 1) for c in q[:2]] for q in pts],
+                                 pts=[[round(c, 1) for c in q] for q in pts],
                                  ns=round(float(p.delay[i, j] - first) * 1e9, 2),
                                  db=round(float(10 * np.log10(g[j])), 2)))
             r["links"].append(dict(tx=k, rx=i, gain_db=_num(gain[i]), los=bool(los[i]), n_paths=int(len(idx)),

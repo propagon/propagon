@@ -26,8 +26,6 @@
 	<false/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Propagon uses your location, when you ask for it, to load the buildings around you and to find the satellites above you.</string>
-	<key>UIUserInterfaceStyle</key>
-	<string>Dark</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

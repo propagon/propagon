@@ -25,7 +25,6 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^8.7.1",
-    "@fontsource/barlow": "^5.3.1",
     "esbuild": "^0.28.2",
     "pyodide": "^0.29.5"
   }
