@@ -149,7 +149,7 @@ class Dataset:
         self._summaries()
         compute_channels(self)
         if self.times is not None:
-            self.time_series(self.times)
+            self.H = self.time_series(self.times).H
         return self
 
     # ---------------------------------------------------------------- users

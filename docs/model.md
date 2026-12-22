@@ -1071,3 +1071,63 @@ snapshots is contiguous on disk and partial reads touch only that block. One var
 
 **External ray tracers.** `read_paths_csv` turns rows of delay, gain and optional phase and angles into channels:
 h = sqrt(g) exp(j (phase - 2 pi fc tau)).
+
+## Every other channel model (v2.21)
+
+**IMT-2020 (`propagon.scenarios.m2412`).** Channel models A and B of Report ITU-R M.2412-0 for InH, UMa, UMi and RMa. The
+tables in `data/m2412_tables.json` are read from the official PDF by `tools/extract_m2412_tables.py`. Model B follows
+TR 38.901 and model A keeps its own values below 6 GHz. The optional InH models I and II are left out. The
+cross-polarization deviation of 11 dB for indoor users of UMi model A is used as printed.
+
+**COST 2100 (`propagon.cost2100`).** Clusters are fixed in space and seen from their visibility regions. A user's cluster
+amplitude follows the smooth region gain of the model; the base station and user sides of twin clusters
+are joined by a link delay. Distances are exact for every antenna element at both ends. The extension
+for large arrays (arXiv:1905.04931) adds visibility regions along the array and a Gaussian gain per
+component around the user. Parameter sets: arXiv:1905.04931 Table II (indoor LOS; outdoor NLOS with
+a physically large array) and MAMMOET D1.2 Table 7.1 (outdoor LOS and NLOS). Checks: the mean number of
+visible clusters is 15.2, 15.6 and 14.5 against the published 15, 15 and 14, and 31.4 against 31.0 along the
+large array. With nine users around one twin cluster the component gain lowers the condition number
+of the channel (128 antennas) from 10.9 to 7.3 dB, the direction reported in the paper. With randomly
+placed clusters in the full indoor set the change is below 1 dB; the paper finds about 10 dB with the
+cluster positions of its measurement.
+
+**ITU-R models (`propagon.itu`).** Written from the text of P.1812-8, P.452-18, P.526-16, P.528-5, P.1546-6, P.2108-2 and P.2109-2.
+Against ITU's validation files: P.1812 within 5e-8 dB (63 cases), P.452 within 0.0004 dB (595 cases). P.528
+against the tables of the Recommendation: median difference 0.09 dB and 95 % below 0.6 dB over 21,200 points;
+close to the radio horizon single points differ by up to 37 dB. ITU-R does not allow its digital maps and
+curves to be redistributed, so they are fetched from itu.int on first use.
+
+**Longley-Rice (`propagon.longley_rice`).** Adapted from NTIA's public-domain implementation, whose authorship is acknowledged
+in the file. 6,000 random links, point-to-point and area mode, agree within 1e-5 dB.
+
+**Planning formulas (`propagon.empirical`).** TR 43.030 Annex B and ITU-R SM.2028-2. Inputs outside the fitted range warn.
+
+**Dominant path (`propagon.dominant`).** One route per receiver, chosen for the least total of distance, wall and corner loss.
+The result equals an exhaustive search on 60 random plans.
+
+**Tunnels and trains (`propagon.tunnel`, `propagon.trains`).** Image rays and waveguide modes use the same wall reflection. The
+fitted decay of the rays (0.00339 dB/m) matches the lowest mode. Straight rectangular tunnels only. Trains:
+the single-tap, single-frequency-network and head-switching profiles of TS 38.101-4 Annex B.3.
+
+**Measurement-based model.** `TCSLModel` also covers:
+
+| Item | UMa | RMa | Factory (InF) |
+|---|---|---|---|
+| Time clusters and lobes (arXiv:2305.01828 Tables 1-3) | 28, 140 GHz | 28, 140 GHz | 140 GHz |
+| Path loss | 2, 28, 142 GHz | 73 GHz, base station 10-150 m (arXiv:1703.10300) | 142 GHz |
+
+The source gives UMa the cluster statistics of UMi and RMa one cluster of one or two paths; these are the
+published choices, not separate fits. `delay_scaling` has no effect here because no measured spreads at
+other carriers are published. The factory LOS probability is the mean of the four TR 38.901 factory halls.
+
+*Moving users* (`TCSLModel.channel`, after arXiv:1908.09762 Sec. III). Shadowing and the LOS state come from random fields
+shared by all users of a base station. Every 10 to 15 m of track is a segment with its own clusters. A subpath of
+length L arriving from direction a comes from the image point p0 + L a, which gives the exact delay, phase and
+arrival angle at every position. The departure angle follows from the user's motion seen through the same reflections,
+u(p) = L d + R (p - p0), with R the rotation (even number of reflections) or mirroring (odd) that maps -a to d.
+Clusters of neighbouring segments are exchanged one at a time, the weakest first, and the total follows the path loss.
+The small-scale paths of two users are independent even when they stand close together.
+
+**METIS.** The tables of METIS deliverable D1.4 are not included: the project's web site no longer exists, and CORDIS, the EU's
+archive, does not hold this report. The map-based part of METIS has a counterpart here in the ray tracer and the map-based
+hybrid model of TR 38.901 Clause 8 (`propagon.hybrid`).

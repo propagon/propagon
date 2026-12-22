@@ -196,6 +196,17 @@ files, building-loss options and the import of any ray tracer's path list
 (`examples/44_drive_plots_matlab.py`). The fast-fading calibration of TR 38.901, with its singular
 values, runs with `calibration.run_full_calibration`.
 
+v2.21 adds every other widely used channel model (`examples/47_every_channel_model.py`):
+
+```python
+sim = pg.Simulation("M.2412-UMa_A", fc=4e9)                          # IMT-2020 models A and B
+cost = pg.COST2100Model("outdoor-nlos", bs=[[0, 0, 10], [80, 0, 10]], bs_common=0.3)
+hill = pg.PathProfile(km, metres)                                    # or .from_terrain(terrain, a, b)
+pg.itu.p1812(hill, 900e6, h_tx=30, h_rx=1.5).loss                    # also p452, p528, p1546, ...
+pg.longley_rice(hill, 900e6, h_tx=30, h_rx=1.5).loss
+walk = pg.TCSLModel("UMa", seed=1).channel(tx, rx, 28e9)             # measured statistics, moving user
+```
+
 v2.16 adds the last scenario families:
 
 ```python

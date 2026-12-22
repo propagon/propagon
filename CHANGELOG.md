@@ -21,10 +21,6 @@
 - Link: `ldpc_decode` and `sch_decode` take `schedule="flooding"`, the decoder of Sionna and the
   MATLAB 5G Toolbox, also without PyTorch.
 - Example `62_inside_datasets_and_links.py`.
-- Fixed in `propagon.atlas`: `with_params` ignored a changed array orientation; `select` and
-  `merge` of a time series mixed up instants and transmitters; `with_velocity` kept the old
-  channels of a time series; TOML and YAML parameter files and arrays given by their `kind`
-  failed in `atlas.generate`; `merge` failed for datasets with different path depths.
 
 ## Unreleased - Propagon channels in other link simulators (3.3)
 - Sionna PHY: `interop.CIRSource` gives channels of any origin (`Simulation`, ray-traced,
@@ -74,6 +70,34 @@
   path reader also read a real result file, and the MATLAB functions ran in GNU Octave.
 - Fixed: Mitsuba scenes written by `save_scene` could not be opened by Sionna RT when a
   Propagon material had the name of an ITU material (`Found material with name ...`).
+
+## 2.21.0 - Every other channel model (Phase 3)
+- **IMT-2020** (`M.2412-InH_A` ... `M.2412-RMa_B`): channel models A and B of Report ITU-R M.2412 with their
+  own tables, for the four test environments.
+- **COST 2100** (`pg.COST2100Model`): clusters with visibility regions, twin clusters, clusters common to
+  several base stations, and the massive-MIMO extension with visibility along the array and a gain
+  function per component. Four published parameter sets.
+- **ITU-R terrain and site-general models** (`propagon.itu`): P.1812, P.452, P.526, P.528, P.1546, P.2108 clutter and
+  P.2109 building entry. ITU's own data files are downloaded from itu.int on first use, not bundled.
+- **Longley-Rice** (`pg.longley_rice`, `pg.longley_rice_area`), adapted from NTIA's public code; equal to NTIA's
+  program within 0.00001 dB on 6,000 links.
+- **Planning formulas** (`propagon.empirical`): Okumura-Hata, COST 231-Hata, extended Hata, Walfisch-Ikegami.
+- **Dominant path** (`pg.DominantPathModel`), **tunnels** (`pg.Tunnel`, rays and modes) and the **high-speed train**
+  profiles of TS 38.101-4 (`propagon.trains`).
+- **Measurement-based model** (`pg.TCSLModel`): `"UMa"`, `"RMa"` (path loss with the base station height) and
+  `"InF"`; `TCSLModel.channel` follows a moving user through correlated shadowing, LOS states and
+  segments; `building=` adds the loss into a building; `los_model="squared"`.
+- Scenarios may define their own indoor distance (`draw_d_in` receives the carrier) and wall loss.
+- Example 47 runs all of them in a few seconds.
+- **Fixed in the dataset tools (`propagon.atlas`):**
+  - `Dataset.with_params` ignored a changed array `orientation` and kept the old one, without an error.
+    **Channels made this way with earlier versions are wrong; generate them again.** Datasets whose
+    orientation was given to `atlas.generate` are not affected.
+  - Time series: `select` and `merge` took the instants for transmitters, `with_velocity` kept the old
+    channels, and `with_params` and `filter_paths` returned channels without the time axis.
+  - TOML and YAML parameter files were rejected.
+  - An array given by its `kind` also received the default rows and columns.
+  - `merge` failed when the datasets had different numbers of interactions per path.
 
 ## 2.19.0 - QuaDRiGa complete, calibration gaps closed (Phase 3)
 - **Fixed:** indoor users of UMa and UMi (38.901 and 36.873) now take the zenith departure spread and offset

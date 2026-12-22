@@ -139,9 +139,9 @@ def _index(spec, n):
 
 def _orientations(spec, devices, other, idx):
     """``(len(idx), 3)`` orientations from a parameter value."""
-    if spec in (None, "stored"):
+    if spec is None or isinstance(spec, str) and spec == "stored":
         return devices.orientations[idx]
-    if spec == "toward_center":
+    if isinstance(spec, str) and spec == "toward_center":
         c = other.positions.mean(0)
         d = c[None] - devices.positions[idx]
         bearing = np.degrees(np.arctan2(d[:, 1], d[:, 0]))

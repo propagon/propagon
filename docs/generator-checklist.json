@@ -553,8 +553,8 @@
       "atlas.read_params"
      ],
      "tests": [
-      "test_atlas.py::test_dataset_tools",
-      "test_atlas.py::test_user_choice_field_of_view_and_parameter_file"
+      "test_atlas.py::test_parameter_file_and_array_kind",
+      "test_atlas.py::test_dataset_tools"
      ],
      "release": "2.11",
      "status": "done",
@@ -633,7 +633,7 @@
      ],
      "tests": [
       "test_atlas.py::test_dataset_tools",
-      "test_atlas.py::test_user_choice_field_of_view_and_parameter_file"
+      "test_atlas.py::test_user_choice_and_field_of_view"
      ],
      "release": "2.12",
      "status": "done",
@@ -662,7 +662,7 @@
      ],
      "tests": [
       "test_atlas.py::test_dataset_tools",
-      "test_atlas.py::test_user_choice_field_of_view_and_parameter_file"
+      "test_atlas.py::test_user_choice_and_field_of_view"
      ],
      "release": "2.12",
      "status": "done",
@@ -692,9 +692,9 @@
      "tests": [
       "test_atlas.py::test_dataset_tools",
       "test_atlas.py::test_time_series_select_and_merge",
-      "test_atlas.py::test_merge_with_other_path_depths_and_places"
+      "test_atlas.py::test_merge_with_other_path_depths"
      ],
-     "release": "2.12, 4.0",
+     "release": "2.12, 2.21",
      "status": "done",
      "links": []
     },
@@ -790,7 +790,7 @@
       "test_moving.py::test_channel_over_time_matches_retracing",
       "test_atlas.py::test_time_series_select_and_merge"
      ],
-     "release": "2.6, 2.12, 4.0",
+     "release": "2.6, 2.12, 2.21",
      "status": "ahead",
      "links": [
       [
