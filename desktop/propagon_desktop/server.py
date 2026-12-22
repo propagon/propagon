@@ -19,14 +19,16 @@ from pathlib import Path
 
 import propagon
 
-from . import engine, jobs, scripts
+from . import engine, jobs, scripts, system
+from .ide import brain, envs
+from .ide.files import Files
 from .library import Library
 from .worker import Runner, Stopped
 
 UI = Path(__file__).resolve().parent / "ui"
 TYPES = {".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".woff2": "font/woff2"}
 SETUP_TYPES = ("Propagon setup (*.toml;*.json;*.zip)",)
-CODE_TYPES = ("Python program (*.py)",)
+CODE_TYPES = ("Python program (*.py)", "All files (*.*)")
 MAP_TYPES = ("Maps (*.geojson;*.json;*.osm;*.xml;*.obj;*.ply)",)
 
 
@@ -61,20 +63,29 @@ class Api:
         self._lab = Runner(warm=False)             # Link, System and Library
         self._studies = {}                         # the last result of each study
         self.library = Library(state_dir)
-        self._script = None
+        self._script = self._console = None
+        self._files = Files(Path(state_dir or system.data_dir()) / "code.json")
+        self._envs, self._brain = envs.Environments(state_dir), brain.Client()
         self.is_dirty = False
         self._job = None
 
     @property
     def is_busy(self) -> bool:
         """True while something runs that takes longer than a look: a dataset, a study or a program."""
-        return bool(self._job and self._job.running) or self._lab.busy or bool(self._script and self._script.running)
+        return bool(self._job and self._job.running) or self._lab.busy or bool(self._script and self._script.running) \
+            or bool(self._envs.state()["job"]) or bool(self._console and self._console.running and self._console.state()["busy"])
+
+    def refresh_environments(self):
+        self._envs.refresh()
 
     def shutdown(self):
         if self._job and self._job.running:
             self._job.stop()
         if self._script:
             self._script.stop()
+        self._close_console()
+        self._envs.close()
+        self._brain.close()
         self.library.pause()
         self._runner.close()
         self._lab.close()
@@ -210,51 +221,168 @@ class Api:
     def example(self, path):
         return scripts.example(path)
 
+    def code_session(self):
+        return dict(self._files.session(), home=str(Path.home()))
+
+    def code_keep(self, tabs, active):
+        self._files.keep(tabs, active)
+
+    def code_folder(self, choose=True):
+        """Open a project folder, or look again at the one that is open."""
+        folder = self._dialogs.choose_folder() if choose else None
+        if folder:
+            self._files.open_folder(folder)
+            self._close_console()
+        return self._files.tree()
+
+    def code_close_folder(self):
+        self._close_console()
+        return self._files.open_folder(None)
+
     def code_open(self):
         path = self._dialogs.open_file(CODE_TYPES)
-        return dict(path=str(path), name=Path(path).name, code=Path(path).read_text(encoding="utf-8")) if path else None
-
-    def code_save(self, code, path=None, name="program.py"):
-        path = path or self._dialogs.save_file(name, CODE_TYPES)
         if not path:
             return None
-        path = Path(path) if Path(path).suffix.lower() == ".py" else Path(str(path) + ".py")
-        path.write_text(code, encoding="utf-8")
-        return dict(path=str(path), name=path.name)
+        self._files.allow(path)
+        return self._files.read(path)
 
-    def code_run(self, name, code, args=""):
+    def code_read(self, path):
+        return self._files.read(path)
+
+    def code_new(self, name, folder=None):
+        return self._files.create(folder, name)
+
+    def code_save(self, text, path=None, name="program.py", time=None):
+        if not path:
+            path = self._dialogs.save_file(name, CODE_TYPES)
+            if not path:
+                return None
+            path = path if Path(path).suffix else str(path) + ".py"
+            self._files.allow(path)
+        return self._files.write(path, text, time)
+
+    # suggestions, documentation, problems
+    def code_ask(self, question, **args):
+        if question not in ("complete", "about", "signature", "hover", "define", "rename", "problems", "format", "warm"):
+            raise ValueError("unknown question")
+        root = self._files.root
+        out = self._brain.ask(question, python=self._envs.python(), extra=[str(envs.home()), str(root) if root else ""], **args)
+        if question == "define" and out and out["path"]:
+            self._files.allow(out["path"], look=True)
+        return out
+
+    # environments
+    def env_state(self):
+        return self._envs.state()
+
+    def env_select(self, name):
+        self._close_console()
+        return self._envs.select(name)
+
+    def env_create(self, name, python="3.13", extras=(), packages=""):
+        return self._envs.create(name, python, extras, packages)
+
+    def env_add(self):
+        folder = self._dialogs.choose_folder()
+        if folder:
+            self._close_console()
+            return self._envs.add(folder)
+        return None
+
+    def env_install(self, name, packages):
+        return self._envs.install(name, packages)
+
+    def env_requirements(self, name):
+        path = self._dialogs.open_file(("Package list (*.txt)",))
+        return self._envs.requirements(name, path) if path else None
+
+    def env_uninstall(self, name, package):
+        return self._envs.uninstall(name, package)
+
+    def env_packages(self, name):
+        return self._envs.packages(name)
+
+    def env_save(self, name):
+        path = self._dialogs.save_file("requirements.txt", ("Package list (*.txt)",))
+        if path:
+            Path(path).write_text(self._envs.freeze(name), encoding="utf-8")
+        return dict(path=path) if path else None
+
+    def env_remove(self, name):
+        self._close_console()
+        return self._envs.remove(name)
+
+    def env_cancel(self):
+        return self._envs.cancel()
+
+    # running
+    def code_run(self, name, code, args="", path=None):
         if self._script and self._script.running:
             raise ValueError("a program is already running")
         try:
-            new = scripts.Script(tempfile.mkdtemp(prefix="code-", dir=self._tmp), name, code, args)
+            compile(code, name, "exec")            # shown at once, with its line
         except SyntaxError as e:
             raise ValueError(f"line {e.lineno}: {e.msg}") from None
-        if self._script:
-            shutil.rmtree(self._script.folder, ignore_errors=True)
-        self._script = new
+        if path:
+            self._files.read(path)                 # refuses what the user did not open
+        new = scripts.Script(tempfile.mkdtemp(prefix="code-", dir=self._tmp), name, code, args, path, self._envs.python())
+        self._script, self._old = new, self._script
+        if self._old:
+            shutil.rmtree(self._old.box.parent, ignore_errors=True)
         return new.state()
 
     def code_state(self):
         return self._script.state() if self._script else None
+
+    def code_answer(self, text, console=False):
+        p = self._console if console else self._script
+        if p and p.running:
+            p.send(text=text)
 
     def code_stop(self):
         if self._script:
             self._script.stop()
         return self.code_state()
 
-    def code_picture(self, name):
-        return self._script.picture(name)
+    def code_picture(self, name, console=False):
+        return (self._console if console else self._script).picture(name)
 
     def code_export(self):
         folder = self._dialogs.choose_folder() if self._script else None
         if not folder:
             return None
         dest = _free(Path(folder) / f"{self._script.file.stem}-results")
-        for f in [self._script.log, self._script.file, *self._script.files()]:
-            to = dest / (f.name if f in (self._script.log, self._script.file) else f.relative_to(self._script.folder))
+        for name, f in {"output.txt": self._script.log, self._script.file.name: self._script.file, **self._script.files()}.items():
+            to = dest / name
             to.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(f, to)
         return dict(path=str(dest), files=sum(f.is_file() for f in dest.rglob("*")))
+
+    # the console
+    def console_run(self, code, line=1, name="<console>"):
+        if not self._console or not self._console.running:
+            self._close_console()
+            root = self._files.root
+            self._console = scripts.Console(tempfile.mkdtemp(prefix="console-", dir=self._tmp), self._envs.python(), str(root) if root else None)
+        self._console.code(code, line, name)
+        return self._console.state()
+
+    def console_state(self):
+        return self._console.state() if self._console else None
+
+    def console_interrupt(self):
+        if self._console:
+            self._console.interrupt()
+        return self.console_state()
+
+    def console_restart(self):
+        self._close_console()
+
+    def _close_console(self):
+        if self._console:
+            self._console.stop()
+            shutil.rmtree(self._console.box.parent, ignore_errors=True)
+            self._console = None
 
     # datasets: folders that are filled part by part and can be continued
     def job_plan(self, spec):

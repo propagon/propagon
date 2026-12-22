@@ -53,13 +53,24 @@ const fs = require('fs'), assert = require('assert');
   // cities: search and filters without a download
   await p.click('[data-ws=library]'); await p.waitForFunction(() => document.querySelectorAll('.city').length === 100);
   await p.fill('#c-find', 'tunis'); await p.waitForFunction(() => document.querySelectorAll('.city').length === 1); await p.fill('#c-find', '');
-  // code: run, edit, the question before the change is lost, an example, stop
-  await p.click('[data-ws=code]'); await p.waitForFunction(() => shelf && document.querySelector('#x-code').value); await p.click('#b-run');
+  // code: run, a figure, suggestions with Tab, problems, tabs, the question before a change is lost, the console, stop
+  const finished = () => p.waitForFunction(() => codeNow && !codeNow.running, null, { timeout: 60000 }), code = () => p.evaluate(() => textOf(cur()));
+  await p.click('[data-ws=code]'); await p.waitForFunction(() => shelf && document.querySelector('.cm-content')); await p.click('#b-run');
   await p.waitForSelector('#x-pics img', { timeout: 60000 }); assert.match(await text('#x-out'), /best -\d/);
-  await p.click('#x-code'); await p.keyboard.press('Tab'); assert(await p.evaluate(() => edited.code)); await p.click('#x-list >> text=Quick start'); await p.click("text=Don't save");
-  await p.waitForFunction(() => /01_/.test(document.querySelector('#x-name').textContent)); assert.equal(await p.evaluate(() => edited.code), false);
-  await p.fill('#x-code', 'import time\nprint("here")\ntime.sleep(60)'); await p.click('#b-run'); await p.waitForFunction(() => /here/.test(document.querySelector('#x-out').textContent), null, { timeout: 30000 });
-  await p.click('#b-stop'); await p.waitForFunction(() => /^Stopped/.test(document.querySelector('#x-state').textContent));
+  await p.click('#b-new'); await p.click('.cm-content:visible'); await p.keyboard.type('import propagon as pg\nscene = pg.city_g', { delay: 30 });
+  await p.waitForSelector('.cm-tooltip-autocomplete >> text=city_grid', { timeout: 60000 }); await p.waitForTimeout(300); await p.keyboard.press('Tab');
+  assert.match(await code(), /scene = pg\.city_grid$/); await p.keyboard.type('(2, 2)\nfor k in range(2):\nprint(kk)', { delay: 10 });
+  assert.match(await code(), /range\(2\):\n    print\(kk\)$/, 'the new line is indented'); await p.waitForFunction(() => /1 error/.test(document.querySelector('#x-problems').textContent), null, { timeout: 20000 });
+  await p.keyboard.press('Control+/'); assert.match(await code(), /\n    # print\(kk\)$/);
+  assert.equal(await p.$$eval('.ftab', t => t.length), 2); await p.click('.ftab.on .x'); await p.click("text=Don't save"); await p.waitForFunction(() => tabs.length === 1);
+  await p.click('[data-side=examples]'); await p.click('#x-list button >> nth=0'); await p.waitForFunction(() => cur().example); assert.match(await code(), /propagon/);
+  await p.click('#b-new'); await p.click('.cm-content:visible'); await p.keyboard.type('a = 41\n'); await p.keyboard.press('Control+a'); await p.keyboard.press('Shift+Enter');
+  await p.waitForFunction(() => conNow && !conNow.busy && conNow.variables.length === 1, null, { timeout: 30000 }); await p.fill('#con-in', 'a + 1'); await p.press('#con-in', 'Enter');
+  await p.waitForFunction(() => /42/.test(document.querySelector('#con-out').textContent), null, { timeout: 30000 });
+  await p.evaluate(() => cur().ed.replace('name = input("Name? ")\nprint("hello", name)\nimport time\ntime.sleep(60)')); await p.click('#b-run');
+  await p.waitForSelector('#x-ask input:visible', { timeout: 30000 }); await p.fill('#x-ask input', 'Ada'); await p.press('#x-ask input', 'Enter'); await p.waitForFunction(() => /hello Ada/.test(document.querySelector('#x-out').textContent), null, { timeout: 30000 });
+  await p.click('#b-stop'); await finished(); await p.waitForFunction(() => /^Stopped/.test(document.querySelector('#x-state').textContent));
+  await p.click('#b-x-env'); await p.waitForSelector('.pack >> text=numpy'); assert.equal(await p.isVisible('#env-install'), false, 'the built-in packages are fixed'); await p.click('#env-close');
   await p.click('[data-ws=channel]'); assert(await p.isVisible('#map-canvas'));
   assert.deepEqual(errors, []); assert.deepEqual(outside, [], 'the app must work offline');
   console.log('ok'); await b.close();

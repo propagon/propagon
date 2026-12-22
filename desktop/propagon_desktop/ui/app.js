@@ -45,9 +45,8 @@ function step(from, to) {
   to.push(snapshot()); [S, stash] = JSON.parse(from.pop()); sel = null; touched(); loadScene();
 }
 function setDirty(d) { dirty = d; tellDirty(); $('file-dirty').hidden = !d; }
-const edited = { code: false };        // unsaved work in the Code workspace
 let told = false;
-function tellDirty() { const d = dirty || edited.code; if (d !== told) { told = d; api('dirty', { dirty: d }).catch(() => {}); } }
+function tellDirty() { const d = dirty; if (d !== told) { told = d; api('dirty', { dirty: d }).catch(() => {}); } }
 const base = p => p.split(/[\\/]/).pop();
 function setPath(p) { path = p; $('file-name').textContent = p ? base(p) : 'Untitled setup'; }
 let ws = 'channel';                     // the workspace on screen; each keeps its own message
@@ -297,7 +296,7 @@ const actions = {
     if (codeNow && codeNow.running && await ask('Stop the running program?', 'What it has printed is lost.', [['cancel', 'Cancel'], ['go', 'Stop and close']]) !== 'go') return;
     return actions.quit();
   },
-  async quit() { if (await leave() && await leaveCode()) await api('quit'); },
+  async quit() { if (await leave()) await api('quit'); },
 };
 async function opened(p) {
   setPath(p); stash = {}; undo.length = redo.length = 0; sel = null; clearResults(); $('empty').textContent = 'Press Run to simulate this setup.';
@@ -384,16 +383,17 @@ $('splitter').addEventListener('pointerdown', ev => {
   $('splitter').onpointerup = () => { $('splitter').onpointermove = null; };
 });
 addEventListener('keydown', ev => {
-  const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+  if (ev.defaultPrevented) return;
+  const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
   if (document.querySelector('dialog[open]')) return;
-  if (ws === 'code' && typing && /^[zy]$/i.test(ev.key)) return;
   if ((ev.metaKey || ev.ctrlKey) && !ev.altKey) {
-    const k = ev.key.toLowerCase(), a = { n: 'new', o: 'open', s: ev.shiftKey ? 'saveas' : 'save', r: 'run', enter: 'run', '.': 'stop' }[k] || (!typing && { z: ev.shiftKey ? 'redo' : 'undo', y: 'redo' }[k]);
+    const k = ev.key.toLowerCase(), a = { n: 'new', o: 'open', s: ev.shiftKey ? 'saveas' : 'save', r: 'run', enter: 'run', '.': 'stop', w: 'closetab' }[k] || (!typing && { z: ev.shiftKey ? 'redo' : 'undo', y: 'redo' }[k]);
     if (a) { ev.preventDefault(); act(a); }
+  } else if (ev.key === 'F5') { ev.preventDefault(); act('run');
   } else if (ws === 'channel' && !typing && sel && (ev.key === 'Delete' || ev.key === 'Backspace')) { ev.preventDefault(); if (sel.type === 'tx' || !S.receivers.grid) remove(sel); }
   else if (ev.key === 'Escape') tool('move');
 });
-addEventListener('contextmenu', ev => { if (!/INPUT|PRE/.test(ev.target.tagName)) ev.preventDefault(); });
+addEventListener('contextmenu', ev => { if (!ev.target.closest('input,textarea,pre,#x-editor')) ev.preventDefault(); });
 
 guard(async () => {
   const h = await api('hello'); CHICAGO = h.sample; $('version').textContent = 'Propagon ' + h.version;

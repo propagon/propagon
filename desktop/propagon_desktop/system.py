@@ -17,6 +17,27 @@ def cache_dir() -> Path:
     return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "propagon-desktop"
 
 
+def data_dir() -> Path:
+    """What must stay: environments, open files."""
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Propagon"
+    if sys.platform == "win32":
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Propagon" / "Data"
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "propagon-desktop"
+
+
+def clean_env(env: dict) -> dict:
+    """For programs that are not part of the app: without the library paths of the packaged app."""
+    if getattr(sys, "frozen", False):
+        for k in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
+            env.pop(k, None)
+            if k + "_ORIG" in env:
+                env[k] = env.pop(k + "_ORIG")
+        for k in [k for k in env if k.startswith("_PYI")]:
+            env.pop(k)
+    return env
+
+
 def prepare(log=True):
     """Call first in every process, before the simulator is imported.
 

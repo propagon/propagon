@@ -51,7 +51,7 @@ def _menus(window):
     def do(name):
         return lambda: window.run_js(f"act({name!r})")
     return [
-        Menu("File", [MenuAction("New", do("new")), MenuAction("Open…", do("open")), MenuSeparator(),
+        Menu("File", [MenuAction("New", do("new")), MenuAction("Open…", do("open")), MenuAction("Open Folder…", do("openfolder")), MenuSeparator(),
                       MenuAction("Save", do("save")), MenuAction("Save As…", do("saveas")), MenuSeparator(),
                       MenuAction("Open Map File…", do("mapfile")), MenuAction("Download a Place…", do("place")),
                       MenuSeparator(), MenuAction("Save Results…", do("export"))]),
@@ -81,6 +81,7 @@ def main(argv=None) -> int:
     dialogs = WindowDialogs()
     api = Api(dialogs, open_path=str(Path(a.setup).resolve()) if a.setup else None)
     api.library.start()                            # goes on with cities that were still downloading
+    threading.Thread(target=api.refresh_environments, daemon=True).start()   # the app may be a new version
     server = Server(api).start()
     width, height = 1360, 860
     # on a small laptop's screen, fill the screen instead of hanging over its edge
@@ -132,6 +133,23 @@ def _test_workspaces(window, result, wait):
     window.evaluate_js("act('workspace', 'code').then(() => act('run')); 1")
     wait("!!codeNow && !codeNow.running && document.querySelectorAll('#x-pics img').length > 0", 180)
     result["program"] = window.evaluate_js("codeNow.text")
+    # suggestions for the packages inside the app, then the same program in a new environment
+    window.evaluate_js("Promise.all(['import propagon as pg\\npg.RayT', 'import numpy as np\\nnp.linsp'].map(code => api('code_ask', "
+                       "{question: 'complete', code, line: 2, col: code.split('\\n')[1].length}))).then(r => { window.suggested = JSON.stringify(r); }, e => { window.suggested = e.message; }); 1")
+    wait("!!window.suggested", 120)
+    result["suggested"] = window.evaluate_js("window.suggested")
+    window.evaluate_js("document.getElementById('b-x-env').click(); envDo(() => api('env_create', {name: 'self-test', python: '3.13'})); 1")
+    wait("!!envs.job", 20)
+    wait("!envs.job", 420)
+    result["environment"] = window.evaluate_js("envs.error || envs.selected")
+    if result["environment"] != "self-test":
+        raise RuntimeError(result["environment"] + "\n" + window.evaluate_js("envs.log"))
+    time.sleep(hold)
+    window.evaluate_js("document.getElementById('env-close').click(); codeNow = null; act('run'); 1")
+    wait("!!codeNow && !codeNow.running", 180)
+    result["in_environment"] = window.evaluate_js("codeNow.text")
+    window.evaluate_js("api('env_remove', {name: 'self-test'}).then(envShow); 1")
+    wait("envs.selected === 'Built in'", 60)
     time.sleep(hold)
 
 
