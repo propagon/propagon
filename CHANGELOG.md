@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.14.0 - Scenario library, part 1: 100 cities (Phase 2)
+- Propagon Atlas 1: 100 real cities on six continents, each ray traced by Propagon at 3.5, 7,
+  15, 28, 60 and 140 GHz with reflection (up to two bounces), diffraction and diffuse
+  scattering: three rooftop base stations, a user grid at 1.5 m (5 m spacing over a 400 m
+  square), base station to user and base station to base station links, polarimetric paths.
+  4.8 GB in 100 `.pgs` files, published as GitHub release `atlas-1` and on Zenodo
+  (DOI 10.5281/zenodo.25509358), with the setup that made each file.
+- The library index ships with the package (`propagon/atlas/data/library_atlas-1.json`):
+  `atlas.search(...)` works offline, and `atlas.load("chicago-loop")` downloads once, checks
+  the SHA-256 and opens the scenario from the cache.
+- Data: buildings by Overture Maps Foundation and OpenStreetMap contributors (ODbL 1.0, the
+  scenario files are shared under the same licence); terrain Copernicus DEM GLO-30.
+
 ## 2.13.1 - The last Sionna RT gaps
 - Perfect absorber: new material `"absorber"` (`Material.absorber=True`). Every path that
   reflects on, diffracts on, scatters from or passes through an absorbing surface is dropped.
