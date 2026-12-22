@@ -56,6 +56,7 @@ include = ["propagon*"]
 propagon = ["data/*.json", "data/*.js", "data/scenarios/*.json", "py.typed"]
 "propagon.link" = ["data/*.json"]
 "propagon.atlas" = ["data/*.json"]
+"propagon.benchmarks" = ["data/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
