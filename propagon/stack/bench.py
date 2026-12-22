@@ -21,6 +21,7 @@ from .control import ConnectionDriver
 from .driver import QosScheduler, SlotClock, StackDriver, StackResult
 from .internet import Internet
 from .latency import _PATTERNS, processing_symbols, tdd_masks
+from .meter import Meter
 from .rrc import NrCell
 from .slices import SliceShares
 
@@ -39,6 +40,7 @@ class _Block:
     parts: dict | None = None                                         # its groups by slice, where slices have shares
     tx: int = 0
     due: int = 0
+    log: object = None                                                # what the meter keeps about it
 
 
 class SlotRadio:
@@ -50,6 +52,10 @@ class SlotRadio:
     transport block gets (:meth:`_size`) and whether it is decoded
     (:meth:`_decoded`).
 
+    ``meter``: a :class:`Meter` that counts what the base stations do;
+    ``ric``: a controller, an object whose method ``connect(radio)`` is
+    called before the first slot (see :mod:`propagon.oran`).
+
     ``actions``: (time in s, function) pairs; every function is called at its
     time with the radio, for example to switch a cell off. While it runs,
     ``shares`` (:class:`SliceShares`) has the resource shares of the slices,
@@ -58,6 +64,8 @@ class SlotRadio:
     direction and cell."""
     slices: dict | None = None
     actions: tuple = ()
+    meter: Meter | None = None
+    ric: object = None
 
     def _timing(self):
         """Slots, symbols and processing times from ``scs_khz``,
@@ -126,6 +134,14 @@ class SlotRadio:
         """Is the block, sent for the ``block.tx``-th time, decoded?"""
         raise NotImplementedError
 
+    def _modulation(self, block: _Block) -> tuple | None:
+        """(rank, number of the MCS table, MCS, modulation order) of a
+        block, if there are such."""
+
+    def _reception(self, u: int, c: int) -> tuple | None:
+        """(RSRP in dBm, SINR in dB) of cell ``c`` at a phone now, if
+        there are such."""
+
     def _grant(self, d: str, cand, rate, avg: dict, last: dict, need, free: int, cap) -> np.ndarray:
         """Groups for every candidate when the scheduler shares ``free`` of
         them. ``rate``: bits per group, ``need``: bits that wait, ``cap``:
@@ -188,6 +204,8 @@ class SlotRadio:
     # -- run ----------------------------------------------------------------------
     def sleep(self, cell: int, asleep: bool = True):
         """Switch a cell off, or on again."""
+        if self.meter is not None and bool(self.asleep[cell]) != bool(asleep):
+            self.meter.switched(cell, not asleep)
         self.asleep[cell] = asleep
 
     def _loop(self, drv, n_cells: int = 1) -> dict:
@@ -202,6 +220,13 @@ class SlotRadio:
         self.used = used = {d: np.zeros(n_cells) for d in ("DL", "UL")}
         self.avail = avail = {d: np.zeros(n_cells) for d in ("DL", "UL")}
         buf = drv.attach(self)
+        if self.ric is not None and self.meter is None:
+            self.meter = Meter()
+        meter = self.meter
+        if meter is not None:
+            meter.attach(self)
+        if self.ric is not None:
+            self.ric.connect(self)
         for when, what in self.actions:
             drv.at(when, lambda what=what: what(self))
         avg = {d: np.ones(U) for d in buf}
@@ -246,6 +271,8 @@ class SlotRadio:
                         tbs, how = self._size(d, u, k, need[u], n, share)
                         segs, bits = buf[d].fill(u, tbs, need, parts)
                         now.append(_Block(u, k, segs, bits, how, parts))
+                        if meter is not None:
+                            meter.built(d, now[-1], t)
                         last[d][u] = n
                 for c, k in held.items():                             # only retransmissions
                     self.shares.divide(c, d, self.turns[d], [], 0, k, None)
@@ -253,6 +280,8 @@ class SlotRadio:
                     used[d][drv.group[b.u]] += b.rbgs
                     b.tx += 1
                     ok = self._decoded(d, b, n)
+                    if meter is not None:
+                        meter.sent(d, b, n, end, ok, not ok and b.tx >= self.harq_max_tx)
                     buf[d].attempt(b.u, b.segs, end, ok)
                     if ok:
                         got[b.u] += b.bits
@@ -274,6 +303,8 @@ class SlotRadio:
                         self.turns[d] += 1
                     n += 1
         drv.finish(N * self.slot_s)
+        if meter is not None:
+            meter.finish(N * self.slot_s)
         return {d: float(used[d].sum() / max(avail[d].sum(), 1)) for d in used}
 
 
@@ -285,7 +316,7 @@ class ProtocolBench(SlotRadio):
     5QI or :class:`BearerConfig`; ``pattern``: ``"FDD"`` or TDD slot letters
     with ``special`` = DL, guard and UL symbols of the S slot (its uplink
     symbols carry HARQ feedback and scheduling requests, no data);
-    ``rbgs``: resource block groups; ``dl_bits`` / ``ul_bits``: bits of a
+    ``rbgs``: resource block groups of ``rbg_prbs`` blocks; ``dl_bits`` / ``ul_bits``: bits of a
     group in a full slot, one value or one per user; ``bler``: error
     probability of a first transmission, divided by ``retx_gain`` for every
     retransmission; ``capability``: UE processing capability, which sets all
@@ -297,6 +328,8 @@ class ProtocolBench(SlotRadio):
     the bench at its time, for example to change ``shares`` of the slices;
     ``apps``: applications on the phones (:mod:`propagon.stack.apps`), which
     can replace the traffic; ``internet``: the way to their servers;
+    ``meter``: a :class:`Meter` for the measurements of the base station;
+    ``ric``: a controller that is connected to it (:mod:`propagon.oran`);
     ``stack``: further arguments of :class:`StackDriver`.
 
     With ``control`` (:class:`ControlConfig`) the users are phones that start
@@ -325,6 +358,9 @@ class ProtocolBench(SlotRadio):
     apps: list = field(default_factory=list)
     internet: Internet | None = None
     actions: list = field(default_factory=list)
+    rbg_prbs: int = 16
+    meter: Meter | None = None
+    ric: object = None
 
     def __post_init__(self):
         self._timing()

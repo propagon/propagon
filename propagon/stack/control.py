@@ -170,6 +170,10 @@ class RadioCell:
                 found.setdefault(o.rnti, set()).add(ra.preamble)
         if not found:
             return
+        if d.meter is not None:
+            for k in (k for ks in found.values() for k in ks):
+                group = "Ded" if k >= self.cell.access.preambles else "A"
+                d.meter.count(self.index, -1, f"RACH.Preamble{group}Cell")
         n, P = self.downlink_slot(d.now), len(self.ul)
         while (row := next((r for r, k in self.msg3 if self.ul[(n + k) % P]), None)) is None:
             n = self.downlink_slot((n + 1) * self.slot_s)
@@ -460,6 +464,11 @@ class Link:
             self.after(0.0, self.phone.connect)
 
     # -- signalling --------------------------------------------------------------------------
+    def count(self, name: str, cell: NrCell):
+        """One more event ``name`` in a cell, for a :class:`Meter`."""
+        if self.driver.meter is not None:
+            self.driver.meter.count(self.driver.cell(cell.pci).index, self.u, name)
+
     def send(self, side: str, name: str, message: bytes):
         """Send a message on SRB1."""
         self.signals.append(Signal(self.u, side, "DCCH", name, message, self.now))

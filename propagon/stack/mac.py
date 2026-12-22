@@ -208,6 +208,7 @@ class UeMac:
         self.channels = channels if isinstance(channels, list) else list(channels)     # a list may still grow
         self.cfg = config or UeMacConfig()
         self.on_sr_failure = None                                     # called when requests stay without an answer
+        self.content: list = []                                       # (LCID, MAC SDU) of the last PDU
         self.reset()
         self.stats = dict(sr=0, sr_failures=0, bsr_regular=0, bsr_periodic=0, bsr_padding=0, pdus=0, padding_bytes=0,
                           sdu_bytes=0)

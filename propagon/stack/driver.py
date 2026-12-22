@@ -187,6 +187,7 @@ class StackDriver:
         self.clock: SlotClock | None = None
         self.group = np.zeros(self.n_users, int)
         self.now, self.n = 0.0, 0
+        self.meter = None                                             # a propagon.stack.Meter that counts
         self.gateway = Gateway(self, apps, app_flows, internet, capture) if apps else None
 
     def _make_stack(self, u: int, mac, sdap: bool) -> UserStack:

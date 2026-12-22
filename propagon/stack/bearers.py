@@ -197,6 +197,7 @@ class UserStack:
         self._past: list = []                                         # (layer, direction, statistics) of the released
         self._all, self._rx = [], {"DL": [], "UL": []}
         self.content: list = []                                       # (LCID, MAC SDU) of the last downlink PDU
+        self.meter, self.user = None, 0                               # who counts, see propagon.stack.meter
         self.on_discard = None                                        # called with (packet, time) for discarded packets
         if connect:
             for b in radio_bearers(self.bearers, flow_bearer, sdap):
@@ -222,6 +223,8 @@ class UserStack:
             s.mapping.update({q: b.lcid for q in b.flows})
             if b.sdap:
                 s.headers.add(b.lcid)
+        if self.meter is not None:
+            self.meter.watch(self.user, end, b.lcid)
         self._index()
 
     def release(self, end: str, lcids=None, now: float = 0.0):
@@ -303,6 +306,8 @@ class UserStack:
     def send(self, d: str, flow: int, packet: bytes, now: float):
         """An IP packet of ``flow`` enters the stack in direction ``d``."""
         lcid, pdu = self.sdap[d].pack(flow + 1, packet)
+        if self.meter is not None and d == "DL":
+            self.meter.entered(self.user, lcid, len(pdu))
         self.pdcp[d][lcid].submit(pdu, now)
 
     def signalling(self, d: str) -> bool:
@@ -395,6 +400,8 @@ class UserStack:
             for x in sdus:
                 self.control(d, lcid, x, now)
             return
+        if self.meter is not None and d == "UL":
+            self.meter.left(self.user, lcid, sdus)
         sdap = self.sdap[_OTHER[d]]
         for x in sdus:
             _, packet = sdap.unpack(lcid, x)

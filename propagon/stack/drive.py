@@ -30,6 +30,7 @@ from .connection import ControlConfig
 from .control import ConnectionDriver
 from .driver import StackResult
 from .internet import Internet
+from .meter import Meter
 from .rrc import NrCell
 from .tables import l3_tables
 
@@ -303,11 +304,12 @@ class DriveTest(SlotRadio):
     :class:`NrCell` in them, and nothing else is simulated.
 
     ``scheduler``, ``slices``, ``harq_max_tx``, ``capability``, ``apps``,
-    ``internet``, ``actions`` and ``stack`` as in :class:`ProtocolBench`. :meth:`sleep`
-    switches a cell off while the test runs. Not modelled: beams, errors of
-    the uplink control channel (scheduling requests, HARQ feedback), uplink
-    interference that follows the traffic, and the gaps that a phone may need
-    to measure other carriers."""
+    ``internet``, ``actions``, ``meter``, ``ric`` and ``stack`` as in
+    :class:`ProtocolBench`. :meth:`sleep` switches a cell off while the test
+    runs. Not modelled: beams, errors of the uplink control channel
+    (scheduling requests, HARQ feedback), uplink interference that follows
+    the traffic, and the gaps that a phone may need to measure other
+    carriers."""
     net: object
     traffic: object = None
     flows: dict | None = None
@@ -339,6 +341,8 @@ class DriveTest(SlotRadio):
     apps: list = field(default_factory=list)
     internet: Internet | None = None
     actions: list = field(default_factory=list)
+    meter: Meter | None = None
+    ric: object = None
 
     def __post_init__(self):
         if self.traces is not None:
@@ -508,6 +512,13 @@ class DriveTest(SlotRadio):
         if block.tx == 1 and (ok or m > 0):
             self._offset[d][block.u] = self._loop_filter.update(self._offset[d][block.u], ok)
         return ok
+
+    def _modulation(self, block):
+        ab, m = block.how[:2]
+        return 1, ab.table, m, ab.mcs[m].qm
+
+    def _reception(self, u, c):
+        return self.level(u, c), 10 * math.log10(max(self.ways[u].at(c, self._frame(self.drv.now)), 1e-30))
 
     # -- what connection control asks -------------------------------------------------
     def _levels(self, u: int) -> np.ndarray:

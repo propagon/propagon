@@ -649,6 +649,13 @@ class NetworkRrc(_End):
         self._before: dict | None = None                              # cell, identity and keys before a move
         self._target: tuple | None = None                             # cell, identity, measConfig, key of the next one
         self._told: dict | None = None                                # the measConfig that the phone has
+        self._why: tuple | None = None                                # what the present setup is for, see _count
+        self._leaving: tuple | None = None                            # cells of a handover until the path is switched
+
+    def _count(self, name: str, cell: NrCell | None = None):
+        """One more event for the performance measurements, by default in
+        the phone's cell."""
+        self.link.count(name, cell or self.cell)
 
     def _transaction(self) -> int:
         self._number = (self._number + 1) % 4
@@ -660,7 +667,7 @@ class NetworkRrc(_End):
         self._drop_work()
         self.link.leave()
         self.link.detour = False
-        self.procedure, self._before, self._target = None, None, None
+        self.procedure, self._before, self._target, self._leaving = None, None, None, None
         self.heard = {}
         if state == "idle":
             self._clear()
@@ -676,11 +683,18 @@ class NetworkRrc(_End):
     def _setup_request(self, v, _, raw, cell, rnti):
         """RRCSetupRequest: answer with SRB1 (Clause 5.3.3.4). An older
         connection of the phone is void."""
-        self._work(self.cfg.network, lambda: self._set_up_new(raw, cell, rnti))
+        if self.state != "connecting":
+            self._count("RRC.ConnEstabAtt." + v["establishmentCause"], cell)
+        self._work(self.cfg.network, lambda: self._set_up_new(raw, cell, rnti, ("ConnEstab", v["establishmentCause"])))
 
-    def _set_up_new(self, raw, cell, rnti):
+    def _set_up_new(self, raw, cell, rnti, why: tuple):
+        """``why``: (``"ConnEstab"``, ``"Resume"`` or ``"ReEstab"``, cause):
+        which request leads to this new connection."""
         self._forget()
-        self.cell, self.c_rnti = cell, rnti
+        self.cell, self.c_rnti, self._why = cell, rnti, why
+        if why[0] != "ConnEstab":
+            self._count("RRC.ReEstabFallbackToSetupAtt" if why[0] == "ReEstab"
+                        else "RRC.ResumeFallbackToSetupAtt." + why[1])
         self.link.serve(cell)
         srb1 = signalling_bearer(1)
         self._set_up([srb1])
@@ -688,7 +702,13 @@ class NetworkRrc(_End):
             "radioBearerConfig": bearer_config([srb1]), "masterCellGroup": cell_group([srb1], self.cfg.mac)},
             self._transaction()))
         self._enter("connecting")
-        self.start("setup", cell.timers["t300"], self._lost)
+        self.start("setup", cell.timers["t300"], self._no_reply)
+
+    def _no_reply(self):
+        """The phone did not complete its setup."""
+        if self._why[0] == "ConnEstab":
+            self._count("RRC.ConnEstabFailCause.NoReply")
+        self._lost()
 
     def _setup_complete(self, v, _):
         """RRCSetupComplete: the request goes on to the core network, which
@@ -703,6 +723,9 @@ class NetworkRrc(_End):
                 "cipheringAlgorithm": f"nea{self.nea}", "integrityProtAlgorithm": "nia2"}}}, self._transaction())
 
         self.stop("setup")
+        kind, cause = self._why
+        self._count({"ConnEstab": "RRC.ConnEstabSucc.", "Resume": "RRC.ResumeSuccByFallback.",
+                     "ReEstab": "RRC.ReEstabSuccWithoutUeContext"}[kind] + cause)
         self._work(self.cfg.network + self.cfg.core, answer)
 
     def _security_failure(self, v, _):
@@ -757,6 +780,8 @@ class NetworkRrc(_End):
             self.handovers[-1] = (when, old, new, self.link.now)
             self.procedure = self._before = self._target = None
             self.link.settled()
+            if self._leaving is not None and self._inside():
+                self._moved("Succ")
             self.link.after(self.cfg.core, self._path_switched)
         self._ready()
         self.measure_anew()
@@ -767,6 +792,27 @@ class NetworkRrc(_End):
         self.link.detour = False
         if self.keys is not None:
             self.keys.fresh = True
+        if self._leaving is not None and self.procedure != "handover":
+            self._moved("Succ")                                       # the source cell may forget the phone
+
+    def _inside(self) -> bool:
+        """Is the handover in progress one between cells of the same base
+        station?"""
+        return self._leaving[0].station == self._leaving[1].station
+
+    def _moved(self, what: str):
+        """A handover was ordered (``"Req"``) or has succeeded."""
+        source, target = self._leaving
+        self._count("MM.HoExe" + ("Intra" if self._inside() else "Inter") + what, source)
+        self._count("MM.HoExe" + ("Intra" if source.arfcn_dl == target.arfcn_dl else "Inter") + "Freq" + what, source)
+        if what == "Succ":
+            self._leaving = None
+
+    def _stranded(self, why: str):
+        """A handover to another base station has failed."""
+        if self._leaving is not None and not self._inside():
+            self._count("MM.HoExeInterFail." + why, self._leaving[0])
+        self._leaving = None
 
     def _ready(self):
         self.stop("lost")
@@ -789,7 +835,9 @@ class NetworkRrc(_End):
         """RRCRelease (Clause 5.3.8), with or without suspension."""
         value = {}
         self.link.close("DL")
-        if self.cfg.suspend:
+        if not self.cfg.suspend:
+            self._count("RRC.RelWithoutSuspendConfig")
+        else:
             self.context = dict(full=f"{self.tmsi & (1 << 40) - 1:040b}", short=f"{self.tmsi & (1 << 24) - 1:024b}",
                                 ncc=self.keys.offer(), pci=self.cell.pci, rnti=self.c_rnti, keys=copy.copy(self.keys))
             value["suspendConfig"] = {
@@ -821,6 +869,7 @@ class NetworkRrc(_End):
             self.start("lost", self.cfg.rlf.t311 + self.cell.timers["t301"], self._lost)
 
     def _lost(self):
+        self._stranded("HoExeSupTimer")
         self._forget()
         self.link.page()
 
@@ -831,14 +880,17 @@ class NetworkRrc(_End):
         c = self.context                                              # kept until the phone has confirmed
         known = (c is not None and v["resumeIdentity"] in (c["short"], c["full"]) and v["resumeMAC-I"] == short_mac_i(
             c["keys"].key("RRC-int"), c["pci"], c["rnti"], cell.identity, True))
+        cause = v["resumeCause"]
+        if self.state != "connecting":
+            self._count("RRC.ResumeAtt." + cause, cell)
         if not known:
-            return self._work(self.cfg.network, lambda: self._set_up_new(raw, cell, rnti))
+            return self._work(self.cfg.network, lambda: self._set_up_new(raw, cell, rnti, ("Resume", cause)))
 
         def resume():
             self.stop()
             self.keys = copy.copy(c["keys"])
             self.keys.move(c["ncc"], cell.pci, cell.arfcn_dl)
-            self.cell, self.c_rnti = cell, rnti
+            self.cell, self.c_rnti, self._why = cell, rnti, ("Resume", cause)
             self.link.serve(cell)
             others = [b for n, b in self.bearers.items() if n != "SRB1"]
             self._renew(self.bearers)
@@ -848,7 +900,7 @@ class NetworkRrc(_End):
             self._send("rrcResume", {"radioBearerConfig": _renewal(others),
                                      "masterCellGroup": cell_group((), self.cfg.mac, self.cfg.drx)},
                        self._transaction())
-            self.start("setup", cell.timers["t319"], self._lost)
+            self.start("setup", cell.timers["t319"], self._no_reply)
 
         away = 0.0 if cell.pci == c["pci"] else 2 * self.cfg.xn
         self._work(self.cfg.network + away, resume)
@@ -856,6 +908,7 @@ class NetworkRrc(_End):
     def _resumed(self, v, _):
         """RRCResumeComplete: the data go on."""
         self.stop("setup")
+        self._count("RRC.ResumeSucc." + self._why[1])
         self.context = None
         self.link.stack.resume("DL")
         self.link.after(self.cfg.core, self._path_switched)
@@ -884,6 +937,9 @@ class NetworkRrc(_End):
         if self.state != "connected" or self.procedure or target.pci == self.cell.pci:
             return False
         self.procedure = "handover"
+        if self.cell.station != target.station:
+            self._count("MM.HoPrepInterReq")
+            self._count("MM.HoResAlloInterReq", target)
         self._work(self.cfg.preparation, lambda: self._command(target))
         return True
 
@@ -903,6 +959,13 @@ class NetworkRrc(_End):
         new = self._changed(target, tell=False)
         self._target = (target, rnti, new.get("measConfig", self._told), ncc)
         self.handovers.append((self.link.now, self.cell.pci, target.pci, None))
+        if self._leaving is not None:                                 # the last one is only just complete
+            self._moved("Succ")
+        self._leaving = (self.cell, target)
+        if self.cell.station != target.station:
+            self._count("MM.HoPrepInterSucc")
+            self._count("MM.HoResAlloInterSucc", target)
+        self._moved("Req")
         self.link.detour = True                                       # the source cell passes on what arrives
         self.link.stack.pause("DL", keep=(1,))
         self._send("rrcReconfiguration", {
@@ -936,8 +999,11 @@ class NetworkRrc(_End):
         known = (old is not None and self.state == "connected"
                  and (who["physCellId"], who["c-RNTI"]) == (old["pci"], old["rnti"]) and who["shortMAC-I"]
                  == short_mac_i(old["keys"].key("RRC-int"), old["pci"], old["rnti"], cell.identity))
+        self._count("RRC.ReEstabAtt", cell)
+        if self._leaving is not None:
+            self._stranded("RrcReestabReq" if cell.pci == self._leaving[0].pci else "RetrUeCtxtReq")
         if not known:
-            return self._work(self.cfg.network, lambda: self._set_up_new(raw, cell, rnti))
+            return self._work(self.cfg.network, lambda: self._set_up_new(raw, cell, rnti, ("ReEstab", "")))
         self._drop_work()
 
         def go_on():
@@ -974,4 +1040,5 @@ class NetworkRrc(_End):
             self.link.after(self.cfg.core, self._path_switched)
 
         self._before = None
+        self._count("RRC.ReEstabSuccWithUeContext")
         self._work(self.cfg.network, configure)
