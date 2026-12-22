@@ -1213,4 +1213,10 @@ allows rather than what a real street would. `radio-map / network-real` is the n
 at a time (one beam, delay tap and receive antenna) and learns from the 30 km/h training split;
 `network-any-speed` adds as many random series, each the sum of one to four clusters of ten waves at a
 speed drawn between 0 and 66 km/h. At 30 km/h both reach -5.1 dB. At 60 km/h the first fails (9.6 dB)
-and the second holds (-3.5 dB).
+and the second holds (-3.5 dB). `csi-compression / network` is a `propagon.ai.CSICompressor` per
+budget, trained on the training split and seven symmetric copies of it (another phase between the
+polarisations, polarisations swapped, directions and delays mirrored). Its report is written out as
+bits: 4 for the beam group, 4 for each beam and each delay after the first, both in the order of their
+power, and 2 per latent value. It uses 2 beams and 3 delays at 64 bits, 4 and 5 at 128, 4 and 7 at 256
+(best on the validation split). It beats the enhanced Type II codebook at 64 bits (SGCS 0.789 against
+0.776) but not at 128 (0.833, 0.846) or 256 (0.861, 0.897).

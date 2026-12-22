@@ -13,6 +13,9 @@
 - `compare_38843` puts the results next to the company results of the TR 38.843 V19.0.0
   workbooks (`data/ai_csi_38843.json`, `tools/extract_38843_csi.py`); bundled models in
   `data/csi_models.json` (`tools/train_csi.py`, 15 min on 4 cores); example 46.
+- Benchmarks: the `csi-compression / network` reference method (`NetworkCodec`, the report as
+  real bits) on the leaderboard, trained at the benchmark's 64, 128 and 256 bits (made by the AI
+  benchmarks work).
 
 ## 2.22.0 - Benchmarks for AI channel models (AI part 2)
 - New `propagon.benchmarks`: eight tasks with frozen data, fixed train, val, test and shift splits, one
