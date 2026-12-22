@@ -1,6 +1,6 @@
 """Compare a server next to the base station and one far away with the
 measurements in a private 5G network by Candal-Ventureira et al. (arXiv
-2403.19729, Software: Practice and Experience 54, 2024).
+2403.19729, Software: Practice and Experience 53, 2023).
 
     python3 tools/check_edge_testbed.py [result.json]
 
