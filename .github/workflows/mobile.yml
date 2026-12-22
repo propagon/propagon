@@ -37,7 +37,13 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 21 }
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle  # Maven Central refuses downloads (429) when the runners ask too often
+          cache-dependency-path: |
+            mobile/android/**/*.gradle
+            mobile/android/gradle/wrapper/gradle-wrapper.properties
       - run: python -m pip install numpy && npm ci
       - name: Build the app with the self-test inside
         run: |
