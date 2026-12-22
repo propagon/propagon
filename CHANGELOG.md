@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.0.0 - Model hub (AI-native complete)
+- New `propagon.ai.hub`: every trained model in Propagon (two generative channel models, the
+  neural radio map, three CSI compressors, the CSI predictor and three neural receivers) with a
+  model card: training data, valid range, accuracy on unseen data next to the classical method or
+  the 3GPP companies, limits, size and SHA-256. `models`, `card`, `load` (checks the hash),
+  `table`, `ModelCard.markdown`.
+- `verify(id)` reruns a short check with fixed seeds and compares it with the card, so anyone can
+  confirm a card's value; all ten take about 20 s.
+- Your own models: `save_model` packs a model with its card, `load_file` refuses a changed file,
+  `register` adds a folder to the hub, `fetch` downloads from an index (by default
+  https://propagon.github.io/models/index.json) and checks the SHA-256.
+- `tools/build_model_cards.py` writes `propagon/data/model_cards.json`. Example 49.
+
 ## 2.24.0 - CSI compression and prediction (AI part 2)
 - New `propagon.ai.csi` for the CSI use cases of TR 38.843 Sec. 6.2. `etype2`: the Rel-16
   enhanced Type II codebook (TS 38.214 Sec. 5.2.2.2.5, rank 1, paramCombination 1-8, the
