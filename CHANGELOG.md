@@ -1,5 +1,69 @@
 # Changelog
 
+## 3.0.0 - Model hub (AI-native complete)
+- New `propagon.ai.hub`: every trained model in Propagon (two generative channel models, the
+  neural radio map, three CSI compressors, the CSI predictor and three neural receivers) with a
+  model card: training data, valid range, accuracy on unseen data next to the classical method or
+  the 3GPP companies, limits, size and SHA-256. `models`, `card`, `load` (checks the hash),
+  `table`, `ModelCard.markdown`.
+- `verify(id)` reruns a short check with fixed seeds and compares it with the card, so anyone can
+  confirm a card's value; all ten take about 20 s.
+- Your own models: `save_model` packs a model with its card, `load_file` refuses a changed file,
+  `register` adds a folder to the hub, `fetch` downloads from an index (by default
+  https://propagon.github.io/models/index.json) and checks the SHA-256.
+- `tools/build_model_cards.py` writes `propagon/data/model_cards.json`. Example 49.
+
+## 2.24.0 - CSI compression and prediction (AI part 2)
+- New `propagon.ai.csi` for the CSI use cases of TR 38.843 Sec. 6.2. `etype2`: the Rel-16
+  enhanced Type II codebook (TS 38.214 Sec. 5.2.2.2.5, rank 1, paramCombination 1-8, the
+  amplitude tables and 16-PSK, payload from the index ranges). `CSICompressor`: a two-sided
+  network that compresses the codebook's coefficients (the bits for its bases include their
+  order); bundled models for 80, 129 and 234 bits (2, 4 and 4 beams; 3, 5 and 7 delay bases)
+  beat the codebook by 0.055 and 0.016 SGCS at the first two and are 0.013 below it at the third.
+- CSI prediction: `prediction_windows`, nearest historical CSI, `fit_wiener` / `predict_wiener`
+  and `CSIPredictor` (beam-delay domain, one small network for all taps). 5 ms ahead at 30 km/h:
+  SGCS 0.757, 0.879 and 0.927.
+- `compare_38843` puts the results next to the company results of the TR 38.843 V19.0.0
+  workbooks (`data/ai_csi_38843.json`, `tools/extract_38843_csi.py`); bundled models in
+  `data/csi_models.json` (`tools/train_csi.py`, 15 min on 4 cores); example 46.
+- Benchmarks: the `csi-compression / network` reference method (`NetworkCodec`, the report as
+  real bits) on the leaderboard, trained at the benchmark's 64, 128 and 256 bits (made by the AI
+  benchmarks work).
+
+## 2.23.0 - Learned calibration (AI part 2)
+- New `propagon.ai.calibration`: model parameters fitted to measurements with their uncertainty.
+  `infer_materials` (permittivity, conductivity, thickness, roughness and scattering of a
+  ray-traced scene, from path gains or single multipath powers), `infer_reflections` (from
+  reflection losses at known angles), `infer_pathloss` (many sites that share what they have in
+  common, links below the noise floor, extra predictors, shadowing correlated along the route),
+  `infer_table` (delay-spread, angular-spread, K-factor and XPR distributions, starting from a
+  3GPP table). Results go back into the scene, a prediction with intervals, or a scenario table.
+- New `propagon.ai.bayes`: priors, gradient descent with a Gaussian approximation, and Hamiltonian
+  Monte Carlo with convergence checks, in NumPy, for any log-likelihood with a gradient.
+- Real glass wall at 234 and 318 GHz (22 reflections from published hall measurements, bundled as
+  `data/hall_reflections.json`): permittivity 5.6 with a 90 % interval of 4.5 to 7.2; ITU-R P.2040
+  gives 6.6 at 234 GHz and 5.8 at 318 GHz.
+- Real campus with 25 receivers (POWDER dataset): from 3 measurements per receiver, 7.4 dB RMS on
+  the dataset's test links against 10.9 dB for least squares; with 50, 6.3 against 6.8 dB. 93 to 95 % of
+  the test links fall in the 90 % interval.
+- `tools/check_calibration.py` (simulated fits with known answers, an independent sampler, both
+  real datasets; results in `docs/learned-calibration.json`), `tools/extract_hall_reflections.py`,
+  example 46.
+
+## 2.22.0 - Benchmarks for AI channel models (AI part 2)
+- New `propagon.benchmarks`: eight tasks with frozen data, fixed train, val, test and shift splits, one
+  scoring function and a leaderboard each. Radio maps of 100 real cities, CSI compression and
+  prediction, beam prediction in space and time, indoor positioning, material calibration, and
+  signal strength measured on a campus. The shift split scores a method under other conditions.
+- `bench.load` downloads a split once (63 MB for all 32 files) and checks its SHA-256 checksum.
+  `bench.score` computes every metric and a 95 % interval of the main one. `bench.evaluate_codec`
+  counts the bits a CSI decoder really gets.
+- 31 reference methods (`bench.run_baseline`), from simple rules and 3GPP codebooks to small networks.
+- Leaderboards that can be checked: `bench.entry` writes the scores with a checksum of the predictions,
+  `bench.verify` recomputes them, `bench.format_table` prints the ranking.
+- Command line: `propagon benchmark list | leaderboard | download | run | score | entry | verify`.
+- `tools/build_benchmarks.py` makes the data, `tools/run_benchmarks.py` the reference scores; example 48.
+
 ## 2.21.0 - Every other channel model (Phase 3)
 - **IMT-2020** (`M.2412-InH_A` ... `M.2412-RMa_B`): channel models A and B of Report ITU-R M.2412 with their
   own tables, for the four test environments.
@@ -27,6 +91,7 @@
   - TOML and YAML parameter files were rejected.
   - An array given by its `kind` also received the default rows and columns.
   - `merge` failed when the datasets had different numbers of interactions per path.
+
 
 ## 2.19.0 - QuaDRiGa complete, calibration gaps closed (Phase 3)
 - **Fixed:** indoor users of UMa and UMi (38.901 and 36.873) now take the zenith departure spread and offset
