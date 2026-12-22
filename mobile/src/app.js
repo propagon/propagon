@@ -284,7 +284,7 @@ $('file').onchange = async e => {
 function about() {
   const link = (u, t) => h('a', { href: u, target: '_blank', rel: 'noopener' }, t), i = engine.state.info;
   $('about').replaceChildren(h('div.ab', {}, h('div.mark', {}, icon('M3 20L12 4l9 16M8 20a4 4 0 0 1 8 0')), h('h1', {}, 'Propagon'),
-    h('p', {}, 'The open-source 6G channel simulator, running on your phone. Nothing is sent to a server to compute: the full Python package is inside the app and works without internet.'),
+    h('p', {}, 'The open-source 6G channel simulator, running on your phone. Nothing is sent to a server to compute: the full Python package runs on this device and works without internet.'),
     h('p', {}, i ? `Propagon ${i.version} with NumPy ${i.numpy}.` : 'The simulator is still starting.'),
     h('p.pw', {}, h('img', { src: 'icons/juliaspace.png', alt: '' }), 'Powered by JuliaSpace LLC'),
     h('p', {}, link('https://propagon.github.io/docs/', 'Documentation')), h('p', {}, link('https://github.com/propagon/propagon', 'Source code')), h('p', {}, link('https://github.com/propagon/propagon/issues', 'Report a problem')),
@@ -308,4 +308,4 @@ let first = true;
 engine.onState(s => { if (!busy) hint(); label(); if (view.now === 'about') about(); if (s.phase === 'ready' && first) { first = false; builtin('city'); } });
 engine.start();
 new ResizeObserver(inset).observe($('panel'));
-if ('serviceWorker' in navigator && !host.native() && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(console.error);
+if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);

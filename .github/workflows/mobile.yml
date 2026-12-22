@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
       - run: python -m pip install numpy pytest && npm ci
-      - run: npm install --no-save playwright@1.56.1 && npx playwright install --with-deps chromium
+      - run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
       - run: python -m pytest -q tests
       - run: npm run build && node tests/app.test.mjs
   android:
