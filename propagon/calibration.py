@@ -18,9 +18,11 @@ Reference curves (5 to 95 percentiles) are the averages reported by the
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -33,6 +35,7 @@ from .simulation import psd_sqrt
 
 DATA = Path(__file__).parent / "data" / "calibration_38901.json"
 DATA_R19 = Path(__file__).parent / "data" / "calibration_38901_r19.json"
+_S = 1
 PERCENTILES = np.arange(5, 100, 5)
 
 
@@ -69,25 +72,8 @@ def _bs_array(scenario_name, fc):
     return AntennaArray(10, 1, "V", "3gpp", v_spacing=0.5, fc=fc, electrical_tilt=tilt)
 
 
-def run_calibration(scenario: str = "UMa", fc: float = 6e9, n_ue: int = 2000,
-                    seed: int = 0, antenna_weighting: bool = False,
-                    release: int = 19, scenario_object=None) -> CalibrationResult:
-    """Run one calibration case.
-
-    ``scenario`` is ``"UMa"``, ``"UMi"``, ``"InH"``, ``"SMa"`` (ISD 1299 m) or
-    ``"SMa-1732"`` (ISD 1732 m); ``release`` picks the 38.901 tables (18 for
-    the original campaign, 19 for the Rel-19 one, Tables 7.8-1A/7.8-2A).
-
-    With ``antenna_weighting`` the spreads are computed from ray powers
-    weighted by the serving BS beam pattern; by default they are computed from
-    the propagation channel alone, which is what the 3GPP reference curves
-    correspond to.
-
-    ``scenario_object`` runs the same layout with another scenario model, for
-    example a :class:`~propagon.scenarios.generic.GenericScenario` built from
-    parameter tables, to check it against the built-in one.
-    """
-    rng = np.random.default_rng(seed)
+def _drop(scenario, fc, n_ue, rng, release, scenario_object=None) -> SimpleNamespace:
+    """Users, sites, large-scale parameters and losses of a calibration drop."""
     sma = scenario.startswith("SMa")
     name = {"InH": "InH-Office-Open", "SMa-1732": "SMa"}.get(scenario, scenario)
     sc = get_scenario(name, None if sma else release) if scenario_object is None else \
@@ -164,22 +150,67 @@ def run_calibration(scenario: str = "UMa", fc: float = 6e9, n_ue: int = 2000,
         m = state == k
         xs[m] = z[m] @ sq[k].T
     sf = sf_sig * xs[..., 0]
-    loss = pl - sf  # SF is a power gain in 38.901 (its LSP correlations assume that)
+    loss = pl - _S*sf
     rel = getattr(sc, "release", 19)
     o2i = np.where(indoor[:, None], o2i_loss(f, high_loss[:, None] & np.ones((1, n_site), bool),
                                              d_in, rng, release=rel, model=o2i_model), 0.0)
     loss = loss + o2i
     if in_car.any():  # one car-loss draw per UT (UT-specific, Sec. 7.4.3.2)
         loss = loss + np.where(in_car, car_loss(rng, size=n_ue), 0.0)[:, None]
+    return SimpleNamespace(
+        sc=sc, f=f, h_bs=h_bs, h_ut=h_ut, n_site=n_site, sector_az=sector_az, indoor=indoor,
+        los=los, d2d=d2d, d3d=d3d, loss=loss, xs=xs,
+        az_bs_ue=np.rad2deg(np.arctan2(-vec[..., 1], -vec[..., 0])),       # site -> UE azimuth
+        zen_bs_ue=np.rad2deg(np.arctan2(d2d, -dz)),                        # zenith from BS
+        mech={"SMa": 5.0, "SMa-1732": 2.0}.get(scenario, 0.0))             # 95 / 92 deg (Table 7.8-1A)
 
+
+def _link_clusters(d, u, si, rng):
+    """Clusters of the link between user ``u`` and site ``si``: ``(clusters, LOS angles, state)``."""
+    st = "O2I" if d.indoor[u] else ("LOS" if d.los[u, si] else "NLOS")
+    p = d.sc.params(st, d.f, float(d.d2d[u, si]), float(d.h_ut[u]), d.h_bs)
+    if st == "O2I" and getattr(d.sc, "release", 19) == 14 and d.los[u, si]:
+        # TR 38.900 V14.0.0 Tables 7.5-7/-8 head the columns "LOS / LOS O-to-I" and
+        # "NLOS / NLOS O-to-I": the ZSD of indoor users follows their outdoor LOS state
+        q = d.sc.params("LOS", d.f, float(d.d2d[u, si]), float(d.h_ut[u]), d.h_bs)
+        p = dataclasses.replace(p, mu={**p.mu, "ZSD": q.mu["ZSD"]},
+                                sigma={**p.sigma, "ZSD": q.sigma["ZSD"]}, zod_offset=q.zod_offset)
+    x = d.xs[u, si]
+    lsp = {}
+    for i, nme in enumerate(LSP_NAMES[2:], start=2):
+        v = 10 ** (p.mu[nme] + p.sigma[nme] * x[i])
+        lsp[nme] = min(v, 104.0) if nme in ("ASD", "ASA") else (min(v, 52.0) if nme[0] == "Z" else v)
+    lsp["K"] = p.mu["K"] + p.sigma["K"] * x[1] if st == "LOS" else -np.inf
+    la = dict(aod=d.az_bs_ue[u, si], zod=d.zen_bs_ue[u, si],
+              aoa=d.az_bs_ue[u, si] + 180.0, zoa=180.0 - d.zen_bs_ue[u, si])
+    return generate_clusters(p, lsp, st == "LOS", la, st == "O2I", rng), la, st
+
+
+def run_calibration(scenario: str = "UMa", fc: float = 6e9, n_ue: int = 2000,
+                    seed: int = 0, antenna_weighting: bool = False,
+                    release: int = 19, scenario_object=None) -> CalibrationResult:
+    """Run one calibration case.
+
+    ``scenario`` is ``"UMa"``, ``"UMi"``, ``"InH"``, ``"SMa"`` (ISD 1299 m) or
+    ``"SMa-1732"`` (ISD 1732 m); ``release`` picks the 38.901 tables (18 for
+    the original campaign, 19 for the Rel-19 one, Tables 7.8-1A/7.8-2A).
+
+    With ``antenna_weighting`` the spreads are computed from ray powers
+    weighted by the serving BS beam pattern; by default they are computed from
+    the propagation channel alone, which is what the 3GPP reference curves
+    correspond to.
+
+    ``scenario_object`` runs the same layout with another scenario model, for
+    example a :class:`~propagon.scenarios.generic.GenericScenario` built from
+    parameter tables, to check it against the built-in one.
+    """
+    rng = np.random.default_rng(seed)
+    d = _drop(scenario, fc, n_ue, rng, release, scenario_object)
     # BS antenna gain towards the UE (LOS direction), per sector
     arr = _bs_array(scenario, fc)
-    az_bs_ue = np.rad2deg(np.arctan2(-vec[..., 1], -vec[..., 0]))     # site -> UE azimuth
-    zen_bs_ue = np.rad2deg(np.arctan2(d2d, -dz))                       # zenith from BS
-    mech = {"SMa": 5.0, "SMa-1732": 2.0}.get(scenario, 0.0)           # 95 / 92 deg (Table 7.8-1A)
-    gains = np.stack([array_gain_db(arr, zen_bs_ue, az_bs_ue - a, orientation=(0.0, mech, 0.0))
-                      for a in sector_az], -1)
-    cl = (-loss)[..., None] + gains                                    # (U, S, 3)
+    gains = np.stack([array_gain_db(arr, d.zen_bs_ue, d.az_bs_ue - a,
+                                    orientation=(0.0, d.mech, 0.0)) for a in d.sector_az], -1)
+    cl = (-d.loss)[..., None] + gains                                    # (U, S, 3)
     cl = cl.reshape(n_ue, -1)
     serving = np.argmax(cl, axis=1)
     cl_lin = 10 ** (cl / 10)
@@ -194,18 +225,7 @@ def run_calibration(scenario: str = "UMa", fc: float = 6e9, n_ue: int = 2000,
                           electrical_tilt=arr.electrical_tilt)
     out = {k: np.zeros(n_ue) for k in ("ds", "asd", "asa", "zsd", "zsa")}
     for u in range(n_ue):
-        si = s_site[u]
-        st = "O2I" if indoor[u] else ("LOS" if los[u, si] else "NLOS")
-        p = sc.params(st, f, float(d2d[u, si]), float(h_ut[u]), h_bs)
-        x = xs[u, si]
-        lsp = {}
-        for i, nme in enumerate(LSP_NAMES[2:], start=2):
-            v = 10 ** (p.mu[nme] + p.sigma[nme] * x[i])
-            lsp[nme] = min(v, 104.0) if nme in ("ASD", "ASA") else (min(v, 52.0) if nme[0] == "Z" else v)
-        lsp["K"] = p.mu["K"] + p.sigma["K"] * x[1] if st == "LOS" else -np.inf
-        la = dict(aod=az_bs_ue[u, si], zod=zen_bs_ue[u, si],
-                  aoa=az_bs_ue[u, si] + 180.0, zoa=180.0 - zen_bs_ue[u, si])
-        c = generate_clusters(p, lsp, st == "LOS", la, st == "O2I", rng)
+        c, la, _ = _link_clusters(d, u, s_site[u], rng)
         k = c.k_factor
         pw = c.ray_powers().ravel() / (k + 1)
         tau = c.ray_delays.ravel()
@@ -215,8 +235,8 @@ def run_calibration(scenario: str = "UMa", fc: float = 6e9, n_ue: int = 2000,
             tau = np.concatenate([[0.0], tau])
             aod, aoa = np.r_[la["aod"], aod], np.r_[la["aoa"], aoa]
             zod, zoa = np.r_[la["zod"], zod], np.r_[la["zoa"], zoa]
-        g = 10 ** (array_gain_db(arr_ss, zod, aod - sector_az[s_sec[u]],
-                                 orientation=(0.0, mech, 0.0)) / 10)
+        g = 10 ** (array_gain_db(arr_ss, zod, aod - d.sector_az[s_sec[u]],
+                                 orientation=(0.0, d.mech, 0.0)) / 10)
         w = pw * (g if antenna_weighting else 1.0)
         out["ds"][u] = rms_delay_spread(tau, w) * 1e9
         # Table 7.8-2 metric 3: angle spreads "according to circular angle spread
@@ -225,6 +245,6 @@ def run_calibration(scenario: str = "UMa", fc: float = 6e9, n_ue: int = 2000,
         out["asa"][u] = angle_spread_25996(aoa, w)
         out["zsd"][u] = angle_spread_25996(zod, w)
         out["zsa"][u] = angle_spread_25996(zoa, w)
-    los_frac = float(np.mean(los[np.arange(n_ue), s_site] & ~indoor))
+    los_frac = float(np.mean(d.los[np.arange(n_ue), s_site] & ~d.indoor))
     return CalibrationResult(scenario, fc, coupling, geometry, los_fraction=los_frac,
                              release=release, **out)
