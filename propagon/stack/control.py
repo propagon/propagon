@@ -97,11 +97,11 @@ class Move:
 class RadioCell:
     """A cell of the simulated radio. ``cell``: its :class:`NrCell`;
     ``heard``: the same cell as phones read it from its broadcast, whose two
-    messages are ``mib`` and ``sib1``."""
+    messages are ``mib`` and ``sib1``; ``closed``: it accepts no handovers."""
 
     def __init__(self, driver: "ConnectionDriver", index: int, cell: NrCell):
         self.driver, self.index, self.cell = driver, index, cell
-        self.carrier = cell.arfcn_dl
+        self.carrier, self.closed = cell.arfcn_dl, False
         self.mib, self.sib1 = cell.mib(), cell.sib1()
         self.heard = NrCell.read(self.sib1, cell.pci, cell.fc)
         self.slot_s = driver.clock.slot_s
@@ -712,6 +712,16 @@ class Link:
         table = self.driver.offsets
         return {**{p: 0 for row in table.values() for p in row}, **table.get(cell.pci, {})}
 
+    def report_period(self, cell: NrCell) -> float | None:
+        """How often phones in ``cell`` report all cells that they hear (s),
+        None: never. ``driver.reporting`` can ask for it, or for more."""
+        asked = [x for x in (self.cfg.report_period, self.driver.reporting.get(cell.station)) if x]
+        return min(asked, default=None)
+
+    def admits(self, cell: NrCell) -> bool:
+        """Does a cell accept handovers? Not while it is being closed."""
+        return not self.driver.cell(cell.pci).closed
+
     def choose(self, cells: list, go):
         """The network has to choose one of ``cells``, best first, for the
         phone and to call ``go`` with it. ``driver.adviser`` may do this in
@@ -895,6 +905,7 @@ class ConnectionDriver(StackDriver):
         self.activity = np.zeros((self.n_users, 0), np.uint8)
         self.cells: list[RadioCell] = []
         self.offsets: dict = {}                                       # serving PCI -> {neighbour PCI: dB}
+        self.reporting: dict = {}                                     # base station -> how often phones report (s)
         self.adviser = None                                           # who chooses the target cells, see Link.choose
         self.ue_keys: list = []                                       # per number in the capture: [user, KeyChain]
 

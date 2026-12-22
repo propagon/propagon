@@ -625,7 +625,8 @@ class NetworkRrc(_End):
 
     ``state`` is ``"idle"`` (no context), ``"connecting"``, ``"connected"``,
     ``"leaving"`` (release sent) or ``"inactive"``; ``cell``: where the phone
-    is, as far as the network knows; ``handovers`` lists (time of the
+    is, as far as the network knows; ``target``: where the last handover
+    leads (``procedure`` is ``"handover"`` as long as it lasts); ``handovers`` lists (time of the
     command, old cell, new cell, time of the phone's arrival or None);
     ``heard``: physical cell identity -> (number of the RSRP in the last
     report about it, time)."""
@@ -642,6 +643,7 @@ class NetworkRrc(_End):
         self.tmsi, self.k_amf = tmsi, k_amf
         self.nas_count = -1
         self.cell: NrCell | None = None
+        self.target: NrCell | None = None
         self.c_rnti: int | None = None
         self.handovers: list = []
         self.heard: dict = {}
@@ -749,7 +751,7 @@ class NetworkRrc(_End):
         """What a phone in ``cell`` shall measure and report."""
         c = self.cfg
         return measurement_config(cell, c.offset_db, c.hysteresis_db, c.ttt, c.filter_k, self.link.others(cell),
-                                  c.a5_dbm, self.link.offsets(cell), c.report_period)
+                                  c.a5_dbm, self.link.offsets(cell), self.link.report_period(cell))
 
     def _changed(self, cell: NrCell, tell: bool = True) -> dict:
         """A measConfig for a phone in ``cell``, unless it has the same
@@ -927,16 +929,18 @@ class NetworkRrc(_End):
                 self.heard[x["physCellId"]] = (level, self.link.now)
         if r["measId"] % 2 == 0 or self.state != "connected" or self.procedure:
             return
-        cells = [c for c in (self.link.cell(x["physCellId"]) for x in near) if c is not None and c.pci != self.cell.pci]
+        cells = [c for c in (self.link.cell(x["physCellId"]) for x in near)
+                 if c is not None and c.pci != self.cell.pci and self.link.admits(c)]
         if cells:
             self.link.choose(cells, self.prepare)
 
     def prepare(self, target: NrCell) -> bool:
         """Send the phone to another cell: ask that cell for resources first
         (``preparation``). Returns False when this is not possible now."""
-        if self.state != "connected" or self.procedure or target.pci == self.cell.pci:
+        if (self.state != "connected" or self.procedure or target.pci == self.cell.pci
+                or not self.link.admits(target)):
             return False
-        self.procedure = "handover"
+        self.procedure, self.target = "handover", target
         if self.cell.station != target.station:
             self._count("MM.HoPrepInterReq")
             self._count("MM.HoResAlloInterReq", target)

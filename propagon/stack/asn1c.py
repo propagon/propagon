@@ -26,7 +26,7 @@ _STRINGS = {"PrintableString": "p", "VisibleString": "p", "IA5String": "p", "UTF
 _CONTAINER = re.compile(r"(Protocol|Private)(IE|Extension)-?Container$")
 
 
-def compile_asn1(text: str, source: str = "", aligned: bool = False) -> dict:
+def compile_asn1(text: str, source: str = "", aligned: bool = False, known=None) -> dict:
     """The types of all ASN.1 modules in ``text`` as a table.
 
     Parameters
@@ -37,6 +37,10 @@ def compile_asn1(text: str, source: str = "", aligned: bool = False) -> dict:
     source, aligned:
         Go into the table: a name of the specification, and whether
         :class:`~propagon.stack.asn1.Asn1` uses the aligned variant.
+    known: Asn1
+        A codec whose types the text may import, for example
+        :func:`propagon.oran.e2sm_asn1` with the elements that all service
+        models share. The table gets those that it needs.
 
     Returns
     -------
@@ -57,8 +61,14 @@ def compile_asn1(text: str, source: str = "", aligned: bool = False) -> dict:
         element and ``["f", lo, hi, element]`` a container of them; a row is
         ``[name, identifier, criticality, type, presence]``.
     """
-    c = _Compiler(text)
+    c = _Compiler(text, known)
     types = {k: c.finish(c.type_at(k)) for k in c.where if c.where[k][0] == "type"}
+    more = [r for t in types.values() for r in _references(t)]
+    while more:
+        r = more.pop()
+        if r not in types and r in c.known:
+            types[r] = c.known[r]
+            more += _references(c.known[r])
     missing = {r for t in types.values() for r in _references(t)} - set(types)
     if missing:
         raise ValueError(f"undefined types: {', '.join(sorted(missing)[:10])}")
@@ -77,8 +87,10 @@ class _Compiler:
     """The assignments of all modules, read when they are needed: a
     definition may use names that are defined further below."""
 
-    def __init__(self, text: str):
+    def __init__(self, text: str, known=None):
         text = _plain(text)
+        self.known = known.types if known else {}
+        self._numbers = known.constants if known else {}
         self.modules, bodies = [], []
         for m in _MODULE.finditer(text):
             self.modules.append(m[1])
@@ -137,7 +149,7 @@ class _Compiler:
         """A whole number, also one that a name stands for."""
         seen = set()
         while isinstance(x, str):
-            x = env.get(x, self.constants.get(x, x))
+            x = env.get(x, self.constants.get(x, self._numbers.get(x, x)))
             if isinstance(x, str) and x in seen | {"MIN", "MAX"}:
                 if x in ("MIN", "MAX"):
                     return None
@@ -206,6 +218,8 @@ class _Compiler:
     # -- types ------------------------------------------------------------------
     def type_at(self, name: str):
         """The definition of a type."""
+        if name not in self.where and name in self.known:
+            return self.known[name]
         body = self.where[name][1]
         p = _Parser(self, body, {})
         t = p.type()

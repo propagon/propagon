@@ -102,20 +102,28 @@ class SliceShares:
         """Set the share of a slice, None: no limits. ``cell`` and
         ``direction``: default all and both. The minimum shares of all slices
         have to fit in 100 %."""
+        self.update({s: ratio}, cell, direction)
+
+    def update(self, ratios: dict, cell: int | None = None, direction: str | None = None):
+        """Set the shares of several slices at once (slice -> ratio), as
+        :meth:`set` does for one."""
         where = [(c, d) for c in (range(len(self.groups)) if cell is None else (cell,))
                  for d in (("DL", "UL") if direction is None else (direction,))]
-        for w in where:
-            rows = {**self._ratios.get(w, {}), s: ratio or RrmPolicyRatio()}
-            if sum(r.minimum for r in rows.values()) > 100 + 1e-9:
+        tables = [{**self._ratios.get(w, {}), **ratios} for w in where]
+        for rows in tables:
+            if sum(r.minimum for r in rows.values() if r is not None) > 100 + 1e-9:
                 raise ValueError("the minimum shares of the slices add up to more than 100 %")
-        for w in where:
-            rows = self._ratios.setdefault(w, {})
-            rows[s] = ratio or RrmPolicyRatio()
-            if ratio is None:
-                del rows[s]
-                if not rows:
-                    del self._ratios[w]
-            self._credit.pop((*w, s), None)
+        for w, rows in zip(where, tables):
+            self._ratios[w] = {s: r for s, r in rows.items() if r is not None}
+            if not self._ratios[w]:
+                del self._ratios[w]
+            for s, r in ratios.items():
+                credit = self._credit.get((*w, s))
+                if r is None:
+                    self._credit.pop((*w, s), None)
+                elif credit:                                          # what is saved stays
+                    for c, x in zip(credit, (r.minimum, r.maximum, r.dedicated)):
+                        c.rate = self.groups[w[0]] * x / 100
 
     # -- one slot of one cell ---------------------------------------------------
     def divide(self, cell: int, direction: str, turn: int, of: list, free: int, taken: dict, ask) -> np.ndarray:

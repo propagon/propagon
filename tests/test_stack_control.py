@@ -474,3 +474,14 @@ def test_asn1_table():
     a = rrc_asn1()
     assert len(a.types) == 2820
     assert a.enumeration("PagingCycle") == ["rf32", "rf64", "rf128", "rf256"]
+
+
+@pytest.mark.parametrize("prbs", [11, 24, 51, 273])
+def test_random_access_grants_fit_in_narrow_cells(prbs):
+    for n in (7, 48, 100):                                            # 48 bytes: the end of a handover
+        g = RarGrant.for_bytes(n, prbs)
+        blocks = g.frequency // prbs + 1
+        assert g.bytes(prbs) >= n and blocks <= prbs // 2 + 1 and RarGrant.unpack(g.pack()) == g
+        assert g.mcs == 0 or RarGrant(frequency=prbs * (prbs // 2), mcs=g.mcs - 1).bytes(prbs) < n
+    with pytest.raises(ValueError):
+        RarGrant.for_bytes(10_000, prbs)

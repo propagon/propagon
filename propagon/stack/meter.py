@@ -175,6 +175,7 @@ class Meter:
         self._flying = {d: [[] for _ in range(drv.n_users)] for d in _D}
         self.samples: list = []                                       # see _sample
         self.kept: list = []
+        self._now, self._spans = None, ((None, None), {})             # the last snapshot, what was read last
         for u, s in enumerate(drv.stacks):
             s.meter, s.user = self, u
             for lcid in s.pdcp["DL"]:
@@ -372,8 +373,15 @@ class Meter:
     def snapshot(self) -> _Snapshot:
         """The state of all counters now."""
         n, k = self._slot(), len(self._rows)
-        return _Snapshot(self.driver.now, n, {d: x[:k].copy() for d, x in self._x.items()}, self.events.copy(),
-                         {d: self._available(d, n) for d in _D}, len(self.samples))
+        if self._now is None or self._now.time != self.driver.now:    # several readers may ask at the same time
+            self._now = _Snapshot(self.driver.now, n, {d: x[:k].copy() for d, x in self._x.items()},
+                                  self.events.copy(), {d: self._available(d, n) for d in _D}, len(self.samples))
+        return self._now
+
+    def used(self, u: int) -> set:
+        """The logical channels in which a phone has had data so far."""
+        return {k[2] for k, i in self._rows.items() if k[1] == u and k[2] >= 4
+                and (self._x["DL"][i, _AT["sdus"]] or self._x["UL"][i, _AT["mac"]])}
 
     def _keep(self):
         self.kept.append(self.snapshot())
@@ -402,7 +410,12 @@ class Meter:
         if (user is not None and not m.phone) or ((slice is not None or five_qi is not None) and not m.bearer) \
                 or (bins is not None) != bool(m.bins):
             return None
-        return m.value(_Span(self, a, b, cell, user, slice, five_qi, bins))
+        if self._spans[0][0] is not a or self._spans[0][1] is not b:
+            self._spans = (a, b), {}
+        spans, key = self._spans[1], (None if cell is None else tuple(np.atleast_1d(cell)), user, slice, five_qi, bins)
+        if key not in spans:
+            spans[key] = _Span(self, a, b, cell, user, slice, five_qi, bins)
+        return m.value(spans[key])
 
     def value(self, name: str, start: float = 0.0, stop: float | None = None, cell=None, user: int | None = None,
               slice: Slice | int | None = None, five_qi: int | None = None, bins: tuple | None = None):
