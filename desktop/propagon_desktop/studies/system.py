@@ -637,7 +637,7 @@ def beamai(p, ctx):
     r, model = A.bm_case1(n_train=p["train"], n_test=max(200, p["train"] // 4), set_b=p["set_b"], hidden=(128, 128), epochs=p["epochs"], seed=p["seed"], chunk=min(p["train"], 2000))
     rows = A.compare_38843(r)
     hist = model.history
-    keys = [k for k in hist[0] if k != "epoch"]
-    return dict(kpis=[("Fewer beam measurements", f"{100 * r.rs_overhead_reduction:.0f} %")], charts=[lines("Training", "Round", "Loss or accuracy", [(k.replace("_", " "), np.arange(1, len(hist) + 1), [h[k] for h in hist]) for k in keys])],
-                tables=[table("AI against measuring", ["Measure", "AI", "Best measured beam"], [[k.replace("_", " "), float(v), float(r.nonai[k]) if k in r.nonai else np.nan] for k, v in r.ai.items()]),
+    names = {"top1": "Best beam found (%)", "top2/1": "Best beam among the first two (%)", "rsrp_diff_db": "Mean power lost (dB)"}
+    return dict(kpis=[("Fewer beam measurements", f"{100 * r.rs_overhead_reduction:.0f} %")], charts=[lines("Training", "Round", "Best beam found (%)", [("New users", np.arange(1, len(hist) + 1), [h["val_top1"] for h in hist])])],
+                tables=[table("AI against measuring", ["Measure", "AI", "Best measured beam"], [[names.get(k, k), float(v), float(r.nonai[k]) if k in r.nonai else np.nan] for k, v in r.ai.items()]),
                         table("Against the companies in TR 38.843", ["Measure", "Propagon", "Lowest", "Median", "Highest", "Inside"], [[q["kpi"], q["value"], q["min"], q["median"], q["max"], bool(q["within"])] for q in rows])])

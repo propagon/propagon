@@ -39,7 +39,7 @@ def examples() -> list[dict]:
         code = f.read_text(encoding="utf-8")
         doc = " ".join((ast.get_docstring(ast.parse(code)) or f.stem).split())
         out.append(dict(path=f.relative_to(EXAMPLES).as_posix(), group=GROUPS[g], number=f.stem.split("_")[0], title=f.stem.split("_", 1)[1].replace("_", " "),
-                        about=_about(doc), torch=bool(re.search(r"^import torch|^from torch", code, re.M)), args="--quick" if '"--quick"' in code else ""))
+                        about=_about(doc), needs="PyTorch" if re.search(r"^import torch|^from torch", code, re.M) else "pyarrow and shapely" if f.stem == "40_city_pipeline" else "", args="--quick" if '"--quick"' in code else ""))
     return out
 
 
@@ -147,6 +147,8 @@ def execute(argv) -> int:
         code = 1
         if isinstance(e, ModuleNotFoundError) and e.name == "torch":
             print(NO_TORCH)
+        elif isinstance(e, ImportError):
+            print("\nThis program needs a package that the app does not include. Save it and run it with Python.")
     if "matplotlib.pyplot" in sys.modules:         # figures that the program showed but did not save
         plt = sys.modules["matplotlib.pyplot"]
         for i in plt.get_fignums():

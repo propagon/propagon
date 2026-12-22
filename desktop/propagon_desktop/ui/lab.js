@@ -214,7 +214,7 @@ async function openCode() {
   if (!shelf) {
     shelf = await api('examples'); const L = $('x-list'), groups = [...new Set(shelf.map(e => e.group))];
     L.replaceChildren(mk('button', { type: 'button', textContent: 'Your program', onclick: () => act('new') }), ...groups.flatMap(g => [mk('h3', { textContent: g }), ...shelf.filter(e => e.group === g).map(e => {
-      const b = mk('button', { type: 'button', title: e.torch ? 'Needs PyTorch, which the app does not include' : '', onclick: () => guard(() => loadExample(e)) }, mk('span', { className: 'n', textContent: e.number }), e.about); b.dataset.ex = e.path; return b;
+      const b = mk('button', { type: 'button', title: e.needs ? `Needs ${e.needs}, which the app does not include` : '', onclick: () => guard(() => loadExample(e)) }, mk('span', { className: 'n', textContent: e.number }), e.about); b.dataset.ex = e.path; return b;
     })]));
     setCode({ path: null, name: 'program.py', example: null }, START);
   }
@@ -229,7 +229,7 @@ async function leaveCode() {
   const a = await ask('Save the changes to this program?', 'They are lost if you go on without saving.', [['cancel', 'Cancel'], ['drop', "Don't save"], ['save', 'Save']]);
   return a === 'drop' || (a === 'save' && await saveCode(codeFile.path));
 }
-async function loadExample(e) { if (!await leaveCode()) return; setCode({ path: null, name: base(e.path), example: 'examples/' + e.path }, await api('example', { path: e.path }), e.args); $('x-list').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.ex === e.path)); sayAt('code', e.torch ? 'This example needs PyTorch, which the app does not include.' : '', e.torch); }
+async function loadExample(e) { if (!await leaveCode()) return; setCode({ path: null, name: base(e.path), example: 'examples/' + e.path }, await api('example', { path: e.path }), e.args); $('x-list').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.ex === e.path)); sayAt('code', e.needs ? `This example needs ${e.needs}, which the app does not include.` : '', !!e.needs); }
 async function newCode() { if (await leaveCode()) setCode({ path: null, name: 'program.py', example: null }, START); }
 async function openFile() { if (!await leaveCode()) return; const r = await api('code_open'); if (r) setCode({ path: r.path, name: r.name, example: null }, r.code); }
 async function saveCode(path) { const r = await api('code_save', { code: $('x-code').value, path, name: codeFile.name }); if (r) { codeFile = { path: r.path, name: r.name, example: null }; $('x-name').textContent = r.name; codeEdited(false); sayAt('code', 'Saved ' + r.name); } return !!r; }

@@ -124,6 +124,7 @@ def test_program_errors_and_stop(api):
 
 def test_examples_are_listed_and_run_in_their_place(api):
     ex = api.examples()
+    assert sum(bool(e["needs"]) for e in ex) == 4
     assert len(ex) == len([p for p in (DESKTOP.parent / "examples").rglob("*.py")]) and all(e["about"] for e in ex)
     with pytest.raises(ValueError):
         scripts.example("../setup.py")

@@ -20,7 +20,7 @@ The Windows installer, or the first start on a Mac, asks which cities to downloa
 `propagon.atlas` in Python. For a silent install on Windows: `Propagon-<version>-windows-setup.exe /VERYSILENT /CITIES=starter`.
 
 The studies start small, so that a first result takes seconds to about two minutes; raise blocks, drops or slots for
-smooth curves. The app has no PyTorch: the seven examples that need it only run in Python.
+smooth curves. The app has no PyTorch, pyarrow or shapely: the four examples that need them only run in Python, and are marked.
 
 ## Datasets
 
