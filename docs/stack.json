@@ -1,0 +1,409 @@
+{
+ "tr37910": [
+  {
+   "link": "DL",
+   "pattern": "FDD",
+   "values": 84,
+   "mean_error": 0.0094,
+   "max_error": 0.035
+  },
+  {
+   "link": "DL",
+   "pattern": "DDDSU",
+   "values": 72,
+   "mean_error": 0.0214,
+   "max_error": 0.0666
+  },
+  {
+   "link": "DL",
+   "pattern": "DSUUD",
+   "values": 84,
+   "mean_error": 0.0293,
+   "max_error": 0.087
+  },
+  {
+   "link": "DL",
+   "pattern": "DUDU",
+   "values": 84,
+   "mean_error": 0.0136,
+   "max_error": 0.061
+  },
+  {
+   "link": "UL",
+   "pattern": "FDD",
+   "values": 98,
+   "mean_error": 0.0127,
+   "max_error": 0.0839
+  },
+  {
+   "link": "UL",
+   "pattern": "DDDSU",
+   "values": 67,
+   "mean_error": 0.0074,
+   "max_error": 0.0238
+  },
+  {
+   "link": "UL",
+   "pattern": "DSUUD",
+   "values": 98,
+   "mean_error": 0.0067,
+   "max_error": 0.0472
+  },
+  {
+   "link": "UL",
+   "pattern": "DUDU",
+   "values": 98,
+   "mean_error": 0.0131,
+   "max_error": 0.1141
+  }
+ ],
+ "latency": [
+  {
+   "pattern": "FDD",
+   "direction": "DL",
+   "grant": "configured",
+   "simulated_ms": 1.143,
+   "analysis_ms": 1.142,
+   "p99_ms": 1.389
+  },
+  {
+   "pattern": "FDD",
+   "direction": "UL",
+   "grant": "configured",
+   "simulated_ms": 1.143,
+   "analysis_ms": 1.142,
+   "p99_ms": 1.389
+  },
+  {
+   "pattern": "FDD",
+   "direction": "UL",
+   "grant": "dynamic",
+   "simulated_ms": 3.784,
+   "analysis_ms": 1.998,
+   "p99_ms": 6.227
+  },
+  {
+   "pattern": "DDDSU",
+   "direction": "DL",
+   "grant": "configured",
+   "simulated_ms": 1.227,
+   "analysis_ms": 1.22,
+   "p99_ms": 1.872
+  },
+  {
+   "pattern": "DDDSU",
+   "direction": "UL",
+   "grant": "configured",
+   "simulated_ms": 2.13,
+   "analysis_ms": 2.141,
+   "p99_ms": 3.361
+  },
+  {
+   "pattern": "DDDSU",
+   "direction": "UL",
+   "grant": "dynamic",
+   "simulated_ms": 4.581,
+   "analysis_ms": 4.174,
+   "p99_ms": 7.474
+  },
+  {
+   "pattern": "DSUUD",
+   "direction": "DL",
+   "grant": "configured",
+   "simulated_ms": 1.427,
+   "analysis_ms": 1.42,
+   "p99_ms": 2.356
+  },
+  {
+   "pattern": "DSUUD",
+   "direction": "UL",
+   "grant": "configured",
+   "simulated_ms": 1.752,
+   "analysis_ms": 1.741,
+   "p99_ms": 2.872
+  },
+  {
+   "pattern": "DSUUD",
+   "direction": "UL",
+   "grant": "dynamic",
+   "simulated_ms": 4.546,
+   "analysis_ms": 3.675,
+   "p99_ms": 7.361
+  },
+  {
+   "pattern": "DUDU",
+   "direction": "DL",
+   "grant": "configured",
+   "simulated_ms": 1.386,
+   "analysis_ms": 1.391,
+   "p99_ms": 1.884
+  },
+  {
+   "pattern": "DUDU",
+   "direction": "UL",
+   "grant": "configured",
+   "simulated_ms": 1.4,
+   "analysis_ms": 1.391,
+   "p99_ms": 1.88
+  },
+  {
+   "pattern": "DUDU",
+   "direction": "UL",
+   "grant": "dynamic",
+   "simulated_ms": 3.938,
+   "analysis_ms": 2.248,
+   "p99_ms": 6.726
+  }
+ ],
+ "rlc": [
+  {
+   "harq_transmissions": 1,
+   "am_delivered": 1.0,
+   "am_mean_ms": 12.8089,
+   "am_p99_ms": 70.6655,
+   "um_delivered": 0.9015,
+   "um_mean_ms": 4.9394,
+   "um_p99_ms": 22.1312
+  },
+  {
+   "harq_transmissions": 2,
+   "am_delivered": 1.0,
+   "am_mean_ms": 2.3095,
+   "am_p99_ms": 30.2438,
+   "um_delivered": 0.992,
+   "um_mean_ms": 1.7406,
+   "um_p99_ms": 16.7298
+  },
+  {
+   "harq_transmissions": 3,
+   "am_delivered": 1.0,
+   "am_mean_ms": 1.5303,
+   "am_p99_ms": 4.9842,
+   "um_delivered": 0.9985,
+   "um_mean_ms": 1.5506,
+   "um_p99_ms": 5.1712
+  },
+  {
+   "harq_transmissions": 4,
+   "am_delivered": 1.0,
+   "am_mean_ms": 1.5221,
+   "am_p99_ms": 4.6137,
+   "um_delivered": 0.9995,
+   "um_mean_ms": 1.4944,
+   "um_p99_ms": 4.448
+  }
+ ],
+ "qos": [
+  {
+   "files_per_s": 1.0,
+   "pf": {
+    "load": 0.552,
+    "video_in_time": 0.9907,
+    "video_p99_ms": 6.54,
+    "files_mbps": 132.0
+   },
+   "qos": {
+    "load": 0.557,
+    "video_in_time": 1.0,
+    "video_p99_ms": 4.47,
+    "files_mbps": 132.0
+   }
+  },
+  {
+   "files_per_s": 2.0,
+   "pf": {
+    "load": 0.699,
+    "video_in_time": 0.9814,
+    "video_p99_ms": 7.79,
+    "files_mbps": 200.0
+   },
+   "qos": {
+    "load": 0.704,
+    "video_in_time": 0.9992,
+    "video_p99_ms": 4.79,
+    "files_mbps": 200.0
+   }
+  },
+  {
+   "files_per_s": 3.0,
+   "pf": {
+    "load": 0.889,
+    "video_in_time": 0.9577,
+    "video_p99_ms": 8.92,
+    "files_mbps": 300.0
+   },
+   "qos": {
+    "load": 0.896,
+    "video_in_time": 0.9958,
+    "video_p99_ms": 4.77,
+    "files_mbps": 299.2
+   }
+  },
+  {
+   "files_per_s": 4.0,
+   "pf": {
+    "load": 0.921,
+    "video_in_time": 0.9425,
+    "video_p99_ms": 10.26,
+    "files_mbps": 321.9
+   },
+   "qos": {
+    "load": 0.923,
+    "video_in_time": 0.9941,
+    "video_p99_ms": 5.58,
+    "files_mbps": 316.1
+   }
+  },
+  {
+   "files_per_s": 5.0,
+   "pf": {
+    "load": 0.97,
+    "video_in_time": 0.9104,
+    "video_p99_ms": 10.31,
+    "files_mbps": 383.6
+   },
+   "qos": {
+    "load": 0.97,
+    "video_in_time": 0.9932,
+    "video_p99_ms": 8.13,
+    "files_mbps": 375.4
+   }
+  }
+ ],
+ "network": [
+  {
+   "frame": "TDD DDDSU",
+   "flow": "video",
+   "packets": 945,
+   "ideal_p50_ms": 2.3539,
+   "ideal_p95_ms": 7.7709,
+   "ideal_in_time": 0.9661,
+   "stack_pf_p50_ms": 2.6933,
+   "stack_pf_p95_ms": 5.8663,
+   "stack_pf_in_time": 0.982,
+   "stack_qos_p50_ms": 2.7068,
+   "stack_qos_p95_ms": 5.7632,
+   "stack_qos_in_time": 0.9788
+  },
+  {
+   "frame": "TDD DDDSU",
+   "flow": "pose",
+   "packets": 3936,
+   "ideal_p50_ms": 4.3456,
+   "ideal_p95_ms": 8.4804,
+   "ideal_in_time": 0.892,
+   "stack_pf_p50_ms": 5.3708,
+   "stack_pf_p95_ms": 7.8108,
+   "stack_pf_in_time": 0.9741,
+   "stack_qos_p50_ms": 5.3378,
+   "stack_qos_p95_ms": 7.8137,
+   "stack_qos_in_time": 0.9751
+  },
+  {
+   "frame": "TDD DDDSU",
+   "flow": "files",
+   "packets": 30,
+   "ideal_p50_ms": 7.2731,
+   "ideal_p95_ms": 22.0047,
+   "ideal_in_time": 1.0,
+   "stack_pf_p50_ms": 7.6946,
+   "stack_pf_p95_ms": 24.7729,
+   "stack_pf_in_time": 1.0,
+   "stack_qos_p50_ms": 8.3676,
+   "stack_qos_p95_ms": 31.2343,
+   "stack_qos_in_time": 1.0
+  },
+  {
+   "frame": "TDD DDDSU",
+   "flow": "uploads",
+   "packets": 42,
+   "ideal_p50_ms": 13.1205,
+   "ideal_p95_ms": 49.4245,
+   "ideal_in_time": 0.8095,
+   "stack_pf_p50_ms": 15.7055,
+   "stack_pf_p95_ms": 48.6492,
+   "stack_pf_in_time": 0.7857,
+   "stack_qos_p50_ms": 14.8789,
+   "stack_qos_p95_ms": 50.1269,
+   "stack_qos_in_time": 0.7619
+  },
+  {
+   "frame": "SBFD XXXXU",
+   "flow": "video",
+   "packets": 945,
+   "ideal_p50_ms": 2.4927,
+   "ideal_p95_ms": 7.5067,
+   "ideal_in_time": 0.964,
+   "stack_pf_p50_ms": 2.8301,
+   "stack_pf_p95_ms": 7.0511,
+   "stack_pf_in_time": 0.9683,
+   "stack_qos_p50_ms": 2.8285,
+   "stack_qos_p95_ms": 6.17,
+   "stack_qos_in_time": 0.9672
+  },
+  {
+   "frame": "SBFD XXXXU",
+   "flow": "pose",
+   "packets": 3936,
+   "ideal_p50_ms": 1.8456,
+   "ideal_p95_ms": 3.5778,
+   "ideal_in_time": 0.9367,
+   "stack_pf_p50_ms": 3.6321,
+   "stack_pf_p95_ms": 5.8708,
+   "stack_pf_in_time": 0.9804,
+   "stack_qos_p50_ms": 3.6123,
+   "stack_qos_p95_ms": 5.8095,
+   "stack_qos_in_time": 0.9825
+  },
+  {
+   "frame": "SBFD XXXXU",
+   "flow": "files",
+   "packets": 30,
+   "ideal_p50_ms": 9.134,
+   "ideal_p95_ms": 35.2115,
+   "ideal_in_time": 1.0,
+   "stack_pf_p50_ms": 9.5139,
+   "stack_pf_p95_ms": 39.7391,
+   "stack_pf_in_time": 1.0,
+   "stack_qos_p50_ms": 10.8109,
+   "stack_qos_p95_ms": 56.553,
+   "stack_qos_in_time": 1.0
+  },
+  {
+   "frame": "SBFD XXXXU",
+   "flow": "uploads",
+   "packets": 42,
+   "ideal_p50_ms": 7.5764,
+   "ideal_p95_ms": 151.0171,
+   "ideal_in_time": 0.9286,
+   "stack_pf_p50_ms": 11.2988,
+   "stack_pf_p95_ms": 156.1957,
+   "stack_pf_in_time": 0.9286,
+   "stack_qos_p50_ms": 10.7069,
+   "stack_qos_p95_ms": 83.2317,
+   "stack_qos_in_time": 0.9048
+  }
+ ],
+ "overhead": {
+  "TDD DDDSU": {
+   "DL": {
+    "headers": 0.0169,
+    "padding": 0.0065
+   },
+   "UL": {
+    "headers": 0.0487,
+    "padding": 0.0736
+   }
+  },
+  "SBFD XXXXU": {
+   "DL": {
+    "headers": 0.0213,
+    "padding": 0.0073
+   },
+   "UL": {
+    "headers": 0.0402,
+    "padding": 0.1328
+   }
+  }
+ }
+}

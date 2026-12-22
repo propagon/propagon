@@ -1,5 +1,63 @@
 # Changelog
 
+## 4.4.0 - The network stack: protocols, connections, applications and O-RAN
+Releases 4.1 to 4.4 of the roadmap in one: the first four parts of the full network stack. The new packages
+`propagon.stack` and `propagon.oran` run the protocols of 5G NR over Propagon's radio, message by message.
+
+O-RAN: controllers that watch and steer the network (4.4):
+- New package `propagon.oran`: base stations with an E2 interface (E2AP v04.00, E2SM-KPM v06.00), a near-real-time
+  controller (`Ric`) and control programs on it (`XApp`). Everything between them travels as encoded messages with
+  a delay. An xApp of your own is a class with one or two methods.
+- `Meter`: 106 performance measurements as 3GPP defines them (TS 28.552, TS 38.314), by cell, phone, slice and 5QI.
+- Network slices: `slices={Slice(1, 1): RrmPolicyRatio(minimum, maximum, dedicated)}` (TS 28.541) in
+  `ProtocolBench` and `DriveTest`; a bearer or an application names its slice, `qos=(9, Slice(1, 1))`.
+- `DriveTest` takes networks on several carriers, cells that sleep, and interference that follows the traffic
+  (`mutual=True`).
+- Ready-made xApps: `Monitor`, `SliceAssurance`, `LoadBalancer`, `TrafficSteering`, `EnergySaver`; A1 policies of the
+  operator (`slice_policy`, `steering_policy`, `load_policy`, `energy_policy`), checked with the schemas of the
+  standard. The orders of an xApp use Propagon's own service model, because O-RAN's is not published by ETSI.
+- `write_e2_pcap` writes the E2 traffic for Wireshark.
+- Checks: 17,000 random values have the same bytes as with pycrate or asn1tools (`tools/check_e2_codec.py`);
+  Wireshark 4.6 reads 1,089 messages with 60,279 values, none different (`tools/check_e2_wireshark.py`); policies get
+  the same verdict as from `jsonschema` (`tools/check_a1_policies.py`). Two published experiments on OpenAirInterface
+  test beds are repeated (`tools/check_oran_experiments.py`): slices that take turns get up to 16 % more blocks than on
+  the test beds, and with three promises that do not fit in a cell the same phones lose under each policy.
+- `Download(until=...)`: a speed test of fixed length.
+
+Internet and applications (4.3):
+- `apps=[WebPage(), Video(), Call(), Game(), Download(), Upload(), Ping()]` puts applications on the phones, in
+  `ProtocolBench`, `DriveTest` and `StackSimulation`. Every packet is a real IP packet that crosses the radio, the
+  core network and the Internet to a server and back. An application of your own is a class with one method.
+- `TcpEndpoint`: a TCP written from the RFCs, with selective acknowledgements, loss detection by time (RACK-TLP),
+  pacing, ECN, and CUBIC, BBR, Reno or L4S as congestion control. It exchanges files with the Linux kernel over a
+  path that loses and reorders packets, and 12 transfers are at most 3 % faster or slower than between two Linux
+  kernels (`tools/check_linux_tcp.py`).
+- `QueueConfig` (a limit, CoDel, marks for L4S), `Internet` (distance, jitter, loss, narrow links).
+- `call_quality`, `web_quality`, `gaming_quality`: opinion scores after ITU-T G.107, G.1030 and G.1072;
+  `JitterBuffer`, the playout buffer of a call, which meets TS 26.114 on its six delay series.
+
+Connection control (4.2):
+- `ControlConfig`: phones that start without a connection. Broadcast, paging, random access, set-up, security,
+  handover, lost links, release and suspension, with the messages of TS 38.331 V19.5.0 in their real bits
+  (`rrc_message`, `read_message`: all 2,820 types; the same bytes as pycrate for 56,360 random values).
+- `DriveTest`: phones with running traffic that move through a network, or along a `RadioTrace` of your own.
+- `DrxConfig`, `sleep_study`, `PowerModel`: sleep cycles and the battery, after TR 38.840. `RachLoad`: thousands of
+  devices on one random access channel, after TR 37.868.
+- Set-up times agree with TR 37.910 (284 values, 0.5 to 1.1 % mean difference by slot pattern).
+- In Propagon System: `VoIPTraffic`.
+
+Layer 2 (4.1):
+- `ProtocolBench` (one cell, seconds) and `StackSimulation` (Propagon System's network with channels, interference,
+  MIMO and HARQ) run SDAP, PDCP, RLC and MAC byte for byte: segmentation, retransmissions, reordering, ciphering,
+  priorities, buffer status reports and scheduling requests.
+- A scheduler that knows deadlines (`scheduler="qos"`), `user_plane_latency` after TR 37.910 (685 values, 0.7 to
+  2.9 % mean difference), and `write_pcap` for Wireshark, which decodes the simulated traffic without a difference.
+- The tests replay 31 clauses of 3GPP's conformance sequences for phones (TS 38.523-1).
+- In Propagon System: `DuplexSimulation(buffers=...)`, the hook for the protocols, and `Packets.named()`. Without the
+  hook the results are the same as before.
+
+Guides `docs/stack.md`, `docs/stack-control.md`, `docs/stack-internet.md` and `docs/stack-oran.md`; examples 63 to 66.
+
 ## 4.0.0 - Cross-tool validation and the feature checklist
 - One ray-traced city scenario runs end to end in Propagon Link, Sionna, NeoRadium and the MATLAB
   5G Toolbox, with the same transport blocks and noise samples (`tools/cross_tool_validation.py`,

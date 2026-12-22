@@ -452,6 +452,7 @@ csi.evaluate_compression(w)                         # SGCS against payload, code
 past, fut = csi.prediction_windows(ai.csi_dataset(50, purpose="prediction", speed_kmh=30))
 csi.evaluate_prediction(past, fut, speed_kmh=30)    # nearest 0.76, Wiener 0.88, AI 0.93
 csi.compare_38843()                                 # spread of the company results
+```
 
 ## Benchmarks for AI channel models (AI part 2)
 
@@ -533,6 +534,94 @@ print(mm.catalog_table())                             # all of them (docs/scenar
 ```
 
 See `examples/50_multimodal.py`.
+
+## Network stack (v4.1 to v4.4)
+
+`propagon.stack` runs the user-plane protocols of 5G NR (SDAP, PDCP, RLC, MAC) over a simulated radio, byte for byte: real
+IP packets in, transport blocks over the channel, IP packets out with the delay and the losses that the protocols cause.
+
+```python
+from propagon.stack import ProtocolBench, UserStack, bearer_for, user_plane_latency, write_pcap
+from propagon.system import FTPModel3
+
+traffic = FTPModel3(2.0, 5e5).arrivals(4, 1.0, seed=1).named("files")     # 4 users, 1 s of file downloads
+r = ProtocolBench(traffic, dict(files=9), n_users=4, duration=1.0, stack=dict(record=True, sdap=False)).run()
+r.flows()["files"]                                             # delivered, latency, goodput
+write_pcap("run.pcap", r.driver)                               # open it in Wireshark
+user_plane_latency("UL", "DDDSU", scs_khz=30)                  # analysis of TR 37.910, seconds
+```
+
+`StackSimulation` runs the same protocols over Propagon System's network simulation (TR 38.901 channels, interference, MIMO,
+HARQ, TDD and subband full duplex). Wireshark decodes the simulated blocks without a difference, latency agrees with 3GPP's
+own evaluation (TR 37.910), and the tests replay the conformance sequences of TS 38.523-1. Guide:
+[docs/stack.md](docs/stack.md), example: [examples/63_network_stack.py](examples/63_network_stack.py).
+
+With `control=ControlConfig()` phones start without a connection. They get paged, use the random access channel, set up
+and secure a connection with the real messages of TS 38.331, sleep between packets, hand over to other cells and find
+back when their link breaks:
+
+```python
+import numpy as np
+from propagon.stack import ControlConfig, DriveTest, DrxConfig, NrCell, RadioTrace
+from propagon.system import PeriodicTraffic
+
+t = np.arange(1000) / 100                                      # signal levels every 10 ms: a trace or a ray tracer
+levels = RadioTrace(np.stack([-80 - 3 * t, -110 + 3 * t], 1))  # dBm of two cells
+call = PeriodicTraffic(20, 160).arrivals(1, 10.0, seed=1).named("call")
+r = DriveTest([NrCell(pci=1), NrCell(pci=2)], call, {"call": 1}, duration=10.0, traces=[levels],
+              control=ControlConfig(inactivity=5.0, drx=DrxConfig(0.040, 0.010, 0.010))).run()
+r.messages(), r.moves(), r.states(), r.power().power           # RRC messages, handovers, states, battery
+```
+
+Guide: [docs/stack-control.md](docs/stack-control.md), example:
+[examples/64_connection_control.py](examples/64_connection_control.py).
+
+Applications give the phones something to do: web pages, videos, calls, games and downloads, packet by packet over TCP
+(CUBIC, BBR, Reno, L4S) and UDP, through the radio, the core network and the Internet to a server and back:
+
+```python
+from propagon.stack import Call, Download, Internet, ProtocolBench, QueueConfig, TcpConfig, WebPage, bearer_for
+
+r = ProtocolBench(apps=[WebPage(main=30_000, objects=[20_000] * 20)], duration=3.0, internet=Internet(2000)).run()
+r.apps["web"].load_time, r.apps["web"].mos                     # seconds; mean opinion score (ITU-T G.1030)
+short = bearer_for(9, queue=QueueConfig(aqm="codel"))          # a queue that does not grow
+r = ProtocolBench(apps=[Call(qos=short), Download(qos=short, tcp=TcpConfig("cubic"))], duration=10.0).run()
+r.apps["call"].quality("DL"), r.apps["download"].goodput()     # delay, lost speech and score of the call; bit/s
+```
+
+Transfers are as fast as between two Linux kernels (12 cases, at most 3 % apart), and Propagon's TCP talks to the
+kernel's. Guide: [docs/stack-internet.md](docs/stack-internet.md), example:
+[examples/65_internet_and_applications.py](examples/65_internet_and_applications.py).
+
+`propagon.oran` opens the base stations to controllers. Your own control program (xApp) subscribes to measurements and
+sends orders over the E2 interface of the O-RAN ALLIANCE, in its real messages:
+
+```python
+from propagon.oran import Label, Ric, XApp, write_e2_pcap
+from propagon.stack import Download, ProtocolBench, RrmPolicyRatio, Slice
+
+FAST, PUBLIC = Slice(1, 1), Slice(1, 2)
+
+class Promise(XApp):                                           # at least 30 Mbit/s for one network slice
+    def on_node(self, node):
+        self.share = 50
+        self.measure({"DRB.MacSduTransmittedVolumeDL": [Label(slice=FAST)]}, every=0.1, cell=node.cells[0].pci)
+
+    def on_report(self, report):                               # kbit in 0.1 s
+        mbps = report.get("DRB.MacSduTransmittedVolumeDL", slice=FAST) / 100
+        self.share = min(max(self.share + (5 if mbps < 30 else -1), 0), 100)
+        self.set_shares(report.cell, {FAST: RrmPolicyRatio(minimum=self.share)})
+
+ric = Ric([Promise()])
+r = ProtocolBench(apps=[Download(user=u, qos=(9, FAST if u == 0 else PUBLIC)) for u in range(4)], n_users=4,
+                  duration=3.0, dl_bits=3000.0, ric=ric).run()
+r.apps["download"].goodput(1.0), ric.actions[-1], write_e2_pcap("e2.pcap", ric)
+```
+
+There are 106 measurements as 3GPP defines them, ready-made xApps for slices, load, energy and traffic steering, and A1
+policies of the operator. The messages are the same as those of two independent ASN.1 programs, and Wireshark reads them
+without a difference. Guide: [docs/stack-oran.md](docs/stack-oran.md), example:
+[examples/66_oran_xapps.py](examples/66_oran_xapps.py).
 
 ## Setup files, command line and ns-3 export (2.0, module 8)
 

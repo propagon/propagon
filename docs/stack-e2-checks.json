@@ -1,0 +1,169 @@
+{
+ "codec": {
+  "e2ap": {
+   "types": 186,
+   "values": 7440,
+   "bytes": 212262,
+   "same_as_pycrate": 7440,
+   "read_by_pycrate": 0,
+   "same_as_asn1tools": 0,
+   "neither": 0
+  },
+  "e2sm": {
+   "types": 171,
+   "values": 6840,
+   "bytes": 212144,
+   "same_as_pycrate": 6349,
+   "read_by_pycrate": 486,
+   "same_as_asn1tools": 6431,
+   "neither": 0
+  },
+  "control": {
+   "types": 68,
+   "values": 2720,
+   "bytes": 47029,
+   "same_as_pycrate": 2685,
+   "read_by_pycrate": 35,
+   "same_as_asn1tools": 2692,
+   "neither": 0
+  },
+  "differences": 0
+ },
+ "wireshark": {
+  "wireshark": "4.6.4",
+  "messages": 1089,
+  "bytes": 217504,
+  "checksums_right": 1089,
+  "malformed_for_wireshark": 24,
+  "kpm_elements": 1605,
+  "values_compared": 60279,
+  "values_after_a_stop": 3,
+  "values_added_later": 8166,
+  "values_with_another_structure": 873,
+  "by_name": {
+   "RICindication": 769,
+   "RICsubscriptionRequest": 88,
+   "RICsubscriptionResponse": 85,
+   "RICcontrolRequest": 56,
+   "RICcontrolAcknowledge": 53,
+   "RICqueryRequest": 6,
+   "E2setupRequest": 3,
+   "E2setupResponse": 3,
+   "RICqueryResponse": 3,
+   "RICsubscriptionDeleteRequest": 3,
+   "E2nodeConfigurationUpdate": 3,
+   "RICsubscriptionFailure": 3,
+   "RICsubscriptionDeleteFailure": 3,
+   "RICcontrolFailure": 3,
+   "RICqueryFailure": 3,
+   "ErrorIndication": 3,
+   "ResetRequest": 1,
+   "ResetResponse": 1
+  },
+  "differences": 0
+ },
+ "policies": {
+  "examples": 26,
+  "damaged": 4404,
+  "differences": 0
+ },
+ "test_beds": {
+  "promises": {
+   "soft": {
+    "published": [
+     0.21,
+     1.77,
+     1.59
+    ],
+    "propagon": [
+     0.06,
+     1.89,
+     2.83
+    ],
+    "published_total": 3.57,
+    "propagon_total": 4.79,
+    "rates_together": [
+     14.99,
+     7.43,
+     0.0
+    ]
+   },
+   "fair": {
+    "published": [
+     7.41,
+     3.15,
+     0.16
+    ],
+    "propagon": [
+     7.18,
+     2.6,
+     0.0
+    ],
+    "published_total": 10.72,
+    "propagon_total": 9.78,
+    "rates_together": [
+     7.83,
+     6.86,
+     6.65
+    ]
+   },
+   "strict": {
+    "published": [
+     6.49,
+     0.31,
+     0.38
+    ],
+    "propagon": [
+     8.95,
+     0.03,
+     0.02
+    ],
+    "published_total": 7.18,
+    "propagon_total": 8.99,
+    "rates_together": [
+     6.01,
+     10.04,
+     5.02
+    ]
+   }
+  },
+  "oranslice": {
+   "273": {
+    "published_90": [
+     234.0,
+     225.8
+    ],
+    "propagon_90": [
+     245.9,
+     245.8
+    ],
+    "published_10": [
+     26.9,
+     26.5
+    ],
+    "propagon_10": [
+     27.0,
+     27.0
+    ]
+   },
+   "106": {
+    "published_90": [
+     91.5,
+     92.8
+    ],
+    "propagon_90": [
+     95.0,
+     95.0
+    ],
+    "published_10": [
+     9.6,
+     9.5
+    ],
+    "propagon_10": [
+     11.0,
+     11.0
+    ]
+   }
+  }
+ }
+}
