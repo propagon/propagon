@@ -7,7 +7,7 @@ one. The example takes about half a minute, because real time cannot be
 hurried. Parts 2 to 4 start programs in Linux network namespaces and are left
 out on other systems; part 5 works everywhere.
 
-    python 68_real_time_emulation.py
+    python 70_real_time_emulation.py
 """
 import http.server
 import socket
@@ -87,7 +87,7 @@ if linux:
     for down in (10.0, 50.0):
         with NetworkSpace(PHONE) as phone, NetworkSpace(SERVER) as server:
             with Emulation(bench_for(down, down / 5), [phone.port], server.port) as e:
-                p = server.popen(program(SERVE), stdout=-1, text=True)
+                p = server.popen(program(SERVE), stdout=subprocess.PIPE, text=True)
                 p.stdout.readline()
                 mbps = float(phone.run(program(FETCH, str(int(down * 4e5))), capture_output=True, text=True).stdout)
                 p.stdout.close()
@@ -100,6 +100,7 @@ if linux:
 # of their own, as a mobile network does.
 TALK = """
 import socket, struct, time
+import subprocess
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 s.bind(("", 5004))
 data, phone = s.recvfrom(100)
@@ -128,10 +129,10 @@ if linux:
             radio = bench_for(20.0, 5.0)                              # 20 Mbit/s down, 5 up
             radio.scheduler = "qos"
             with Emulation(radio, [phone.port], server.port, filters) as e:
-                p = server.popen(program(SERVE), stdout=-1, text=True)
+                p = server.popen(program(SERVE), stdout=subprocess.PIPE, text=True)
                 p.stdout.readline()
                 server.popen(program(TALK))
-                load = phone.popen(program(FETCH, str(20_000_000)), stdout=-3)
+                load = phone.popen(program(FETCH, str(20_000_000)), stdout=subprocess.DEVNULL)
                 time.sleep(0.5)
                 a, b = map(float, phone.run(program(LISTEN), capture_output=True, text=True).stdout.split())
                 p.stdout.close()

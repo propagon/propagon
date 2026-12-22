@@ -1,5 +1,5 @@
 import math
-import os
+import socket
 import time
 
 import numpy as np
@@ -29,20 +29,20 @@ def test_slow_motion():
 
 @pytest.mark.parametrize("spin", [0.0, 0.002])
 def test_wait_for_readers(spin):
-    a, b = os.pipe()
+    a, b = socket.socketpair()                                        # Windows waits for sockets only
     c = WallClock(spin=spin)
     assert c.wait(0.01, [a]) == [] and c.now() >= 0.01
-    os.write(b, b"x")
+    b.send(b"x")
     assert c.wait(1000.0, [a]) == [a] and c.wait(math.inf, [a]) == [a] and c.wait(0.0, [a]) == [a]
     assert c.now() < 100
     v = VirtualClock()
     assert v.wait(3.0, [a]) == [a] and v.now() == 0.0
-    os.read(a, 1)
+    a.recv(1)
     assert v.wait(3.0, [a]) == [] and v.now() == 3.0
     for clock in (c, v):
         with pytest.raises(ValueError):
             clock.wait(math.inf)
-    os.close(a), os.close(b)
+    a.close(), b.close()
 
 
 def test_lateness():

@@ -28,6 +28,7 @@ import time
 from pathlib import Path
 
 import numpy as np
+import subprocess
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -51,7 +52,7 @@ def emulate(down: float, up: float, work, **kw) -> tuple:
 
 def iperf(*args, seconds: float = 5.0):
     def work(phone, server):
-        server.popen(["iperf3", "-s"], stdout=-3)
+        server.popen(["iperf3", "-s"], stdout=subprocess.DEVNULL)
         time.sleep(0.3)
         r = phone.run(["iperf3", "-c", SERVER, "-J", "-t", str(seconds), *args], capture_output=True, text=True)
         return json.loads(r.stdout)["end"]
