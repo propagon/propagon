@@ -487,9 +487,11 @@ class Studio:
                     t.site.apply(dict(op="remove", what="object", id=n), undoable=False)
             self.net = PracticeNetwork(t.site, int(min(max(phones, 1), 500)), int(min(max(vehicles, 0), 200)), seed=int(seed),
                                        max_depth=t._tracer_kw["max_depth"])
+            self.net.tracer.take_over(t.tracer)
             feed = self.net if self.record is None else Recorder(self.net, self.record)
             self.twin = LiveTwin(t.site, feed, t.follow, t.correct, t.phone_height, t.phone_sd_db, t.load,
                                  t.noise_figure_db, t.track_time, t.phone_time, t.diffuse_db, **t._tracer_kw)
+            self.twin.tracer = t.tracer                     # the same scene, and what is known of it
             self._last, self._asked = None, _time.perf_counter()
         return self.run(True)
 

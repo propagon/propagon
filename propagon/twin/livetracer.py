@@ -310,14 +310,30 @@ class LiveTracer:
     # ------------------------------------------------------------------ #
     # the still scene
     # ------------------------------------------------------------------ #
+    def take_over(self, other: LiveTracer) -> bool:
+        """Start with what ``other`` found out about its scene, when this one
+        is the same (a copy of it, say) but for the objects: which walls and
+        edges its transmitters light up. Returns whether it could."""
+        mine, its = self.tracer, other.tracer
+        for t in (mine, its):
+            t.update()
+        if any(getattr(mine, k) != getattr(its, k) for k in ("max_depth", "n_rays", "use_reflection", "use_diffraction", "use_ground")) \
+                or not np.array_equal(mine._still_tris, its._still_tris) or other._still_version != other.scene._static_version:
+            return False
+        self._still = {k: dict(seqs=e["seqs"], rx=np.zeros((0, 3)), recs=[]) for k, e in other._still.items()}
+        self._still_version = self.scene._static_version
+        return True
+
     def _still_paths(self, key, tx, rx, fc):
         """The kept paths of the scene without objects, updated for the
         receivers that moved since the last call."""
+        street = len(rx) == 0 or float(rx[:, 2].max()) < self._lowest_roof()
         e = self._still.get(key)
-        if e is None:
+        if e is None or e["seqs"]["street"] and not street:
             # what the transmitter lights up is the same for every group
-            seqs = next((x["seqs"] for k, x in self._still.items() if k[0] == key[0]), None)
-            e = self._still[key] = dict(seqs=seqs or self._still_sequences(tx), rx=np.zeros((0, 3)), recs=[])
+            seqs = next((x["seqs"] for k, x in self._still.items()
+                         if k[0] == key[0] and (street or not x["seqs"]["street"])), None)
+            e = self._still[key] = dict(seqs=seqs or self._still_sequences(tx, street), rx=np.zeros((0, 3)), recs=[])
         old = e["rx"]
         n = min(len(old), len(rx))
         same = np.zeros(max(len(old), len(rx)), bool)
@@ -342,10 +358,23 @@ class LiveTracer:
         finally:
             rt.moving_bvh = keep
 
-    def _still_sequences(self, tx):
+    def _level(self) -> bool:
+        """Whether the still scene is upright buildings on level ground and nothing else."""
+        b = [b.base for b in self.scene.buildings]
+        return bool(b) and len(self.scene._blocks) == len(b) and max(b) - min(b) < 1e-6
+
+    def _lowest_roof(self) -> float:
+        """Below this height no path comes by way of a roof: from there it goes
+        up, and walls do not turn it down again."""
+        return min(b.top for b in self.scene.buildings) if self._level() else -np.inf
+
+    def _still_sequences(self, tx, street: bool = False):
+        """The faces, pairs of faces and edges by way of which a path can go.
+        ``street``: only to receivers below every roof."""
         rt = self.tracer
+        roof = np.abs(rt._still_faces.normal[:, 2]) >= 1e-6 if street else np.zeros(len(rt._still_faces.normal), bool)
         # the still faces that light from here reaches; a path over any other face is blocked anyway
-        seen = [int(f) for f in np.flatnonzero(self._seen_faces(tx))] if rt.use_reflection else []
+        seen = [int(f) for f in np.flatnonzero(self._seen_faces(tx, ~roof))] if rt.use_reflection else []
         first = seen + ([GROUND] if rt.use_ground else [])
         groups = {1: np.array(first, int).reshape(-1, 1)} if rt.use_reflection else {}
         if rt.use_reflection and rt.max_depth >= 2:
@@ -354,29 +383,60 @@ class LiveTracer:
                 for f in seen:
                     seqs.add((f, GROUND))
                     seqs.add((GROUND, f))
-            seqs = [s for s in seqs if all(a != b for a, b in zip(s, s[1:]))]
+            roof = set(np.flatnonzero(roof).tolist())
+            seqs = [s for s in seqs if all(a != b for a, b in zip(s, s[1:])) and not roof.intersection(s)]
             for m in {len(s) for s in seqs}:
                 groups[m] = np.array(sorted(s for s in seqs if len(s) == m), int)
         lit = np.zeros(0, int)
         if rt.use_diffraction and len(rt._still_edges.length):
             lit = np.asarray(self._without_objects(lambda: rt._lit_edges(tx)), int)
             lit = lit[lit < len(rt._still_edges.length)]
-        return dict(faces=groups, edges=lit)
+        return dict(faces=groups, edges=lit, street=street)
 
-    def _seen_faces(self, tx, spacing: float = 2.0, most: int = 24):
-        """Whether anything of each still face is visible from ``tx`` in the
-        still scene, looked up on points ``spacing`` metres apart."""
+    def _seen_faces(self, tx, look=None, spacing: float = 2.0, most: int = 24):
+        """Whether anything of each still face (in ``look``) is visible from
+        ``tx`` in the still scene, looked up on points ``spacing`` metres apart."""
+        F = self.tracer._still_faces
+        seen = np.zeros(len(F.normal), bool)
+        look = np.ones(len(F.normal), bool) if look is None else look
+        if self._level():
+            # nothing to see by looking under something: a wall that hides its
+            # top edge hides the rest too, and a roof is seen from above
+            upright = np.abs(F.normal[:, 2]) < 1e-6
+            wall = np.flatnonzero(upright & look)
+            seen[wall] = self._seen_walls(tx, wall, spacing)
+            look = look & ~upright & (F.lo[:, 2] < tx[2])
+        if look.any():
+            self._seen_triangles(tx, seen, look, spacing, most)
+        return seen
+
+    def _seen_walls(self, tx, wall, spacing):
+        """Whether the top edge of each upright face in ``wall`` is visible anywhere."""
+        F = self.tracer._still_faces
+        lo, hi, n = F.lo[wall], F.hi[wall], F.normal[wall]
+        up = n[:, 0] * n[:, 1] <= 0                          # y grows with x along the wall
+        a = np.c_[lo[:, 0], np.where(up, lo[:, 1], hi[:, 1])]
+        b = np.c_[hi[:, 0], np.where(up, hi[:, 1], lo[:, 1])]
+        parts = np.ceil(np.linalg.norm(b - a, axis=1) / spacing).astype(int) + 1
+        of = np.repeat(np.arange(len(wall)), parts)
+        k = np.arange(len(of)) - np.repeat(np.cumsum(parts) - parts, parts)
+        f = (0.005 + 0.99 * k / np.maximum(parts[of] - 1, 1))[:, None]
+        P = np.c_[a[of] + f * (b - a)[of], hi[of, 2] - 0.02]
+        free = ~np.asarray(self.tracer._still_bvh.any_hit(np.broadcast_to(tx, P.shape), P))
+        return np.bincount(of[free], minlength=len(wall)) > 0
+
+    def _seen_triangles(self, tx, seen, look, spacing, most):
+        """Mark in ``seen`` the faces among ``look`` with a visible point."""
         rt = self.tracer
         F = rt._still_faces
-        seen = np.zeros(len(F.normal), bool)
-        if not len(F.normal):
-            return seen
         T = rt._still_tris
         size = np.maximum(np.linalg.norm(T[:, 1] - T[:, 0], axis=1),
                           np.maximum(np.linalg.norm(T[:, 2] - T[:, 0], axis=1), np.linalg.norm(T[:, 2] - T[:, 1], axis=1)))
         level = np.clip(np.ceil(size / spacing), 2, most).astype(int)
-        for n in np.unique(level):
-            which = np.flatnonzero(level == n)
+        steps = [(2, look[F.tri_face])]                      # most faces that are visible show at a first glance
+        steps += [(n, (level == n) & look[F.tri_face]) for n in np.unique(level[look[F.tri_face]]) if n > 2]
+        for n, which in steps:
+            which = np.flatnonzero(which)
             i, j = np.meshgrid(np.arange(n + 1), np.arange(n + 1))
             i, j = i[i + j <= n] / n, j[i + j <= n] / n
             c = 0.02 / n                                     # a little inside the triangle
@@ -389,7 +449,6 @@ class LiveTracer:
                     + v[None, :, None] * (t[:, 2] - t[:, 0])[:, None]
                 hit = rt._still_bvh.any_hit(np.repeat(tx[None], P.shape[0] * P.shape[1], 0), P.reshape(-1, 3))
                 seen[F.tri_face[w[~hit.reshape(P.shape[:2]).all(1)]]] = True
-        return seen
 
     def _trace_still(self, tx, rx, fc, seqs):
         rt = self.tracer

@@ -9,6 +9,7 @@ import pytest
 import propagon as pg
 from propagon import objects as ob
 from propagon.coverage import Site
+from propagon.raytrace import INTER_REFLECTION
 from propagon.twin import (Follower, Inbox, LiveTracer, LiveTwin, PracticeNetwork, Replay, Report,
                            SiteModel, Track, read_reports, report_from_rrc, report_to_rrc, write_reports)
 
@@ -74,6 +75,26 @@ def test_live_tracer_keeps_what_did_not_move():
         assert p.n_rx == len(some)
         g = full.path_gain().sum(1)[[int(np.flatnonzero((rx == q).all(1))[0]) for q in some]] if len(some) else np.zeros(0)
         np.testing.assert_allclose(p.path_gain().sum(1), g, rtol=1e-12)
+
+
+def test_live_tracer_from_street_to_roof_and_from_copy_to_copy():
+    m = small_site()
+    s, tx = m.scene, [0, 2, 40.0]
+    P = np.array([[0, 40, 1.5], [40, 0, 1.5], [70, 45, 40.0], [-62, 38, 35.0]])   # over roofs, a path may come from one
+    lt, full = LiveTracer(s), pg.RayTracer(s, max_depth=2)
+    for rx in (P[:2], P, P[:2], P[2:]):
+        a, b = by_route(full.trace(tx, rx, FC)), by_route(lt.trace(tx, rx, FC))
+        assert [set(x) for x in a] == [set(y) for y in b]
+    roofs = np.flatnonzero(np.abs(lt.tracer.faces.normal[:, 2]) > 0.5)
+    p = lt.trace(tx, P, FC)
+    by_roof = (np.isin(p.faces, roofs) & (p.interactions == INTER_REFLECTION)).any(-1) & p.valid
+    assert by_roof[2:].any() and not by_roof[:2].any()
+    other = LiveTracer(m.copy().scene)
+    assert other.take_over(lt)
+    assert [set(x) for x in by_route(other.trace(tx, P, FC))] == [set(x) for x in by_route(full.trace(tx, P, FC))]
+    changed = m.copy()
+    changed.set("building", next(iter(changed.things["building"])), height=50.0)
+    assert not LiveTracer(changed.scene).take_over(lt) and not LiveTracer(s, max_depth=1).take_over(lt)
 
 
 def test_live_tracer_follows_edits():

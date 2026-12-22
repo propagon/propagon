@@ -16,7 +16,6 @@ import numpy as np
 from .document import SiteModel
 from .feed import Report, Track
 from .live import LiveTwin
-from .livetracer import LiveTracer
 
 __all__ = ["PracticeNetwork"]
 
@@ -56,7 +55,7 @@ class PracticeNetwork:
         for o in list(self.site.things["object"]):
             self.site.remove("object", o)
         self._twin = LiveTwin(self.site, max_depth=max_depth)
-        self._twin.tracer = LiveTracer(self.site.scene, max_depth=max_depth)
+        self.tracer = self._twin.tracer
         self.area = area or self._twin.area()
         self.interval, self.best, self.weakest = float(interval), int(best), float(weakest_dbm)
         self.fading_db, self.shadow = float(fading_db), (float(shadow_sd_db), float(shadow_distance))
