@@ -62,6 +62,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: pictures-android, path: /tmp/pictures }
+      - name: "Temporary: pictures and map server answers in the log"
+        if: always()
+        run: |
+          for f in /tmp/pictures/*.png; do convert "$f" -resize 420x -quality 60 /tmp/s.jpg; echo "PIC $(basename $f) $(base64 -w0 /tmp/s.jpg)"; done
+          Q='[out:json][timeout:25];way["building"](41.8676,-87.6256,41.8694,-87.6232);out geom;'
+          for u in https://overpass-api.de/api/interpreter https://overpass.kumi.systems/api/interpreter https://overpass.private.coffee/api/interpreter; do for o in https://localhost capacitor://localhost https://propagon.github.io; do for a in curl/8 'Mozilla/5.0 (Linux; Android 15; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36'; do echo "MAP $u $o ${a:0:7}"; curl -sS -m 40 -D- -o /tmp/b -H "Origin: $o" -H "Referer: $o/" -A "$a" --data-urlencode "data=$Q" $u | grep -iE '^HTTP|access-control|retry' || true; wc -c < /tmp/b; done; done; done
       - name: Build the app
         run: |
           npm run build && npx cap sync android
