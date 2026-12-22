@@ -1131,3 +1131,46 @@ The small-scale paths of two users are independent even when they stand close to
 **METIS.** The tables of METIS deliverable D1.4 are not included: the project's web site no longer exists, and CORDIS, the EU's
 archive, does not hold this report. The map-based part of METIS has a counterpart here in the ray tracer and the map-based
 hybrid model of TR 38.901 Clause 8 (`propagon.hybrid`).
+## CSI compression and prediction (`propagon.ai.csi`, v2.22)
+
+Reference tasks for the two CSI use cases of TR 38.843 Sec. 6.2, on `csi_dataset` channels
+(Table 6.2.1-1: UMa, 2 GHz, 32 ports, 4 UE antennas, 10 MHz, 14 subbands of 4 PRBs). The score is
+the SGCS of the layer-1 eigenvector, averaged over subbands and users.
+
+**Compression benchmark.** `etype2` is the Rel-16 enhanced Type II codebook of TS 38.214 V19.5.0
+Sec. 5.2.2.2.5, rank 1: `paramCombination-r16` 1-8 from Table 5.2.2.2.5-1, the reference amplitudes
+of Table 5.2.2.2.5-2, the differential amplitudes of Table 5.2.2.2.5-3 and 16-PSK phases. The
+payload is counted from the index ranges of that clause (N3 <= 19, R = 1). How the UE picks beams,
+delay bases and coefficients is not specified; Propagon picks the most power, and leaves a
+coefficient out of the bitmap when zero is closer than the smallest level.
+
+**Compression model.** `CSICompressor` keeps the codebook's L = 4 beams and M = 7 delay bases (26
+bits) and compresses the 56 coefficients with an encoder / decoder network (two hidden layers of
+256 GELU units, sigmoid latent, 2-bit scalar quantization trained with the straight-through
+estimator). Bundled models X, Y, Z: 27, 52 and 104 latent values (80, 130, 234 bits). Trained on
+56,000 users, tested on 2,000 others.
+
+**Prediction.** `prediction_windows` cuts `purpose="prediction"` datasets (CSI every 5 ms) into 4
+observed snapshots and the one 5 ms later. Benchmark 1 is the nearest historical CSI, benchmark 2
+a Wiener predictor (one complex 4-tap filter fitted by least squares at each speed). `CSIPredictor`
+works in the beam-delay domain: a network of two hidden layers of 64 units, shared by all taps,
+maps a tap's last values (relative to the newest) and its relative power to the next value. It was
+trained on 10, 30 and 60 km/h together.
+
+Results on unseen users, next to the company results of the TR 38.843 V19.0.0 workbooks (Table 1
+compression rank-1 sheets, 24 entries; Table 6 prediction, 36 entries; `compare_38843`):
+
+| | Propagon | companies (median) |
+|---|---|---|
+| codebook, X (<= 80 bits) | 0.760 (65 bits) | 0.705 |
+| AI gain at the same payload, X | +0.051 (80 bits) | +0.062 |
+| AI gain, Y (100-140 bits) | +0.023 (130 bits) | +0.037 |
+| AI gain, Z (>= 230 bits) | -0.011 (234 vs 228 bits) | +0.047 |
+| nearest CSI, 30 km/h | 0.757 | 0.759 |
+| Wiener, 30 km/h | 0.879 | 0.944 |
+| AI gain over nearest CSI, 30 km/h | +0.170 | +0.172 |
+| AI gain over nearest CSI, 60 km/h | +0.068 | +0.098 |
+
+Limits: the AI compressors are small dense networks (about 0.2 M weights; company models are often
+transformers with millions) and do not beat the codebook at the highest payload. Rank 1 only; no
+UPT (system-level) results; the bundled models are for this one configuration.

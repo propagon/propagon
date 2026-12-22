@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.22.0 - CSI compression and prediction (AI part 2)
+- New `propagon.ai.csi` for the CSI use cases of TR 38.843 Sec. 6.2. `etype2`: the Rel-16
+  enhanced Type II codebook (TS 38.214 Sec. 5.2.2.2.5, rank 1, paramCombination 1-8, the
+  amplitude tables and 16-PSK, payload from the index ranges). `CSICompressor`: a two-sided
+  network that compresses the codebook's coefficients; bundled models for 80, 130 and 234 bits
+  beat the codebook by 0.051 and 0.023 SGCS at the first two and are 0.011 below it at the third.
+- CSI prediction: `prediction_windows`, nearest historical CSI, `fit_wiener` / `predict_wiener`
+  and `CSIPredictor` (beam-delay domain, one small network for all taps). 5 ms ahead at 30 km/h:
+  SGCS 0.757, 0.879 and 0.927.
+- `compare_38843` puts the results next to the company results of the TR 38.843 V19.0.0
+  workbooks (`data/ai_csi_38843.json`, `tools/extract_38843_csi.py`); bundled models in
+  `data/csi_models.json` (`tools/train_csi.py`, 15 min on 4 cores); example 46.
+
 ## 2.21.0 - Every other channel model (Phase 3)
 - **IMT-2020** (`M.2412-InH_A` ... `M.2412-RMa_B`): channel models A and B of Report ITU-R M.2412 with their
   own tables, for the four test environments.

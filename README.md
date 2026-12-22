@@ -426,6 +426,25 @@ ai.evaluate_radio_map(m, n_maps=10)                 # RMSE vs the ray tracer on 
 F, E, T = ai.radio_map_training_data(1000, workers=4); net, _ = ai.train_network(F, E)
 ```
 
+## CSI compression and prediction (v2.22, AI part 2)
+
+The two CSI use cases of 3GPP TR 38.843 with their 3GPP benchmarks and bundled models: the Rel-16
+enhanced Type II codebook (from the TS 38.214 tables) against a two-sided AI compressor, and the
+nearest historical CSI and a Wiener filter against an AI predictor, compared with the company
+results of the TR 38.843 workbooks:
+
+```python
+from propagon import ai
+from propagon.ai import csi
+w = csi.layer1(ai.csi_dataset(500))                 # layer-1 eigenvectors, 14 subbands x 32 ports
+w_hat, bits = csi.etype2(w, param_combination=1)    # 65-bit enhanced Type II report, SGCS ~0.76
+m = csi.csi_models()                                # AI models X (80 bits), Y (130), Z (234), predictor
+csi.evaluate_compression(w)                         # SGCS against payload, codebook and AI
+past, fut = csi.prediction_windows(ai.csi_dataset(50, purpose="prediction", speed_kmh=30))
+csi.evaluate_prediction(past, fut, speed_kmh=30)    # nearest 0.76, Wiener 0.88, AI 0.93
+csi.compare_38843()                                 # spread of the company results
+```
+
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
 ```bash
