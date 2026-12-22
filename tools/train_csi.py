@@ -52,7 +52,7 @@ def main():
     print(f"data {time.time() - t0:.0f} s", flush=True)
     w_tr, w_te = W[:56000], W[56000:]
     comps, info = {}, dict(source="tools/train_csi.py", dataset="csi_dataset TR 38.843 Table 6.2.1-1, UMa 2 GHz")
-    for k, nz in (("X", 27), ("Y", 52), ("Z", 104)):
+    for k, nz in (("X", 18), ("Y", 43), ("Z", 95)):   # 44 basis bits + 2 bits each: 80, 130, 234
         t = time.time()
         m = C.train_compressor(w_tr, n_latent=nz, bits=2, epochs=a.epochs, w_val=w_te[:1000], log=print)
         m.info.update(range=k, train_seconds=round(time.time() - t))

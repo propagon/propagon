@@ -1144,10 +1144,10 @@ payload is counted from the index ranges of that clause (N3 <= 19, R = 1). How t
 delay bases and coefficients is not specified; Propagon picks the most power, and leaves a
 coefficient out of the bitmap when zero is closer than the smallest level.
 
-**Compression model.** `CSICompressor` keeps the codebook's L = 4 beams and M = 7 delay bases (26
-bits) and compresses the 56 coefficients with an encoder / decoder network (two hidden layers of
+**Compression model.** `CSICompressor` keeps the codebook's L = 4 beams and M = 7 delay bases, sorted by power
+(44 bits: 26 say which were chosen, 18 their order, which the decoder needs) and compresses the 56 coefficients with an encoder / decoder network (two hidden layers of
 256 GELU units, sigmoid latent, 2-bit scalar quantization trained with the straight-through
-estimator). Bundled models X, Y, Z: 27, 52 and 104 latent values (80, 130, 234 bits). Trained on
+estimator). Bundled models X, Y, Z: 18, 43 and 95 latent values (80, 130, 234 bits). Trained on
 56,000 users, tested on 2,000 others.
 
 **Prediction.** `prediction_windows` cuts `purpose="prediction"` datasets (CSI every 5 ms) into 4
@@ -1162,15 +1162,15 @@ compression rank-1 sheets, 24 entries; Table 6 prediction, 36 entries; `compare_
 
 | | Propagon | companies (median) |
 |---|---|---|
-| codebook, X (<= 80 bits) | 0.760 (65 bits) | 0.705 |
-| AI gain at the same payload, X | +0.051 (80 bits) | +0.062 |
-| AI gain, Y (100-140 bits) | +0.023 (130 bits) | +0.037 |
-| AI gain, Z (>= 230 bits) | -0.011 (234 vs 228 bits) | +0.047 |
+| codebook, X (<= 80 bits) | 0.757 (65 bits) | 0.705 |
+| AI gain at the same payload, X | +0.020 (80 bits) | +0.062 |
+| AI gain, Y (100-140 bits) | +0.009 (130 bits) | +0.037 |
+| AI gain, Z (>= 230 bits) | -0.013 (234 vs 228 bits) | +0.047 |
 | nearest CSI, 30 km/h | 0.757 | 0.759 |
 | Wiener, 30 km/h | 0.879 | 0.944 |
 | AI gain over nearest CSI, 30 km/h | +0.170 | +0.172 |
 | AI gain over nearest CSI, 60 km/h | +0.068 | +0.098 |
 
 Limits: the AI compressors are small dense networks (about 0.2 M weights; company models are often
-transformers with millions) and do not beat the codebook at the highest payload. Rank 1 only; no
+transformers with millions), gain much less than the company median and do not beat the codebook at the highest payload. Rank 1 only; no
 UPT (system-level) results; the bundled models are for this one configuration.
