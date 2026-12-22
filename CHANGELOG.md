@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.22.0 - Benchmarks for AI channel models (AI part 2)
+## 2.23.0 - Benchmarks for AI channel models (AI part 2)
 - New `propagon.benchmarks`: eight tasks with frozen data, fixed train, val, test and shift splits, one
   scoring function and a leaderboard each. Radio maps of 100 real cities, CSI compression and
   prediction, beam prediction in space and time, indoor positioning, material calibration, and
