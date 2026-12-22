@@ -25,7 +25,9 @@ V19.5.0 Clause 5.22.1.7), and the modulation follows it.
 listening. The rules here are Propagon's own: a device leaves out the slots in
 which its partner has announced a transmission, never sends in all slots, and
 with much to send it reserves slots that repeat after a few milliseconds, which
-tells its partner when to answer.
+tells its partner when to answer. When both have chosen the same slots, neither
+hears the other: a device that gets no answer in such a slot looks for another
+one, in half of the cases, so that not both of them leave.
 
 Left out: how the devices find each other, the messages of the PC5-S protocol
 and the keys (TS 24.587, TS 33.536), power control, relays, and resources given
@@ -56,6 +58,7 @@ __all__ = ["PeerConfig", "PeerLink"]
 CSI_REPORT = 62                                                       # LCID of the control element
 _T400 = (0.1, 0.2, 0.3, 0.4, 0.6, 1.0, 1.5, 2.0)                      # values of sl-t400 (s)
 _SILENT = (1, 2, 3, 4, 6, 8, 16, 32)                                  # values of sl-MaxNumConsecutiveDTX
+_LEAST = 24                                                           # bytes: about 11 of headers, and some data
 _LEVELS = (10, 20, 30, 50, 70, 80)                                    # 5QI priority levels up to these: 2, 3 ... 7
 
 
@@ -197,6 +200,9 @@ class _PeerFlow:
         self._lcid = {b.lcid: b.priority for b in [link.signalling, *link.bearers]}
         p, cfg = self.sim.pool, link.config
         self._mcs = mcs_thresholds(p.tables[0], cfg.target)
+        # the lowest MCS is the first with which the largest block has room for more than the headers
+        (low, high), widest = self.settings.mcs, min(self.settings.subchannels[1], p.subchannels)
+        self._low = next((i for i in range(low, high) if self.sim._bytes(i, widest) >= _LEAST), high)
         self._cqi = cqi_thresholds("table1")
         self._every = max(1, round(cfg.report_every / p.slot_s))
         self.period, self.most = self._steady(p, cfg)
@@ -230,6 +236,7 @@ class _PeerFlow:
         self.silent = 0                                               # answers missing in a row
         self.asked, self._ask = None, 0                               # (slot, sub-channels) of the open question
         self.report = None                                            # (CQI, last slot) that this device has to tell
+        self.at: dict = {}                                            # HARQ process -> slot of its last attempt
         self.taken: set = set()                                       # slots in which the partner will send
         self.heard: deque = deque()                                   # (slot, sub-channels) of the partner
 
@@ -280,7 +287,7 @@ class _PeerFlow:
     def top(self, length: int) -> int:
         """Highest MCS for ``length`` sub-channels: the power of the device
         is spread over all of them."""
-        low, high = self.settings.mcs
+        low, high = self._low, self.settings.mcs[1]
         if self.quality is None:
             return low
         snr = self.quality + self.offset - 10 * math.log10(length)
@@ -290,6 +297,7 @@ class _PeerFlow:
         """A transmission of block ``b``. Does it ask how good the channel is?
         One question at a time, until its answer or its time limit."""
         self.stats["transmissions"] += 1
+        self.at[b.process] = k
         if not b.sent:
             self.trace.append((t, b.index, b.length, b.size))
         if k < self._ask:
@@ -352,6 +360,15 @@ class _PeerFlow:
             self.silent += 1
             if self.silent >= cfg.lost_after:
                 self.link.fail(self.d, "no answers")
+            elif self.silent <= cfg.lost_after // 4 and self.sim.rng.random() < 0.5:
+                self._leave(self.at[b.process])                       # with more in a row something is in the way
+
+    def _leave(self, k: int):
+        """Give up the resources that repeat and were last used in slot
+        ``k``."""
+        for g in list(self.sim._grants[self.device]):
+            if g.flow is self and g.step and g.block is None and not (g.resources[0][0] - k) % g.step:
+                self.sim._release(g)
 
     # -- the choice of resources ---------------------------------------------------------
     def reported(self, cqi: int):

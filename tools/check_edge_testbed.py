@@ -1,6 +1,6 @@
 """Compare a server next to the base station and one far away with the
 measurements in a private 5G network by Candal-Ventureira et al. (arXiv
-2403.19729, Software: Practice and Experience 54, 2024).
+2403.19729, Software: Practice and Experience 53, 2023).
 
     python3 tools/check_edge_testbed.py [result.json]
 
@@ -127,7 +127,8 @@ def main(out: str | None = None) -> int:
         runs = {k: pool.submit(follow, d, takes[k]) for k, d in (("near", extra), ("far", extra + way))}
         res = {k: {n: numbers(x) for n, x in runs[k].result().items()} for k in runs}
         res["near"]["ping"] = numbers(plain.result())
-    print(f"{1e3 * extra:.2f} ms each way beyond 3GPP's processing times (not in the pings), {1e3 * way:.2f} ms to Paris")
+    print(f"{1e3 * extra:.2f} ms each way beyond 3GPP's processing times (not in the pings), "
+          f"{1e3 * way:.2f} ms to Paris")
     print(f"{'':24}{'mean':>8}{'median':>8}{'min':>8}{'max':>8}{'p10':>8}{'p90':>8}{'std':>8}")
     for k, rows in res.items():
         for name, mine in rows.items():

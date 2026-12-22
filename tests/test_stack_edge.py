@@ -349,6 +349,12 @@ def test_the_phone_finds_the_faster_way():
     full = EdgeNetwork([EdgeSite("here", computer=Processor(1e12, load=0.95, other=0.05))])
     busy = bench(Offload(**job), duration=6.0, internet=full).run().apps["offload"].quality(0.5)
     assert busy["use"]["phone"] > 0.6
+    # TCP needs some tasks until it is fast: the first one alone would not show that the server is better
+    job = dict(splits=network_splits("AlexNet"), use="auto", period=0.1, device=Processor(1e10), window=1)
+    for bits, way in ((14_700.0, "server"), (740.0, "phone")):        # 100 and 5 Mbit/s in the uplink
+        a = bench(Offload(**job), duration=2.5, dl_bits=3000.0, ul_bits=bits).run().apps["offload"]
+        assert [r["split"] for r in a.rows][:2] == ["phone", "pool5"]
+        assert set(a.quality(1.0)["use"]) == {way} and (a.quality(1.0)["median"] < 0.045) == (way == "server")
     with pytest.raises(ValueError, match="use"):
         bench(Offload(use="cloud")).run()
 
