@@ -94,6 +94,12 @@ outdoors and 3 dB indoors. Known differences: delay spreads are 14 to 23 % low (
 the companies applied shadow fading) and UMa ZSD is 2.3 against 1.9 deg in the large-scale campaign. See
 the docs for details.
 
+Against other tools: one ray-traced city scenario runs end to end in Propagon Link, Sionna,
+NeoRadium and the MATLAB 5G Toolbox on every release, with the same data and noise, and is
+compared block by block ([docs/cross-tool.json](docs/cross-tool.json),
+`tools/cross_tool_validation.py`). [docs/generator-checklist.json](docs/generator-checklist.json)
+lists the features of today's dataset generators with their Propagon equivalent.
+
 ```bash
 pytest -q
 python examples/02_calibration.py
@@ -200,6 +206,9 @@ pg.itu.p1812(hill, 900e6, h_tx=30, h_rx=1.5).loss                    # also p452
 pg.longley_rice(hill, 900e6, h_tx=30, h_rx=1.5).loss
 walk = pg.TCSLModel("UMa", seed=1).channel(tx, rx, 28e9)             # measured statistics, moving user
 ```
+
+The METIS channel model is missing: its parameter tables (deliverable D1.4) are no longer published.
+[docs/scenario-coverage.md](docs/scenario-coverage.md) lists all scenarios.
 
 v2.16 adds the last scenario families:
 

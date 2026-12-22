@@ -3,6 +3,8 @@
 A dataset for every scenario of every channel model in Propagon: `propagon.multimodal.make_dataset(id)`.
 97 scenarios. Written by `python tools/build_coverage.py`; run it after adding a model.
 
+METIS is missing: its parameter tables (deliverable D1.4) are no longer published.
+
 | Scenario | What | Source | Kind | Carrier | Data |
 |---|---|---|---|---|---|
 | `38.901/UMa` | Urban macro | 3GPP TR 38.901 V19 | stochastic | 3.5 GHz | channels |
