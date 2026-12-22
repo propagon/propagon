@@ -1,4 +1,4 @@
-"""CSI compression and CSI prediction (v2.22, AI part 2, 3GPP TR 38.843).
+"""CSI compression and CSI prediction (v2.24, AI part 2, 3GPP TR 38.843).
 
 Compares the Rel-16 enhanced Type II codebook with the bundled two-sided AI
 models, and the nearest historical CSI and a Wiener filter with the bundled AI

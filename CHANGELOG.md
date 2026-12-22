@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.22.0 - CSI compression and prediction (AI part 2)
+## 2.24.0 - CSI compression and prediction (AI part 2)
 - New `propagon.ai.csi` for the CSI use cases of TR 38.843 Sec. 6.2. `etype2`: the Rel-16
   enhanced Type II codebook (TS 38.214 Sec. 5.2.2.2.5, rank 1, paramCombination 1-8, the
   amplitude tables and 16-PSK, payload from the index ranges). `CSICompressor`: a two-sided

@@ -426,7 +426,7 @@ ai.evaluate_radio_map(m, n_maps=10)                 # RMSE vs the ray tracer on 
 F, E, T = ai.radio_map_training_data(1000, workers=4); net, _ = ai.train_network(F, E)
 ```
 
-## CSI compression and prediction (v2.22, AI part 2)
+## CSI compression and prediction (v2.24, AI part 2)
 
 The two CSI use cases of 3GPP TR 38.843 with their 3GPP benchmarks and bundled models: the Rel-16
 enhanced Type II codebook (from the TS 38.214 tables) against a two-sided AI compressor, and the

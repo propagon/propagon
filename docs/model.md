@@ -1131,7 +1131,7 @@ The small-scale paths of two users are independent even when they stand close to
 **METIS.** The tables of METIS deliverable D1.4 are not included: the project's web site no longer exists, and CORDIS, the EU's
 archive, does not hold this report. The map-based part of METIS has a counterpart here in the ray tracer and the map-based
 hybrid model of TR 38.901 Clause 8 (`propagon.hybrid`).
-## CSI compression and prediction (`propagon.ai.csi`, v2.22)
+## CSI compression and prediction (`propagon.ai.csi`, v2.24)
 
 Reference tasks for the two CSI use cases of TR 38.843 Sec. 6.2, on `csi_dataset` channels
 (Table 6.2.1-1: UMa, 2 GHz, 32 ports, 4 UE antennas, 10 MHz, 14 subbands of 4 PRBs). The score is
