@@ -4,7 +4,9 @@ function [rays, d] = propagon_import_rays(filename)
 %   propagon.interop.save_matlab and returns a cell array of comm.Ray objects
 %   with one row per transmitter and one column per receiver, as raytrace does.
 %   Use them with comm.RayTracingChannel, plot, or your own code. Path loss and
-%   phase shift are the vertical to vertical ones of Propagon.
+%   phase shift are the vertical to vertical ones of Propagon. With polarized
+%   antennas comm.RayTracingChannel computes the loss of reflections again from
+%   the MaterialName of each interaction, MATLAB's closest one to the surface.
 %
 %   [RAYS, D] = PROPAGON_IMPORT_RAYS(FILENAME) also returns the file's content.
 %   D.field (2-by-2-by-paths) holds the full complex field matrix of every path
@@ -34,15 +36,20 @@ for k = 1:numel(d.delay)
         list = struct('Type', names(types(1:n)), 'Location', num2cell(d.points(:, 1:n, k), 1));
         place = {'PathSpecification', 'Locations', 'TransmitterLocation', d.tx(:, t), ...
             'ReceiverLocation', d.rx(:, r), 'LineOfSight', false};
+        if isfield(d, 'materials')
+            surface = d.material_names(d.materials(1:n, k));
+        else
+            surface = repmat({'concrete'}, 1, n);
+        end
         if named                         % newer releases ask for the material's name as well
-            [list.MaterialName] = deal('');
+            [list.MaterialName] = surface{:};
         end
         try
             ray = comm.Ray(place{:}, 'Interactions', list, common{:});
         catch e
             if named || isempty(strfind(e.message, 'MaterialName')), rethrow(e); end %#ok<STREMP>
             named = true;
-            [list.MaterialName] = deal('');
+            [list.MaterialName] = surface{:};
             ray = comm.Ray(place{:}, 'Interactions', list, common{:});
         end
     end

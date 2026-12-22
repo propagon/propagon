@@ -19,17 +19,19 @@ end
 save(fullfile(folder, 'result.mat'), '-struct', 'out', '-v7');
 end
 
-function r = names(~, ~)
-% which material names comm.Ray takes
-r.accepted = '';
-for name = {'', "", 'unknown', 'custom', 'concrete'}
+function r = names(folder, ~)
+% the material names in Propagon's files, tried in raypl
+d = load(fullfile(folder, 'from_propagon.mat'));
+r.refused = '';
+for k = 1:numel(d.material_names)
+    list = struct('Type', 'Reflection', 'Location', [1; 1; 0], 'MaterialName', d.material_names{k});
+    ray = comm.Ray('PathSpecification', 'Locations', 'TransmitterLocation', [0; 0; 1], 'ReceiverLocation', [2; 2; 1], ...
+        'LineOfSight', false, 'Interactions', list, 'Frequency', 3.5e9);
     try
-        list = struct('Type', 'Reflection', 'Location', [1; 1; 0], 'MaterialName', name{1});
-        comm.Ray('PathSpecification', 'Locations', 'TransmitterLocation', [0; 0; 1], 'ReceiverLocation', [2; 2; 1], ...
-            'LineOfSight', false, 'Interactions', list);
-        r.accepted = [r.accepted class(name{1}) ':' char(name{1}) ' '];
+        raypl(ray, 'ReflectionMaterials', d.material_names{k});
     catch e
-        fprintf('MaterialName "%s" (%s): %s\n', char(name{1}), class(name{1}), e.message);
+        r.refused = [r.refused d.material_names{k} ' '];
+        disp(e.message)
     end
 end
 end

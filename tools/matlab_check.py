@@ -33,8 +33,8 @@ LINK = 2                                                  # user of the channel 
 
 
 def city():
-    scene = pg.city_grid(3, 3, seed=2, material="concrete")
-    scene.ground_material = pg.materials.get_material("concrete")
+    scene = pg.city_grid(3, 3, seed=2, material="itu-concrete")    # the same values as MATLAB's "concrete"
+    scene.ground_material = pg.materials.get_material("itu-concrete")
     rng = np.random.default_rng(3)
     rx = np.c_[rng.uniform(-100, 100, (24, 2)), np.full(24, 1.5)]
     return scene, np.array([[-42.0, -42.0, 10.0], [40.0, 42.0, 12.0]]), rx[scene.inside(rx) < 0]
@@ -176,7 +176,7 @@ def check(out):
         d["info"] = str(r["info"][0]) if "info" in r else ""
         return d
 
-    for name, f in (("names", lambda r: str(r["accepted"])), ("waveform", waveform), ("scenario", scenario), ("profiles", profiles), ("custom_profile", custom),
+    for name, f in (("names", lambda r: dict(refused="".join(np.ravel(r["refused"])).split())), ("waveform", waveform), ("scenario", scenario), ("profiles", profiles), ("custom_profile", custom),
                     ("trace_image", traced("image")), ("trace_sbr", traced("sbr")),
                     ("trace_diffraction", traced("diffraction", max_depth=1, reflection=False, diffraction=True)),
                     ("rays_in", rays_in), ("ray_channel", ray_channel)):
