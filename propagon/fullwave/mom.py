@@ -301,7 +301,7 @@ def _operators(A: _Surface, B: _Surface, k, kind=("L",), mirror=False, near=1.5,
         o = np.argsort(r, kind="stable")
         col, sgn, start = col[o], sgn[o], np.r_[0, np.cumsum(np.bincount(r, minlength=3 * Q))]
         none = np.zeros((0, 0), complex)
-    step = max(1, block // (Q * 9) if not fast else 40 * block // (3 * B.N * (2 if grad else 1)))
+    step = max(1, block // (Q * 9) if not fast else 5 * block // (3 * B.N * (2 if grad else 1)))
     for s in range(0, P, step):
         sl = slice(s, min(P, s + step))
         p = sl.stop - s
