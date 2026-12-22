@@ -238,7 +238,7 @@ class WinnerB1(Winner2):
                       self.street_loss(leg, leg, h_bs, h_ut, fc))
         return pl, np.where(los, 3.0, 4.0)
 
-    def o2i_loss_db(self, fc, d2d_in, rng, rx=None):
+    def o2i_loss_db(self, fc, d2d_in, rng, rx=None, los=True):
         a = self.wall_angle_deg
         a = float(rng.uniform(0.0, 90.0)) if a is None else float(a)
         return 14.0 + 15.0 * (1 - np.cos(np.deg2rad(a))) ** 2 + 0.5 * float(d2d_in)
@@ -301,7 +301,7 @@ class WinnerC2(Winner2):
         e = np.exp(-d / 63)
         return np.minimum(18 / d, 1.0) * (1 - e) + e
 
-    def o2i_loss_db(self, fc, d2d_in, rng, rx=None):
+    def o2i_loss_db(self, fc, d2d_in, rng, rx=None, los=True):
         h_ms = 1.5 if rx is None else float(rx.track.positions[0][2])
         return 17.4 + 0.5 * float(d2d_in) - 0.8 * h_ms
 

@@ -664,7 +664,7 @@ class Simulation:
             if model is not None and model not in sc.o2i_models:
                 raise ValueError(f"{sc.name} supports the O2I models {sc.o2i_models}")
             if hasattr(sc, "o2i_loss_db"):       # scenario-specific O2I loss
-                loss = loss + sc.o2i_loss_db(self.fc_ghz, d_in, rng, rx)
+                loss = loss + sc.o2i_loss_db(self.fc_ghz, d_in, rng, rx, los=los)
             else:
                 loss = loss + o2i_loss(self.fc_ghz, rx.high_loss, d_in, rng,
                                        release=getattr(sc, "release", 19), model=model)

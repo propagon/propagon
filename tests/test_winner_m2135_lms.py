@@ -201,3 +201,35 @@ def test_satellite_los_delay_spread_follows_the_table(family):
     x, _, z = tx.position
     p = sc.params("LOS", 2.0, float(np.hypot(x, tx.position[1])), 1.5, z)
     assert np.median(ds) == pytest.approx(p.mu["DS"], abs=3 * 1.25 * p.sigma["DS"] / np.sqrt(120) + 0.05)
+
+
+def test_device_to_device():
+    from propagon.scenarios.d2d import winner_plus_b1
+    sc = get_scenario("D2D-Urban")
+    d = 100.0
+    nlos = (44.9 - 6.55 * lg(1.5)) * 2 + 5.83 * lg(1.5) + 14.78 + 34.97 * lg(2.0)     # R1-131923
+    assert winner_plus_b1(d, 2.0, False) == pytest.approx(nlos)
+    assert sc.pathloss(d, d, 1.5, 1.5, 2.0, False)[0] == pytest.approx(nlos - 5)
+    # 700 MHz follows the 20 lg(f) rule of TR 36.843 note a (from the 1.5 GHz band edge)
+    assert (winner_plus_b1(d, 1.5, False) - winner_plus_b1(d, 0.7, False)
+            == pytest.approx(20 * lg(1.5 / 0.7)))
+    bp = 4 * 0.8 ** 2 * 2e9 / 3e8
+    assert winner_plus_b1(bp * 0.999, 2.0, True) == pytest.approx(winner_plus_b1(bp * 1.001, 2.0, True), abs=0.1)
+    dd = np.linspace(3, 500, 50)
+    free = 20 * lg(4 * np.pi * dd * 2e9 / 299792458.0)
+    for los in (True, False):
+        assert np.all(sc.pathloss(dd, dd, 1.5, 1.5, 2.0, los)[0] >= free - 1e-9)
+    for st in ("LOS", "NLOS", "O2I"):
+        p = sc.params(st, 2.0, d, 1.5, 1.5)
+        assert p.mu["ASD"] == p.mu["ASA"] and p.c_asd == p.c_asa
+        assert np.allclose(p.corr, p.corr.T) and np.linalg.eigvalsh(p.corr).min() > -0.2
+    from propagon.layout import Track
+    tx = pg.Transmitter(track=Track.linear(np.array([0, 0, 1.5]), 90, 5, 10))
+    rx = pg.Receiver(track=Track.linear(np.array([60.0, 20.0, 1.5]), 0, 5, 10))
+    ch = pg.Simulation(sc, fc=2e9, seed=3).run(tx, rx)
+    assert np.isfinite(ch.coeff).all() and ch.shape[0] == 51
+    sim = pg.Simulation(sc, fc=2e9, seed=3)
+    ls = sim.large_scale(pg.Transmitter(position=[0, 0, 1.5]),
+                         pg.Receiver(position=[60.0, 0, 1.5], indoor=True, d2d_in=10.0))
+    extra = float(ls["loss_db"][0] - ls["pathloss_db"][0] + ls["lsp"]["SF"])
+    assert extra in (pytest.approx(25.0), pytest.approx(23.8))
