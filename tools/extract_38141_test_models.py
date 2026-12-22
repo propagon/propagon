@@ -73,8 +73,9 @@ def text(p) -> str:
     return re.sub(r"\s+", " ", "".join(out).replace("\xa0", " ")).strip()
 
 
-def read(path):
-    """``({caption: rows}, paragraphs)`` of a document."""
+def read(path, join=False):
+    """``({caption: rows}, paragraphs)`` of a document. ``join``: a caption
+    has all the tables below it, not only the first."""
     tables, paras, cap = {}, [], ""
     for el in docx.Document(str(path)).element.body.iterchildren():
         if el.tag == W + "p":
@@ -85,6 +86,8 @@ def read(path):
         elif el.tag == W + "tbl":
             rows = [["\n".join(x for x in (text(p) for p in c.iter(W + "p")) if x) for c in r.iter(W + "tc")]
                     for r in el.iter(W + "tr")]
+            if join:
+                rows = tables.pop(cap, []) + rows
             tables.setdefault(cap, rows)
     return tables, paras
 

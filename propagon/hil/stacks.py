@@ -225,8 +225,8 @@ class ZmqBridge(_Bridge):
         ZmqBridge(down, up, gnb_tx="tcp://localhost:2000", ue_rx="tcp://*:2100",
                   ue_tx="tcp://localhost:2001", gnb_rx="tcp://*:2101")
 
-    ``tap`` as in :class:`RfsimBridge`. ``rate_ue`` is not needed: both ends
-    must use the sample rate of the emulators."""
+    ``tap`` as in :class:`RfsimBridge`. Both programs must use the sample rate
+    of the emulators."""
 
     def __init__(self, down=None, up=None, gnb_tx="tcp://localhost:2000", ue_rx="tcp://*:2100",
                  ue_tx="tcp://localhost:2001", gnb_rx="tcp://*:2101", tap=None, sample_rate: float | None = None,
