@@ -5,11 +5,15 @@ but Python, and runs in processes of its own:
     python _space.py enter PID COMMAND ...               runs a command in it
 """
 import ctypes
-import fcntl
 import os
 import socket
 import struct
 import sys
+
+try:
+    import fcntl
+except ImportError:                                                   # Windows: nothing here works, but it can be read
+    fcntl = None
 
 TUNSETIFF, IFF_TUN, IFF_NO_PI = 0x400454CA, 1, 0x1000
 SIOCSIFADDR, SIOCSIFNETMASK, SIOCSIFFLAGS, SIOCSIFMTU, SIOCSIFTXQLEN = 0x8916, 0x891C, 0x8914, 0x8922, 0x8943
@@ -31,6 +35,8 @@ def _address(a: str) -> bytes:
 def open_tun(name: str, address: str, prefix: int, mtu: int, queue: int, everything: bool) -> int:
     """Make the TUN device ``name`` in this namespace; returns its file
     descriptor. ``everything``: it gets the default route."""
+    if fcntl is None or not sys.platform.startswith("linux"):
+        raise OSError("TUN devices of this kind need Linux")
     fd = os.open("/dev/net/tun", os.O_RDWR | os.O_NONBLOCK)
     label = name.encode().ljust(16, b"\0")
     fcntl.ioctl(fd, TUNSETIFF, label + struct.pack("H22x", IFF_TUN | IFF_NO_PI))
