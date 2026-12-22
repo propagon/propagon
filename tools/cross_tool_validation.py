@@ -1,0 +1,374 @@
+"""One city scenario end to end in Propagon Link, Sionna, NeoRadium and the MATLAB 5G Toolbox (4.0).
+
+A generated city is ray traced once. Every tool gets the same path gains and delays, the same
+transport blocks, precoders and noise samples, and does the rest with its own code: transport
+channel, scrambling, modulation, DM-RS, resource mapping, OFDM, channel response, LMMSE
+equalizer, demapper and LDPC decoder. Because the noise is the same sample by sample, two tools
+can be compared block by block, and small differences show up with few blocks.
+
+Each tool runs where it is installed, next to Propagon, and writes its results to a folder::
+
+    python tools/cross_tool_validation.py case      --dir out        # needs scipy
+    python tools/cross_tool_validation.py propagon  --dir out
+    python tools/cross_tool_validation.py sionna    --dir out        # environment with Sionna
+    python tools/cross_tool_validation.py neoradium --dir out        # environment with NeoRadium
+    matlab -batch "addpath tools; cross_tool_matlab('out')"          # 5G Toolbox
+    python tools/cross_tool_validation.py report    --dir out --out docs/cross-tool.json
+
+``report`` compares whatever is there and exits with an error if a limit is broken; ``--need``
+names the tools that must be there. ``.github/workflows/cross-tool.yml`` runs all of this.
+NeoRadium has a licence of its own that limits its use: check it before you install it.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+FC, N_RB, SCS, RNTI, CELL, N_ITER = 3.5e9, 24, 30, 17, 42, 20
+#: name, MCS index (TS 38.214 Table 5.1.3.1-1), layers, SNR per receive antenna (dB)
+LINKS = [
+    dict(name="QPSK, 1 layer", mcs=4, layers=1, snr=[-6, -5.5, -5, -4.5, -4, -3.5, -3]),
+    dict(name="16QAM, 2 layers", mcs=13, layers=2, snr=[5, 6, 7, 8, 9]),
+    dict(name="64QAM, 1 layer", mcs=20, layers=1, snr=[8.5, 9, 9.5, 10, 10.5, 11]),
+]
+SAVED = 4                              # transport blocks per link whose coded bits and grids are kept
+#: limits of the report
+LIMITS = dict(grid=1e-5, waveform=1e-5, channel=1e-9, channel_neoradium=1e-3, snr_db=0.1, snr_db_decoder=0.3)
+MOD = {2: "qpsk", 4: "16qam", 6: "64qam"}
+
+
+# --------------------------------------------------------------------------------------- the case
+def link_setup(link):
+    import propagon.link as L
+    from propagon.link.sch import mcs
+    carrier = L.Carrier(n_rb=N_RB, scs_khz=SCS)
+    qm, rate = mcs(link["mcs"])
+    ch = L.SharedChannel(ports=tuple(range(link["layers"])), rnti=RNTI, n_id=CELL,
+                         dmrs=L.DMRSConfig(additional_position=1, cdm_groups_without_data=2))
+    sg = L.slot_grid(carrier, ch, cell_id=CELL)
+    return carrier, sg, qm, rate, sg.tbs(qm, rate)
+
+
+def make_case(folder, users=20, slots=12, seed=4):
+    """Trace the city and draw transport blocks and noise. Channel ``a`` is
+    (users, symbols, rx, tx, paths), scaled to unit received power per antenna."""
+    import propagon as pg
+    import propagon.link as L
+    from propagon import interop
+    from propagon.link.channel import channel_times, frequency_channel
+    carrier = L.Carrier(n_rb=N_RB, scs_khz=SCS)
+    times = channel_times(carrier)
+    scene = pg.city_grid(3, 3, seed=2)
+    rng = np.random.default_rng(seed)
+    rx = np.c_[rng.uniform(-110, 110, (400, 2)), np.full(400, 1.5)]
+    rx = rx[scene.inside(rx) < 0]
+    heading = rng.uniform(0, 2 * np.pi, len(rx))
+    velocity = 10 * np.c_[np.cos(heading), np.sin(heading), 0 * heading]
+    paths = pg.RayTracer(scene, max_depth=2).trace(np.array([-42.0, -42.0, 10.0]), rx, FC, rx_velocity=velocity)
+    los = np.array([bool((paths.kind[i][paths.valid[i]] == 0).any()) for i in range(len(rx))])
+    n = paths.valid.sum(1)
+    pick = np.r_[np.flatnonzero(los & (n > 2))[:users // 2], np.flatnonzero(~los & (n > 2))[:users - users // 2]]
+    channels = paths.to_channel(pg.AntennaArray(rows=2, cols=2, polarization="X"),
+                                pg.AntennaArray(rows=1, cols=1, polarization="X"), rx_index=pick, times=times)
+    folder.mkdir(parents=True, exist_ok=True)
+    P = max(c.n_paths for c in channels)
+    U, V = channels[0].coeff.shape[1:3]
+    a = np.zeros((len(LINKS), users, len(times), U, V, P), complex)
+    tau = np.zeros((users, P))
+    out = dict(times=times, los=los[pick], positions=rx[pick])
+    for u, c in enumerate(channels):
+        c.delays = np.repeat(c.delays[:1] - c.delays[0].min(), len(times), axis=0)
+        tau[u, :c.n_paths] = c.delays[0]
+        H = frequency_channel(c, carrier)                                       # (symbol, subcarrier, rx, tx)
+        _, _, vh = np.linalg.svd(np.einsum("skrt,skrv->tv", H.conj(), H).T.conj())
+        for i, link in enumerate(LINKS):
+            W = vh[:link["layers"]].conj().T / np.sqrt(link["layers"])          # wideband precoder, total power 1
+            out.setdefault(f"W{i}", np.zeros((users,) + W.shape, complex))[u] = W
+            g = np.sqrt(np.mean(np.sum(np.abs(H @ W) ** 2, axis=-1)))
+            a[i, u, ..., :c.n_paths] = c.coeff / g
+            d = c.copy()
+            d.coeff = c.coeff / g
+            interop.save_matlab_channel(folder / f"channel_{i + 1}_{u + 1}.mat", d)
+    blocks = users * slots
+    for i, link in enumerate(LINKS):
+        out[f"tb{i}"] = rng.integers(0, 2, (blocks, link_setup(link)[-1]), dtype=np.int8)
+    noise = (rng.standard_normal((blocks, U, carrier.n_sc, 14, 2)) @ [1, 1j]).astype(np.complex64) / np.sqrt(2)
+    np.savez(folder / "case.npz", a=a, tau=tau, noise=noise, user=np.repeat(np.arange(users), slots), **out)
+    from scipy.io import savemat
+    links = [dict(mcs=l["mcs"], layers=l["layers"], snr=np.array(l["snr"], float), qm=link_setup(l)[2],
+                  rate=float(link_setup(l)[3]), W=out[f"W{i}"], tb=out[f"tb{i}"]) for i, l in enumerate(LINKS)]
+    savemat(folder / "case.mat", dict(noise=noise, user=np.repeat(np.arange(users), slots) + 1.0, links=links,
+                                      times=times, nRB=N_RB, scs=SCS, rnti=RNTI, cell=CELL, iterations=N_ITER,
+                                      saved=SAVED))
+    print(f"{users} users ({int(los[pick].sum())} with line of sight), up to {P} paths, {blocks} blocks per link and SNR")
+
+
+def load(folder):
+    return np.load(folder / "case.npz")
+
+
+def channel_of(case, i, u):
+    """The channel of user ``u`` as a Propagon ``Channel``."""
+    import propagon as pg
+    a, tau = case["a"][i, u], case["tau"][u]
+    return pg.Channel(a.copy(), np.repeat(tau[None], len(a), axis=0), FC, case["times"].copy(), np.zeros((len(a), 3)),
+                      np.zeros(3), "O2O", bool(case["los"][u]), np.zeros(len(a)), {})
+
+
+def reference(case, i, u):
+    """Frequency response (symbol, subcarrier, rx, tx) written out from the definition."""
+    f = (np.arange(12 * N_RB) - 6 * N_RB) * SCS * 1e3
+    return np.einsum("srtp,pk->skrt", case["a"][i, u], np.exp(-2j * np.pi * case["tau"][u][:, None] * f))
+
+
+def save(folder, tool, version, i, start, **res):
+    np.savez_compressed(folder / f"result_{tool}_{i + 1}.npz", version=version, seconds=time.time() - start, **res)
+    bler = {k: np.round(1 - v.mean(1), 3).tolist() for k, v in res.items() if k.startswith("ok")}
+    print(tool, version, LINKS[i]["name"], bler, f"{time.time() - start:.0f} s", flush=True)
+
+
+# --------------------------------------------------------------------------------------- the tools
+def run_propagon(folder, links):
+    import propagon as pg
+    import propagon.link as L
+    from propagon.link.channel import frequency_channel
+    from propagon.link.detection import detect, layer_map
+    from propagon.link.sch import sch_decode, sch_encode
+    from propagon.link.sequences import descramble, scramble, scrambling_cinit
+    case = load(folder)
+    users = case["a"].shape[1]
+    for i in links:
+        link, t0 = LINKS[i], time.time()
+        carrier, sg, qm, rate, tbs = link_setup(link)
+        v, G = link["layers"], sg.n_data_re * qm * link["layers"]
+        cinit = scrambling_cinit(RNTI, CELL)
+        tb, W = case[f"tb{i}"], case[f"W{i}"]
+        H = [frequency_channel(channel_of(case, i, u), carrier) for u in range(users)]
+        bits = sch_encode(tb, rate, G, qm, v)
+        llr = np.empty((len(link["snr"]), len(tb), G), np.float32)
+        grids = []
+        for b in range(len(tb)):
+            u = case["user"][b]
+            grid = sg.map(layer_map(L.modulate(scramble(bits[b], cinit), MOD[qm]), v))
+            if b < SAVED:
+                grids.append(grid)
+            Heff = H[u] @ W[u]
+            y0 = np.einsum("skrv,vks->rks", Heff, grid)
+            He = sg.extract_channel(Heff)
+            for j, snr in enumerate(link["snr"]):
+                n0 = 10 ** (-snr / 10)
+                y = sg.extract(y0 + np.sqrt(n0) * case["noise"][b]).T
+                llr[j, b] = descramble(detect(y, He, n0, MOD[qm], "mmse", demapper="maxlog").reshape(-1), cinit)
+        ok = {}
+        for key, kw in (("ok", dict(algorithm="bp")), ("okms", dict(algorithm="nms", alpha=0.75))):
+            r = sch_decode(llr, tbs, rate, qm, v, max_iter=N_ITER, **kw)
+            ok[key] = r.tb_ok & (r.bits == tb).all(-1)
+        save(folder, "propagon", pg.__version__, i, t0, bits=bits[:SAVED], grid=np.array(grids), H=np.array(H),
+             wave=np.array([L.ofdm_modulate(g, carrier) for g in grids]), **ok)
+
+
+def run_sionna(folder, links):
+    from importlib.metadata import version
+
+    import torch
+    from sionna.phy.channel import cir_to_ofdm_channel, subcarrier_frequencies
+    from sionna.phy.mapping import Demapper
+    from sionna.phy.mimo import lmmse_equalizer
+    from sionna.phy.nr import CarrierConfig, LayerDemapper, PUSCHConfig, PUSCHTransmitter, TBConfig, TBDecoder
+    case = load(folder)
+    kw = dict(precision="double", device="cpu")
+    for i in links:
+        link, t0 = LINKS[i], time.time()
+        v, W, tb = link["layers"], torch.tensor(case[f"W{i}"]), torch.tensor(case[f"tb{i}"], dtype=torch.float64)
+        # A PUSCH without transform precoding has the bits and grid of a PDSCH with the same settings
+        cfg = PUSCHConfig(carrier_config=CarrierConfig(n_cell_id=CELL, subcarrier_spacing=SCS, n_size_grid=N_RB), n_rnti=RNTI,
+                          num_layers=v, num_antenna_ports=v,
+                          tb_config=TBConfig(channel_type="PUSCH", mcs_index=link["mcs"], mcs_table=1, n_id=CELL))
+        cfg.dmrs.additional_position = 1
+        cfg.dmrs.num_cdm_groups_without_data = 2
+        cfg.dmrs.dmrs_port_set = list(range(v))
+        tx = PUSCHTransmitter(cfg, return_bits=False, **kw)
+        x = tx(tb[:, None])[:, 0]                                                # (block, layer, symbol, subcarrier)
+        a = torch.tensor(np.moveaxis(case["a"][i], 1, -1))[:, None, :, None]     # (user, 1, rx, 1, tx, path, symbol)
+        f = subcarrier_frequencies(12 * N_RB, SCS * 1e3, **kw)
+        H = cir_to_ofdm_channel(f, a, torch.tensor(case["tau"])[:, None, None])[:, 0, :, 0]   # (user, rx, tx, symbol, sc)
+        Heff = torch.einsum("urtsk,utv->uskrv", H, W)[torch.tensor(case["user"])]
+        y0 = torch.einsum("bskrv,bvsk->bskr", Heff, x)
+        noise = torch.tensor(case["noise"].astype(complex)).permute(0, 3, 2, 1)
+        mask = torch.ones(14, dtype=torch.bool)
+        mask[cfg.dmrs_symbol_indices] = False
+        demap, dec = Demapper("maxlog", "qam", cfg.tb.num_bits_per_symbol, **kw), TBDecoder(tx._tb_encoder, N_ITER, "boxplus", precision="single")
+        layers, ok = LayerDemapper(tx._layer_mapper, cfg.tb.num_bits_per_symbol, **kw), []
+        for snr in link["snr"]:
+            n0 = 10 ** (-snr / 10)
+            y, h = (y0 + n0 ** 0.5 * noise)[:, mask].flatten(1, 2), Heff[:, mask].flatten(1, 2)
+            xh, no = lmmse_equalizer(y, h, n0 * torch.eye(y.shape[-1], dtype=y.dtype).expand(y.shape + y.shape[-1:]), precision="double")
+            llr = layers(demap(xh.transpose(1, 2), no.transpose(1, 2)))
+            hat, good = dec(llr[:, None].float())
+            ok.append(((hat[:, 0] == tb).all(-1) & good.reshape(-1)).numpy())
+        bits = tx._tb_encoder(tb[:SAVED, None])[:, 0].numpy().astype(np.int8)
+        from propagon.link.sequences import scramble, scrambling_cinit
+        save(folder, "sionna", version("sionna"), i, t0, ok=np.array(ok),
+             grid=x[:SAVED].permute(0, 1, 3, 2).numpy(), H=H.permute(0, 3, 4, 1, 2).numpy(),
+             bits=np.array([scramble(b, scrambling_cinit(RNTI, CELL)) for b in bits]))          # its bits are scrambled
+
+
+def run_neoradium(folder, links):
+    from importlib.metadata import version
+
+    import neoradium as nr
+    from neoradium.ldpccodec import LdpcCodec
+    from propagon import interop
+    case = load(folder)
+    for i in links:
+        link, t0 = LINKS[i], time.time()
+        _, _, qm, rate, tbs = link_setup(link)
+        bwp = nr.Carrier(startRb=0, numRbs=N_RB, spacing=SCS, cellId=CELL).curBwp
+        pdsch = nr.PDSCH(bwp, numLayers=link["layers"], modulation=MOD[qm].upper(), rnti=RNTI, nID=CELL)
+        pdsch.setDMRS(prgSize=0, configType=1, additionalPos=1, numCdmGroupsWithoutData=2)
+        size = pdsch.getTxBlockSize(float(rate), xOverhead=0)                    # its default adds overhead by itself
+        codec = LdpcCodec([MOD[qm].upper()], float(rate), size, link["layers"], N_ITER, 0)
+        H = []
+        for u in range(case["a"].shape[1]):
+            c = channel_of(case, i, u)
+            m = interop.neoradium_channel(c, bwp, normalizeGains=False, normalizeOutput=False, filterLen=64, delayQuantSize=4096)
+            c.times[:] = m.chanGainSamples[:len(c.times)] / m.sampleRate         # its gains are per symbol, as ours
+            h = m.getChannelMatrix()
+            f = (np.arange(12 * N_RB) - 6 * N_RB) * SCS * 1e3                    # without its timing offset
+            H.append(h * np.exp(-2j * np.pi * f * (m.chanOffset - m.filterDelay) / m.sampleRate)[:, None, None])
+        ok = np.zeros((len(link["snr"]), len(case[f"tb{i}"])), bool)
+        bits, grids, waves = [], [], []
+        for b, tb in enumerate(case[f"tb{i}"]):
+            u = case["user"][b]
+            pdsch.initGrid()
+            coded = codec.encode([tb], pdsch.getBitCapacity())
+            pdsch.setPdschData(coded)
+            grid = pdsch.grid
+            if b < SAVED:
+                bits.append(np.asarray(coded[0]).ravel())
+                grids.append(grid.grid.transpose(0, 2, 1))
+                waves.append(grid.ofdmModulate(windowing="NONE").waveform)
+            Heff = H[u] @ case[f"W{i}"][u]
+            rx = nr.Grid(bwp, case["a"].shape[3])
+            y0 = np.einsum("skrv,vsk->rsk", Heff, grid.grid)
+            rx.reTypeObjIds = np.stack([grid.reTypeObjIds[0]] * y0.shape[0])
+            for j, snr in enumerate(link["snr"]):
+                n0 = 10 ** (-snr / 10)
+                rx.grid = y0 + np.sqrt(n0) * case["noise"][b].transpose(0, 2, 1)
+                eq, scale = pdsch.equalize(rx, Heff, n0)
+                out, errors = codec.decode(pdsch.getLLRs(eq, scale))[:2]
+                ok[j, b] = np.array_equal(np.asarray(out[0]).ravel(), tb)
+        save(folder, "neoradium", version("neoradium"), i, t0, ok=ok, bits=np.array(bits),
+             grid=np.array(grids), wave=np.array(waves), H=np.array(H))
+
+
+# --------------------------------------------------------------------------------------- the report
+def result(folder, tool, i):
+    """The arrays of one tool and link, or None. MATLAB writes a MAT-file."""
+    f = folder / f"result_{tool}_{i + 1}.npz"
+    if f.exists():
+        return dict(np.load(f))
+    f = f.with_suffix(".mat")
+    if not f.exists():
+        return None
+    from scipy.io import loadmat
+    d = {k: v for k, v in loadmat(f).items() if not k.startswith("_")}
+    d["ok"], d["version"] = d["ok"].astype(bool), str(np.ravel(d["version"])[0])
+    return d
+
+
+def snr_at(snr, bler, target=0.1):
+    """SNR (dB) where the block error rate falls to ``target``, linear in dB and log error rate."""
+    y = np.log10(np.maximum(bler, 1e-4))
+    k = np.flatnonzero((y[:-1] >= np.log10(target)) & (y[1:] < np.log10(target)))
+    if not len(k):
+        return None
+    k = k[-1]
+    return float(snr[k] + (snr[k + 1] - snr[k]) * (y[k] - np.log10(target)) / (y[k] - y[k + 1]))
+
+
+def relative(x, ref, scale=False):
+    """Largest error relative to the largest value; ``scale`` first removes a common real factor."""
+    x = x / (np.sum((x * ref.conj()).real) / np.sum(np.abs(ref) ** 2)) if scale else x
+    return float(np.abs(x - ref).max() / np.abs(ref).max())
+
+
+def report(folder, out, need):
+    case, broken = load(folder), []
+    names = dict(propagon="Propagon Link", sionna="Sionna", neoradium="NeoRadium", matlab="MATLAB 5G Toolbox")
+    doc = dict(scenario=dict(users=int(case["a"].shape[1]), line_of_sight=int(case["los"].sum()), paths=int(case["a"].shape[-1]),
+                             carrier_ghz=FC / 1e9, resource_blocks=N_RB, subcarrier_spacing_khz=SCS, tx_antennas=int(case["a"].shape[4]),
+                             rx_antennas=int(case["a"].shape[3]), speed_kmh=36, blocks_per_point=len(case["user"]),
+                             decoder_iterations=N_ITER), limits=LIMITS, tools={}, links=[])
+    for i, link in enumerate(LINKS):
+        qm, rate, tbs = link_setup(link)[2:]
+        row = dict(name=link["name"], mcs=link["mcs"], rate=round(float(rate), 4), transport_block=tbs, snr_db=link["snr"], results={})
+        ours = result(folder, "propagon", i)
+        ref = np.array([reference(case, i, u) for u in range(case["a"].shape[1])])
+        for tool in names:
+            r = result(folder, tool, i)
+            if r is None:
+                if tool in need or tool == "propagon":
+                    broken.append(f"{tool}, {link['name']}: no result")
+                continue
+            doc["tools"][tool] = dict(name=names[tool], version=str(r["version"]))
+            bler = 1 - r["ok"].mean(1)
+            e = dict(channel_error=relative(r["H"], ref), bler=np.round(bler, 4).tolist(), snr_at_10_percent=snr_at(link["snr"], bler))
+            limit = LIMITS["channel_neoradium" if tool == "neoradium" else "channel"]
+            checks = [("channel_error", e["channel_error"] <= limit)]
+            if tool != "propagon":
+                # NeoRadium has the normalized min-sum decoder, the others belief propagation
+                same = ours["okms" if tool == "neoradium" else "ok"]
+                a, b = e["snr_at_10_percent"], snr_at(link["snr"], 1 - same.mean(1))
+                e.update(coded_bits_equal=bool(np.array_equal(r["bits"], ours["bits"])), grid_error=relative(r["grid"], ours["grid"]),
+                         waveform_error=relative(r["wave"], ours["wave"], True) if "wave" in r else None,
+                         decoder="normalized min-sum" if tool == "neoradium" else "belief propagation",
+                         snr_difference_db=None if None in (a, b) else round(a - b, 3),
+                         same_decision_percent=round(100 * float((r["ok"] == same).mean()), 2))
+                lim = LIMITS["snr_db_decoder" if tool == "neoradium" else "snr_db"]
+                checks += [("coded_bits_equal", e["coded_bits_equal"]), ("grid_error", e["grid_error"] <= LIMITS["grid"]),
+                           ("waveform_error", e["waveform_error"] is None or e["waveform_error"] <= LIMITS["waveform"]),
+                           ("snr_difference_db", e["snr_difference_db"] is not None and abs(e["snr_difference_db"]) <= lim)]
+            else:
+                e["snr_at_10_percent_min_sum"] = snr_at(link["snr"], 1 - r["okms"].mean(1))
+            broken += [f"{tool}, {link['name']}: {k} = {e[k]}" for k, ok in checks if not ok]
+            e = {k: float(f"{v:.3g}") if isinstance(v, float) and k.endswith("_error") else round(v, 3) if isinstance(v, float) else v
+                 for k, v in e.items()}
+            row["results"][tool] = e
+        doc["links"].append(row)
+    doc["passed"] = not broken
+    for row in doc["links"]:
+        print(f"\n{row['name']} (MCS {row['mcs']}, {row['transport_block']} bits)")
+        for tool, e in row["results"].items():
+            print(f"  {names[tool]:18s}", {k: v for k, v in e.items() if k != "bler"})
+    if out:
+        out.write_text(json.dumps(doc, indent=1) + "\n")
+    print("\n" + ("BROKEN:\n  " + "\n  ".join(broken) if broken else f"All limits kept: {', '.join(doc['tools'])}"))
+    return 1 if broken else 0
+
+
+# --------------------------------------------------------------------------------------- main
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("step", choices=["case", "propagon", "sionna", "neoradium", "report"])
+    ap.add_argument("--dir", type=Path, default=Path("cross-tool"))
+    ap.add_argument("--out", type=Path)
+    ap.add_argument("--need", nargs="*", default=[])
+    ap.add_argument("--links", type=int, nargs="*", default=[1, 2, 3], help="links to run, from 1")
+    ap.add_argument("--slots", type=int, default=12, help="blocks per user, link and SNR (case)")
+    o = ap.parse_args()
+    if o.step == "case":
+        make_case(o.dir, slots=o.slots)
+    elif o.step == "report":
+        sys.exit(report(o.dir, o.out, o.need))
+    else:
+        {"propagon": run_propagon, "sionna": run_sionna, "neoradium": run_neoradium}[o.step](o.dir, [i - 1 for i in o.links])
+
+
+if __name__ == "__main__":
+    main()

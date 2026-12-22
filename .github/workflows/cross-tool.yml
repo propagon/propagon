@@ -1,0 +1,110 @@
+# One scenario end to end in Propagon Link, Sionna and the MATLAB 5G Toolbox: on every
+# release, and on pull requests that change what it tests. NeoRadium has a licence of
+# its own that limits its use, so its job only runs when the repository variable
+# RUN_NEORADIUM is "true". MATLAB needs no licence here while this repository is public.
+name: cross-tool
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "propagon/link/**"
+      - "propagon/interop/**"
+      - "propagon/raytrace.py"
+      - "tools/cross_tool*"
+      - ".github/workflows/cross-tool.yml"
+concurrency:
+  group: cross-tool-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  case:
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[interop]" scipy
+      - run: python tools/cross_tool_validation.py case --dir out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: case
+          path: out/
+  python:
+    needs: case
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [propagon, sionna, neoradium]
+        link: [1, 2, 3]
+    env:
+      SKIP: ${{ matrix.tool == 'neoradium' && vars.RUN_NEORADIUM != 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.SKIP != 'true'
+      - uses: actions/setup-python@v5
+        if: env.SKIP != 'true'
+        with:
+          python-version: "3.12"
+      - if: env.SKIP != 'true' && matrix.tool == 'sionna'
+        run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install sionna
+      - if: env.SKIP != 'true' && matrix.tool == 'neoradium'
+        run: python -m pip install neoradium
+      - if: env.SKIP != 'true'
+        run: python -m pip install -e ".[interop]"
+      - uses: actions/download-artifact@v4
+        if: env.SKIP != 'true'
+        with:
+          name: case
+          path: out/
+      - if: env.SKIP != 'true'
+        run: python tools/cross_tool_validation.py ${{ matrix.tool }} --dir out --links ${{ matrix.link }}
+      - uses: actions/upload-artifact@v4
+        if: env.SKIP != 'true'
+        with:
+          name: result-${{ matrix.tool }}-${{ matrix.link }}
+          path: out/result_*
+  matlab:
+    needs: case
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: matlab-actions/setup-matlab@v2
+        with:
+          products: 5G_Toolbox Communications_Toolbox DSP_System_Toolbox Signal_Processing_Toolbox
+          cache: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: case
+          path: out/
+      - uses: matlab-actions/run-command@v2
+        with:
+          command: addpath tools; cross_tool_matlab('out')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: result-matlab
+          path: out/result_*
+  report:
+    needs: [python, matlab]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e . scipy
+      - uses: actions/download-artifact@v4
+        with:
+          path: out/
+          merge-multiple: true
+      - run: python tools/cross_tool_validation.py report --dir out --need sionna matlab --out cross-tool.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report
+          path: cross-tool.json
