@@ -443,6 +443,28 @@ csi.evaluate_compression(w)                         # SGCS against payload, code
 past, fut = csi.prediction_windows(ai.csi_dataset(50, purpose="prediction", speed_kmh=30))
 csi.evaluate_prediction(past, fut, speed_kmh=30)    # nearest 0.76, Wiener 0.88, AI 0.93
 csi.compare_38843()                                 # spread of the company results
+
+## Benchmarks for AI channel models (AI part 2)
+
+Eight tasks with frozen data, fixed splits and one scoring function: radio maps of 100 real cities,
+CSI compression and prediction, beam prediction in space and time, indoor positioning, material
+calibration, and signal strength measured on a campus. Every task has a second test set under other
+conditions. Leaderboards: https://propagon.github.io/benchmarks/
+
+```python
+from propagon import benchmarks as bench
+train, test = bench.load("beam-spatial", "train"), bench.load("beam-spatial", "test")   # downloaded once, checked
+pred = {"scores": my_model(test.inputs["rsrp_b"])}
+bench.score("beam-spatial", pred)                    # all metrics, 95 % interval of the main one
+bench.run_baseline("beam-spatial", "knn")            # reference methods to compare with
+print(bench.format_table("beam-spatial"))
+```
+
+```bash
+propagon benchmark list
+propagon benchmark run positioning time-of-arrival --out a.npz
+propagon benchmark score positioning a.npz
+propagon benchmark leaderboard positioning --split shift
 ```
 
 ## Setup files, command line and ns-3 export (2.0, module 8)
