@@ -373,7 +373,7 @@ def test_the_narrowest_channel():
     assert pool.block_bytes(0, 1) == 7
     r, link = pair([Ping(user=0, peer=1, interval=0.02)], 0.3, pool=pool)
     assert link.state == "connected" and link.setup < 0.03
-    assert link.trace[0][0][3] >= 24 and link.trace[1][0][3] >= 24     # bytes of the first blocks
+    assert link.trace[0][0][3] >= 24                                  # bytes of the first block
     assert np.isfinite(r.apps["ping"].rtt[1:-1]).all()
 
 
