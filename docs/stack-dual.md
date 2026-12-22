@@ -34,7 +34,7 @@ r = DualConnectivity(wide, small, path=BearerPath("split"), xn=XnLink(delay=0.00
 
 d = r.apps["download"]
 d.goodput(0.3, 0.5) / 1e6            # 35 Mbit/s with one base station
-d.goodput(1.5, 2.5) / 1e6            # 167 Mbit/s with two
+d.goodput(1.5, 2.5) / 1e6            # 166 Mbit/s with two
 r.moves()                            # when the second one was added and left
 r.messages()                         # the RRC messages that did it
 r.ways()                             # bytes over each of the two ways
