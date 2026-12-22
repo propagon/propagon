@@ -137,3 +137,12 @@ def test_examples_are_listed_and_run_in_their_place(api):
 def test_save_and_open_a_program(api):
     r = api.code_save("print(1)\n", None, "mine.py")
     assert r["name"] == "mine.py" and api.code_open()["code"] == "print(1)\n"
+
+
+@pytest.mark.parametrize("how", [["-m", "json.tool", "--help"], ["-c", "import sys; print('usage', sys.argv)", "a"], ["part.py", "a"]])
+def test_app_stands_in_for_python(tmp_path, how):
+    """A program in the packaged app that starts sys.executable must not open a second window."""
+    import subprocess
+    (tmp_path / "part.py").write_text("import sys\nprint('usage', sys.argv[1:])\n")
+    r = subprocess.run([sys.executable, str(DESKTOP / "launch.py"), *how], cwd=tmp_path, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0 and "usage" in r.stdout, r.stderr

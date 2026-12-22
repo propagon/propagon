@@ -155,3 +155,26 @@ def execute(argv) -> int:
             plt.figure(i).savefig(f"figure_{i}.png", dpi=150)
     sys.stdout.flush()
     return code
+
+
+def as_python(argv) -> int:
+    """``-m module``, ``-c code`` or ``file.py`` with arguments, as the Python program does it.
+
+    ``sys.executable`` is the app itself, so a program that starts Python with it arrives here."""
+    import runpy
+    if sys.stdout is None:
+        sys.stdout = sys.stderr = open(os.devnull, "w")
+    system.prepare(log=False)
+    what, *args = argv
+    if what.endswith(".py"):
+        sys.argv = argv
+        sys.path.insert(0, str(Path(what).resolve().parent))
+        runpy.run_path(what, run_name="__main__")
+        return 0
+    sys.path.insert(0, os.getcwd())
+    sys.argv = [what, *args[1:]]
+    if what == "-m":
+        runpy.run_module(args[0], run_name="__main__", alter_sys=True)
+    else:
+        exec(compile(args[0], "<string>", "exec"), {"__name__": "__main__"})
+    return 0

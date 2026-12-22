@@ -7,5 +7,8 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["--script"]:              # a program of the Code workspace
         from propagon_desktop.scripts import execute
         raise SystemExit(execute(sys.argv[2:]))
+    if sys.argv[1:2] in (["-m"], ["-c"]) or sys.argv[1:2] and sys.argv[1].endswith(".py"):
+        from propagon_desktop.scripts import as_python     # a program that starts Python through sys.executable
+        raise SystemExit(as_python(sys.argv[1:]))
     from propagon_desktop.app import main
     raise SystemExit(main())
