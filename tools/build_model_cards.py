@@ -56,19 +56,26 @@ def card_statistics(quick):
     from propagon.ai.generative import validate_statistics, statistics_model
     m = statistics_model()
     n = 400 if quick else 2000
-    rows, ks_all, mod, gen = [], [], [], []
+    rows, ks_all, mod, gen = [], [], {}, {}
     for sc in ("UMa", "UMi", "InH"):
         for f in HELD_OUT:
             v = validate_statistics(m, sc, f, n=n, seed=7)
-            ks = [r["ks"] for r in v.values()]
-            ks_all += ks
-            mod += [r["model_vs_3gpp"] for r in v.values() if "model_vs_3gpp" in r]
-            gen += [r["generator_vs_3gpp"] for r in v.values() if "generator_vs_3gpp" in r]
+            ks_all += [r["ks"] for r in v.values()]
+            for k, r in v.items():
+                if "model_vs_3gpp" in r:
+                    mod.setdefault(k, []).append(r["model_vs_3gpp"])
+                    gen.setdefault(k, []).append(r["generator_vs_3gpp"])
+    worse = {k: float(np.max(np.subtract(mod[k], gen[k]))) for k in mod}
     rows.append(dict(name="Median KS distance to the generator", value=float(np.median(ks_all)), unit="",
                      data=f"UMa, UMi, InH at 6, 30, 70 GHz (carriers not trained on), {n} users each"))
-    rows.append(dict(name="Median distance to the 3GPP calibration curves", value=float(np.median(mod)), unit="(dB, ns or deg)",
-                     reference=float(np.median(gen)), reference_name="generator",
+    rows.append(dict(name="Coupling loss, median distance to the 3GPP curves", value=float(np.median(mod["coupling_loss"])),
+                     unit="dB", reference=float(np.median(gen["coupling_loss"])), reference_name="generator",
                      data="5th-95th percentiles, same drops"))
+    rows.append(dict(name="DS, median distance to the 3GPP curves", value=float(np.median(mod["ds"])), unit="ns",
+                     reference=float(np.median(gen["ds"])), reference_name="generator", data="same drops"))
+    extra = (f"At carriers it was not trained on, its percentiles are at most {worse['coupling_loss']:.1f} dB, "
+             f"{worse['ds']:.1f} ns or {max(worse[k] for k in ('asd', 'asa', 'zsd', 'zsa')):.1f} deg further from "
+             "the 3GPP calibration curves than the generator's own.")
     meta = m.model.meta
     return dict(
         id="channel-statistics-diffusion", name="Channel statistics diffusion model", task="channel",
@@ -84,8 +91,7 @@ def card_statistics(quick):
         valid={"Scenarios": "UMa, UMi, InH-Office-Open", "Carrier": "2 to 100 GHz"},
         metrics=rows,
         limits=["Reproduces Propagon's TR 38.901 generator, not measurements.",
-                f"At carriers it was not trained on, its percentiles are {np.median(mod):.2f} (median) from the 3GPP "
-                f"calibration curves, against {np.median(gen):.2f} for the generator itself.",
+                extra,
                 "Diffusion tails give rare outliers: use percentiles (1st to 99th) rather than extremes.",
                 "Sampling 1,000 users in the browser is slower than running the generator."],
         uses=["Fast statistics for system-level studies", "Example of training a generative channel model"],
@@ -175,7 +181,7 @@ def card_csi(key, model_id, quick):
             dict(name="Gain over the codebook", value=comp["gain"], unit="SGCS",
                  reference=cmp_["companies_gain"]["median"], reference_name="TR 38.843 companies' median",
                  data="same users"),
-            dict(name="Payload", value=m.payload, unit="bits", data="44 basis bits + 2-bit latents")]
+            dict(name="Payload", value=m.payload, unit="bits", data=f"{m.payload - m.bits * m.n_latent} basis bits + {m.n_latent} latents of {m.bits} bits")]
     return dict(
         id=model_id, name=f"CSI compressor, {m.payload} bits", task="CSI",
         summary="Autoencoder that compresses the Rel-16 eType II coefficients of a 32-port channel into a fixed "
@@ -184,7 +190,8 @@ def card_csi(key, model_id, quick):
         inputs="layer-1 precoders, 14 subbands x 32 ports (complex)",
         outputs="reconstructed precoders, same shape",
         training={"Data": info["dataset"], "Users": m.info.get("n_train"), "Epochs": m.info.get("epochs"),
-                  "Model": f"MLP, {m.info.get('hidden')} hidden, {m.n_latent} latents x {m.bits} bits"},
+                  "Model": f"MLP on the coefficients of {m.L} beams x {m.M} delay bases, {m.info.get('hidden')} hidden, "
+                           f"{m.n_latent} latents x {m.bits} bits"},
         valid={"Antenna": "32 ports (8 x 2 x 2 pol)", "Scenario": "UMa 2 GHz, TR 38.843 Table 6.2.1-1",
                "Subbands": 14},
         metrics=rows,
@@ -260,7 +267,7 @@ def main():
     ap.add_argument("--out", default=str(hub.CARDS_FILE))
     a = ap.parse_args()
     builders = [card_statistics, card_link, card_radiomap,
-                lambda q: card_csi("X", "csi-compressor-80", q), lambda q: card_csi("Y", "csi-compressor-130", q),
+                lambda q: card_csi("X", "csi-compressor-80", q), lambda q: card_csi("Y", "csi-compressor-129", q),
                 lambda q: card_csi("Z", "csi-compressor-234", q), card_predictor,
                 lambda q: card_receiver("qpsk", q), lambda q: card_receiver("16qam", q),
                 lambda q: card_receiver("64qam", q)]

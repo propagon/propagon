@@ -1324,9 +1324,9 @@ downloads the file into `~/.cache/propagon/models`, checks its SHA-256 and loads
 
 | Model | Task | Headline result on unseen data | Reference |
 |---|---|---|---|
-| channel-statistics-diffusion | network statistics | median KS 0.040 to the generator | 1.5 from the 3GPP curves (generator 1.06) |
+| channel-statistics-diffusion | network statistics | median KS 0.040 to the generator; coupling loss 1.2 dB from the 3GPP curves | generator 0.7 dB |
 | channel-link-diffusion | link statistics | median KS 0.041 | |
 | neural-radio-map | coverage map | LOS RMSE 1.1 dB, NLOS 10.6 dB, 0.07 s | ray tracer 4 s |
-| csi-compressor-80 / 130 / 234 | CSI feedback | SGCS 0.777 / 0.840 / 0.882 | eType II 0.757 / 0.831 / 0.895 |
+| csi-compressor-80 / 129 / 234 | CSI feedback | SGCS 0.812 / 0.847 / 0.882 | eType II 0.757 / 0.831 / 0.895 |
 | csi-predictor | CSI prediction, 30 km/h | gain +0.170 over the last report | companies +0.172 |
 | neural-receiver-qpsk / 16qam / 64qam | PDSCH receiver, 120 km/h, 1 DM-RS | BMD rate 0.897 / 0.831 / 0.764 | LMMSE 0.827 / 0.544 / 0.461 |

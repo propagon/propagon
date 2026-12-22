@@ -27,7 +27,7 @@ def test_every_model_has_a_complete_card():
 
 
 def test_verify_reproduces_the_card():
-    for mid in ("neural-receiver-16qam", "csi-compressor-130", "channel-link-diffusion"):
+    for mid in ("neural-receiver-16qam", "csi-compressor-129", "channel-link-diffusion"):
         r = hub.verify(mid)
         assert r["hash_ok"] and r["ok"], r
         assert r["value"] == pytest.approx(r["expected"], abs=1e-9)

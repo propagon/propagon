@@ -498,7 +498,7 @@ print(hub.table())                        # 10 models: channel statistics, radio
 card = hub.card("neural-radio-map")
 print(card.markdown())                    # the full card
 m = hub.load("neural-radio-map")          # refuses a file that doesn't match the card's hash
-hub.verify("csi-compressor-80")           # {"hash_ok": True, "value": 0.769, "expected": 0.769, "ok": True}
+hub.verify("csi-compressor-80")           # {"hash_ok": True, "value": 0.803, "expected": 0.803, "ok": True}
 hub.save_model("mine.json", card, model.to_dict())   # pack your own model with its card
 hub.register("my_models/")                # and add a folder of them to the hub
 hub.fetch("csi-predictor")                # download from https://propagon.github.io/models/

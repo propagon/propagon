@@ -243,7 +243,7 @@ SPECS = {
                              _check_radiomap, "LOS RMSE against the ray tracer on one unseen city (dB)", 0.05),
     "csi-compressor-80": Spec("csi-compressor-80", _csi("X"), _check_compressor,
                               "mean SGCS on 150 unseen users", 0.002),
-    "csi-compressor-130": Spec("csi-compressor-130", _csi("Y"), _check_compressor,
+    "csi-compressor-129": Spec("csi-compressor-129", _csi("Y"), _check_compressor,
                                "mean SGCS on 150 unseen users", 0.002),
     "csi-compressor-234": Spec("csi-compressor-234", _csi("Z"), _check_compressor,
                                "mean SGCS on 150 unseen users", 0.002),
