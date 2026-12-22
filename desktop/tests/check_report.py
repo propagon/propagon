@@ -1,0 +1,30 @@
+"""Compare what the installed app showed (its --self-test report) with propagon.config.run_config in plain Python."""
+import json
+import math
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from propagon import config  # noqa: E402
+from propagon_desktop import engine  # noqa: E402
+
+
+def same(a, b):
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(same(a[k], b[k]) for k in a)
+    if isinstance(a, list):
+        return len(a) == len(b) and all(map(same, a, b))
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return math.isclose(a, b, rel_tol=1e-6, abs_tol=1e-6)
+    return a == b
+
+
+report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+assert report.get("ok"), report
+for model, (setup, shown) in report["models"].items():
+    if "geojson" in setup.get("scene", {}):        # the installed app's copy of the sample map
+        setup["scene"]["geojson"] = str(engine.CHICAGO)
+    ref = engine._finite(config.run_config(setup, write=False)["summary"])
+    assert same(ref, shown), f"{model}: {ref} != {shown}"
+    print("same numbers:", model)
+assert set(report["models"]) == set(config.MODELS)

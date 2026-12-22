@@ -1,0 +1,9 @@
+# what the packaged app holds besides Propagon itself
+numpy>=2.1
+pywebview>=6.2,<7
+# compiled ray tracing, about 5 times faster; numba has no packages for Intel Macs any more
+numba>=0.61; sys_platform != "darwin" or platform_machine == "arm64"
+# build and test
+pyinstaller>=6.16,<7
+pillow
+pytest

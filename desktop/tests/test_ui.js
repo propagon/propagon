@@ -1,0 +1,39 @@
+// The window in a real browser: node desktop/tests/test_ui.js <url printed by serve_ui.py>
+const { chromium } = require('playwright');
+const fs = require('fs'), assert = require('assert');
+(async () => {
+  const [, , url, dir] = process.argv, b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1360, height: 832 } });
+  const errors = []; p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  const outside = []; p.on('request', r => { if (!r.url().startsWith('http://127.0.0.1') && !r.url().startsWith('data:')) outside.push(r.url()); });
+  await p.goto(url); await p.waitForFunction(() => window.ready);
+  const S = () => p.evaluate(() => JSON.parse(JSON.stringify(S))), text = s => p.$eval(s, e => e.textContent);
+  const run = async () => { await p.click('#b-run'); await p.waitForFunction(() => !running && (last || document.querySelector('#status.bad')), null, { timeout: 60000 }); assert.equal(await text('#status'), 'Finished'); };
+  const at = q => p.evaluate(q => { const r = document.getElementById('map-canvas').getBoundingClientRect(), s = map.screen(q); return [r.left + s[0], r.top + s[1]]; }, q);
+  await run(); assert.equal(await p.$$eval('#table tbody tr', r => r.length), 4);
+  // drag a receiver, undo, redo
+  const from = await at([40, 60]), to = await at([45, 90]);
+  await p.mouse.move(...from); await p.mouse.down(); await p.mouse.move((from[0] + to[0]) / 2, to[1]); await p.mouse.move(...to); await p.mouse.up();
+  let q = (await S()).receivers.positions[0]; assert(Math.abs(q[0] - 45) < 1 && Math.abs(q[1] - 90) < 1, 'drag ' + q);
+  assert.equal(await p.isVisible('#split'), false, 'results of the old setup must go');
+  await p.click('#map-canvas', { position: { x: 30, y: 200 } });
+  await p.keyboard.press('Control+z'); assert.deepEqual((await S()).receivers.positions[0], [40, 60, 1.5]);
+  await p.keyboard.press('Control+y'); assert(Math.abs((await S()).receivers.positions[0][1] - 90) < 1);
+  // add and remove
+  await p.click('[data-tool=rx]'); await p.mouse.click(...await at([70, 0])); assert.equal((await S()).receivers.positions.length, 5);
+  await p.keyboard.press('Delete'); assert.equal((await S()).receivers.positions.length, 4);
+  // save, change, open again
+  await p.click('#b-save'); await p.waitForFunction(() => !dirty); assert.equal(await text('#file-name'), 'setup.toml');
+  const saved = await S(); await p.fill('#fc', '7.5'); await p.press('#fc', 'Tab'); assert.equal((await S()).simulation.fc, 7.5e9);
+  await p.click('#b-open'); await p.click('text=Don\'t save'); await p.waitForFunction(() => !dirty && S.simulation.fc === 28e9);
+  assert.deepEqual((await S()).receivers, saved.receivers);
+  // every model
+  for (const m of ['hybrid', 'tcsl', '3gpp', 'coverage']) { await p.selectOption('#model', m); await run(); }
+  for (const l of ['sinr', 'server', 'delay_spread']) await p.selectOption('#layer', l);
+  await p.click('#b-3d'); await p.click('#b-2d');
+  await p.selectOption('#map', 'grid'); await p.waitForFunction(() => scene && scene.buildings.length === 9); await run();
+  await p.selectOption('#model', 'raytrace'); assert((await S()).receivers.positions.length === 4, 'points come back after a coverage run'); await run();
+  await p.click('#b-export'); await p.waitForFunction(() => /^Saved \d+ files/.test(document.querySelector('#status').textContent));
+  await p.click('[data-tab=toml]'); await p.waitForFunction(() => /model = "raytrace"/.test(document.querySelector('#t-toml').textContent));
+  assert.deepEqual(errors, []); assert.deepEqual(outside, [], 'the app must work offline');
+  console.log('ok'); await b.close();
+})().catch(e => { console.error(e); process.exit(1); });
