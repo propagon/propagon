@@ -99,7 +99,7 @@ class Environments:
         if p is None or self._job:
             raise ValueError("this environment can't be removed now")
         if self.folder in p.parents:
-            shutil.rmtree(p)
+            _delete(p)
         else:
             self._state["added"].remove(str(p))
         if self._state["selected"] == name:
@@ -234,6 +234,18 @@ class Environments:
                     self._link(p)
                 except OSError:
                     pass
+
+
+def _delete(folder):
+    for last in [False] * 20 + [True]:             # Windows frees the files of a stopped program a moment later
+        try:
+            return shutil.rmtree(folder)
+        except FileNotFoundError:
+            return None
+        except OSError:
+            if last:
+                raise ValueError(f"{folder.name} is still in use by another program. Close it and try again") from None
+            time.sleep(0.25)
 
 
 def home() -> Path:

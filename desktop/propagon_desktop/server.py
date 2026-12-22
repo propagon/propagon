@@ -289,14 +289,27 @@ class Api:
             return self._envs.add(folder)
         return None
 
+    def _release(self, name):
+        """Windows doesn't change or delete files of an environment that is in use."""
+        if self._script and self._script.running and self._envs.state()["selected"] == name:
+            raise ValueError("a program is still running in this environment. Stop it first")
+        if self._envs.state()["selected"] == name:
+            self._close_console()
+        self._brain.close()
+
     def env_install(self, name, packages):
+        self._release(name)
         return self._envs.install(name, packages)
 
     def env_requirements(self, name):
         path = self._dialogs.open_file(("Package list (*.txt)",))
-        return self._envs.requirements(name, path) if path else None
+        if path:
+            self._release(name)
+            return self._envs.requirements(name, path)
+        return None
 
     def env_uninstall(self, name, package):
+        self._release(name)
         return self._envs.uninstall(name, package)
 
     def env_packages(self, name):
@@ -309,7 +322,7 @@ class Api:
         return dict(path=path) if path else None
 
     def env_remove(self, name):
-        self._close_console()
+        self._release(name)
         return self._envs.remove(name)
 
     def env_cancel(self):

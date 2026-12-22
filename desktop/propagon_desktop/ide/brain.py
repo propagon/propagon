@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import multiprocessing as mp
+import os
 import re
 import subprocess
 import sys
@@ -39,7 +40,9 @@ class Brain:
     def _environment(self, python):
         if python not in self._env:
             if python:
-                self._env[python] = self.jedi.create_environment(python, safe=False)
+                # this Python reads jedi from inside the app: it must not leave compiled files there
+                from propagon_desktop import system
+                self._env[python] = self.jedi.create_environment(python, safe=False, env_vars=system.clean_env(dict(os.environ, PYTHONDONTWRITEBYTECODE="1")))
             else:
                 from jedi.api.environment import InterpreterEnvironment
                 self._env[python] = InterpreterEnvironment()
@@ -179,5 +182,9 @@ class Client:
         return value if ok else None
 
     def close(self):
-        if self._proc is not None:
-            self._proc.terminate()
+        """Lets go of the environment's files; the next question starts a new process."""
+        with self._lock:
+            if self._proc is not None:
+                self._proc.terminate()
+                self._proc.join(5)
+                self._proc = None
