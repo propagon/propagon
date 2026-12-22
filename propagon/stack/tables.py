@@ -1,8 +1,9 @@
 """Tables of the 3GPP documents: layer 2 (``data/l2_tables.json``, built by
 ``tools/extract_l2_tables.py``), connection control
-(``data/l3_tables.json``, built by ``tools/extract_l3_tables.py``) and direct
+(``data/l3_tables.json``, built by ``tools/extract_l3_tables.py``), direct
 links between devices (``data/sl_tables.json``, built by
-``tools/extract_sl_tables.py``)."""
+``tools/extract_sl_tables.py``) and servers at the edge of the network
+(``data/edge_tables.json``, built by ``tools/extract_edge_tables.py``)."""
 from __future__ import annotations
 
 import json
@@ -11,7 +12,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-__all__ = ["l2_tables", "l3_tables", "sl_tables", "FiveQI", "five_qi", "pqi", "bsr_index", "bsr_value"]
+__all__ = ["l2_tables", "l3_tables", "sl_tables", "edge_tables", "FiveQI", "five_qi", "pqi", "bsr_index", "bsr_value"]
 
 
 @lru_cache(maxsize=1)
@@ -32,6 +33,13 @@ def sl_tables() -> dict:
     """The tables for direct links between devices (sidelink), with their
     sources under ``"sources"``."""
     return json.loads((Path(__file__).parent / "data" / "sl_tables.json").read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=1)
+def edge_tables() -> dict:
+    """The tables for servers at the edge of the network, with their sources
+    under ``"sources"``."""
+    return json.loads((Path(__file__).parent / "data" / "edge_tables.json").read_text(encoding="utf-8"))
 
 
 @dataclass(frozen=True)

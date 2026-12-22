@@ -9,12 +9,11 @@ move, suspend and release a connection.
   :func:`read_bearers`: the settings of PDCP, RLC and MAC on their way to the
   phone;
 * :func:`rrc_message` and :func:`read_message`: a complete message of a
-  logical channel, from and to Python values;
-* :func:`service_request`: the NAS message that a phone sends along
-  (TS 24.501).
+  logical channel, from and to Python values.
 
 The encoding is in :mod:`propagon.stack.asn1`; who sends what and when is in
-:mod:`propagon.stack.connection`.
+:mod:`propagon.stack.connection`; the messages of the core network that
+travel along are in :mod:`propagon.stack.nas`.
 """
 from __future__ import annotations
 
@@ -30,13 +29,12 @@ from .mac import UeMacConfig
 from .pdcp import PdcpConfig
 from .random_access import PrachConfig, RaConfig, prach_for
 from .rlc import RlcConfig
-from .security import algorithm_key, nia2
+from .security import nia2
 from .tables import l3_tables
 
 __all__ = ["NrCell", "PagingConfig", "RadioBearer", "RlfTimers", "arfcn", "bearer_config", "cell_group", "choose",
            "enum_number", "measurement_config", "read_bearers", "read_cell_group", "read_measurements", "read_message",
-           "read_service_request", "rrc_message", "rsrp_dbm", "rsrp_index", "service_request", "short_mac_i",
-           "signalling_bearer"]
+           "rrc_message", "rsrp_dbm", "rsrp_index", "short_mac_i", "signalling_bearer"]
 
 
 # ------------------------------------------------------------ enumerated values
@@ -840,44 +838,3 @@ def short_mac_i(key_int: bytes, pci: int, c_rnti: int, identity: int, resume: bo
         "sourcePhysCellId": pci, "targetCellIdentity": _bits(identity, 36), "source-c-RNTI": c_rnti})
     mac = nia2(key_int, 0xFFFFFFFF, 31, 1, text)                       # COUNT, BEARER and DIRECTION are all ones
     return _bits(int.from_bytes(mac[-2:], "big"), 16)
-
-
-# --------------------------------------------------------------------- NAS message
-def service_request(tmsi: int, service: str = "data", ksi: int = 0, k_amf: bytes | None = None,
-                    count: int = 0) -> bytes:
-    """SERVICE REQUEST of the non-access stratum (TS 24.501 V19.9.0 Clause
-    8.2.16). ``tmsi``: the 48-bit 5G-S-TMSI; ``service``: ``"data"``,
-    ``"signalling"``, ``"mobile terminated services"`` ...; ``ksi``: key set
-    identifier. With the key ``k_amf`` the message is integrity protected
-    (Clause 9.1.1), and ``count`` is its number (NAS COUNT)."""
-    n = l3_tables()["nas"]
-    protocol = n["protocol"]["5GS mobility management messages"]
-    head = bytes([protocol, 0, n["message"]["Service request"], n["service"][service] << 4 | ksi])
-    identity = bytes([0xF0 | n["identity"]["5G-S-TMSI"]]) + tmsi.to_bytes(6, "big")
-    plain = head + len(identity).to_bytes(2, "big") + identity
-    if k_amf is None:
-        return plain
-    text = bytes([count & 255]) + plain
-    return bytes([protocol, n["header"]["Integrity protected"]]) + _nas_mac(k_amf, count, text) + text
-
-
-def _nas_mac(k_amf: bytes, count: int, text: bytes) -> bytes:
-    return nia2(algorithm_key(k_amf, "NAS-int"), count, 1, 0, text)    # bearer 1: 3GPP access, uplink
-
-
-def read_service_request(data: bytes, k_amf: bytes | None = None, last: int = -1) -> dict:
-    """``tmsi``, ``service``, ``ksi`` and ``count`` (None without protection)
-    of a SERVICE REQUEST. The key ``k_amf`` checks a protected message; its
-    COUNT is the first one after ``last`` that ends with the sequence number
-    in the message."""
-    n, count = l3_tables()["nas"], None
-    if data[0] == n["protocol"]["5GS mobility management messages"] and data[1] & 15:
-        mac, text = data[2:6], data[6:]
-        count = last + 1 + (text[0] - last - 1) % 256
-        if k_amf is not None and _nas_mac(k_amf, count, text) != mac:
-            raise ValueError("the integrity check of the NAS message failed")
-        data = text[1:]
-    if data[0] != n["protocol"]["5GS mobility management messages"] or data[2] != n["message"]["Service request"]:
-        raise ValueError("not a service request")
-    service = {v: k for k, v in n["service"].items()}
-    return dict(tmsi=int.from_bytes(data[7:13], "big"), service=service[data[3] >> 4], ksi=data[3] & 7, count=count)

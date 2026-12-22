@@ -477,10 +477,10 @@ class Link:
         if self.driver.meter is not None:
             self.driver.meter.count(self.driver.cell(cell.pci).index, self.u, name)
 
-    def send(self, side: str, name: str, message: bytes):
-        """Send a message on SRB1."""
+    def send(self, side: str, name: str, message: bytes, srb: int = 1):
+        """Send a message on SRB1 or, for the core network, on SRB2."""
         self.signals.append(Signal(self.u, side, "DCCH", name, message, self.now))
-        self.over.stacks[self.u].pdcp[side][1].submit(message, self.now)
+        self.over.stacks[self.u].pdcp[side][srb].submit(message, self.now)
         self.over._busy.add(self.u)
 
     def control(self, d: str, lcid: int, message: bytes, now: float):
@@ -495,6 +495,19 @@ class Link:
             self.network.receive(lcid, message)
         else:
             self.network.receive(0, message, cell=self._from[0].cell, rnti=self._from[1])
+
+    def routed(self):
+        """The core network sends the data to the cell that serves the phone
+        now."""
+        self.driver.routed(self.u)
+
+    def rediscover(self, servers):
+        """The phone has to look for its servers again: a list of (lowest,
+        highest) address, None for all."""
+        g = self.driver.gateway
+        if g is not None:
+            g.rediscover(self.u, [a for a, app in g.servers.items() if app.user == self.u and (
+                servers is None or any(low <= a <= high for low, high in servers))])
 
     def grant_after(self, seconds: float):
         """The network knows when the phone must have its answer ready and
@@ -1052,6 +1065,13 @@ class ConnectionDriver(StackDriver):
     def _got(self, u: int, d: str, packet: bytes, now: float):
         self.links[u].got(now)
         self._deliver(d, packet, now)
+
+    def where(self, u: int) -> int:
+        link = self.links[u]
+        return self.cell((link.best() if link.phone.state in ("idle", "inactive") else link.phone.cell).pci).index
+
+    def inform(self, u: int, addresses, delay: float = 0.0):
+        self.at(self.now + delay, lambda: self.links[u].network.inform(addresses))
 
     def finish(self, t_end: float):
         super().finish(t_end)

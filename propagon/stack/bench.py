@@ -57,7 +57,8 @@ class SlotRadio:
     called before the first slot (see :mod:`propagon.oran`).
 
     ``actions``: (time in s, function) pairs; every function is called at its
-    time with the radio, for example to switch a cell off. While it runs,
+    time with the radio, for example to switch a cell off or to
+    :meth:`relocate` a server. While it runs,
     ``shares`` (:class:`SliceShares`) has the resource shares of the slices,
     ``asleep`` says which cells are switched off, ``turns`` counts the slots
     per direction, and ``used`` and ``avail`` the resource block groups per
@@ -212,6 +213,12 @@ class SlotRadio:
         if self.meter is not None and bool(self.asleep[cell]) != bool(asleep):
             self.meter.switched(cell, not asleep)
         self.asleep[cell] = asleep
+
+    def relocate(self, app: str, site):
+        """Bring the server of an app to another site of its
+        :class:`propagon.stack.EdgeNetwork`, given by its name or number, for
+        example to one with less to do (TS 23.548 Clause 6.3.7)."""
+        self._driver.gateway.paths[app].relocate(site)
 
     def _loop(self, drv) -> dict:
         """All slots; returns the share of the groups used by direction."""

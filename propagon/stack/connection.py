@@ -23,10 +23,11 @@ from dataclasses import dataclass, field
 
 from .drx import DrxConfig
 from .mac import UeMacConfig
+from .nas import change_answer, change_command, read_service_request, read_session_message, service_request
 from .pdcp import Security
 from .rrc import (NrCell, RlfTimers, bearer_config, cell_group, choose, enum_number, measurement_config, read_bearers,
-                  read_cell_group, read_measurements, read_message, read_service_request, rrc_message, rsrp_index,
-                  service_request, short_mac_i, signalling_bearer)
+                  read_cell_group, read_measurements, read_message, rrc_message, rsrp_index, short_mac_i,
+                  signalling_bearer)
 from .security import KeyChain
 from .tables import l3_tables
 
@@ -156,8 +157,8 @@ class _End:
         self.link.entered(self.side, state)
 
     # -- messages ----------------------------------------------------------------
-    def _send(self, name: str, value: dict | None = None, transaction: int | None = None):
-        self.link.send(self.side, name, rrc_message(self.side + "-DCCH", name, value, transaction))
+    def _send(self, name: str, value: dict | None = None, transaction: int | None = None, srb: int = 1):
+        self.link.send(self.side, name, rrc_message(self.side + "-DCCH", name, value, transaction), srb)
 
     def receive(self, lcid: int, data: bytes, **where):
         """A message arrived on logical channel ``lcid``."""
@@ -226,12 +227,14 @@ class PhoneRrc(_End):
     side = "UL"
     index = 0                                                         # of its serving cell in reports (servCellId)
     handlers = {"rrcSetup": "_setup", "securityModeCommand": "_security_mode", "rrcReconfiguration": "_reconfigure",
-                "rrcRelease": "_release", "rrcResume": "_resume", "rrcReestablishment": "_reestablish"}
+                "rrcRelease": "_release", "rrcResume": "_resume", "rrcReestablishment": "_reestablish",
+                "dlInformationTransfer": "_information"}
 
     def __init__(self, link, config: ControlConfig, cell: NrCell, tmsi: int, k_amf: bytes, rng):
         super().__init__(link, config)
         self.cell, self.tmsi, self.k_amf, self.rng = cell, tmsi, k_amf, rng
         self.nas_count = -1                                           # number of the last NAS message
+        self.nas_heard = -1                                           # and of the last one from the network
         self.c_rnti: int | None = None
         self.rlf = RlfTimers()
         self.measurements: dict | None = None                         # what to measure and report
@@ -305,6 +308,16 @@ class PhoneRrc(_End):
             self._clear()
         self._enter(state)
         self.link.wake()
+
+    def _information(self, v, _):
+        """DLInformationTransfer (Clause 5.7.1): the core network tells which
+        servers to look for again."""
+        m = read_session_message(v["dedicatedNAS-Message"], self.k_amf, self.nas_heard)
+        self.nas_heard = m["count"]
+        self.nas_count += 1
+        self._send("ulInformationTransfer", {
+            "dedicatedNAS-Message": change_answer(m["session"], self.k_amf, self.nas_count)}, srb=2)
+        self.link.rediscover(m["servers"])
 
     # -- setup ------------------------------------------------------------------------
     def _setup(self, v, transaction):
@@ -675,7 +688,8 @@ class NetworkRrc(_End):
                 "securityModeComplete": "_security_complete", "securityModeFailure": "_security_failure",
                 "rrcReconfigurationComplete": "_reconfigured", "measurementReport": "_report",
                 "rrcResumeRequest": "_resume_request", "rrcResumeComplete": "_resumed",
-                "rrcReestablishmentRequest": "_reestablishment_request", "rrcReestablishmentComplete": "_reestablished"}
+                "rrcReestablishmentRequest": "_reestablishment_request", "rrcReestablishmentComplete": "_reestablished",
+                "ulInformationTransfer": "_information"}
 
     def __init__(self, link, config: ControlConfig, bearers, tmsi: int, k_amf: bytes):
         super().__init__(link, config)
@@ -694,6 +708,8 @@ class NetworkRrc(_End):
         self._told: dict | None = None                                # the measConfig that the phone has
         self._why: tuple | None = None                                # what the present setup is for, see _count
         self._leaving: tuple | None = None                            # cells of a handover until the path is switched
+        self._nas_sent = -1                                           # number of the last NAS message to the phone
+        self._news: list = []                                         # servers that the phone must look for again
 
     def _count(self, name: str, cell: NrCell | None = None):
         """One more event for the performance measurements, by default in
@@ -836,6 +852,7 @@ class NetworkRrc(_End):
         """The core network sends its data to the new cell and has given it
         a fresh key for the next move."""
         self.link.detour = False
+        self.link.routed()
         if self.keys is not None:
             self.keys.fresh = True
         if self._leaving is not None and self.procedure != "handover":
@@ -865,8 +882,30 @@ class NetworkRrc(_End):
         if self.state != "connected":
             self._enter("connected")
         self.link.open("DL")
+        if not self.link.detour:
+            self.link.routed()
+        if self._news:                                                # not confirmed yet
+            self._tell()
         if self.cfg.inactivity < math.inf and "inactivity" not in self.timers:
             self.start("inactivity", self.cfg.inactivity, self._quiet)
+
+    # -- a message of the core network ----------------------------------------------------
+    def inform(self, addresses):
+        """Tell the phone to look for the servers with these addresses again
+        (TS 23.548 Clause 6.2.3.3), now or when it is connected again."""
+        self._news += [a for a in addresses if a not in self._news]
+        if self.state == "connected" and self.procedure is None:
+            self.start("news", 0.0, self._tell)                       # one message for all that comes at this moment
+
+    def _tell(self):
+        self._nas_sent += 1
+        self._send("dlInformationTransfer", {
+            "dedicatedNAS-Message": change_command(self._news, k_amf=self.k_amf, count=self._nas_sent)}, 0, srb=2)
+
+    def _information(self, v, _):
+        """ULInformationTransfer (Clause 5.7.2): the phone has got it."""
+        m = read_session_message(v["dedicatedNAS-Message"], self.k_amf, self.nas_count)
+        self.nas_count, self._news = m["count"], []
 
     # -- the end of a connection ----------------------------------------------------------
     def _quiet(self):
