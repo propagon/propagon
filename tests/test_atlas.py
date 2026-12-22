@@ -237,3 +237,59 @@ def test_bundled_library_1_index():
         assert h["carriers_ghz"] == [3.5, 7.0, 15.0, 28.0, 60.0, 140.0]
     assert library.scenario_url("chicago-loop").endswith("/atlas-1/chicago-loop.pgs")
     assert len(atlas.search(city="Chicago", carrier=28e9)) == 2
+
+
+def test_changed_orientation_is_used(scen):
+    """with_params(orientation=...) kept the old orientation, so the channels did not change."""
+    s, _ = scen
+    P = dict(scenario=dict(carrier=28e9, tx_index=[0, 1]), ofdm=dict(subcarriers=4))
+    arr = dict(rows=2, cols=2, element="3gpp")
+    ds = atlas.generate(s, dict(P, tx_array=dict(arr, orientation=[0, 0, 0])))
+    want = atlas.generate(s, dict(P, tx_array=dict(arr, orientation=[90, 10, 0])))
+    turned = ds.with_params(tx_array=dict(orientation=[90, 10, 0]))
+    np.testing.assert_array_equal(turned.H, want.H)
+    assert not np.allclose(turned.H, ds.H)
+    with pytest.raises(ValueError, match="stored"):
+        ds.with_params(tx_array=dict(orientation="stored"))
+
+
+def test_time_series_select_and_merge(scen):
+    """select and merge took the instants of a time series for transmitters."""
+    s, _ = scen
+    ds = atlas.generate(s, dict(scenario=dict(carrier=3.5e9, rx_index={"stop": 10}), ofdm=dict(subcarriers=4)))
+    ts = ds.with_velocity(rx_velocity=(0, 20, 0)).time_series([0.0, 1e-3, 2e-3])
+    np.testing.assert_array_equal(ts.select(rx=[2, 5, 7], tx=[1]).H, ts.H[:, 1:2][:, :, [2, 5, 7]])
+    both = atlas.merge(ts.select(rx=np.arange(4)), ts.select(rx=np.arange(4, 10)))
+    np.testing.assert_array_equal(both.H, ts.H)
+    faster = ts.with_velocity(rx_velocity=(0, 40, 0))          # the channels follow the new velocity
+    np.testing.assert_allclose(faster.H[1], ts.H[2], atol=2e-3 * np.abs(ts.H).max())
+    with pytest.raises(ValueError, match="instants"):
+        atlas.merge(ts.select(rx=[0]), ts.time_series([0.0, 1.0, 2.0]).select(rx=[1]))
+    # other parameters or fewer paths: still a time series
+    for other in (ts.with_params(ofdm=dict(subcarriers=2)), ts.filter_paths(max_order=1)):
+        assert other.H.shape[:3] == ts.H.shape[:3]
+        np.testing.assert_allclose(other.select(rx=[3]).H, other.H[:, :, 3:4])
+    np.testing.assert_allclose(ts.with_params(tx_array=dict(orientation=np.array([30.0, 0, 0]))).H,
+                               ts.with_params(tx_array=dict(orientation=[30, 0, 0])).H)
+
+
+def test_parameter_file_and_array_kind(scen, tmp_path):
+    """TOML files were read as simulation setups and rejected; ``kind`` got the default rows and columns."""
+    s, _ = scen
+    f = tmp_path / "p.toml"
+    f.write_text('[scenario]\ncarrier = 28e9\n[ofdm]\nsubcarriers = 4\n[tx_array]\nkind = "3gpp-3d"\nM = 2\nN = 2\n')
+    ds = atlas.generate(s, f)
+    assert ds.H.shape[3:] == (4, 4) and np.abs(ds.H).max() > 0
+    np.testing.assert_array_equal(ds.H, atlas.generate(s, dict(scenario=dict(carrier=28e9), ofdm=dict(subcarriers=4),
+                                                              tx_array=dict(kind="3gpp-3d", M=2, N=2))).H)
+
+
+def test_merge_with_other_path_depths():
+    """merge failed when the datasets held different numbers of interactions per path."""
+    sc = pg.city_grid(2, 2, seed=1)
+    bs, ue = np.array([[-45.0, -45, 60]]), np.array([[-45.0, 0, 1.5], [0, -45, 1.5], [0.0, 0, 1.5], [45, 0, 1.5]])
+    ue = ue[sc.inside(ue) < 0]
+    deep, flat = (atlas.generate(atlas.trace_scenario("t", sc, {"bs": bs}, {"ue": ue}, 3.5e9, max_depth=d, scattering=False),
+                                 dict(ofdm=dict(subcarriers=4))) for d in (2, 1))
+    m = atlas.merge(deep, flat)
+    np.testing.assert_array_equal(m._recompute().H, np.concatenate([deep.H, flat.H], axis=1))
