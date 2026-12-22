@@ -53,6 +53,9 @@ for r = 1:nr
             if isempty(materials)
                 d.path_loss(k) = ray.PathLoss;
                 d.phase_shift(k) = ray.PhaseShift;
+            elseif ~ray.LineOfSight && ~all(strcmpi({ray.Interactions.Type}, 'Reflection'))
+                error('propagon:materials', ['MATLAB can compute the loss again only for reflected rays. ', ...
+                    'Leave out MATERIALS, or trace without diffraction.']);
             else
                 [d.path_loss(k), d.phase_shift(k)] = raypl(ray, 'ReflectionMaterials', materials, ...
                     'TransmitterPolarization', 'V', 'ReceiverPolarization', 'V');

@@ -94,7 +94,7 @@ end
 
 function r = trace_diffraction(folder, c)
 r = trace(folder, c, 'diffraction', {'Method', 'sbr', 'MaxNumReflections', 0, 'MaxNumDiffractions', 1, ...
-    'AngularSeparation', 'low', 'MaxRelativePathLoss', Inf}, true);
+    'AngularSeparation', 'low', 'MaxRelativePathLoss', Inf}, false);
 end
 
 function r = trace(folder, c, name, options, vertical)
@@ -107,11 +107,6 @@ rays = raytrace(tx, rx, pm, 'Map', map);
 r.seconds = toc(started);
 r.count = cellfun(@numel, rays);
 propagon_export_rays(fullfile(folder, ['rays_' name '_raw.mat']), rays, tx, rx);
-if strcmp(name, 'diffraction')
-    one = [rays{:}];
-    one = one(~[one.LineOfSight]);
-    disp(one(1)), disp(one(1).Interactions(1))
-end
 if vertical
     propagon_export_rays(fullfile(folder, ['rays_' name '.mat']), rays, tx, rx, [c.permittivity; c.conductivity]);
 end
@@ -145,7 +140,7 @@ rays = propagon_import_rays(fullfile(folder, 'from_propagon.mat'));
 fs = 100e6;
 n = (0:4095).';
 for k = 1:numel(c.tones)
-    ch = comm.RayTracingChannel(rays{1, 1}, tx(1), rx(1));
+    ch = comm.RayTracingChannel(rays{1, c.link}, tx(1), rx(c.link));
     ch.SampleRate = fs;
     ch.NormalizeImpulseResponses = false;
     ch.NormalizeChannelOutputs = false;
