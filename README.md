@@ -461,7 +461,9 @@ bundle with the residual frequency offset estimated from the DM-RS, the service 
 pass with the UE's Doppler and timing pre-compensation, HARQ over long round trips; and the
 wideband channel through a reconfigurable intelligent surface with its configuration in
 continuous or b-bit phases, cascaded-channel training and estimation, beam sweeps, and the
-surface reconfigured in the loop while the user moves.
+surface reconfigured in the loop while the user moves. Link 3.5 adds the other waveforms (FBMC,
+UFMC, filtered OFDM, GFDM, WOLA), NOMA, SCMA and rate-splitting multiple access, and carriers beyond
+NR's sizes and subcarrier spacings.
 
 ```python
 from propagon import cdl

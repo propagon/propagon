@@ -1840,6 +1840,140 @@ From `examples/link/19_e2e.py` and `tools/train_e2e.py` (`docs/link-e2e.json`):
 * Sionna has trainable points but no training routines; Propagon adds geometric and
   probabilistic shaping, channel-free training and learned back-propagation.
 
+## Every waveform and multiple access (Link 3.5)
+
+Five modules: `multicarrier` (filtered and windowed waveforms), `noma`, `scma`, `ratesplitting`
+and `widecarrier`. They complete the waveforms of Link 2.1 (DFT-s-OFDM, OTFS, AFDM, OCDM) and the
+multiple-access schemes studied for 5G and 6G.
+
+```python
+import numpy as np
+from propagon import link as L
+from propagon.link import multicarrier as M, noma, ratesplitting as R, waveforms as W
+
+# Waveforms: the same 24 subcarriers, shaped seven ways
+a = M.multicarrier("cp-ofdm", n_sc=24, n_sym=14, scs=15e3, nfft=128)     # also wola, ufmc, f-ofdm, gfdm
+b = M.multicarrier("fbmc-phydyas", 24, 14, 15e3, 128)                    # or fbmc-hermite
+print(M.leakage(a, 1), M.leakage(b, 1), M.guard_band(b, -45))            # dB, dB, Hz
+f, psd = M.spectrum(b)
+ch = W.tdl_channel("C", 300e-9, 4e9, 500 / 3.6)
+r = L.run_multicarrier([a, b], ch, snr_db=[10, 20], mcs=(4, 0.5), n_frames=20)
+other = M.multicarrier("cp-ofdm", 12, 14, 30e3, 64, first=7)             # another numerology next door
+print(10 * np.log10(M.neighbour_interference(a, other, offset=37).mean()))
+
+# NOMA
+near, far = noma.noma_rates(20, 0, far_power=0.8)
+d = L.run_downlink_noma(20, 3, 0.8, near=("16qam", 0.6), far=("qpsk", 0.4))
+u = L.run_uplink_noma(n_users=6, tbs=160, snr_db=[-6, -5, -4], spreading="chirp", sf=2)
+print(u.bler, noma.company_results(case=2, n_users=6)["median"])         # TR 38.812 companies
+
+# SCMA, rate splitting
+s = L.run_scma("huang-c", ebno_db=[6, 8, 10], channel="awgn")            # also "uplink", "downlink"
+H = np.exp(-1j * np.outer([0, np.pi / 9], np.arange(4)))                 # 2 users, 4 antennas
+p = L.optimize_precoders(H, power=100, scheme="rsma")                    # sdma, noma, oma; samples= for errors
+print(p.sum_rate, p.common_power, R.dpc_sum_rate(H, 100))
+link = R.run_precoded_downlink(H, p.precoders)                           # LDPC-coded, with cancellation
+
+# Beyond NR
+c = L.WideCarrier(bandwidth_mhz=400, scs_khz=30)                         # 1055 RB, 16384-point FFT
+r = L.run_coded(L.WideCarrier(300, 1920), 4, "qam64", [8])               # works wherever a Carrier does
+t = L.numerology_tradeoff([120e3 * 2 ** k for k in range(7)], bandwidth=2e9, max_doppler=3.9e3,
+                          delays=[0, 20e-9, 60e-9], powers=[1, .1, .01],
+                          phase_noise=L.PhaseNoise.from_3gpp("38.803-ex2", 140e9, "ue"))
+```
+
+### Models
+
+* **Waveforms.** Every waveform is a linear modulator `T` and a linear receiver `W`, so
+  `link_matrices` gives the exact gain, interference and noise of every symbol through any
+  Propagon channel, and `neighbour_interference` the exact interference from another signal of any
+  waveform, spacing and time offset. Transmit power per subcarrier is the same for all. UFMC
+  filters sub-bands of 12 subcarriers with a 40 dB Dolph-Chebyshev filter; filtered OFDM filters
+  the band with a half-symbol windowed sinc at both ends; FBMC uses offset QAM with the PHYDYAS or
+  the Hermite prototype; GFDM sends blocks of 7 sub-symbols with roll-off 0.3 and a matched,
+  zero-forcing or MMSE receiver. `run_multicarrier` codes them with the NR LDPC code.
+* **Downlink NOMA.** Rates, exact QPSK error rates and a coded link in which the near user decodes,
+  re-encodes and removes the far user's block (and removes nothing if decoding fails).
+* **Uplink NOMA.** The set-up of TR 38.812 Table A.1-1: blocks of 10 to 75 bytes, spread over 1 to
+  12 subcarriers (Welch-bound, chirp or MUSA-type sequences), separate TDL channels, a joint MMSE
+  receiver over sequence and antennas with hard interference cancellation. The TR's spreadsheet of
+  company curves ships as `data/ts38812_noma.json` (`tools/extract_38812_noma.py`).
+* **SCMA.** Two published 6-user, 4-resource codebooks, exact or max-log message passing, joint
+  maximum likelihood as the reference, union bounds, uncoded and coded links.
+* **Rate splitting.** `optimize_precoders` climbs the exact gradient of the weighted sum rate from
+  several starting points, for perfect channel knowledge or on average over channel errors. The
+  problem is not convex, so it returns a good local optimum; RSMA never returns less than the SDMA
+  or NOMA solution it starts from.
+* **Wide carriers.** `WideCarrier` lifts the 275-block, 4096-point and 15 to 960 kHz limits.
+  `numerology_tradeoff` gives phase noise, delay-spread and Doppler interference per spacing.
+
+### Findings
+
+From `examples/link/20_waveforms_multiaccess.py`, 24 subcarriers of 15 kHz unless noted:
+
+| Waveform | Efficiency | Leakage 1 subcarrier away | Guard for -45 dB | 30 kHz neighbour, 15 kHz guard |
+|---|---|---|---|---|
+| CP-OFDM | 0.934 | -20.6 dB | not reached | -18.4 dB |
+| WOLA | 0.934 | -21.3 dB | 616 kHz | -19.3 dB |
+| UFMC | 0.934 | -24.1 dB | 197 kHz | -20.4 dB |
+| Filtered OFDM | 0.934 | -27.4 dB | 71 kHz | -24.6 dB |
+| GFDM | 0.990 | -28.4 dB | not reached | -26.7 dB |
+| FBMC, Hermite | 1.000 | -47.3 dB | 32 kHz | -40.0 dB |
+| FBMC, PHYDYAS | 1.000 | -75.5 dB | 11 kHz | -67.7 dB |
+
+* Next to an unsynchronised neighbour 15 dB stronger with a 15 kHz guard, 64QAM rate 1/2 fails on
+  CP-OFDM, WOLA and UFMC at any SNR, and decodes on filtered OFDM, GFDM and FBMC (20 frames per
+  point). Synchronised and alone, the waveforms perform alike: there FBMC's gain is the prefix it
+  saves (7 %), and an isolated 14-symbol frame loses more than that to filter tails (burst
+  efficiency 0.80).
+* At 500 km/h (4 GHz, TDL-C 300 ns, 30 dB) the mean SINR is 20 to 23 dB for all but GFDM (9 dB):
+  its 7-symbol blocks are equalised with one coefficient per frequency bin while the channel
+  changes within the block.
+* Peak power is the same for all of them: with 24 subcarriers the signal is close to Gaussian.
+* Downlink NOMA, near user at 20 dB and far user at 0 dB: for a far rate of 0.5 bit/s/Hz the near
+  user gets 5.41 bit/s/Hz against 3.33 when the band is split.
+* SCMA at 150 % load: bit error rate 2.0e-3 at Eb/N0 = 8 dB and 6.9e-5 at 10 dB, against union
+  bounds of 2.5e-3 and 7.1e-5; message passing takes the same decisions as maximum likelihood on
+  99.9 % of the bits. These are for codebook C. On codebook B at 10 dB the loops of the factor graph
+  cost message passing a factor of two: 3.1e-4 against 1.3e-4 for maximum likelihood (bound 1.5e-4).
+* Rate splitting with four antennas at 20 dB: users 20 degrees of phase step apart get 11.69
+  bit/s/Hz against 9.87 with SDMA and 8.65 with NOMA (capacity 12.59); at 60 degrees the common
+  stream is switched off and RSMA equals SDMA. With two antennas, 30 dB and a channel error of
+  -12 dB: 12.65 against 11.14.
+* At 140 GHz over 2 GHz of bandwidth with the TR 38.803 oscillators and paths up to 60 ns, the best
+  spacing is 3840 kHz: below it phase noise dominates, above it the delay spread.
+
+### Uplink NOMA against the 3GPP companies
+
+`tools/compare_38812_noma.py` runs cases 1 to 5 of the TR (700 MHz, two receive antennas, six resource
+blocks, ideal channel estimation, 300 slots per point) with chirp sequences at spreading factors 1, 2
+and 4. SNR in dB at 10 % block errors, best spreading factor, against the companies' curves:
+
+| Case | Block | Users | Spreading | Propagon | Companies, lowest | Median | Highest |
+|---|---|---|---|---|---|---|---|
+| 1 | 10 bytes | 12 | 4 | -7.04 | -7.04 | -6.63 | -6.35 |
+| 1 | 10 bytes | 24 | 2 | -6.70 | -6.86 | -6.35 | -5.20 |
+| 2 | 20 bytes | 6 | 2 | -5.32 | -5.15 | -4.86 | -3.98 |
+| 2 | 20 bytes | 12 | 1 | -4.79 | -4.88 | -4.52 | -3.66 |
+| 3 | 40 bytes | 6 | 1 | -1.15 | -1.42 | -0.79 | 1.14 |
+| 3 | 40 bytes | 10 | 2 | 0.30 | -0.72 | 0.62 | 1.38 |
+| 4 | 60 bytes | 6 | 1 | 1.73 | 0.78 | 1.62 | 2.69 |
+| 4 | 60 bytes | 8 | 2 | 3.98 | 1.89 | 3.84 | 6.17 |
+| 5 | 75 bytes | 4 | 1 | 2.56 | 2.22 | 3.14 | 6.21 |
+| 5 | 75 bytes | 6 | 2 | 4.96 | 2.98 | 4.99 | 6.59 |
+
+In all ten cases Propagon needs no more SNR than the highest company, and in eight no more than the
+median; case 4 is, with both 6 and 8 users, 0.1 dB above it. Spreading factor 4 is competitive only for the
+smallest blocks, because it leaves fewer coded bits. At spreading factor 1 with 8 users of 60 bytes the
+receiver does not reach 10 % in the range tested (up to 7.8 dB): the antennas alone cannot separate that many.
+
+### Limits
+
+Single antenna and perfect channel knowledge for `run_multicarrier`, which also gives the
+receiver the exact interference level of each symbol; ideal channel estimation, known users and
+synchronous arrival for uplink NOMA (no activity detection); no trained SCMA codebooks; one-layer
+rate splitting for single-antenna users.
+
 ## Conventions
 - Grids are `(ports, subcarriers, symbols)`; subcarrier k sits at `(k - N_sc/2) * scs`.
 - FFTs are unitary: unit-energy resource elements and noise `n0` per time sample give
@@ -2007,5 +2141,22 @@ From `examples/link/19_e2e.py` and `tools/train_e2e.py` (`docs/link-e2e.json`):
 - E. Bjornson, O. Ozdogan, E. G. Larsson, "Intelligent reflecting surface versus
   decode-and-forward: how large surfaces are needed to beat relaying?", IEEE Wireless Commun.
   Lett. 9(2), 2020, pp. 244-248, arXiv:1906.03949 (N^2 growth of the surface's gain).
+- 3GPP TR 38.812 V16.0.0 (NOMA: receivers in clause 6, link-level cases in Table A.1-1, sequences in
+  the annexes, company curves in the enclosed spreadsheet).
+- M. Bellanger et al., "FBMC physical layer: a primer", PHYDYAS, 2010; R. Haas, J.-C. Belfiore,
+  "A time-frequency well-localized pulse for multiple carrier transmission", Wireless Personal
+  Commun. 5, 1997; V. Vakilian et al., "Universal-filtered multi-carrier technique for wireless
+  systems beyond LTE", IEEE Globecom Workshops 2013; J. Abdoli, M. Jia, J. Ma, "Filtered OFDM: a new
+  waveform for future wireless systems", IEEE SPAWC 2015; N. Michailow et al., "Generalized
+  frequency division multiplexing for 5th generation cellular networks", IEEE Trans. Commun. 62(9), 2014.
+- Y. Saito et al., "Non-orthogonal multiple access (NOMA) for cellular future radio access", IEEE
+  VTC Spring 2013; H. Nikopour, H. Baligh, "Sparse code multiple access", IEEE PIMRC 2013;
+  C.-H. Huang, B.-Y. Su, C.-P. Su, "Downlink SCMA codebook design with low error rate by maximizing
+  minimum Euclidean distance of superimposed codewords", IEEE Trans. Veh. Technol. 71(5), 2022,
+  arXiv:2101.03355 (codebooks and error rates).
+- Y. Mao, B. Clerckx, V. O. K. Li, "Rate-splitting multiple access for downlink communication systems:
+  bridging, generalizing, and outperforming SDMA and NOMA", EURASIP J. Wireless Commun. Netw.
+  2018:133, arXiv:1710.11018 (rate regions); H. Joudeh, B. Clerckx, IEEE Trans. Commun. 64(11), 2016
+  (channel errors); N. Jindal et al., IEEE Trans. Inf. Theory 51(4), 2005 (capacity).
 
 See [link-changelog.md](link-changelog.md) for what each Link release added.
