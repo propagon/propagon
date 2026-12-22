@@ -1,4 +1,5 @@
 """The studio: what the page of the 3D editor asks for, and the server between them."""
+import asyncio
 import base64
 import http.client
 import json
@@ -79,6 +80,23 @@ def test_map_is_given_up_when_the_site_changes(studio, monkeypatch):
         return real(self, *a, **kw)
     monkeypatch.setattr(LiveTwin, "predict", predict)
     assert ok(studio.call("map", dict(points=2000)))["old"]
+
+
+def test_calls_between_the_parts_of_a_map(studio):          # as in a browser, which has no threads for Python
+    done = []
+
+    async def ask(name, **args):
+        r = ok(json.loads(await studio.call_async(name, json.dumps(args))))
+        done.append(name)
+        return r
+
+    async def both():
+        return await asyncio.gather(ask("map", points=300), ask("state"), ask("look", point=[0, 0]))
+    m, s, r = asyncio.run(both())
+    assert done == ["state", "look", "map"] and s["edits"] == m["edits"] and r["levels"]
+    assert m == ok(studio.call("map", dict(points=300)))
+    assert "error" in json.loads(asyncio.run(studio.call_async("map", '{"nonsense": 1}')))
+    assert "error" in json.loads(asyncio.run(studio.call_async("nothing")))
 
 
 def test_open_save_and_document(studio, tmp_path):

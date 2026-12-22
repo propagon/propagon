@@ -18,6 +18,7 @@ inside the browser.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import math
@@ -101,8 +102,12 @@ class Studio:
         """Answer a call of the page: ``{"ok": value}`` or ``{"error": text}``."""
         if name not in _CALLS:
             return dict(error=f"there is no {name!r}")
+        return self._answer(lambda: getattr(self, name)(**(args or {})))
+
+    @staticmethod
+    def _answer(f) -> dict:
         try:
-            return dict(ok=_plain(getattr(self, name)(**(args or {}))))
+            return dict(ok=_plain(f()))
         except (ValueError, TypeError, OSError) as e:
             return dict(error=str(e) or type(e).__name__)
         except Exception as e:                              # a mistake of ours: the page says so, the terminal has the details
@@ -112,6 +117,22 @@ class Studio:
     def call_json(self, name: str, args: str = "{}") -> str:
         """:meth:`call` with JSON texts, for a page that runs Python inside the browser."""
         return json.dumps(self.call(name, json.loads(args)), allow_nan=False)
+
+    async def call_async(self, name: str, args: str = "{}") -> str:
+        """:meth:`call_json` where there are no threads: other calls get their
+        turn between the parts of a map."""
+        if name != "map":
+            return self.call_json(name, args)
+        steps, answer = None, {}
+
+        def go():
+            nonlocal steps
+            steps = steps or self._map(**json.loads(args))
+            return next(steps)
+        while "error" not in answer and answer.get("ok") is None:
+            await asyncio.sleep(0)
+            answer = self._answer(go)
+        return json.dumps(answer, allow_nan=False)
 
     class _Turn:
         """The twin for one call: the clock waits, and lets calls go first."""
@@ -354,29 +375,43 @@ class Studio:
         """The map in the street with at most ``points`` points, worked out part
         by part, so that the twin and its editor stay awake. ``old`` is true
         when somebody changed the site meanwhile: ask again."""
+        for m in self._map(points, live, cell, spacing):
+            pass
+        return m
+
+    def _map(self, points: int = 2500, live: bool = True, cell: str | None = None, spacing: float | None = None):
+        """The parts of :meth:`map`: ``None`` after each, and the map at the end."""
         with self._turn():
             edits, t = self.edits, self.twin
             if not t.site.things["cell"]:
-                return dict(empty=True, edits=edits)
+                yield dict(empty=True, edits=edits)
+                return
             d = float(spacing) if spacing else self._spacing(max(16, min(int(points), 40_000)))
             P, (ny, nx), x, y = t._grid(None, d)
-        parts, size, group = [], 400, f"map {d:g}"
+        parts, size, group = [], 400 if self.threaded else 100, f"map {d:g}"
         try:
             for a in range(0, len(P), size):
                 self._progress = a / len(P)
                 with self._turn():
-                    if self.edits != edits or self.twin is not t:
-                        return dict(old=True, edits=self.edits)
-                    parts.append(t.predict(P[a:a + size], live, group=f"{group} {a}"))
+                    if self.edits == edits and self.twin is t:
+                        parts.append(t.predict(P[a:a + size], live, group=f"{group} {a}"))
+                    else:
+                        parts = None
+                if parts is None:
+                    break
+                yield None
         finally:
             self._progress = None
+        if parts is None:
+            yield dict(old=True, edits=self.edits)
+            return
         names = parts[0].cells
         level, sd = np.concatenate([p.level for p in parts], 1), np.concatenate([p.sd for p in parts], 1)
         serving, indoor = np.concatenate([p.serving for p in parts]), np.concatenate([p.indoor for p in parts])
         whole = parts[0].__class__(names, P, level, sd, np.concatenate([p.los for p in parts], 1), serving,
                                    np.concatenate([p.sinr_db for p in parts]), np.concatenate([p.rate_bps for p in parts]),
                                    indoor, (ny, nx))
-        return dict(self._grid_values(whole, x[0], y[0], d, cell), edits=edits, time=t.now, summary=whole.summary())
+        yield dict(self._grid_values(whole, x[0], y[0], d, cell), edits=edits, time=t.now, summary=whole.summary())
 
     @staticmethod
     def _grid_values(p, x0, y0, spacing, cell=None) -> dict:
