@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.24.0 - CSI compression and prediction (AI part 2)
+- New `propagon.ai.csi` for the CSI use cases of TR 38.843 Sec. 6.2. `etype2`: the Rel-16
+  enhanced Type II codebook (TS 38.214 Sec. 5.2.2.2.5, rank 1, paramCombination 1-8, the
+  amplitude tables and 16-PSK, payload from the index ranges). `CSICompressor`: a two-sided
+  network that compresses the codebook's coefficients (the bits for its bases include their
+  order); bundled models for 80, 129 and 234 bits (2, 4 and 4 beams; 3, 5 and 7 delay bases)
+  beat the codebook by 0.055 and 0.016 SGCS at the first two and are 0.013 below it at the third.
+- CSI prediction: `prediction_windows`, nearest historical CSI, `fit_wiener` / `predict_wiener`
+  and `CSIPredictor` (beam-delay domain, one small network for all taps). 5 ms ahead at 30 km/h:
+  SGCS 0.757, 0.879 and 0.927.
+- `compare_38843` puts the results next to the company results of the TR 38.843 V19.0.0
+  workbooks (`data/ai_csi_38843.json`, `tools/extract_38843_csi.py`); bundled models in
+  `data/csi_models.json` (`tools/train_csi.py`, 15 min on 4 cores); example 46.
+- Benchmarks: the `csi-compression / network` reference method (`NetworkCodec`, the report as
+  real bits) on the leaderboard, trained at the benchmark's 64, 128 and 256 bits (made by the AI
+  benchmarks work).
+
 ## 2.23.0 - Learned calibration (AI part 2)
 - New `propagon.ai.calibration`: model parameters fitted to measurements with their uncertainty.
   `infer_materials` (permittivity, conductivity, thickness, roughness and scattering of a
