@@ -62,14 +62,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: pictures-android, path: /tmp/pictures }
-      - name: "Temporary: pictures in the log"
-        if: always()
-        continue-on-error: true
-        run: |
-          python3 -m pip install -q pillow
-          python3 -c 'import glob,io,base64,os; from PIL import Image
-          for f in sorted(glob.glob("/tmp/pictures/*.png")):
-              i=Image.open(f).convert("RGB"); i.thumbnail((420,1000)); b=io.BytesIO(); i.save(b,"JPEG",quality=60); print("PIC",os.path.basename(f),base64.b64encode(b.getvalue()).decode())'
       - name: Build the app
         run: |
           npm run build && npx cap sync android
@@ -100,14 +92,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: pictures-ios, path: /tmp/pictures }
-      - name: "Temporary: pictures in the log"
-        if: always()
-        continue-on-error: true
-        run: |
-          python3 -m pip install -q pillow
-          python3 -c 'import glob,io,base64,os; from PIL import Image
-          for f in sorted(glob.glob("/tmp/pictures/*.png")):
-              i=Image.open(f).convert("RGB"); i.thumbnail((420,1000)); b=io.BytesIO(); i.save(b,"JPEG",quality=60); print("PIC",os.path.basename(f),base64.b64encode(b.getvalue()).decode())'
       - name: Build the app for a real iPhone (unsigned)
         run: |
           npm run build && npx cap sync ios

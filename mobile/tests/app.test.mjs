@@ -95,9 +95,10 @@ async function phone(name, opt = {}) {
       const { download, SERVERS } = await import('./overpass.js'), real = window.fetch, out = {};
       const play = async list => { let i = 0; window.fetch = async () => { const a = list[i++]; if (!a) throw new TypeError('Failed to fetch'); return new Response(a[1], { status: a[0] }); }; try { const r = await download('q'); return [r.text, SERVERS.findIndex(u => new URL(u).host === r.server)]; } catch (e) { return e.message; } };
       out.busy = await play([[504, 'busy'], [200, '{"elements":[]}']]); out.page = await play([[200, '<html>rate limited</html>'], null, [200, '{"elements":[]}']]);
-      out.none = await play([null, null, null]); out.all = await play([[429, ''], null, [504, '']]); window.fetch = real; return out;
+      out.none = await play([null, null, null]); out.all = await play([[429, ''], null, [504, '']]); out.again = await play([[504, ''], null, [504, ''], [200, '{"elements":[]}']]); window.fetch = real; return out;
     });
     check(said.busy[1] === 1 && said.page[1] === 2, `${name}: a busy map server is replaced by the next`, JSON.stringify(said));
+    check(said.again[1] === 0, `${name}: a busy server is asked once more`);
     check(/did not answer/.test(said.none) && /busy/.test(said.all), `${name}: says why there is no map`);
   }
   await ctx.close();
