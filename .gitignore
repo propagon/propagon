@@ -7,3 +7,4 @@ dist/
 !tests/data/benchmarks/*.npz
 desktop/packaging/THIRD_PARTY_LICENSES.txt
 desktop/packaging/version.txt
+node_modules/

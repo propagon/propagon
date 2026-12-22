@@ -35,6 +35,8 @@ if __name__ == "__main__":                         # studies start processes of 
         assert same(ref["charts"][0], chart) and same(ref["kpis"], kpis), key
         print("same numbers:", key)
     assert "Users in line of sight" in report["city"] and "best -" in report["program"], report
+    assert "RayTracer" in report["suggested"] and "linspace" in report["suggested"], report["suggested"]
+    assert report["in_environment"].splitlines()[-1] == report["program"].splitlines()[-1], report["in_environment"]
     # who asked about the city library: the window, or the Windows installer
     if len(sys.argv) > 2:
         assert report["asked"] == {k: k == sys.argv[2] for k in ("installer", "window")}, report["asked"]

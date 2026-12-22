@@ -1,7 +1,7 @@
-"""The Code workspace: every example that ships with Propagon, and the user's own programs,
-run in the app's Python.
+"""The Code workspace: every example that ships with Propagon, the user's own programs, and
+the console, in the app's Python or in an environment.
 
-A program runs in a process of its own (this same app started with ``--script``) in a
+A program runs in a process of its own (this same app started with ``--runner``) in a
 folder of its own; what it prints goes to a log that the window reads, and figures of
 matplotlib become pictures.
 """
@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import ast
 import base64
+import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -24,9 +26,12 @@ HERE = Path(__file__).resolve().parent
 ROOT = Path(getattr(sys, "_MEIPASS", HERE.parents[1]))
 EXAMPLES = ROOT / "examples"
 DATA = ROOT / "tests" / "data"                      # small files that some examples read
+RESULTS = ROOT / "docs"
+EARLIER = ("system-mimo.json", "system-sensing.json", "system-energy.json")   # system/15 reads what 07, 09 and 11 wrote
+ME = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, str(HERE.parent / "launch.py")]
 GROUPS = {"": "Channels", "link": "Link level", "system": "System level"}
 SHOWN = 200_000                                    # characters of output in the window
-NO_TORCH = "\nThis program needs PyTorch, which the app does not include. Save it and run it with Python after: pip install \"propagon[torch]\"\n"
+RUNNER = HERE / "ide" / "runner.py"
 
 
 def examples() -> list[dict]:
@@ -59,26 +64,25 @@ def example(path) -> str:
     return f.read_text(encoding="utf-8")
 
 
-class Script:
-    """One run of a program."""
+class _Program:
+    """A process that talks to the window through a folder (see ``ide.runner``)."""
 
-    def __init__(self, folder, name, code, args=""):
-        compile(code, name, "exec")                # a syntax error is shown at once, with its line
-        self.folder = Path(folder)
-        parts = [re.sub(r"[^\w.-]", "_", p) for p in Path(name).parts[-3:] if p not in ("..", "/", "\\")] or ["program.py"]
-        self.file = self.folder.joinpath(*parts)   # an example keeps its place: it looks for its data around it
-        self.file.parent.mkdir(parents=True, exist_ok=True)
-        if DATA.is_dir():
-            shutil.copytree(DATA, self.folder / "tests" / "data")
-        (self.folder / "docs").mkdir()             # where the shipped examples write their results
-        self.file.write_text(code, encoding="utf-8")
-        self.log = self.folder / "output.txt"
-        me = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, str(HERE.parent / "launch.py")]
-        env = dict(os.environ, MPLBACKEND="Agg", MPLCONFIGDIR=str(system.cache_dir() / "matplotlib"), PYTHONUTF8="1", PYTHONUNBUFFERED="1")
+    def _open(self, what, args, python, cwd):
+        self.box.mkdir(parents=True)
+        self.log = self.box / "output.txt"
+        self._sent = 0
+        env = dict(os.environ, MPLBACKEND="Agg", PYTHONUTF8="1", PYTHONUNBUFFERED="1")
+        if python:
+            from .ide.envs import home
+            system.clean_env(env)
+            command, paths = [python, str(RUNNER)], [str(home())]
+        else:
+            env["MPLCONFIGDIR"] = str(system.cache_dir() / "matplotlib")
+            command, paths = [*ME, "--runner"], []
         kw = dict(creationflags=subprocess.CREATE_NO_WINDOW) if sys.platform == "win32" else dict(start_new_session=True)
         self._t0, self._t1, self._stopped = time.time(), None, False
         with open(self.log, "wb") as f:
-            self._proc = subprocess.Popen([*me, "--script", str(self.file), str(self.log), *args.split()], cwd=self.folder, env=env,
+            self._proc = subprocess.Popen([*command, what, *args[:1 if what == "run" else 0], str(self.box), json.dumps(paths), *args[1:]], cwd=cwd, env=env,
                                           stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, **kw)
 
     @property
@@ -87,6 +91,13 @@ class Script:
             return True
         self._t1 = self._t1 or time.time()
         return False
+
+    def send(self, **message):
+        f = self.box / "in" / f"{self._sent}.json"
+        f.parent.mkdir(exist_ok=True)
+        f.with_suffix(".new").write_text(json.dumps(message), encoding="utf-8")
+        os.replace(f.with_suffix(".new"), f)
+        self._sent += 1
 
     def stop(self):
         """End the program and the processes it started."""
@@ -98,63 +109,95 @@ class Script:
                 os.killpg(self._proc.pid, signal.SIGKILL)
             self._proc.wait(10)
 
-    def files(self) -> list[Path]:
-        return sorted(f for f in self.folder.rglob("*") if f.is_file() and f not in (self.file, self.log) and "__pycache__" not in f.parts
-                      and self.folder / "tests" not in f.parents)
+    def _told(self) -> dict:
+        for _ in range(5):
+            try:
+                return json.loads((self.box / "state.json").read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                return {}
+            except (OSError, ValueError):          # being replaced at this moment
+                time.sleep(0.02)
+        return {}
+
+    def _text(self) -> str:
+        with open(self.log, "rb") as f:
+            size = f.seek(0, 2)
+            f.seek(max(0, size - 4 * SHOWN))
+            text = f.read().decode("utf-8", "replace").replace("\r\n", "\n")
+        text = re.sub(r"[^\n]*\r(?!\n)", "", text)     # progress bars write over their line
+        return ("…\n" if len(text) > SHOWN or size > 4 * SHOWN else "") + text[-SHOWN:]
+
+
+class Script(_Program):
+    """One run of a program: a file of the user in its own folder, or a copy in ``folder``."""
+
+    def __init__(self, folder, name, code, args="", path=None, python=None):
+        self.folder, self.box = Path(folder) / "work", Path(folder) / "box"
+        if path:
+            self.file, cwd = Path(path), Path(path).parent
+        else:
+            parts = [re.sub(r"[^\w.-]", "_", p) for p in Path(name).parts[-3:] if p not in ("..", "/", "\\")] or ["program.py"]
+            self.file = self.folder.joinpath(*parts)   # an example keeps its place: it looks for its data around it
+            self.file.parent.mkdir(parents=True, exist_ok=True)
+            if DATA.is_dir():
+                shutil.copytree(DATA, self.folder / "tests" / "data")
+            (self.folder / "docs").mkdir()         # where the shipped examples write their results
+            for n in EARLIER:
+                if n in code and (RESULTS / n).exists():
+                    shutil.copy2(RESULTS / n, self.folder / "docs" / n)
+            self.file.write_text(code, encoding="utf-8")
+            cwd = self.folder
+        self._cwd = cwd
+        self._own = not path
+        self._open("run", [str(self.file), *shlex.split(args)], python, cwd)
+
+    def files(self) -> dict:
+        """What the program wrote: name in the window and place on disk."""
+        out = {f.name: f for f in sorted(self.box.glob("figure_*.png"), key=lambda f: (len(f.name), f.name))}
+        if self._own:
+            out |= {f.relative_to(self.folder).as_posix(): f for f in sorted(self.folder.rglob("*")) if f.is_file() and f != self.file and f.stat().st_mtime >= self._t0 - 1 and "__pycache__" not in f.parts and self.folder / "tests" not in f.parents}
+        else:                                      # pictures beside the user's file that are new
+            out |= {f.name: f for f in sorted(self._cwd.glob("*.png")) if f.stat().st_mtime >= self._t0 - 1}
+        return out
 
     def state(self) -> dict:
         run = self.running
-        text = self.log.read_text(encoding="utf-8", errors="replace")
-        cut = len(text) > SHOWN
-        files = [f.relative_to(self.folder).as_posix() for f in self.files()]
-        return dict(running=run, seconds=round((self._t1 or time.time()) - self._t0, 1), text=("…\n" if cut else "") + text[-SHOWN:], stopped=self._stopped,
+        files = list(self.files())
+        return dict(running=run, seconds=round((self._t1 or time.time()) - self._t0, 1), text=self._text(), stopped=self._stopped, asking=self._told().get("asking") if run else None,
                     failed=not run and not self._stopped and self._proc.returncode != 0, files=files, pictures=[f for f in files if f.endswith(".png")][:40])
 
     def picture(self, name) -> str:
-        f = (self.folder / name).resolve()
-        if self.folder.resolve() not in f.parents or f.suffix != ".png":
-            raise ValueError("unknown picture")
-        return "data:image/png;base64," + base64.b64encode(f.read_bytes()).decode()
+        return _picture(self.files().get(name))
 
 
-def execute(argv) -> int:
-    """In the new process: run ``argv[0]`` as a program; ``argv[1]`` is the log."""
-    import runpy
-    import traceback
-    import warnings
-    file, log, *args = argv
-    if sys.stdout is None:                         # a Windows app without a console
-        sys.stdout = sys.stderr = open(log, "a", encoding="utf-8", buffering=1)
-    else:
-        for s in (sys.stdout, sys.stderr):
-            s.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
-    system.prepare(log=False)
-    if sys.platform == "win32":                    # lets processes of the program find its functions in the packaged app too
-        from multiprocessing import spawn
-        spawn.WINEXE = False
-    warnings.filterwarnings("ignore", message="FigureCanvasAgg is non-interactive")      # its figure appears in the window
-    sys.argv = [file, *args]
-    sys.path.insert(0, str(Path(file).parent))
-    code = 0
-    try:
-        runpy.run_path(file, run_name="__main__")
-    except SystemExit as e:
-        code = e.code if isinstance(e.code, int) else int(bool(e.code))
-        if isinstance(e.code, str):
-            print(e.code)
-    except BaseException as e:
-        traceback.print_exc()
-        code = 1
-        if isinstance(e, ModuleNotFoundError) and e.name == "torch":
-            print(NO_TORCH)
-        elif isinstance(e, ImportError):
-            print("\nThis program needs a package that the app does not include. Save it and run it with Python.")
-    if "matplotlib.pyplot" in sys.modules:         # figures that the program showed but did not save
-        plt = sys.modules["matplotlib.pyplot"]
-        for i in plt.get_fignums():
-            plt.figure(i).savefig(f"figure_{i}.png", dpi=150)
-    sys.stdout.flush()
-    return code
+class Console(_Program):
+    """Python that waits for the next lines and keeps the variables."""
+
+    def __init__(self, folder, python=None, cwd=None):
+        self.box = Path(folder) / "box"
+        self._open("console", [], python, cwd or folder)
+        self._asked = 0
+
+    def code(self, code, line=1, name="<console>"):
+        self._asked += 1
+        self.send(code=code, line=line, name=name)
+
+    def interrupt(self):
+        self.send(interrupt=True)
+
+    def state(self) -> dict:
+        run, told = self.running, self._told()
+        return dict(running=run, text=self._text(), busy=run and self._asked > told.get("done", 0), asking=told.get("asking") if run else None, variables=told.get("variables", []),
+                    pictures=[f"figure_{i}.png" for i in range(max(1, told.get("figures", 0) - 19), told.get("figures", 0) + 1)])
+
+    def picture(self, name) -> str:
+        return _picture(self.box / name if re.fullmatch(r"figure_\d+\.png", name) else None)
+
+
+def _picture(f) -> str:
+    if f is None or not f.is_file():
+        raise ValueError("unknown picture")
+    return "data:image/png;base64," + base64.b64encode(f.read_bytes()).decode()
 
 
 def as_python(argv) -> int:
