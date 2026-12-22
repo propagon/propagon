@@ -164,16 +164,18 @@ def check(out):
                     raypl_max_db=float(np.abs(20 * np.log10(np.abs(a / b))).max()), raypl_field_error=rel(a, b))
 
     def ray_channel(r):
-        p = sc.paths("tx", "rx", FC, 0)
-        v = p.valid[LINK] & (np.abs(p.a[LINK, :, 0, 0]) > 0)
-        a, tau = p.a[LINK, v, 0, 0], p.delay[LINK, v]
-        h = np.mean(r["y"] / r["x"], 0)
-        d = dict(steady=float(np.abs(r["y"] / r["x"] - h).max() / np.abs(h).max()), response_db=20 * np.log10(np.abs(h)))
-        for name, g in (("carrier_minus", a * np.exp(-2j * np.pi * FC * tau)), ("carrier_plus", (a * np.exp(-2j * np.pi * FC * tau)).conj())):
-            ref = np.exp(-2j * np.pi * TONES[:, None] * tau) @ g
-            slope = np.abs(ref)                              # the filter delay changes only the phase
-            d[name + "_max_db"] = float(np.abs(20 * np.log10(np.abs(h) / slope)).max())
-        d["info"] = str(r["info"][0]) if "info" in r else ""
+        loss, phase, tau = (np.ravel(r[k]) for k in ("loss", "phase", "delay"))
+        amp = 10 ** (-loss / 20)
+        d = {}
+        for kind in ("isotropic", "vertical"):
+            q = fields(r[kind])
+            one, link = np.ravel(q["ray"]), np.ravel(q["link"])
+            d[kind] = dict(ray_gain_db=np.round(20 * np.log10(np.abs(one) / amp), 4),
+                           ray_phase_plus=np.round(np.angle(one * np.exp(-1j * phase)), 4),
+                           ray_phase_minus=np.round(np.angle(one * np.exp(1j * phase)), 4))
+            for name, g in (("plus", amp * np.exp(1j * phase)), ("minus", amp * np.exp(-1j * phase))):
+                ref = np.exp(-2j * np.pi * TONES[:, None] * tau) @ g          # the filter delay changes only the phase
+                d[kind][f"response_{name}_max_db"] = float(np.abs(20 * np.log10(np.abs(link) / np.abs(ref))).max())
         return d
 
     for name, f in (("names", lambda r: dict(refused="".join(np.ravel(r["refused"])).split())), ("waveform", waveform), ("scenario", scenario), ("profiles", profiles), ("custom_profile", custom),

@@ -136,20 +136,38 @@ propagon_export_rays(fullfile(folder, 'back.mat'), rays, c.tx, c.rx);
 end
 
 function r = ray_channel(folder, c)
-% tones through comm.RayTracingChannel: its frequency response for one link
+% tones through comm.RayTracingChannel: frequency response of one link, and each ray alone
 rays = propagon_import_rays(fullfile(folder, 'from_propagon.mat'));
+rays = rays{1, c.link};
 [tx, rx] = sites(c);
-fs = 100e6;
-n = (0:4095).';
-for k = 1:numel(c.tones)
-    ch = comm.RayTracingChannel(rays{1, c.link}, tx(1), rx(c.link));
-    ch.SampleRate = fs;
-    ch.NormalizeImpulseResponses = false;
-    ch.NormalizeChannelOutputs = false;
-    if k == 1, r.info = evalc('disp(info(ch))'); end
-    x = exp(2j * pi * c.tones(k) / fs * n);
-    y = ch(x);
-    r.y(:, k) = y(2001:2100, 1);
-    r.x(:, k) = x(2001:2100);
+az = -180:5:180;  el = -90:5:90;                         % vertically polarized, the same in all directions
+flat = zeros(numel(el), numel(az));
+vertical = phased.CustomAntennaElement('FrequencyVector', [0 1e11], 'AzimuthAngles', az, 'ElevationAngles', el, ...
+    'SpecifyPolarizationPattern', true, 'VerticalMagnitudePattern', flat, 'VerticalPhasePattern', flat, ...
+    'HorizontalMagnitudePattern', flat - 400, 'HorizontalPhasePattern', flat);
+r.loss = [rays.PathLoss];
+r.phase = [rays.PhaseShift];
+r.delay = [rays.PropagationDelay];
+for kind = {'isotropic', 'vertical'}
+    if strcmp(kind{1}, 'vertical'), tx(1).Antenna = vertical; rx(c.link).Antenna = vertical; end
+    q = struct();
+    for k = 1:numel(c.tones)
+        q.link(k) = tone(rays, tx(1), rx(c.link), c.tones(k));
+    end
+    for k = 1:numel(rays)
+        q.ray(k) = tone(rays(k), tx(1), rx(c.link), 0);
+    end
+    r.(kind{1}) = q;
 end
+end
+
+function g = tone(rays, tx, rx, f)
+fs = 100e6;
+ch = comm.RayTracingChannel(rays, tx, rx);
+ch.SampleRate = fs;
+ch.NormalizeImpulseResponses = false;
+ch.NormalizeChannelOutputs = false;
+x = exp(2j * pi * f / fs * (0:4095).');
+y = ch(x);
+g = mean(y(2001:2100, 1) ./ x(2001:2100));
 end

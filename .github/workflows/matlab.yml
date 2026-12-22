@@ -25,7 +25,7 @@ jobs:
       - run: python tools/matlab_check.py prepare out
       - uses: matlab-actions/setup-matlab@v3
         with:
-          products: 5G_Toolbox Communications_Toolbox DSP_System_Toolbox Signal_Processing_Toolbox
+          products: 5G_Toolbox Communications_Toolbox DSP_System_Toolbox Signal_Processing_Toolbox Phased_Array_System_Toolbox
           cache: true
       - uses: matlab-actions/run-command@v3
         with:
