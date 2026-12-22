@@ -1,0 +1,109 @@
+// Drives the built app (www/) in a phone-sized browser and compares its numbers with
+// normal Python. Usage: npm run build && node tests/app.test.mjs [folder for screenshots]
+import { execFileSync } from 'node:child_process';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch { pw = await import('playwright'); }
+import { far } from './far.js';
+const { chromium, devices } = pw.default || pw;
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), www = path.join(root, 'www'), shots = process.argv[2];
+const ref = JSON.parse(execFileSync('python3', [path.join(root, 'tests/test_mobile_api.py'), '--reference'], { maxBuffer: 1 << 28 }));
+const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.png': 'image/png' };
+const server = http.createServer((q, s) => {
+  const f = path.join(www, decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/\/$/, '/index.html'));
+  if (!f.startsWith(www) || !fs.existsSync(f)) { s.writeHead(404); return s.end(); }
+  s.writeHead(200, { 'content-type': TYPE[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(s);
+}).listen(0);
+await new Promise(r => server.once('listening', r));
+const url = `http://localhost:${server.address().port}/`;
+
+let bad = 0;
+const check = (ok, name, more = '') => { console.log(ok ? 'ok  ' : 'FAIL', name, more); if (!ok) bad++; };
+const browser = await chromium.launch();
+
+async function phone(name, opt = {}) {
+  const { defaultBrowserType, ...dev } = devices[name];
+  const ctx = await browser.newContext({ ...dev, acceptDownloads: true, permissions: ['geolocation'], geolocation: { latitude: ref.overpass.lat, longitude: ref.overpass.lon } });
+  const page = await ctx.newPage(); page.setDefaultTimeout(20000); const errors = [], outside = [];
+  page.on('pageerror', e => errors.push(e.message)); page.on('console', m => m.type() === 'error' && errors.push(m.text()));
+  await ctx.route(u => !u.href.startsWith(url) && u.protocol.startsWith('http'), r => {
+    outside.push(r.request().url());
+    return r.fulfill({ body: ref.overpass.text, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' } });
+  });
+  const shot = n => shots && page.screenshot({ path: path.join(shots, `${name.replace(/\W+/g, '-').toLowerCase()}-${n}.png`) });
+  const idle = () => page.waitForFunction(() => document.querySelector('#run').textContent === 'Run' && !document.querySelector('#run').disabled, null, { timeout: 120000 });
+  const wide = async n => check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.view.on.scroll, #sheet:not([hidden]) .card, #out:not([hidden])')].every(e => e.scrollWidth <= e.clientWidth + 1)), `${name}: ${n} fits the width`);
+
+  const t0 = Date.now(); await page.goto(url); await idle();
+  console.log(`-- ${name}: ready after ${((Date.now() - t0) / 1000).toFixed(1)} s`); await shot('start');
+  await page.click('#run'); await page.waitForSelector('#out .kpis'); await idle();
+  check(/2[0-9]|[0-9]/.test(await page.textContent('#out .kpis')), `${name}: ray tracing gives a result`); await shot('paths'); await wide('the result');
+  const links = await page.locator('#out .chip').count(); check(links === 3, `${name}: three receivers`);
+  await page.locator('#out .chip').nth(2).click(); check(await page.locator('#out .chip').nth(2).getAttribute('aria-pressed') === 'true', `${name}: pick a receiver`);
+  // a tap on a building is refused, a tap on a street adds a receiver
+  const tap = async (x, y) => { const [px, py] = await page.evaluate(([a, b]) => { const c = document.querySelector('#map'), m = c.cityMap, r = c.getBoundingClientRect(); return [r.x + m.X(a), r.y + m.Y(b)]; }, [x, y]); await page.touchscreen.tap(px, py); };
+  await page.click('#grab'); await tap(0, 80); check(await page.locator('#toast').isVisible() && await page.locator('#out').isHidden(), `${name}: a building is not a place for a receiver`);
+  await tap(100, 40);
+  check(await page.locator('#out').isHidden(), `${name}: a new receiver clears the old result`);
+  await page.click('#run'); await page.waitForSelector('#out .kpis'); await idle();
+  check(await page.locator('#out .chip').count() === 4, `${name}: a tap adds a receiver`);
+  await page.click('[data-mode=coverage]'); await page.click('#run'); await page.waitForSelector('#out .bar'); await idle(); await shot('coverage');
+  await tap(-40, 20);
+  check(/dBm here|building|No signal/.test(await page.textContent('#hint')), `${name}: reading the coverage`, await page.textContent('#hint'));
+  await page.click('#set'); await shot('settings'); await wide('settings'); await page.click('#sheet-x');
+
+  if (!opt.small) {
+    await page.click('#place'); await shot('places'); await wide('places'); await page.click('text=Use my location');
+    await page.waitForFunction(() => document.querySelector('#place-n').textContent === 'Around me', null, { timeout: 60000 });
+    await page.click('[data-mode=paths]'); await page.click('#run'); await page.waitForSelector('#out .kpis'); await idle(); await shot('around-me');
+    check(outside.length === 1 && outside[0].startsWith('https://overpass-api.de/'), `${name}: only the map download leaves the phone`, outside.join(' '));
+    const [dl] = await Promise.all([page.waitForEvent('download').catch(() => null), page.evaluate(() => { navigator.canShare = () => false; }).then(() => page.click('text=Share results'))]);
+    const zip = path.join(root, '.cache', `shared-${name}.zip`); await dl.saveAs(zip);
+    await page.click('nav [data-v=runs]'); await page.waitForSelector('.run'); check(await page.locator('.run').count() === 4, `${name}: four saved runs`); await shot('runs'); await wide('runs');
+    await page.setInputFiles('#file', zip); await page.waitForFunction(() => document.querySelector('#v-map').classList.contains('on') && document.querySelector('#place-n').textContent === 'Opened map');
+    await idle(); check(true, `${name}: a shared file opens again`);
+    await page.click('nav [data-v=runs]'); await page.locator('.run .item').last().click(); await page.waitForSelector('#out .kpis'); check(await page.textContent('#place-n') === 'City grid', `${name}: a saved run opens`);
+  }
+  await page.click('nav [data-v=lab]'); await shot('lab'); await wide('the lab');
+  for (let i = 0; i < 8; i++) {
+    const it = page.locator('#lab .item').nth(i), title = await it.locator('b').textContent(); await it.click();
+    await page.waitForSelector('#lab .chart, #lab .err', { timeout: 120000 }); check(!(await page.locator('#lab .err').count()), `${name}: lab "${title}"`); await wide(title); await shot('lab-' + (i + 1));
+    await page.click('#lab .back');
+  }
+  await page.click('nav [data-v=about]'); await shot('about'); await wide('about');
+  // stopping a run
+  await page.click('nav [data-v=map]'); await page.click('[data-mode=coverage]').catch(() => {}); await page.click('#set'); await page.click('.chip:text-is("60") >> nth=1'); await page.click('#sheet-x');
+  await page.click('#run'); await page.waitForTimeout(300); await page.click('#run'); await idle(); check(await page.locator('#out').isHidden(), `${name}: a run can be stopped`);
+  check(!errors.length, `${name}: no errors`, errors.slice(0, 4).join(' | '));
+
+  if (name === 'iPhone 15') {                     // the numbers in the app against normal Python
+    const got = await page.evaluate(async ({ runs, labs }) => {
+      const e = await import('./engine.js'), out = { runs: {}, labs: {} };
+      for (const [k, v] of Object.entries(runs)) { const r = await e.call('run', { setup: v.setup }); delete r.zip; delete r.ms; delete r.toml; out.runs[k] = r; }
+      for (const k of Object.keys(labs)) out.labs[k] = await e.call(k, {});
+      return out;
+    }, ref);
+    for (const [k, v] of Object.entries(ref.runs)) { const [d, at] = far(v.result, got.runs[k]); check(d <= 0.11, `same numbers as Python: ${k}`, `largest difference ${d.toFixed(3)} ${d ? at : ''}`); }
+    for (const [k, v] of Object.entries(ref.labs)) { const [d, at] = far(v, got.labs[k]); check(d <= 0.11, `same numbers as Python: ${k}`, `largest difference ${d.toFixed(3)} ${d ? at : ''}`); }
+  }
+  if (opt.small) {                                // map servers that are busy, broken or away
+    const said = await page.evaluate(async () => {
+      const { download, SERVERS } = await import('./overpass.js'), real = window.fetch, out = {};
+      const play = async list => { let i = 0; window.fetch = async () => { const a = list[i++]; if (!a) throw new TypeError('Failed to fetch'); return new Response(a[1], { status: a[0] }); }; try { const r = await download('q'); return [r.text, SERVERS.findIndex(u => new URL(u).host === r.server)]; } catch (e) { return e.message; } };
+      out.busy = await play([[504, 'busy'], [200, '{"elements":[]}']]); out.page = await play([[200, '<html>rate limited</html>'], null, [200, '{"elements":[]}']]);
+      out.none = await play([null, null, null]); out.all = await play([[429, ''], null, [504, '']]); out.again = await play([[504, ''], null, [504, ''], [200, '{"elements":[]}']]); window.fetch = real; return out;
+    });
+    check(said.busy[1] === 1 && said.page[1] === 2, `${name}: a busy map server is replaced by the next`, JSON.stringify(said));
+    check(said.again[1] === 0, `${name}: a busy server is asked once more`);
+    check(/did not answer/.test(said.none) && /busy/.test(said.all), `${name}: says why there is no map`);
+  }
+  await ctx.close();
+}
+const runs = [['iPhone 15'], ['Galaxy S9+'], ['iPhone SE', { small: true }]].map(a => phone(...a).catch(e => check(false, `${a[0]}: ${e.message}`)));
+await Promise.all(runs);
+await browser.close(); server.close();
+console.log(bad ? `${bad} checks failed` : 'all checks passed'); process.exit(bad ? 1 : 0);
