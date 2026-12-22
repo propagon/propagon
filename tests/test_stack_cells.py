@@ -88,7 +88,9 @@ def test_handover_to_another_carrier():
     phone = r.driver.links[0].phone.measurements
     assert phone["ids"][1] == (1, 1) and phone["ids"][3] == (2, 2)                    # now LOW is the serving carrier
     assert np.isfinite(r.packets()["done"]).all()
-    assert r.driver.links[0].network.handovers[0][1:3] == (1, 2)
+    network = r.driver.links[0].network
+    assert network.handovers[0][1:3] == (1, 2) and 0 < network.handovers[0][3] - m.arrived < 0.05
+    assert network.link.stack.pdcp["DL"][1].stats["integrity_failures"] == 0
 
 
 def test_offsets_move_the_border():

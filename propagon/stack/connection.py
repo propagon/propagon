@@ -426,7 +426,7 @@ class PhoneRrc(_End):
     def _change_cell(self, v, ext, group, sync, transaction, measurements):
         """Reconfiguration with sync (Clause 5.3.5.5.2). ``measurements``:
         what the phone measured until now."""
-        target = NrCell.read_common(sync["spCellConfigCommon"], self.cell.fc)
+        target = NrCell.read_common(sync["spCellConfigCommon"])
         self.procedure = "handover"
         self.stop("T310")
         self.start("T304", enum_number(sync["t304"]), lambda: self.fail("handoverFailure"))

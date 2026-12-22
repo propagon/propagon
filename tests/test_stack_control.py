@@ -15,8 +15,9 @@ from propagon.stack.rach_load import RachLoad, beta_arrivals, compare_tr37868
 from propagon.stack.random_access import (PrachConfig, PrachOccasions, RaConfig, RandomAccess, Rar, RarGrant,
                                           decode_rar, encode_rar, msg3_offsets, prach_for, ra_rnti)
 from propagon.stack.rrc import (NrCell, PagingConfig, RadioBearer, RlfTimers, arfcn, bearer_config, cell_group, choose,
-                                enum_number, measurement_config, read_bearers, read_cell_group, read_message,
-                                read_service_request, rrc_message, service_request, short_mac_i, signalling_bearer)
+                                enum_number, measurement_config, raster_frequency, read_bearers, read_cell_group,
+                                read_message, read_service_request, rrc_message, service_request, short_mac_i,
+                                signalling_bearer)
 from propagon.stack.security import KeyChain, next_hop, nia2
 
 
@@ -57,9 +58,9 @@ def test_cell_from_its_broadcast(cell):
     assert NrCell.read(cell.sib1(), cell.pci, cell.fc) == cell
     mib = rrc_decode("BCCH-BCH-Message", cell.mib(sfn=1000))["message"]["mib"]
     assert int(mib["systemFrameNumber"], 2) == 1000 >> 4
-    other = NrCell.read_common(cell.common(), cell.fc)
-    assert (other.pci, other.access, other.pattern, other.special, other.prbs) == (
-        cell.pci, cell.access, cell.pattern, cell.special, cell.prbs)
+    other = NrCell.read_common(cell.common())
+    assert (other.pci, other.access, other.pattern, other.special, other.prbs, other.arfcn_dl) == (
+        cell.pci, cell.access, cell.pattern, cell.special, cell.prbs, cell.arfcn_dl)
 
 
 def test_frequency_raster():
@@ -68,6 +69,7 @@ def test_frequency_raster():
     assert arfcn(3.0e9) == 600000
     assert arfcn(3.5e9) == 633333
     assert arfcn(24.25008e9) == 2016667
+    assert [raster_frequency(n) for n in (400000, 633333, 2016667)] == pytest.approx([2.0e9, 3.499995e9, 24.25008e9])
 
 
 def test_paging_occasions_follow_the_formula():

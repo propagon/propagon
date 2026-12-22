@@ -85,6 +85,15 @@ def arfcn(frequency: float) -> int:
     raise ValueError("the NR raster ends at 100 GHz")
 
 
+def raster_frequency(number: int) -> float:
+    """Frequency (Hz) of an NR-ARFCN."""
+    rows = [r for r in l3_tables()["raster"] if r[4] <= number]
+    if not rows:
+        raise ValueError(f"{number} is not an NR-ARFCN")
+    _, _, step, offset, first = max(rows, key=lambda r: r[4])
+    return 1e6 * offset + 1e3 * step * (number - first)
+
+
 @dataclass(frozen=True)
 class PagingConfig:
     """When a cell pages (PCCH-Config, TS 38.304 V19.3.0 Clause 7.1):
@@ -112,8 +121,9 @@ class NrCell:
     """A cell and what its broadcast says about it.
 
     ``pci``: physical cell identity (0 to 1007); ``identity``: 36-bit cell
-    identity; ``fc``: carrier frequency (Hz); ``prbs`` / ``scs_khz``: width of
-    the carrier; ``pattern`` / ``special``: ``"FDD"`` or a TDD pattern, as in
+    identity, which begins with the 32 bits of its base station; ``fc``:
+    carrier frequency (Hz); ``prbs`` / ``scs_khz``: width of the carrier;
+    ``pattern`` / ``special``: ``"FDD"`` or a TDD pattern, as in
     :class:`propagon.stack.ProtocolBench`; ``band``: operating band (None: the
     first one of TS 38.104 that holds ``fc``); ``plmn``: country and network
     code; ``area``: tracking area code; ``beams``: SS/PBCH blocks;
@@ -156,6 +166,11 @@ class NrCell:
             fdd = self.pattern.upper() == "FDD"
             ul = None if fdd else tdd_masks(self.pattern, self.special)[1]
             self.access = RaConfig(prach_for(ul, self.scs_khz, fr2=self.fc > 24e9), preambles=56)
+
+    @property
+    def station(self) -> int:
+        """Identity of the base station (gNB) to which the cell belongs."""
+        return self.identity >> 4
 
     @property
     def ssb_scs(self) -> str:
@@ -393,12 +408,13 @@ class NrCell:
         return cell
 
     @classmethod
-    def read_common(cls, v: dict, fc: float) -> "NrCell":
+    def read_common(cls, v: dict) -> "NrCell":
         """The target cell of a handover command (ServingCellConfigCommon);
         what only SIB1 tells stays at the defaults."""
         info = v["downlinkConfigCommon"]["frequencyInfoDL"]
         cell = cls._from_parts(v.get("tdd-UL-DL-ConfigurationCommon"), info["scs-SpecificCarrierList"][0],
-                               v["uplinkConfigCommon"]["initialUplinkBWP"], info["frequencyBandList"][0], fc)
+                               v["uplinkConfigCommon"]["initialUplinkBWP"], info["frequencyBandList"][0],
+                               raster_frequency(info["absoluteFrequencySSB"]))
         cell.pci, cell.ssb_power_dbm = v["physCellId"], v["ss-PBCH-BlockPower"]
         cell.beams = next(iter(v["ssb-PositionsInBurst"].values())).count("1")
         cell.ssb_period = enum_number(v["ssb-periodicityServingCell"])
