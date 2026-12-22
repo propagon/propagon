@@ -7,7 +7,32 @@ five modules (modulation and OFDM, coding, reference signals, receivers, validat
 Link 2.0 (MIMO and adaptation; its modules shipped as Link 1.1 to 1.4, and Link 2.0.0 completes
 it) and Link 3.0 (the 6G physical layer; its modules shipped as Link 2.1 to 2.3, and Link 3.0.0
 completes it). Link 3.1 to 3.4 bring Propagon Link to parity with Sionna PHY: the PyTorch
-engine, more codes, iterative receivers, end-to-end learning and other channels.
+engine, more codes, iterative receivers, end-to-end learning and other channels. Link 3.5 adds
+every other waveform and multiple-access scheme.
+
+## Link 3.5.0 - Every waveform and multiple access
+- `multicarrier`: CP-OFDM, WOLA, UFMC, filtered OFDM, FBMC with offset QAM (PHYDYAS and Hermite
+  prototypes) and GFDM (matched, zero-forcing or MMSE receiver) as exact linear modulators:
+  `spectrum`, `leakage`, `guard_band`, `multicarrier_papr`, `link_matrices` (exact gain,
+  interference and noise per symbol through any Propagon channel), `neighbour_interference`
+  (another waveform, spacing and time offset), `doppler_sir`, and `run_multicarrier`, coded
+  comparisons on the same channel drops with unsynchronised neighbours.
+- `noma`: downlink power-domain NOMA (`noma_rates`, `oma_rates`, `superposition_ber`,
+  `run_downlink_noma` with successive cancellation) and uplink NOMA of TR 38.812
+  (`spreading_sequences`, `run_uplink_noma` with an MMSE receiver and hard interference
+  cancellation), with the companies' curves of the TR (`company_results`).
+- `scma`: two published codebooks, message passing (exact and max-log), maximum likelihood, minimum
+  distance, union bound, `run_scma` uncoded and coded on AWGN, uplink and downlink fading.
+- `ratesplitting`: `optimize_precoders` for rate splitting, SDMA, NOMA and a single user, with
+  perfect channel knowledge or on average over channel errors, `rate_region`, the dirty-paper
+  capacity `dpc_sum_rate`, and the coded link `run_precoded_downlink`.
+- `widecarrier`: `WideCarrier` (any number of resource blocks, spacing, FFT size and prefix; usable
+  wherever a `Carrier` is) and `numerology_tradeoff`.
+- Checked: neighbour and Doppler interference against simulation and closed forms, SCMA minimum
+  distances and error rates against the source paper, the rate-splitting region against its paper,
+  and uplink NOMA against the 3GPP companies (`tools/compare_38812_noma.py`,
+  `docs/link-noma-compare.json`).
+- Example `examples/link/20_waveforms_multiaccess.py`; tests `tests/test_link_multiaccess.py`.
 
 ## Link 3.4.0 - End-to-end learning and other channels (last Link release matching Sionna PHY)
 - `pulse`: raised-cosine, root-raised-cosine and sinc pulses, `Filter` (windows, unit energy,
