@@ -29,6 +29,7 @@ bytes). With ten mesh edges per wavelength a metal surface of 20 square
 wavelengths has about 7,000 unknowns and takes under a minute on four cores.
 """
 from . import integrals, join, kernels, mie, mom, shapes  # noqa: F401
+from .cell import *  # noqa: F401,F403
 from .join import *  # noqa: F401,F403
 from .mom import *  # noqa: F401,F403
 from .shapes import *  # noqa: F401,F403
