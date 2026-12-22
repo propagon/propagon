@@ -522,12 +522,13 @@ class RlfTimers:
 
 
 def cell_group(bearers=(), mac: UeMacConfig | None = None, drx=None, sync: dict | None = None,
-               rlf: RlfTimers | None = None, reestablish: bool = False) -> dict:
+               rlf: RlfTimers | None = None, reestablish: bool = False, secondary: bool = False) -> dict:
     """CellGroupConfig: RLC and logical channel of every bearer, the MAC
     settings, ``drx`` (:class:`propagon.stack.DrxConfig`, or ``False`` to
     release it), ``sync``: reconfigurationWithSync, ``rlf`` timers;
-    ``reestablish``: the RLC entities start again (reestablishRLC)."""
-    out: dict = {"cellGroupId": 0}
+    ``reestablish``: the RLC entities start again (reestablishRLC);
+    ``secondary``: this is the group of a second base station."""
+    out: dict = {"cellGroupId": int(secondary)}
     if bearers:
         rows = []
         for b in bearers:
@@ -566,7 +567,7 @@ def cell_group(bearers=(), mac: UeMacConfig | None = None, drx=None, sync: dict 
         out["mac-CellGroupConfig"] = m
         if mac is not None:
             out["physicalCellGroupConfig"] = {"pdsch-HARQ-ACK-Codebook": "dynamic"}
-    sp: dict = {}
+    sp: dict = {"servCellIndex": 1} if secondary else {}
     if sync is not None:
         sp["reconfigurationWithSync"] = sync
     if rlf is not None:
@@ -600,6 +601,19 @@ def read_cell_group(v: dict) -> dict:
     return out
 
 
+def read_channel(b: RadioBearer, r: dict) -> RadioBearer:
+    """Bearer ``b`` with the RLC entity and the logical channel that an entry
+    of rlc-BearerToAddModList gives it."""
+    if "rlc-Config" in r:
+        b.rlc = _read_rlc(r["rlc-Config"])
+    if "mac-LogicalChannelConfig" in r:
+        p = r["mac-LogicalChannelConfig"]["ul-SpecificParameters"]
+        b.priority, b.pbr = p["priority"], enum_number(p["prioritisedBitRate"])
+        b.bsd, b.group = enum_number(p["bucketSizeDuration"]), p.get("logicalChannelGroup", 0)
+    b.lcid = r["logicalChannelIdentity"]
+    return b
+
+
 def read_bearers(config: dict | None, group: dict | None, known=()) -> list[RadioBearer]:
     """The bearers that a RadioBearerConfig and a CellGroupConfig add to the
     ``known`` ones (names); fields that are left out for a signalling bearer
@@ -609,22 +623,11 @@ def read_bearers(config: dict | None, group: dict | None, known=()) -> list[Radi
         for kind, i in r.get("servedRadioBearer", {}).items():
             rows[kind[:3].upper(), i] = r
     out = []
-
-    def lower(b: RadioBearer, r: dict) -> RadioBearer:
-        if "rlc-Config" in r:
-            b.rlc = _read_rlc(r["rlc-Config"])
-        if "mac-LogicalChannelConfig" in r:
-            p = r["mac-LogicalChannelConfig"]["ul-SpecificParameters"]
-            b.priority, b.pbr = p["priority"], enum_number(p["prioritisedBitRate"])
-            b.bsd, b.group = enum_number(p["bucketSizeDuration"]), p.get("logicalChannelGroup", 0)
-        b.lcid = r["logicalChannelIdentity"]
-        return b
-
     for x in (config or {}).get("srb-ToAddModList", []):
         b = signalling_bearer(x["srb-Identity"])
         if b.name in known:
             continue
-        out.append(lower(b, rows.get(("SRB", b.identity), {"logicalChannelIdentity": b.lcid})))
+        out.append(read_channel(b, rows.get(("SRB", b.identity), {"logicalChannelIdentity": b.lcid})))
     for x in (config or {}).get("drb-ToAddModList", []):
         if ("DRB", x["drb-Identity"]) not in rows or f"DRB{x['drb-Identity']}" in known:
             continue
@@ -637,13 +640,40 @@ def read_bearers(config: dict | None, group: dict | None, known=()) -> list[Radi
         b = RadioBearer("DRB", x["drb-Identity"], 0, RlcConfig(), pdcp, flows=tuple(s["mappedQoS-FlowsToAdd"]),
                         session=s["pdu-Session"], sdap=sdap, ciphered="cipheringDisabled" not in p,
                         integrity="integrityProtection" in d)
-        out.append(lower(b, rows["DRB", b.identity]))
+        out.append(read_channel(b, rows["DRB", b.identity]))
     return out
+
+
+_REPORTS = {"rsType": "ssb", "reportInterval": "ms240", "reportAmount": "infinity",
+            "reportQuantityCell": {"rsrp": True, "rsrq": False, "sinr": False}, "maxReportCells": 4,
+            "includeBeamMeasurements": False}
+
+
+A2_IDENTITY = 63                                                      # measurement identity of event A2
+
+
+def _event_rule(hysteresis_db: float, ttt: float) -> dict:
+    return {"reportOnLeave": False, "hysteresis": round(2 * hysteresis_db),
+            "timeToTrigger": choose(ttt, "TimeToTrigger"), "useAllowedCellList": False}
+
+
+def _measurement_object(number: int, c: NrCell, extra: dict | None = None) -> dict:
+    """The carrier of cell ``c``."""
+    return {"measObjectId": number, "measObject": {"measObjectNR": {
+        "ssbFrequency": c.arfcn_dl, "ssbSubcarrierSpacing": c.ssb_scs,
+        "smtc1": {"periodicityAndOffset": {f"sf{1e3 * c.ssb_period:g}": 0}, "duration": "sf5"},
+        "referenceSignalConfig": {"ssb-ConfigMobility": {"deriveSSB-IndexFromCell": True}},
+        "quantityConfigIndex": 1, "offsetMO": {}, **(extra or {})}}}
+
+
+def _filter(k: int) -> dict:
+    return {"quantityConfigNR-List": [{"quantityConfigCell": {
+        "ssb-FilterConfig": {"filterCoefficientRSRP": f"fc{k}"}, "csi-RS-FilterConfig": {}}}]}
 
 
 def measurement_config(cell: NrCell, offset_db: float = 3.0, hysteresis_db: float = 0.0, ttt: float = 0.16,
                        filter_k: int = 4, others=(), a5_dbm: tuple = (-112.0, -108.0), offsets: dict | None = None,
-                       period: float | None = None) -> dict:
+                       period: float | None = None, a2_dbm: float | None = None) -> dict:
     """MeasConfig for a phone in ``cell``: report when a neighbour is
     ``offset_db`` better than the serving cell for ``ttt`` seconds (event A3
     of Clause 5.5.4.4).
@@ -653,7 +683,9 @@ def measurement_config(cell: NrCell, offset_db: float = 3.0, hysteresis_db: floa
     ``a5_dbm[1]`` (event A5 of Clause 5.5.4.6). ``offsets``: physical cell
     identity -> cell individual offset (dB, from -24 to 24), which counts as
     if that cell had a stronger signal; ``period``: all cells are reported
-    this often, too (s, 0.12 to 40.96).
+    this often, too (s, 0.12 to 40.96); ``a2_dbm``: report, with the
+    measurement identity 63, when the serving cell is worse than this (event
+    A2 of Clause 5.5.4.3).
 
     The carriers have the same numbers in every message: carrier k, in the
     order of frequency, is measurement object k + 1 with the measurement
@@ -665,11 +697,7 @@ def measurement_config(cell: NrCell, offset_db: float = 3.0, hysteresis_db: floa
         f = next((c.arfcn_dl for c in others if c.pci == pci), cell.arfcn_dl)
         of.setdefault(f, []).append({"physCellId": pci, "cellIndividualOffset": {
             "rsrpOffsetSSB": choose(x, "Q-OffsetRange")}})
-    common = {"rsType": "ssb", "reportInterval": "ms240", "reportAmount": "infinity",
-              "reportQuantityCell": {"rsrp": True, "rsrq": False, "sinr": False}, "maxReportCells": 4,
-              "includeBeamMeasurements": False}
-    rule = {"reportOnLeave": False, "hysteresis": round(2 * hysteresis_db),
-            "timeToTrigger": choose(ttt, "TimeToTrigger"), "useAllowedCellList": False}
+    common, rule = _REPORTS, _event_rule(hysteresis_db, ttt)
     reports = [{"eventTriggered": {"eventId": {"eventA3": {"a3-Offset": {"rsrp": round(2 * offset_db)}, **rule}},
                                    **common}}]
     if len(carriers) > 1:
@@ -679,32 +707,49 @@ def measurement_config(cell: NrCell, offset_db: float = 3.0, hysteresis_db: floa
     if period:
         reports.append({"periodical": {**common, "reportInterval": choose(period, "ReportInterval"),
                                        "maxReportCells": 8, "useAllowedCellList": False}})
+    if a2_dbm is not None:
+        rule = {k: x for k, x in rule.items() if k != "useAllowedCellList"}
+        reports.append({"eventTriggered": {"eventId": {"eventA2": {"a2-Threshold": {"rsrp": round(a2_dbm) + 156},
+                                                                   **rule}}, **common}})
     objects, ids = [], []
     for k, (f, c) in enumerate(sorted(carriers.items())):
-        extra = {"cellsToAddModList": of[f]} if f in of else {}
-        objects.append({"measObjectId": k + 1, "measObject": {"measObjectNR": {
-            "ssbFrequency": f, "ssbSubcarrierSpacing": c.ssb_scs,
-            "smtc1": {"periodicityAndOffset": {f"sf{1e3 * c.ssb_period:g}": 0}, "duration": "sf5"},
-            "referenceSignalConfig": {"ssb-ConfigMobility": {"deriveSSB-IndexFromCell": True}},
-            "quantityConfigIndex": 1, "offsetMO": {}, **extra}}})
+        objects.append(_measurement_object(k + 1, c, {"cellsToAddModList": of[f]} if f in of else {}))
         ids.append({"measId": 2 * k + 1, "measObjectId": k + 1, "reportConfigId": 1 if f == cell.arfcn_dl else 2})
         if period:
-            ids.append({"measId": 2 * k + 2, "measObjectId": k + 1, "reportConfigId": len(reports)})
+            ids.append({"measId": 2 * k + 2, "measObjectId": k + 1,
+                        "reportConfigId": len(reports) - (a2_dbm is not None)})
+        if a2_dbm is not None and f == cell.arfcn_dl:
+            ids.append({"measId": A2_IDENTITY, "measObjectId": k + 1, "reportConfigId": len(reports)})
     return {"measObjectToAddModList": objects,
             "reportConfigToAddModList": [{"reportConfigId": k + 1, "reportConfig": {"reportConfigNR": {
                 "reportType": r}}} for k, r in enumerate(reports)],
-            "measIdToAddModList": ids,
-            "quantityConfig": {"quantityConfigNR-List": [{"quantityConfigCell": {
-                "ssb-FilterConfig": {"filterCoefficientRSRP": f"fc{filter_k}"}, "csi-RS-FilterConfig": {}}}]}}
+            "measIdToAddModList": ids, "quantityConfig": _filter(filter_k)}
+
+
+def watch_config(cells, threshold_dbm: float = -108.0, hysteresis_db: float = 0.0, ttt: float = 0.16,
+                 filter_k: int = 4) -> dict:
+    """MeasConfig for a phone without a serving cell on the carriers of
+    ``cells``: report the cells there that are better than ``threshold_dbm``
+    for ``ttt`` seconds (event A4 of Clause 5.5.4.5)."""
+    carriers = {c.arfcn_dl: c for c in cells}
+    return {"measObjectToAddModList": [_measurement_object(k + 1, c) for k, (_, c) in enumerate(
+                sorted(carriers.items()))],
+            "reportConfigToAddModList": [{"reportConfigId": 1, "reportConfig": {"reportConfigNR": {"reportType": {
+                "eventTriggered": {"eventId": {"eventA4": {
+                    "a4-Threshold": {"rsrp": round(threshold_dbm) + 156}, **_event_rule(hysteresis_db, ttt)}},
+                    **_REPORTS}}}}}],
+            "measIdToAddModList": [{"measId": 2 * k + 1, "measObjectId": k + 1, "reportConfigId": 1}
+                                   for k in range(len(carriers))],
+            "quantityConfig": _filter(filter_k)}
 
 
 def read_measurements(config: dict, before: dict | None = None) -> dict:
     """What a phone keeps of a MeasConfig, on top of what it had
     ``before`` (Clause 5.5.2), in dB, dBm and seconds: ``objects``: number ->
     ``arfcn`` and ``offsets`` (physical cell identity -> dB); ``reports``:
-    number -> ``event`` (``"A3"``, ``"A5"`` or None: periodic), its values,
-    ``interval`` and ``cells``; ``ids``: measurement identity -> (object,
-    report); ``filter_k``."""
+    number -> ``event`` (``"A2"`` to ``"A5"``, or None: periodic), its
+    values, ``interval`` and ``cells``; ``ids``: measurement identity ->
+    (object, report); ``filter_k``."""
     old = before or dict(objects={}, reports={}, ids={}, filter_k=4)
     out = dict(objects=dict(old["objects"]), reports=dict(old["reports"]), ids=dict(old["ids"]),
                filter_k=old["filter_k"])
@@ -722,9 +767,13 @@ def read_measurements(config: dict, before: dict | None = None) -> dict:
             row.update(event=name[5:], hysteresis=e["hysteresis"] / 2, ttt=enum_number(e["timeToTrigger"]))
             if name == "eventA3":
                 row["offset"] = e["a3-Offset"]["rsrp"] / 2
+            elif name in ("eventA2", "eventA4"):
+                row["thresholds"] = (e[f"a{name[-1]}-Threshold"]["rsrp"] - 156,)
             else:
                 row["thresholds"] = tuple(e[f"a5-Threshold{k}"]["rsrp"] - 156 for k in (1, 2))
         out["reports"][x["reportConfigId"]] = row
+    for i in config.get("measIdToRemoveList", ()):
+        out["ids"].pop(i, None)
     for x in config.get("measIdToAddModList", ()):
         out["ids"][x["measId"]] = (x["measObjectId"], x["reportConfigId"])
     if "quantityConfig" in config:
@@ -758,7 +807,8 @@ def rrc_message(channel: str, name: str, value: dict | None = None, transaction:
     if "criticalExtensions" in fields:
         inner = rrc_asn1().types[a.member(top, "criticalExtensions")][1] if isinstance(
             a.member(top, "criticalExtensions"), str) else a.member(top, "criticalExtensions")[1]
-        value = {"criticalExtensions": {inner[0][0]: value or {}}}
+        value = value or {}
+        value = {"criticalExtensions": {inner[0][0]: {name: value} if inner[0][0] == "c1" else value}}
         if transaction is not None:
             value["rrc-TransactionIdentifier"] = transaction
     elif len(fields) == 1 and name != "paging":
@@ -772,7 +822,8 @@ def read_message(channel: str, data: bytes) -> tuple[str, dict, int | None]:
     (name, v), = rrc_decode(channel + "-Message", data)["message"]["c1"].items()
     transaction = v.get("rrc-TransactionIdentifier")
     if "criticalExtensions" in v:
-        (_, v), = v["criticalExtensions"].items()
+        (kind, v), = v["criticalExtensions"].items()
+        v = v[name] if kind == "c1" else v
     elif len(v) == 1 and name in v:
         v = v[name]
     return name, v, transaction

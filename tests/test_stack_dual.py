@@ -29,7 +29,7 @@ class Waits:
 
 def splitter(n_packets=0, size=100, **path):
     p = PdcpEntity(PdcpConfig(), acknowledged=True)
-    s = Splitter(p, BearerPath(**path))
+    s = Splitter(p, BearerPath(**dict(dict(threshold=0.0), **path)))
     s.rlc = [Waits(), Waits()]
     for i in range(n_packets):
         p.submit(bytes([i]) * size, 0.0)
@@ -134,7 +134,7 @@ def test_with_one_way_nothing_changes():
     r = pair(BearerPath("master"), traffic, bler=0.2).run()
     np.testing.assert_array_equal(r.driver.ip_done, alone.driver.ip_done)
     assert r.use == alone.use and r.flows() == alone.flows()
-    assert r.second_use == {"DL": 0.0, "UL": 0.0} and r.xn()["to secondary"]["packets"] == 0
+    assert r.second.use == {"DL": 0.0, "UL": 0.0} and r.xn()["to secondary"]["packets"] == 0
     # bearers without a path of their own stay at the master node
     r = pair({2: BearerPath("secondary")}, traffic, bler=0.2).run()
     np.testing.assert_array_equal(r.driver.ip_done, alone.driver.ip_done)
@@ -167,7 +167,7 @@ def test_the_speeds_of_both_radios_add_up(direction):
         both, r = rate("split", delay)
         assert both == pytest.approx(one + two, rel=0.03)
         d = "DL" if direction == "DL" else "UL"
-        assert r.use[d] > 0.97 and r.second_use[d] > 0.9
+        assert r.use[d] > 0.97 and r.second.use[d] > 0.9
         w = r.ways()[direction]
         assert w["secondary"] / w["master"] == pytest.approx(2500 / 1500, rel=0.12)
 
@@ -236,9 +236,10 @@ def test_the_network_switches_duplication_with_a_control_element():
 
 
 @pytest.mark.parametrize("direction", ["DL", "UL"])
-@pytest.mark.parametrize("path", [dict(), dict(primary="secondary", threshold=math.inf), dict(mode="duplicate")])
+@pytest.mark.parametrize("path", [dict(threshold=0.0), dict(primary="secondary", threshold=math.inf),
+                                  dict(mode="duplicate")])
 def test_when_the_second_radio_link_fails(direction, path):
-    size = 700 if path else 1300                                      # 28 or 52 Mbit/s, one radio takes 46
+    size = 1300 if path.get("threshold") == 0.0 else 700              # 52 or 28 Mbit/s, one radio takes 46
     traffic = regular(5000, 0.0002, size, direction)
     p = pair(BearerPath(**path), traffic, duration=1.4, bler=0.1, second=dict(stack=dict(record=[0])),
              actions=[(0.4, lambda p: p.outage(0)), (0.7, lambda p: p.outage(0, False))])
@@ -267,7 +268,7 @@ def test_the_flow_between_the_nodes():
     flying, queued = np.array(seen).T
     t = r.driver.ip_done
     rate = size * np.count_nonzero((t > 0.4) & (t < 1.2)) / 0.8       # bytes per second
-    assert r.second_use["DL"] > 0.95 and queued.min() > 0
+    assert r.second.use["DL"] > 0.95 and queued.min() > 0
     assert flying.mean() == pytest.approx(rate * p.xn.loop, rel=0.15)
     assert queued.max() < rate * 0.030
     # reports come at most every 5 ms, every packet has the next number
@@ -305,6 +306,15 @@ def test_a_download_over_two_base_stations():
     assert s["ways"]["DL"]["secondary"] > 1e6 and s["xn"]["tunnels"]["reports"] > 100
     assert set(s["second_use"]) == {"DL", "UL"} and r.ways(0) == s["ways"]
     assert run(True)[0] == s                                          # the same again gives the same result
+
+
+def test_the_study_of_3gpp():
+    """R2-133603, Figure 2: a file of 8 Mbyte over one and two links of 10
+    Mbit/s with 30 % block errors (all points: the tool)."""
+    sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
+    from check_dual_connectivity import bit_rate
+    assert bit_rate(8, None) == pytest.approx(7.1, rel=0.06)
+    assert bit_rate(8, 160) == pytest.approx(13.2, rel=0.03)
 
 
 def test_what_does_not_fit():

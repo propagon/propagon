@@ -10,9 +10,10 @@ configures itself with what it decodes. Both work on a
 object with the methods of :class:`propagon.stack.control.Link`, which gives
 them the time, timers, random access and the signalling bearers.
 
-Not implemented: rejection, redirection, multi-connectivity, conditional and
-layer 1/2 triggered handover, small data transmission, SRB3 and full
-configuration.
+A second base station for phones that are connected has its own two ends in
+:mod:`propagon.stack.scg`. Not implemented: rejection, redirection,
+conditional and layer 1/2 triggered handover, small data transmission, SRB3
+and full configuration.
 """
 from __future__ import annotations
 
@@ -46,9 +47,15 @@ class ControlConfig:
     ``offset_db``, ``hysteresis_db``, ``ttt`` and ``filter_k``: event A3,
     which triggers handovers; ``a5_dbm``: thresholds (dBm) of event A5, which
     triggers handovers to another carrier when the serving cell is worse than
-    the first and the other cell better than the second; ``report_period``:
-    phones report all cells that they hear this often (0.12 to 40.96, None:
-    never); ``dedicated``: handovers get a preamble of
+    the first and the other cell better than the second; ``a4_dbm``: of event
+    A4 and ``a2_dbm``: of event A2: a phone gets a second base station
+    (:class:`DualConnectivity`) when one of its cells is better than the
+    first, and loses it when that cell is worse than the second (None: not
+    before its radio link fails); ``patience``: how long the network waits
+    for a phone that its second base station does not reach any more before
+    it takes that one away (``inf``: until the phone reports the failure);
+    ``report_period``: phones report all cells that they hear this often
+    (0.12 to 40.96, None: never); ``dedicated``: handovers get a preamble of
     their own; ``t304``: longest time for a handover; ``ciphering`` and
     ``integrity``: protection of the user data (signalling always is
     protected); ``nea``: the ciphering algorithm, 2 (AES) or 0 (none, as in
@@ -75,6 +82,9 @@ class ControlConfig:
     ttt: float = 0.16
     filter_k: int = 4
     a5_dbm: tuple = (-112.0, -108.0)
+    a4_dbm: float = -108.0
+    a2_dbm: float | None = -114.0
+    patience: float = 0.1
     report_period: float | None = None
     dedicated: bool = True
     t304: float = 1.0
@@ -214,6 +224,7 @@ class PhoneRrc(_End):
     names what is going on (``"setup"``, ``"resume"``, ``"handover"``,
     ``"reestablishment"``) or is None; ``failures`` lists (time, cause)."""
     side = "UL"
+    index = 0                                                         # of its serving cell in reports (servCellId)
     handlers = {"rrcSetup": "_setup", "securityModeCommand": "_security_mode", "rrcReconfiguration": "_reconfigure",
                 "rrcRelease": "_release", "rrcResume": "_resume", "rrcReestablishment": "_reestablish"}
 
@@ -438,11 +449,17 @@ class PhoneRrc(_End):
         self.keys.move(ext["masterKeyUpdate"]["nextHopChainingCount"], target.pci, target.arfcn_dl)
         self._apply(v.get("radioBearerConfig", {}), group)
         self._send("rrcReconfigurationComplete", {}, transaction)
-        cfra = sync.get("rach-ConfigDedicated", {}).get("uplink", {}).get("cfra")
-        preamble = cfra["resources"]["ssb"]["ssb-ResourceList"][0]["ra-PreambleIndex"] if cfra else None
+        preamble = self._own_preamble(sync)
         t = l3_tables()["mobility_ms"]["handover"]
         self.link.after(self.cfg.phone * (1e-3 * (t["processing"] + t["margin"]) + target.ssb_period),
                         lambda: self.link.join(target, preamble) if self.procedure == "handover" else None)
+
+    @staticmethod
+    def _own_preamble(sync: dict) -> int | None:
+        """The preamble that a reconfiguration with sync reserves for the
+        phone."""
+        cfra = sync.get("rach-ConfigDedicated", {}).get("uplink", {}).get("cfra")
+        return cfra["resources"]["ssb"]["ssb-ResourceList"][0]["ra-PreambleIndex"] if cfra else None
 
     def arrived(self):
         """The random access in the target cell succeeded."""
@@ -543,37 +560,31 @@ class PhoneRrc(_End):
         """MeasConfig: take it over and start the measurement identities in
         it anew (Clause 5.5.2.3)."""
         self.measurements = read_measurements(config, self.measurements)
-        for x in config.get("measIdToAddModList", ()):
-            i = x["measId"]
+        for i in [x["measId"] for x in config.get("measIdToAddModList", ())] + config.get("measIdToRemoveList", []):
             self._since.pop(i, None)
             self._reported.pop(i, None)
             self.stop(f"report {i}")
 
     def measure(self, levels: dict):
         """Filtered RSRP (dBm) of the cells by physical identity: send the
-        periodic reports, and look for the events A3 (Clause 5.5.4.4) and A5
-        (Clause 5.5.4.6)."""
-        m, own = self.measurements, levels.get(self.cell.pci)
-        if m is None or own is None or self.state != "connected" or self.procedure:
+        periodic reports, and look for the events A2 to A5 (Clauses 5.5.4.3
+        to 5.5.4.6)."""
+        m, own = self.measurements, self.cell
+        if m is None or self.procedure or not self._active or (own is not None and own.pci not in levels):
             return
         self._levels, now = levels, self.link.now
         for i, (o, r) in sorted(m["ids"].items()):
             offsets, e = m["objects"][o]["offsets"], m["reports"][r]
-            near = {p: levels[p] + offsets.get(p, 0.0) for p in self._neighbours(i)}
+            near = ({self.cell.pci: levels[self.cell.pci]} if e["event"] == "A2" else
+                    {p: levels[p] + offsets.get(p, 0.0) for p in self._neighbours(i)})
             if e["event"] is None:
                 if i not in self._reported:                           # the first one
                     self._reported[i] = set()
                     self._report_again(i)
                 continue
-            since, reported = self._since.setdefault(i, {}), self._reported.setdefault(i, set())
-            h, news = e["hysteresis"], False
+            since, reported, news = self._since.setdefault(i, {}), self._reported.setdefault(i, set()), False
             for pci, x in near.items():
-                if e["event"] == "A3":
-                    level = own + offsets.get(self.cell.pci, 0.0) + e["offset"]
-                    begins, ends = x - h > level, x + h < level
-                else:
-                    a, b = e["thresholds"]
-                    begins, ends = own + h < a and x - h > b, own - h > a or x + h < b
+                begins, ends = self._met(e, x, offsets)
                 if begins:
                     t = since.setdefault(pci, now)
                     if pci not in reported and now - t >= e["ttt"] - 1e-9:
@@ -585,16 +596,36 @@ class PhoneRrc(_End):
             if news:
                 self._report_again(i)
 
+    @property
+    def _active(self) -> bool:
+        """Is this a state in which the phone measures and reports?"""
+        return self.state == "connected"
+
+    def _met(self, e: dict, x: float, offsets: dict) -> tuple[bool, bool]:
+        """The entering and the leaving condition of an event for a cell with
+        the level ``x``."""
+        h, a = e["hysteresis"], e.get("thresholds")
+        if e["event"] == "A2":
+            return x + h < a[0], x - h > a[0]
+        if e["event"] == "A4":
+            return x - h > a[0], x + h < a[0]
+        own = self._levels[self.cell.pci]
+        if e["event"] == "A3":
+            level = own + offsets.get(self.cell.pci, 0.0) + e["offset"]
+            return x - h > level, x + h < level
+        return own + h < a[0] and x - h > a[1], own - h > a[0] or x + h < a[1]
+
     def _neighbours(self, i: int) -> list:
         """The cells that a measurement identity is about."""
         f = self.measurements["objects"][self.measurements["ids"][i][0]]["arfcn"]
-        return [p for p in self._levels if p != self.cell.pci and self.link.carrier(p) == f]
+        own = None if self.cell is None else self.cell.pci
+        return [p for p in self._levels if p != own and self.link.carrier(p) == f]
 
     def _report_again(self, i: int):
         """Send a report, now and after every interval, as long as there is
         something to report."""
         m = self.measurements
-        if m is None or i not in m["ids"] or i not in self._reported or self.state != "connected":
+        if m is None or i not in m["ids"] or i not in self._reported or not self._active:
             return
         e = m["reports"][m["ids"][i][1]]
         if not self.procedure:
@@ -607,15 +638,24 @@ class PhoneRrc(_End):
         self.start(f"report {i}", e["interval"], lambda: self._report_again(i))
 
     def _report(self, i: int, cells: list, most: int):
-        """MeasurementReport about ``cells``, best first."""
-        def result(pci):
-            return {"physCellId": pci, "measResult": {"cellResults": {"resultsSSB-Cell": {
-                "rsrp": rsrp_index(self._levels[pci])}}}}
+        self._send("measurementReport", self._results(i, cells, most))
 
-        near = [result(p) for p in sorted(cells, key=lambda p: -self._levels[p])[:most]]
-        self._send("measurementReport", {"measResults": {
-            "measId": i, "measResultServingMOList": [{"servCellId": 0, "measResultServingCell": result(self.cell.pci)}],
-            **({"measResultNeighCells": {"measResultListNR": near}} if near else {})}})
+    def _result(self, pci: int) -> dict:
+        """MeasResultNR: how strong a cell is."""
+        return {"physCellId": pci, "measResult": {"cellResults": {"resultsSSB-Cell": {
+            "rsrp": rsrp_index(self._levels[pci])}}}}
+
+    def _best(self, cells, most: int) -> list:
+        """The same for the best of ``cells``, best first."""
+        return [self._result(p) for p in sorted(cells, key=lambda p: -self._levels[p])[:most]]
+
+    def _results(self, i: int, cells: list, most: int) -> dict:
+        """The contents of a MeasurementReport about ``cells``."""
+        near = self._best([p for p in cells if p != self.cell.pci], most)
+        return {"measResults": {
+            "measId": i, "measResultServingMOList": [
+                {"servCellId": self.index, "measResultServingCell": self._result(self.cell.pci)}],
+            **({"measResultNeighCells": {"measResultListNR": near}} if near else {})}}
 
 
 # ----------------------------------------------------------------------- the network
@@ -748,11 +788,11 @@ class NetworkRrc(_End):
         self._told = None
         self._work(self.cfg.network, configure)
 
-    def _measurements(self, cell: NrCell) -> dict:
+    def _measurements(self, cell: NrCell, a2_dbm: float | None = None) -> dict:
         """What a phone in ``cell`` shall measure and report."""
         c = self.cfg
         return measurement_config(cell, c.offset_db, c.hysteresis_db, c.ttt, c.filter_k, self.link.others(cell),
-                                  c.a5_dbm, self.link.offsets(cell), self.link.report_period(cell))
+                                  c.a5_dbm, self.link.offsets(cell), self.link.report_period(cell), a2_dbm)
 
     def _changed(self, cell: NrCell, tell: bool = True) -> dict:
         """A measConfig for a phone in ``cell``, unless it has the same
@@ -927,16 +967,20 @@ class NetworkRrc(_End):
         the next cell of the phone."""
         r = v["measResults"]
         near = r.get("measResultNeighCells", {}).get("measResultListNR", [])
-        for x in near + [s["measResultServingCell"] for s in r["measResultServingMOList"]]:
-            level = x["measResult"]["cellResults"].get("resultsSSB-Cell", {}).get("rsrp")
-            if level is not None:
-                self.heard[x["physCellId"]] = (level, self.link.now)
+        self._hear(near + [s["measResultServingCell"] for s in r["measResultServingMOList"]])
         if r["measId"] % 2 == 0 or self.state != "connected" or self.procedure:
             return
         cells = [c for c in (self.link.cell(x["physCellId"]) for x in near)
                  if c is not None and c.pci != self.cell.pci and self.link.admits(c)]
         if cells:
             self.link.choose(cells, self.prepare)
+
+    def _hear(self, results: list):
+        """Keep the levels in a list of MeasResultNR."""
+        for x in results:
+            level = x["measResult"]["cellResults"].get("resultsSSB-Cell", {}).get("rsrp")
+            if level is not None:
+                self.heard[x["physCellId"]] = (level, self.link.now)
 
     def prepare(self, target: NrCell) -> bool:
         """Send the phone to another cell: ask that cell for resources first
@@ -951,16 +995,22 @@ class NetworkRrc(_End):
         self._work(self.cfg.preparation, lambda: self._command(target))
         return True
 
-    def _command(self, target: NrCell):
-        """RRCReconfiguration with sync (TS 38.300 Clause 9.2.3.2). The data
-        of the phone wait here and go to the target cell."""
+    def _sync(self, target: NrCell) -> tuple[int, dict]:
+        """An identity in the target cell, and the reconfigurationWithSync
+        that sends the phone there."""
         rnti, preamble = self.link.reserve(target, self.cfg.dedicated)
-        ncc = self.keys.offer()
         sync = {"spCellConfigCommon": target.common(), "newUE-Identity": rnti,
                 "t304": choose(self.cfg.t304, "ReconfigurationWithSync", "t304")}
         if preamble is not None:
             sync["rach-ConfigDedicated"] = {"uplink": {"cfra": {"resources": {"ssb": {
                 "ssb-ResourceList": [{"ssb": 0, "ra-PreambleIndex": preamble}], "ra-ssb-OccasionMaskIndex": 0}}}}}
+        return rnti, sync
+
+    def _command(self, target: NrCell):
+        """RRCReconfiguration with sync (TS 38.300 Clause 9.2.3.2). The data
+        of the phone wait here and go to the target cell."""
+        rnti, sync = self._sync(target)
+        ncc = self.keys.offer()
         group = cell_group(sync=sync)
         group["rlc-BearerToAddModList"] = [{"logicalChannelIdentity": b.lcid, "reestablishRLC": "true"}
                                            for b in self.bearers.values()]

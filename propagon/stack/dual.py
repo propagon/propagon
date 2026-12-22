@@ -10,7 +10,9 @@ base station, the secondary node, travels between the two in GTP-U tunnels
 (:mod:`propagon.stack.nru`), and the secondary node says how much it wants.
 
 :class:`DualConnectivity` runs two radios, such as two
-:class:`propagon.stack.ProtocolBench`, on one clock.
+:class:`propagon.stack.ProtocolBench`, on one clock. The second one is there
+all the time, or the network adds, changes and releases it as the phone
+moves (:mod:`propagon.stack.scg`).
 """
 from __future__ import annotations
 
@@ -29,6 +31,7 @@ from .nru import GTP_PORT, DeliveryStatus, UserData, gtp_packet, read_gtp
 from .pcap import _write
 from .pdcp import PdcpEntity
 from .rlc import RlcConfig
+from .rrc import signalling_bearer
 
 __all__ = ["BearerPath", "DualConnectivity", "DualResult", "Splitter", "XnLink", "write_xn_pcap"]
 
@@ -46,20 +49,21 @@ class BearerPath:
     ``"duplicate"``: every packet goes both ways, ``"master"`` or
     ``"secondary"``: only one is used; ``primary``: ``"master"`` or
     ``"secondary"`` (primaryPath of TS 38.331), the way of PDCP control PDUs
-    and of all data while less than ``threshold`` bytes wait
-    (ul-DataSplitThreshold; ``inf``: always, until the primary way fails).
-    3GPP defines the threshold for the uplink and leaves the downlink to the
-    network. Here the same rule holds for both, and in the downlink a way
-    that is not the primary one also has to be the faster one: it is used
-    when the master node would need longer for all that waits than the next
-    packet needs to the phone on the second way. ``rlc``: :class:`RlcConfig`
+    and, in the uplink, of all data while less than ``threshold`` bytes wait
+    (ul-DataSplitThreshold). With the default the acknowledgments of a
+    download stay on the primary way, so that a second way that breaks does
+    not stop the download as well. 3GPP leaves the downlink to the network:
+    here the way that is not the primary one is used when it is faster, that
+    is when the master node would need longer for all that waits than the next
+    packet needs to the phone on the second way. ``threshold=inf``: only the
+    primary way in both directions, until it fails. ``rlc``: :class:`RlcConfig`
     of the second way, by default that of the first; ``t_reordering``: of
     both PDCP entities (s), by default that of the bearer and the time that
     a packet may need to the secondary node and in its queue (with
     ``"duplicate"`` only to the secondary node)."""
     mode: str = "split"
     primary: str = "master"
-    threshold: float = 0.0
+    threshold: float = 25_600
     rlc: RlcConfig | None = None
     t_reordering: float | None = None
 
@@ -86,8 +90,11 @@ class XnLink:
     then for as much as its radio takes until the next data can arrive
     (:attr:`loop`), which is ``hold`` seconds longer than it has to be; for
     twice as much when its queue ran empty although there was more; and for
-    ``most`` bytes at most. ``capture``: keep all packets for
-    :func:`write_xn_pcap`."""
+    ``most`` bytes at most. When no transport block to or from a phone got
+    through for ``outage`` seconds although some were sent, the secondary
+    node reports a radio link outage, so that the first way sends what is
+    stuck there. It then looks every 10 ms whether the phone hears it again.
+    ``capture``: keep all packets for :func:`write_xn_pcap`."""
     delay: float = 0.005
     rate: float = math.inf
     jitter: float = 0.0
@@ -96,6 +103,7 @@ class XnLink:
     hold: float = 0.010
     first: int = 100_000
     most: int = 10_000_000
+    outage: float = 0.05
     capture: bool = False
 
     @property
@@ -173,6 +181,9 @@ class _Port:
         return self.waiting()
 
     def tick(self, now: float) -> list:
+        return []
+
+    def held(self) -> list:
         return []
 
     def acknowledge(self, pdu: bytes):
@@ -268,13 +279,20 @@ class Splitter:
             port.copies.clear()
             port.copied = 0
 
-    def close(self, way: int):
-        """The radio link of one way has failed. PDUs whose delivery it has
-        not confirmed go the other way (Clause 5.5)."""
+    def close(self, way: int, recover: bool = True):
+        """The radio link of one way has failed or ends. PDUs whose delivery
+        it has not confirmed go the other way, at once or only with
+        :meth:`recover`."""
         self.open[way] = False
         port = self.ports[way]
         port.copies.clear()
         port.copied = 0
+        if recover:
+            self.recover(way)
+
+    def recover(self, way: int):
+        """PDCP data recovery (Clause 5.5): send again what was given to one
+        way and is not confirmed."""
         lost = [c for c in self.sent[way] if c in self.pdcp.unacked]
         self.stats["recovered"] += len(lost)
         self.pdcp.recover(lost)
@@ -283,6 +301,11 @@ class Splitter:
     def reopen(self, way: int):
         """The radio link works again."""
         self.open[way] = self.path.ways[way]
+
+    def configure(self, path: BearerPath):
+        """New rules; the ways stay open or closed."""
+        self.path, self.duplicate = path, path.mode == "duplicate"
+        self.primary = _WAY[path.mode if path.mode in _WAY else path.primary]
 
 
 # ------------------------------------------------------- between the base stations
@@ -305,6 +328,7 @@ class _Feed:
         self.highest = -1
         self.drop: list = []                                          # COUNTs that nobody needs any more
         self.keeps = split.pdcp.acknowledged                          # reports count from what the phone has
+        self.link = "up"                                              # the second way: "up", "down" or "back"
         self.stats = dict(packets=0, reports=0, lost=0, discarded=0)
         split.on_confirmed = self._confirmed
 
@@ -432,11 +456,21 @@ class _Feed:
                     p.confirm(self.numbers.pop(n))
         up = -1 if f.sent is None else self._count(f.sent)
         self.ahead = sum(n for c, n in self.flying.items() if c > up) + sum(self.again.values())
-        if f.cause in (1, 2):
-            (self.split.close if f.cause == 1 else self.split.reopen)(SECONDARY)
-            if f.cause == 1:
-                self.forget()
+        if (f.cause == 1 and self.link != "down") or (f.cause == 2 and self.link == "up"):
+            self.interrupt()                                          # also when only the end of an outage is reported
+        if f.cause == 2 and self.link == "down":
+            self.split.reopen(SECONDARY)
+            self.link = "back"
+        elif f.cause is None and self.link == "back":                 # the last repetition is over
+            self.link = "up"
         self.pump(now)
+
+    def interrupt(self):
+        """The second way does not work for now: what is on it goes the
+        first one."""
+        self.link = "down"
+        self.split.close(SECONDARY)
+        self.forget()
 
     def _gone(self, count: int):
         self.bytes -= self.flying.pop(count, 0)
@@ -475,7 +509,7 @@ class _Relay:
         self.last = 0.0
         self.born: float | None = None
         self.stats: dict = {}
-        self.cause: int | None = None
+        self.cause, self._says = 0, 0                                 # radio link outage or resume, reports about it
         self.down = False
 
     # -- the PDCP entity's place ----------------------------------------------
@@ -511,6 +545,9 @@ class _Relay:
         return self.queue[0][2] if self.queued else None
 
     def tick(self, now: float) -> list:
+        return []
+
+    def held(self) -> list:
         return []
 
     def receive(self, pdu: bytes, now: float) -> list:
@@ -594,7 +631,8 @@ class _Relay:
                 if self.entries.get(e[0]) is e:
                     del self.entries[e[0]]
         f = DeliveryStatus(0 if self.down else self._wanted(now), sent=self.sent[0], sent_again=self.sent[1],
-                           lost=[(a, b) for a, b, _ in self.lost[:255]], cause=self.cause)
+                           lost=[(a, b) for a, b, _ in self.lost[:255]], cause=self.cause if self._says else None)
+        self._says = max(self._says - 1, 0)
         if self.polled is not None:
             f.polled, f.held, self.polled = self.polled[0], now - self.polled[1], None
         if self.speed.rate:
@@ -604,8 +642,9 @@ class _Relay:
         elif self.done[0] is not None:                                # discarded ones count as sent
             f.sent = self.done[0]
         self.lost = [[a, b, k - (i < 255)] for i, (a, b, k) in enumerate(self.lost) if k > 1 or i >= 255]
-        self.cause = None
         self.send(f)
+        if self._says:                                                # this report may get lost
+            self._soon()
 
     def _beyond(self) -> list:
         """What the phone has behind a gap: (first, last) SNs of PDUs that
@@ -621,8 +660,9 @@ class _Relay:
         return [tuple(x) for x in out]
 
     def outage(self, down: bool):
-        """The radio link of the phone has failed, or works again."""
-        self.down, self.cause = down, 1 if down else 2
+        """The radio link of the phone has failed, or works again; the next
+        three reports say so."""
+        self.down, self.cause, self._says = down, 1 if down else 2, 3
         if down:
             self.queue.clear()
             self.entries.clear()
@@ -659,13 +699,13 @@ class _First(StackDriver):
         return self.pair._next_event()
 
 
-class _Second(StackDriver):
-    """The protocol stacks at the secondary node, RLC and MAC. They share the
-    clock and the events of the first."""
+class Follower:
+    """What the protocol stacks at the secondary node, RLC and MAC, have in
+    common: they share the clock and the events of the first driver."""
 
     def __init__(self, pair: "DualConnectivity", first: _First, *a, **kw):
         self.pair, self.leader = pair, first
-        super().__init__(None, None, first.n_users, **kw)
+        super().__init__(None, None, first.n_users, *a[3:], **kw)
         self.bearers = first.bearers
 
     now = property(lambda self: self.leader.now, lambda self, t: setattr(self.leader, "now", t))
@@ -679,6 +719,11 @@ class _Second(StackDriver):
     def _until(self, t):
         self.leader._until(t)
 
+    def _attempt(self, d, u, segs, t_end, ok):
+        super()._attempt(d, u, segs, t_end, ok)
+        if segs[2] == self.epoch[u]:
+            self.pair._tried(u, t_end, ok)
+
     def _delivered(self, d, u, segs, t_done):
         self.leader.at(t_done + self.rx_delay, lambda: self._decoded(d, u, segs))
 
@@ -689,6 +734,10 @@ class _Second(StackDriver):
 
     def next_event(self) -> float:
         return self.pair._next_event()
+
+
+class _Second(Follower, StackDriver):
+    """The protocol stacks at a secondary node that is there all the time."""
 
 
 class _Phone(_Port):
@@ -704,15 +753,25 @@ class _Phone(_Port):
 class DualConnectivity:
     """Phones that are connected to two base stations.
 
-    ``master`` and ``secondary``: the two radios, two
-    :class:`propagon.stack.ProtocolBench` of the same length with the same
+    ``master`` and ``secondary``: the two radios, each a
+    :class:`propagon.stack.ProtocolBench` or a
+    :class:`propagon.stack.DriveTest`, of the same length with the same
     number of users; the traffic, the apps and everything else that is above
     PDCP belong to the first. ``path``: the :class:`BearerPath` of the
     bearers, one for all or by 5QI (bearers without one use only the
     master node); ``xn``: :class:`XnLink`, the link between the two;
     ``actions``: (time in s, function) pairs, every function is called at its
     time with this object, for example to call :meth:`duplicate` or
-    :meth:`outage`."""
+    :meth:`outage`.
+
+    The phones are connected to the master node from the start and stay
+    there (``control=None``). Without ``control`` they also have the second
+    base station all the time. With a :class:`ControlConfig` there, the
+    network adds one of its cells when a phone reports it (event A4),
+    changes it (A3) and releases it (A2, or when the radio link fails), with
+    RRC messages on SRB1 of the master node; see
+    :mod:`propagon.stack.scg`. Bearers with the mode ``"secondary"`` then use
+    the master node as long as there is no other."""
     master: object
     secondary: object
     path: object = field(default_factory=BearerPath)
@@ -725,8 +784,8 @@ class DualConnectivity:
             raise ValueError("both radios need the same number of users and the same duration")
         if b.traffic is not None or b.apps:
             raise ValueError("the traffic and the apps belong to the first radio")
-        if a.control is not None or b.control is not None:
-            raise ValueError("phones with two base stations are connected from the start")
+        if a.control is not None:
+            raise ValueError("phones are connected to the master node from the start, give it control=None")
 
     # -- set up -----------------------------------------------------------------
     def _path(self, b) -> BearerPath:
@@ -734,7 +793,7 @@ class DualConnectivity:
 
     def _connect(self):
         """Give the bearers their second way."""
-        first, second = self.first, self.second
+        first = self.first
         self.splits: list = [{"DL": {}, "UL": {}} for _ in first.stacks]
         self.feeds: list = [{} for _ in first.stacks]
         self.relays: list = [{} for _ in first.stacks]
@@ -744,29 +803,76 @@ class DualConnectivity:
                            for k in range(2))
         self._ident = counter(1)
         self._tunnels: dict = {}                                      # endpoint -> function (frame, PDU)
-        config = radio_bearers(first.bearers)
-        for u, (s, t) in enumerate(zip(first.stacks, second.stacks)):
+        self._fails: list = [None] * len(first.stacks)                # when a block failed, none got through since
+        self._mute = [False] * len(first.stacks)                      # the secondary node has reported an outage
+        for u, s in enumerate(first.stacks):
             s.element = partial(self._element, u)
-            for b, own in zip(config, first.bearers):
-                path = self._path(own)
-                if path.ways[SECONDARY]:
-                    self._second_way(u, s, t, replace(b, rlc=path.rlc or b.rlc), path)
+            if self.controlled:
+                for end in ("DL", "UL"):
+                    s.configure(end, signalling_bearer(1))
+                s.control = partial(self._signal, u)
+                continue
+            for b, path in self.plan():
+                for end in ("DL", "UL"):
+                    self.add(u, end, b, path)
 
-    def _second_way(self, u: int, s: UserStack, t: UserStack, b, path: BearerPath):
-        k, first = b.lcid, self.first
-        pdcp = {d: s.pdcp[d][k] for d in ("DL", "UL")}
-        wait, x = path.t_reordering, self.xn
-        if wait is None:
-            wait = b.pdcp.t_reordering + x.delay + (0.0 if path.mode == "duplicate" else x.hold + x.report)
-        for d, p in pdcp.items():
-            p.cfg = replace(p.cfg, t_reordering=wait)
-            self.splits[u][d][k] = split = Splitter(p, path)
-            r = s.rlc[d][k]
+    @property
+    def controlled(self) -> bool:
+        """Does the network add and release the second base station?"""
+        return self.secondary.control is not None
+
+    def plan(self) -> list:
+        """(bearer as the secondary node has it, :class:`BearerPath` with a
+        time for reordering) for every bearer with two ways."""
+        out, x = [], self.xn
+        for b, own in zip(radio_bearers(self.first.bearers), self.first.bearers):
+            path = self._path(own)
+            if not path.ways[SECONDARY]:
+                continue
+            wait = path.t_reordering
+            if wait is None:
+                wait = b.pdcp.t_reordering + x.delay + (0.0 if path.mode == "duplicate" else x.hold + x.report)
+            path = replace(path, t_reordering=wait)
+            if self.controlled and path.mode == "secondary":
+                path = replace(path, mode="split", primary="secondary", threshold=math.inf)
+            out.append((replace(b, rlc=path.rlc or b.rlc), path))
+        return out
+
+    # -- the second way of a bearer -----------------------------------------------
+    def add(self, u: int, end: str, b, path: BearerPath, on_failure=None, ready: bool = True):
+        """One end of a bearer, ``"DL"`` (network) or ``"UL"`` (phone), gets
+        its second way. ``on_failure``: as for
+        :meth:`propagon.stack.UserStack.configure`; ``ready``: it can be used
+        at once, not only after :meth:`go_on`."""
+        s, k = self.first.stacks[u], b.lcid
+        p, r = s.pdcp[end][k], s.rlc[end][k]
+        if end == "DL" and path.threshold < math.inf:
+            path = replace(path, threshold=0.0)
+        p.cfg = replace(p.cfg, t_reordering=path.t_reordering)
+        split = self.splits[u][end].get(k)
+        if split is None:
+            split = self.splits[u][end][k] = Splitter(p, path)
             split.rlc[MASTER], r.source = r, split.ports[MASTER]
-        # downlink: a queue in the secondary node
+            (self._tunnel if end == "DL" else self._antenna)(u, b, split)
+        else:
+            split.configure(path)
+        if end == "UL":
+            self.second.stacks[u].configure("UL", b, on_failure=on_failure, upper=split.ports[SECONDARY])
+            split.rlc[SECONDARY] = self.second.stacks[u].rlc["UL"][k]
+        else:
+            self.second.stacks[u].configure("DL", b, on_failure=on_failure, upper=self.relays[u][k])
+        if not ready:
+            split.open[SECONDARY] = False
+            if end == "DL":
+                self.feeds[u][k].link, self.relays[u][k].down = "down", True
+
+    def _tunnel(self, u: int, b, split: Splitter):
+        """The downlink of a bearer: a queue in the secondary node, and the
+        tunnel to it."""
+        k, first = b.lcid, self.first
         down, up = 2 * (u << 8 | k), 2 * (u << 8 | k) + 1             # tunnel endpoints
-        feed = self.feeds[u][k] = _Feed(first, self.splits[u]["DL"][k], partial(self._cross, SECONDARY, down), self.xn)
-        relay = self.relays[u][k] = _Relay(first, self.xn, pdcp["DL"].cfg.sn_bits, b.rlc.mode == "AM",
+        feed = self.feeds[u][k] = _Feed(first, split, partial(self._cross, SECONDARY, down), self.xn)
+        relay = self.relays[u][k] = _Relay(first, self.xn, split.pdcp.cfg.sn_bits, b.rlc.mode == "AM",
                                            lambda pdu: self._cross(MASTER, up, pdu, None),
                                            lambda f: self._cross(MASTER, up, b"", f))
 
@@ -781,14 +887,66 @@ class DualConnectivity:
                 self._arrived(u, "UL", k, pdu, first.now)
             self._wake(u)
         self._tunnels[down], self._tunnels[up] = at_secondary, at_master
-        t.configure("DL", b, upper=relay)
-        # uplink: the second way of the phone
-        split = self.splits[u]["UL"][k]
+
+    def _antenna(self, u: int, b, split: Splitter):
+        """The phone's end of the second way of a bearer."""
         port = _Phone(split, SECONDARY)
-        port.arrived = partial(self._arrived, u, "DL", k)
+        port.arrived = partial(self._arrived, u, "DL", b.lcid)
         split.ports = (split.ports[MASTER], port)
-        t.configure("UL", b, upper=port)
-        split.rlc[SECONDARY] = t.rlc["UL"][k]
+
+    def drop(self, u: int, end: str, paths: dict):
+        """One end of all bearers of a phone loses its second way.
+        ``paths``: name of a bearer -> its new :class:`BearerPath`, of which
+        the time for reordering counts."""
+        t = self.second.stacks[u]
+        self.interrupt(u, end)
+        t.release(end, list(t.rlc[end]), self.first.now)
+        for k, split in self.splits[u][end].items():
+            split.rlc[SECONDARY] = None
+            split.pdcp.cfg = replace(split.pdcp.cfg, t_reordering=paths[f"DRB{k - 3}"].t_reordering)
+
+    def interrupt(self, u: int, end: str, recover: bool = True):
+        """One end stops to use the second way of a phone, whose RLC entities
+        begin anew. ``recover``: what it has not confirmed goes the first
+        way, and the phone says what it has (statusReportRequired)."""
+        for r in self.second.stacks[u].rlc[end].values():
+            r.reestablish()
+        if end == "UL":
+            for split in self.splits[u]["UL"].values():
+                split.close(SECONDARY, recover)
+                if recover and split.pdcp.acknowledged:
+                    split.pdcp.send_status_report()
+        else:
+            for k, feed in self.feeds[u].items():
+                feed.interrupt()
+                self.relays[u][k].outage(True)
+            self._fails[u], self._mute[u] = None, False
+        self._wake(u)
+
+    def hold(self, u: int):
+        """The phone is about to leave the second way: the master node sends
+        nothing new to the secondary node, and it tells the phone what it
+        has, which the phone then need not send again."""
+        for feed in self.feeds[u].values():
+            feed.link = "down"
+            feed.split.close(SECONDARY, recover=False)
+            if feed.split.pdcp.acknowledged:
+                feed.split.pdcp.send_status_report()
+        self._wake(u)
+
+    def go_on(self, u: int, end: str):
+        """One end can use the second way of a phone (again)."""
+        if end == "UL":
+            for split in self.splits[u]["UL"].values():
+                split.reopen(SECONDARY)
+        else:
+            for relay in self.relays[u].values():
+                relay.outage(False)
+        self._wake(u)
+
+    def _signal(self, u: int, d: str, lcid: int, message: bytes, now: float):
+        """A message on the signalling bearer of the master node."""
+        self.second.links[u].control(d, lcid, message, now)
 
     # -- while it runs ----------------------------------------------------------------
     def _wake(self, u: int):
@@ -848,10 +1006,43 @@ class DualConnectivity:
         self.first.stacks[user].elements.append((LCID.DUPLICATION, bytes([bits])))
         self._wake(user)
 
+    def _tried(self, u: int, t: float, ok: bool):
+        """The secondary node learns with every transport block whether its
+        radio link to a phone works. When it does not, it reports an outage
+        (TS 38.425 Clause 5.4.2.1) and looks for the phone from time to
+        time."""
+        if self._mute[u]:
+            return
+        if ok:
+            self._fails[u] = None
+        elif self._fails[u] is None:
+            self._fails[u] = t
+        elif t - self._fails[u] >= self.xn.outage:
+            self._mute[u] = token = object()
+            for relay in self.relays[u].values():
+                relay.outage(True)
+            if self.controlled:
+                self.second.links[u].network.unreachable()
+
+            def look():
+                if self._mute[u] is not token:
+                    return
+                if self.secondary.reaches(u):
+                    self._fails[u], self._mute[u] = None, False
+                    self.go_on(u, "DL")
+                    if self.controlled:
+                        self.second.links[u].network.unreachable(False)
+                else:
+                    self.first.at(self.first.now + 0.010, look)
+            self.first.at(t + 0.010, look)
+
     def outage(self, user: int, down: bool = True):
         """The radio link between a phone and the secondary node has failed,
         or works again: the phone stops to use it at once, and the secondary
         node tells the master node."""
+        if self.controlled:
+            raise ValueError("the radio decides when a controlled second base station is there")
+        self._fails[user], self._mute[user] = None, False
         t = self.second.stacks[user]
         for k, relay in self.relays[user].items():
             for d in ("DL", "UL"):
@@ -868,8 +1059,9 @@ class DualConnectivity:
     def run(self) -> "DualResult":
         """Simulate both radios on one clock."""
         a, b = self.master, self.secondary
+        from .scg import ScgDriver
         self.first = a._stacks(partial(_First, self))
-        self.second = b._stacks(partial(_Second, self, self.first))
+        self.second = b._stacks(partial(ScgDriver if self.controlled else _Second, self, self.first))
         self._connect()
         slots, inf = (a._slots(self.first), b._slots(self.second)), math.inf
         times = [next(s, inf) for s in slots]
@@ -878,18 +1070,25 @@ class DualConnectivity:
         while min(times) < inf:
             k = int(times[1] < times[0])
             times[k] = next(slots[k], inf)
-        use = [r._finish(drv) for r, drv in ((b, self.second), (a, self.first))]
-        return DualResult(self.first, round(a.duration / a.slot_s) * a.slot_s, use[1], pair=self, second_use=use[0])
+        r = b._result(self.second, b._finish(self.second))
+        own = a._result(self.first, a._finish(self.first))
+        return DualResult(own.driver, own.duration, own.use, pair=self, own=own, second=r)
 
 
 @dataclass
 class DualResult(StackResult):
     """What phones with two base stations did: a :class:`StackResult` of the
     apps and the traffic, with ``use`` for the master node. ``pair``: the
-    :class:`DualConnectivity`; ``second_use``: ``use`` of the secondary
-    node."""
+    :class:`DualConnectivity`; ``own`` and ``second``: what the radios of the
+    master and of the secondary node would return alone, each a
+    :class:`StackResult` or :class:`propagon.stack.DriveResult`. The messages
+    and moves of a controlled second base station are those of ``second``."""
     pair: DualConnectivity | None = None
-    second_use: dict = field(default_factory=dict)
+    own: StackResult | None = None
+    second: StackResult | None = None
+
+    def _control(self):
+        return self.second._control()
 
     def ways(self, user: int | None = None) -> dict:
         """Bytes of PDCP PDUs that went every way, by direction."""
@@ -920,7 +1119,7 @@ class DualResult(StackResult):
         return dict(out, tunnels=t)
 
     def summary(self) -> dict:
-        return dict(super().summary(), second_use=self.second_use, ways=self.ways(), xn=self.xn())
+        return dict(super().summary(), second_use=self.second.use, ways=self.ways(), xn=self.xn())
 
 
 def write_xn_pcap(path, result: DualResult) -> int:

@@ -12,6 +12,10 @@ them are compared, and the data that they carry. 3,000 random frames follow, in
 which every element appears that both sides know. Wireshark has version 16 of
 TS 38.425 and Propagon version 19: PDUs delivered out of sequence, the answer
 to a poll, congestion and bit rates are not in the comparison.
+
+In a second run the network adds, changes and releases the second base
+station while the phone moves, and its radio link fails once. Every value of
+every RRC message is compared, also of the messages inside other messages.
 """
 from __future__ import annotations
 
@@ -26,8 +30,14 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from propagon.stack import (Assistance, BearerPath, DeliveryStatus, Download, DualConnectivity, Internet,  # noqa: E402
-                            ProtocolBench, Upload, UserData, XnLink, gtp_packet, read_gtp, udp_packet, write_xn_pcap)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from check_wireshark import leaves, parts, read, same, tree  # noqa: E402
+
+from propagon.stack import (Assistance, BearerPath, ControlConfig, DeliveryStatus, Download, DriveTest,  # noqa: E402
+                            DualConnectivity, Internet, NrCell, Ping, ProtocolBench, RadioTrace, RlfTimers, Upload,
+                            UserData, XnLink, gtp_packet, read_gtp, rrc_asn1, udp_packet, write_rrc_pcap,
+                            write_xn_pcap)
 from propagon.stack.pcap import _write  # noqa: E402
 
 FIELDS = {"gtp.teid": "", "gtp.tpdu_data": "", **{"nrup." + k: "" for k in (
@@ -125,6 +135,49 @@ def random_packets(n: int, seed: int = 1) -> list:
     return out
 
 
+def on_the_way() -> DualConnectivity:
+    """A phone gets the first of two millimetre-wave cells, moves to the
+    second one, loses it at once, goes back, loses the first one slowly, and
+    gets it again."""
+    t = np.arange(600) / 100
+    a = np.interp(t, [0, 1.2, 1.4, 3.6, 3.9, 5.0, 5.1], [-84, -84, -90, -90, -118, -118, -85])
+    b = np.interp(t, [0, 1.2, 1.3, 2.6, 2.61], [-140, -140, -78, -78, -150])
+    cells = [NrCell(pci=p, identity=0x100 * p, fc=28e9, scs_khz=120, prbs=66) for p in (11, 22)]
+    return DualConnectivity(
+        ProtocolBench(duration=6.0, apps=[Ping()], internet=Internet(100), seed=1),
+        DriveTest(cells, duration=6.0, traces=[RadioTrace(np.stack([a, b], 1))], load=0.0, seed=2,
+                  control=ControlConfig(rlf=RlfTimers(t310=0.2), patience=1.0)))
+
+
+def all_leaves(channel: str, data: bytes):
+    """The values of a message and of those inside it that the codec leaves
+    as octets."""
+    name = channel + "-Message"
+    for k, v in leaves(name, rrc_asn1().decode(name, data)):
+        if k == "ul-DCCH-MessageNR":
+            yield k, None
+            yield from all_leaves("UL-DCCH", bytes.fromhex(v))
+        else:
+            yield k, v
+
+
+def control(folder: Path) -> dict:
+    """The RRC messages of a second base station that comes and goes."""
+    r = on_the_way().run()
+    cap, compared, wrong = folder / "control.pcap", 0, []
+    n = write_rrc_pcap(cap, r.second.driver)
+    packets = tree(cap)
+    signals = r.messages()
+    for s, p in zip(signals, packets[n - len(signals):], strict=True):
+        mine, theirs = list(all_leaves(f"{s.direction}-{s.channel}", s.data)), list(read(parts(p, "nr-rrc")[0]))
+        bad = [(a, b) for a, b in zip(mine, theirs) if not same(a, b)]
+        compared += len(mine)
+        if bad or len(mine) != len(theirs):
+            wrong.append(dict(message=s.name, sent=s.sent, values=[len(mine), len(theirs)], first=bad[:1]))
+    return dict(messages=len(signals), by_name=dict(Counter(s.name for s in signals)), values_compared=compared,
+                mismatches=wrong, moves=[(m.kind, m.source, m.target) for m in r.moves()], failures=r.failures())
+
+
 def number(x: str):
     try:
         return {"True": 1, "False": 0}[x] if x in ("True", "False") else int(x, 0)
@@ -151,6 +204,7 @@ def main(out: str | None = None) -> int:
                    "udp.check_checksum:TRUE"]
             r = subprocess.run(cmd + [a for f in FIELDS for a in ("-e", f)], capture_output=True, text=True, check=True)
             rows += [line.split("\t") for line in r.stdout.rstrip("\n").split("\n")]
+        messages = control(Path(tmp))
     compared, wrong, malformed, sums, kinds = Counter(), [], 0, 0, Counter()
     for i, (row, p) in enumerate(zip(rows, packets, strict=True)):
         want = expected(p[28:])
@@ -167,14 +221,14 @@ def main(out: str | None = None) -> int:
                     wrong.append(dict(packet=i + 1, field=f, wireshark=got[:4], propagon=want.get(f, [])[:4]))
     res = dict(packets_simulated=n, random_frames=len(frames), frames_by_type=dict(kinds),
                values_compared=sum(compared.values()), mismatches=len(wrong), malformed_frames=malformed,
-               wrong_udp_checksums=sums, xn=result.xn(),
+               wrong_udp_checksums=sums, xn=result.xn(), control=messages,
                tshark=subprocess.run(["tshark", "--version"], capture_output=True, text=True).stdout.split("\n")[0])
     print(json.dumps(res, indent=1))
     for w in wrong[:10]:
         print(w)
     if out:
         Path(out).write_text(json.dumps(res, indent=1) + "\n", encoding="utf-8")
-    return int(bool(wrong or malformed or sums))
+    return int(bool(wrong or malformed or sums or messages["mismatches"]))
 
 
 if __name__ == "__main__":
