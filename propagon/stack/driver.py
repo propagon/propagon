@@ -205,6 +205,14 @@ class StackDriver:
             radio.sched.driver = self
         return self.side
 
+    def next_event(self) -> float:
+        """No slot that starts before this time (s) changes anything: 0 while
+        some user has data or timers at work."""
+        if self._busy or any(self._events) or self.side["DL"].unsent.any() or self.side["UL"].unsent.any():
+            return 0.0
+        t = self._air[0][0] if self._air else math.inf
+        return min(t, float(self.pk.t[self.ptr]) + self.tx_delay) if self.ptr < len(self.pk) else t
+
     def _slot(self, d: str, t: float):
         """The start of a slot at time ``t``; the downlink side is called
         first."""
