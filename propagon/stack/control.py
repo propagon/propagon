@@ -967,9 +967,9 @@ class ConnectionDriver(StackDriver):
     def _requested(self, u: int):
         self.links[u].requested()
 
-    def _fill(self, d: str, u: int, tbs: int, need: np.ndarray):
+    def _fill(self, d: str, u: int, tbs: int, need: np.ndarray, parts: dict | None = None):
         self.links[u].new_block(d)
-        out = super()._fill(d, u, tbs, need)
+        out = super()._fill(d, u, tbs, need, parts)
         if d == "UL":
             self.links[u].built()
         return out

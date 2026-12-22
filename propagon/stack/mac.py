@@ -310,6 +310,7 @@ class UeMac:
         self.stats["pdus"] += 1
         self.stats["padding_bytes"] += room
         self.stats["sdu_bytes"] += sum(len(s) for _, s in sdus)
+        self.content = sdus
         return encode_mac_pdu(total, sdus, [*first, *ces], uplink=True)
 
     def _padding_bsr(self, groups: dict, room: int, now: float) -> tuple[int, bytes]:
