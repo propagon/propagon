@@ -32,24 +32,21 @@ is copied or bundled.
 | 8. Random generators (`qd_sos`) | 11 | 8 | 3 | 0 |
 | 9. Channel output (`qd_channel`) | 17 | 15 | 2 | 0 |
 | 10. Helper functions (`qf`) | 13 | 11 | 2 | 0 |
-| 11. Parameter table and path-loss models | 15 | 11 | 3 | 1 |
-| 12. Scenario library | 27 | 17 | 3 | 7 |
-| 13. Model physics (manual chapter 3) | 22 | 17 | 5 | 0 |
+| 11. Parameter table and path-loss models | 15 | 13 | 2 | 0 |
+| 12. Scenario library | 27 | 22 | 5 | 0 |
+| 13. Model physics (manual chapter 3) | 22 | 18 | 4 | 0 |
 | 14. Data exchange formats | 6 | 3 | 3 | 0 |
 | 15. Tutorials and calibration | 19 | 15 | 3 | 1 |
-| **Total** | **279** | **217 (78%)** | **42 (15%)** | **20 (7%)** |
+| **Total** | **279** | **225 (81%)** | **42 (15%)** | **12 (4%)** |
 
 Rows marked "Propagon-only" (features QuaDRiGa does not have) are not counted.
 
-**Status at v1.9.0 (parity milestone 7 of 7):** 217 of 279 items present, 42 partial, 20
-missing (score 85 %, up from 30 % at v1.2.0). All eight gap groups below are closed. What is
-left: 9 scenario parameter sets whose sources cannot be obtained here (mmMAGIC D2.2, WINNER II
-D1.1.2, MIMOSA, the IEEE UD2D paper, Jaeckel's Berlin/Dresden measurements; the WINNER path-loss
-models), MATLAB-style `visualize` plots (the website demos cover them), RtOpteriX `.par`
-files and the external ray-tracer importer, the per-scenario builder objects (`init_builder`,
-`gen_parameters`, builder `split_rx`/`split_tx`, streaming `get_channels_seg`) whose effect
-Propagon reaches through `Simulation`/`Layout`, `calc_phase_diff` and the measured-scenario
-tutorial T10. The partial rows are mostly narrower variants (see the notes).
+**Status at v2.16.0:** 225 of 279 items present, 42 partial, 12 missing. What is left: scenario
+sets without an open source (MIMOSA, the IEEE UD2D paper, the Berlin UMi tables and 5G-ALLSTAR
+D3.1, each covered by the closest published model), MATLAB-style `visualize` plots, RtOpteriX
+`.par` files and the external ray-tracer importer (v2.18), and the per-scenario builder objects
+(v2.17), whose effect Propagon reaches through `Simulation`/`Layout`. The partial rows are mostly
+narrower variants (see the notes).
 
 **Bottom line at the v1.2.0 audit: Josh is right.** Propagon 1.x is strong on the 3GPP TR 38.901 core (calibrated
 UMa/UMi/RMa/InH/InF/SMa, Rel-19 FR3 tables) and goes well beyond QuaDRiGa in several areas
@@ -189,7 +186,7 @@ biggest gaps:
 | `get_channels` (full pipeline, multi-freq, merge, interpolation to sample rate) | ✅ | `Layout.get_channels`, `run_multifrequency`, `Channel.interpolate` (v1.7) |
 | `get_channels_seg` (streaming, cached, per segment/frequency) | ✗ | |
 | `init_builder` (builder per scenario × TX, split_tx) | ✗ | |
-| `gen_o2i_loss` ('3GPP 38.901' / 'mmMAGIC', low-loss fraction, SC lambda, max indoor dist, per-BS option) | ◐ | 38.901 O2I incl. Rel-19 low-loss A and car loss; no mmMAGIC model, no spatially consistent low/high-loss choice |
+| `gen_o2i_loss` ('3GPP 38.901' / 'mmMAGIC', low-loss fraction, SC lambda, max indoor dist, per-BS option) | ◐ | 38.901 O2I incl. Rel-19 low-loss A and car loss; mmMAGIC D2.2 model (v2.16), no spatially consistent low/high-loss choice |
 | `set_satellite_pos` (lat, el, az, height → TX position) | ✅ | `orbit.satellite_from_ue` (globe, orbit through the point) and `ntn.satellite_position` (v1.9) |
 | `kml2layout` / `layout2kml` (Google Earth, segments, embedded antennas) | ◐ | `Layout.from_kml` / `to_kml` with segments (v1.7); antennas not embedded |
 | `update_rate`, `ReferenceCoord` (WGS84 origin) | ✅ | `Layout.reference`, `update_rate`, WGS84 ENU conversion (v1.7) |
@@ -347,7 +344,7 @@ biggest gaps:
 | ESD µ distance law (`ES_D_mu_A`, `ES_D_mu_min`) | ✅ | v1.3 |
 | Decorrelation distances for 8 LSPs (incl. XPR) | ✅ | all 8 in tables (v1.3); XPR decorrelation used with SSF consistency (v1.4) |
 | 28 inter-parameter correlations incl. XPR | ◐ | 21 (no XPR) |
-| Cluster parameters: NumClusters, NumSubPaths, `SubpathMethod` (legacy/Laplacian/mmMAGIC), r_DS, `LNS_ksi`, per-cluster DS (+γ, min), per-cluster AS/ES | ◐ | any NumSubPaths; legacy/Laplacian/3GPP wideband (7.6.2.2) (v1.4); frequency-dependent per-cluster DS (`PerClusterDS_gamma`); mmMAGIC sub-paths pending (mmMAGIC D2.2 not obtainable: 5g-mmmagic.eu is parked) |
+| Cluster parameters: NumClusters, NumSubPaths, `SubpathMethod` (legacy/Laplacian/mmMAGIC), r_DS, `LNS_ksi`, per-cluster DS (+γ, min), per-cluster AS/ES | ✅ | any NumSubPaths; legacy/Laplacian/3GPP wideband (7.6.2.2) (v1.4); frequency-dependent per-cluster DS (`PerClusterDS_gamma`); mmMAGIC sub-paths `subpath_method="mmmagic"` (v2.16) |
 | `SC_lambda` (SSF spatial consistency) | ✅ | table `SC_lambda`, else TR 38.901 Table 7.6.3.1-2 (v1.4) |
 | `GR_enabled`, `GR_epsilon` | ✅ | table keys `GR_enabled`, `GR_epsilon` switch on the 7.6.8 ground path (v1.5) |
 | `absTOA_mu/sigma/lambda` (ATOA 7.6.9) | ✅ | table keys or TR 38.901 Table 7.6.9-1 (v1.4) |
@@ -355,7 +352,7 @@ biggest gaps:
 | PL model `dual_slope`, `tripple_slope` (GR-aware) | ✅ | v1.3 (per-region SF) |
 | PL model `nlos` (generic 3GPP-fitting NLOS formula) | ✅ | v1.3 |
 | PL model `satellite` (with ITU-R P.676 zenith absorption / sin α) | ✅ | 38.811 path loss + P.676 slant absorption |
-| PL model `winner_los`, `winner_nlos`, `winner_pathloss` | ✗ | |
+| PL model `winner_los`, `winner_nlos`, `winner_pathloss` | ✅ | `propagon.pathloss` (v2.16) |
 | `.conf` read (shortnames, validity check) / write (`write_conf_file`) | ✅ | `read_conf`, `write_conf`, JSON (v1.3) |
 | `LOS_scatter_radius`, `PL_SF` overrides | ◐ | `PL_SF` and per-region `PL_sig*` (v1.3); scatter radius with P2 |
 
@@ -375,16 +372,16 @@ biggest gaps:
 | 3GPP 36.873 3D-UMi (LOS/NLOS/O2I) | 4 | ✅ | `"3D-UMi"` (v1.8, TR 36.873 V12.7.0) |
 | 3GPP 37.885 V2X Highway (LOS/NLOSv) | 2 | ✅ | `"V2X-Highway"` (v1.8, TR 37.885 V15.3.0) |
 | 3GPP 37.885 V2X Urban (LOS/NLOS/NLOSv) | 3 | ✅ | `"V2X-Urban"` (v1.8, NLOSv blockage loss, TR 37.885 V15.3.0) |
-| 5G-ALLSTAR NTN DenseUrban/Urban/Suburban/Rural (LOS/NLOS) | 8 | ◐ | TR 38.811 (Propagon has the 38.811 tables, all bands) + 5G-ALLSTAR D3.1 |
-| QuaDRiGa NTN DenseUrban/Urban/Suburban/Rural | 8 | ◐ | arXiv 2010.01002 (Jaeckel et al.) + TR 38.811 |
-| mmMAGIC Indoor (LOS/NLOS) | 2 | ✗ | mmMAGIC D2.2 |
-| mmMAGIC UMi (LOS/NLOS/O2I) | 4 | ✗ | mmMAGIC D2.2 |
-| WINNER A1 Indoor, B1 UMi, B4 UMi→indoor, C1 SMa, C2 UMa, C4 UMa→indoor | 12 | ✗ | WINNER II D1.1.2 V1.2 |
-| MIMOSA land-mobile-satellite (10-45°, 16-25°, 25-35°, 35-45°) | 8 | ✗ | MIMOSA TN8.2 / Eberlein 2013 / Burkhardt EuCAP'14 |
+| 5G-ALLSTAR NTN DenseUrban/Urban/Suburban/Rural (LOS/NLOS) | 8 | ◐ | TR 38.811 tables in all bands and the arXiv 2010.01002 fit; D3.1 itself not obtained |
+| QuaDRiGa NTN DenseUrban/Urban/Suburban/Rural | 8 | ✅ | `"Jaeckel2020_NTN_..."` (v2.16, arXiv 2010.01002 Tables III/IV) |
+| mmMAGIC Indoor (LOS/NLOS) | 2 | ✅ | `"mmMAGIC-Indoor"` (v2.16, mmMAGIC D2.2 Table 4.2) |
+| mmMAGIC UMi (LOS/NLOS/O2I) | 4 | ✅ | `"mmMAGIC-UMi"` (v2.16, mmMAGIC D2.2 Table 4.2) |
+| WINNER A1 Indoor, B1 UMi, B4 UMi→indoor, C1 SMa, C2 UMa, C4 UMa→indoor | 12 | ✅ | `"WINNER-A1"` ... `"WINNER-D1"` (v2.16, WINNER II D1.1.2 V1.2) |
+| MIMOSA land-mobile-satellite (10-45°, 16-25°, 25-35°, 35-45°) | 8 | ◐ | land-mobile-satellite fading of ITU-R P.681 (`LandMobileSatellite`, v2.16) instead; the MIMOSA report is not public |
 | QuaDRiGa Industrial (LOS/NLOS, 2-6 GHz, dual mobility) | 2 | ✅ | `"Jaeckel2019_Industrial"` (v1.8, from arXiv 1906.12145 Tables II/III) |
-| QuaDRiGa UD2D urban device-to-device | 2 | ✗ | Raschkowski ACSSC'16 + 38.901 |
-| BERLIN UMa, UMi Campus, UMi Square | 6 | ✗ | Jaeckel PhD 2017, Narandzic EuCAP'11 |
-| DRESDEN UMa | 2 | ✗ | Jaeckel PhD 2017 |
+| QuaDRiGa UD2D urban device-to-device | 2 | ◐ | `"D2D-Urban"` of 3GPP TR 36.843 (v2.16) instead; the ACSSC'16 paper is not open |
+| BERLIN UMa, UMi Campus, UMi Square | 6 | ◐ | `"Berlin-UMa"` (v2.16, Jaeckel PhD 2017); the two UMi tables have no open source |
+| DRESDEN UMa | 2 | ✅ | `"Dresden-UMa"` (v2.16, Jaeckel PhD 2017 Tables 4.2/4.3) |
 | Freespace, LOSonly, TwoRayGR, Null | 4 | ✅ | Freespace, LOSonly, Null (v1.3); TwoRayGR (v1.5) |
 | TR 38.811 NTN (Propagon) | 0 | ✅ | Propagon-only (V15.4.0, all bands, TDL/CDL) |
 
@@ -412,7 +409,7 @@ biggest gaps:
 | 3.3.2 Initial delays and angles (3GPP forms) | ✅ | |
 | 3.3.3 Path powers incl. LNS_ksi | ◐ | 3GPP ζ |
 | 3.3.4 Exact DS/AS/KF application so channel statistics match targets (Table 25 limits) | ◐ | 3GPP scaling (C_DS, C_φ...) |
-| 3.3.5 Sub-paths: 3GPP offsets / Laplacian / mmMAGIC | ◐ | legacy, Laplacian, 3GPP wideband (v1.4); mmMAGIC pending (source not obtainable) |
+| 3.3.5 Sub-paths: 3GPP offsets / Laplacian / mmMAGIC | ✅ | legacy, Laplacian, 3GPP wideband (v1.4), mmMAGIC (v2.16) |
 | 3.4 Drifting with single- and multi-bounce scatterers (angle-matched FBS/LBS) | ✅ | `drifting='single'|'multi'` (v1.4) |
 | 3.4 Spherical waves at both ends | ✅ | `spherical_waves=True` |
 | 3.5 Geometric polarization (Jones calculus; LOS from geometry; NLOS rotation by XPR-derived angle; circular-XPR phase) | ✅ | `polarization="geometric"` (v1.5), after Jaeckel et al., IEEE TAP 2012 |
@@ -478,7 +475,7 @@ Reachable now (3gpp.org / etsi.org): TR 38.901, TR 36.873, TR 37.885, TS 36.104,
 TR 38.811, TR 38.821, TR 25.996, arXiv 1906.12145 (Industrial, used in v1.8), arXiv 2010.01002
 (QuaDRiGa NTN), ITU-R recommendations (itu.int).
 
-Not reachable from the build environment yet (needs the hosts allowed, or reading via browser):
-WINNER II D1.1.2 and WINNER+ D5.3, mmMAGIC D2.2, 5G-ALLSTAR D3.1, MIMOSA TN8.2 / Space
-Communications 2013, Jaeckel PhD thesis (db-thueringen.de), IEEE papers on SOS
-spatial consistency (Globecom'18), D2D (VTC'19) and ground reflection (WCNC'17).
+Obtained for v2.16: WINNER II D1.1.2 (cept.org), mmMAGIC D2.2 (EU research portal), Jaeckel's
+Ph.D. thesis (TU Ilmenau). Not open: WINNER+ D5.3 (its B1 law is restated in 3GPP R1-131923),
+5G-ALLSTAR D3.1, MIMOSA TN8.2, and the IEEE papers on SOS spatial consistency (Globecom'18),
+D2D (VTC'19) and ground reflection (WCNC'17).

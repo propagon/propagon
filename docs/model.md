@@ -606,6 +606,32 @@ a LOS path; with the probability of Table 6.2-1 it is NLOSv instead, uses the NL
 adds the blockage loss max(0, N(mu, sigma)) of Sec. 6.2.1. The vehicle antennas of Sec. 6.1.4
 are `arrayant.generate("vehicular", ...)`.
 
+## The last scenario families (v2.16)
+
+Tables are extracted from the reports by `tools/extract_*.py`; the choices a report leaves open
+are listed in the docstring of each module.
+
+- `scenarios/winner2.py`, WINNER II D1.1.2 V1.2: Tables 4-4 to 4-7. The outdoor-to-indoor
+  column lists the indoor terminal first, so its angles are swapped for a base station outdoors.
+- `scenarios/m2135.py`, ITU-R M.2135-1 Annex 1: Tables A1-2, A1-3, A1-4 and A1-7.
+- `scenarios/mmmagic.py`, mmMAGIC D2.2: Table 4.2 and Secs. 4.3.1 and 4.5.
+- `scenarios/measured_uma.py`, Jaeckel (Ph.D. thesis, TU Ilmenau, 2017): Tables 4.2 and 4.3.
+- `scenarios/d2d.py`, TR 36.843 A.2.1.2: the WINNER+ B1 constants come from 3GPP R1-131923.
+- `Jaeckel2020_NTN_*`, arXiv:2010.01002 Tables III and IV.
+
+Spread matching (`_matched_steps` in `clusters.py`), used by mmMAGIC, the measured cities and
+the satellite tables, follows mmMAGIC D2.2 eqs. (4-8) to (4-22). Path 1 is the direct path
+alone, with the share K/(K + 1). Delays are multiplied by the ratio of the drawn to the actual
+delay spread. Angles start from a Gaussian draw, and the scale whose power-weighted spread is
+closest to the drawn one is searched. TR 38.901 instead corrects delays and angles with
+polynomials in K fitted for moderate K; at the 20 to 30 dB of satellite links these leave the
+delay spread more than ten times too small. A link with one dominant path cannot reach every
+angular spread, and then gets the closest one.
+
+`propagon/lms.py` is ITU-R P.681-11 Annex 1 Sec. 6 with the Annex 2 tables: GOOD and BAD events
+of lognormal length, a Loo distribution within each event, and linear transitions in dB. The
+predicted distribution of the statistical method agrees with synthesised series within 0.05.
+
 ## Satellites, meshes, analysis and calibrations (v1.9)
 
 `propagon.orbit` propagates Keplerian elements with Kepler's equation (Newton iteration) and

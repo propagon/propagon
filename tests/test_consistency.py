@@ -137,8 +137,8 @@ def test_laplacian_and_wideband_subpaths():
     assert wb.n_paths == cl.n_clusters * cl.n_rays + (1 if wb.state == "LOS" else 0)
     p = pg.Simulation("UMa", fc=28e9, seed=2).run(tx, rx)
     assert abs(10 * np.log10(np.sum(np.abs(wb.coeff) ** 2) / np.sum(np.abs(p.coeff) ** 2))) < 3
-    with pytest.raises(NotImplementedError):
-        pg.Simulation("UMa", subpath_method="mmmagic").run(tx, rx)
+    mm = pg.Simulation("UMa", fc=28e9, seed=2, subpath_method="mmmagic").run(tx, rx).clusters
+    assert np.allclose(mm.ray_weights.sum(1), 1) and (mm.ray_delays >= mm.delays[:, None]).all()
 
 
 def test_generic_tables_with_other_subpath_counts():
