@@ -11,6 +11,7 @@ button{height:30px;padding:0 13px;border:1px solid var(--line);border-radius:6px
 button:hover:not(:disabled){background:#1f242b}
 button:disabled{color:#5d6670}
 button.primary{background:#fff;border-color:#fff;color:#000;font-weight:600;min-width:84px}
+button.primary:disabled{background:var(--field);border-color:var(--line);color:#5d6670}
 button.primary:hover:not(:disabled){background:#d5dae1}
 button.small{height:24px;padding:0 9px;font-size:13px}
 :focus-visible{outline:2px solid var(--blue);outline-offset:1px}

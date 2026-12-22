@@ -5,7 +5,20 @@ paths, delay profiles and coverage in 2D and 3D, and save the results. Simulatio
 the same Python code as `propagon run setup.toml`; only "Download a place" uses the internet.
 
 It covers the five models of a setup file: ray tracing, coverage maps, ray tracing with 3GPP clusters,
-3GPP TR 38.901, and the measurement-based model. Propagon Link, Propagon System and the AI datasets need Python.
+3GPP TR 38.901, and the measurement-based model. Propagon Link, Propagon System and the city library need Python.
+
+## Datasets
+
+The Dataset tab makes big datasets: channel matrices for every outdoor point of a grid on the map, or the
+TR 38.843 datasets of `propagon.ai`. A dataset is a folder of parts. Stop, a crash or a restart loses only the
+part being written, and Continue goes on with the missing ones; the data is the same either way. The app keeps
+the computer awake while it works. The folder holds the map and `job.json`, so another computer can fill it:
+
+```
+cd desktop && python -m propagon_desktop.jobs run /path/to/folder --processes 16
+```
+
+Ray tracing uses all processor cores; the app does not use a graphics card.
 
 ## Install
 
@@ -35,6 +48,7 @@ python desktop/packaging/build.py             # installer for this system, in di
 
 - `propagon_desktop/engine.py`: what the window asks the simulator to do, JSON in and JSON out.
 - `propagon_desktop/worker.py`: runs simulations in a process of their own, so Stop works at once.
+- `propagon_desktop/jobs.py`: dataset folders, filled part by part.
 - `propagon_desktop/server.py`: serves the page and the calls on 127.0.0.1, protected by a token.
 - `propagon_desktop/app.py`: the native window (pywebview), menus and file dialogs; `--self-test` runs every model.
 - `propagon_desktop/ui/`: the page, without a build step.

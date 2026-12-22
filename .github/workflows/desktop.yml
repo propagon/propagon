@@ -72,6 +72,17 @@ jobs:
           if (Test-Path $exe.FullName) { Write-Host 'uninstall left the app behind'; exit 1 }
       - name: Check the numbers against propagon run
         run: python desktop/tests/check_report.py shots/report.json
+      - name: TEMPORARY screenshot in the log
+        if: always()
+        shell: bash
+        run: |
+          python - <<'PY'
+          import base64, glob, io
+          from PIL import Image
+          for f in sorted(glob.glob("shots/*.png"))[-3:]:
+              im = Image.open(f).convert("RGB"); im.thumbnail((1200, 900)); b = io.BytesIO(); im.save(b, "JPEG", quality=60)
+              print("IMG", f, base64.b64encode(b.getvalue()).decode())
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
