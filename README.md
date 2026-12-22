@@ -180,6 +180,11 @@ sim = pg.Simulation("V2X-Highway", fc=5.9e9)   # also "3D-UMa", "3D-UMi", "V2X-U
 car = aa.generate("vehicular", option=2, location="front-rooftop", fc=5.9e9)
 ```
 
+v2.17 adds editable builders. `pg.Builder(sim, tx, rx)` holds the large-scale parameters, clusters
+and scatterer positions of every link, so you can change them, add clusters at chosen places or
+combine two scenarios before the channels are made (`examples/43_builders.py`). Links can be
+spatially consistent at both ends, and long tracks can be streamed segment by segment.
+
 v2.16 adds the last scenario families:
 
 ```python
