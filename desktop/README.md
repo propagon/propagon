@@ -54,7 +54,7 @@ with PyTorch can.
 
 ## Install
 
-Installers are attached to each release from the first one that includes the app.
+New releases carry no installers for now. The steps under "Develop" build them:
 
 | Computer | File |
 |---|---|
@@ -93,7 +93,7 @@ python desktop/packaging/build.py             # installer for this system, in di
 - `propagon_desktop/app.py`: the native window (pywebview), menus and file dialogs; `--self-test` runs every model
   and each workspace.
 - `propagon_desktop/ui/`: the page; all but `editor.js` is without a build step.
-- `.github/workflows/desktop.yml`: builds, installs and tests the app on macOS and Windows, and attaches the
-  installers to a version release.
+- `.github/workflows/desktop.yml`: builds, installs and tests the app on macOS and Windows. It attaches the
+  installers to a version release only while the repository variable `ATTACH_INSTALLERS` is `yes`.
 
 The sample map holds buildings from the Overture Maps Foundation and © OpenStreetMap contributors (ODbL).

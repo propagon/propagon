@@ -1,5 +1,7 @@
 # The desktop app for macOS and Windows: builds the installers, installs them and runs
-# every model in the real window. On a version release the installers are attached to it.
+# every model in the real window. A version release gets the installers only while the repository
+# variable ATTACH_INSTALLERS is "yes" (Settings, Secrets and variables, Actions, Variables). It is not set:
+# the public release of the app is postponed.
 name: desktop
 on:
   pull_request:
@@ -13,7 +15,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   build:
-    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
+    if: github.event_name != 'release' || (vars.ATTACH_INSTALLERS == 'yes' && startsWith(github.event.release.tag_name, 'v'))
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -90,7 +92,7 @@ jobs:
   release:
     # also when one build is missing (GitHub sometimes has no Mac free): the others are attached,
     # and "Re-run failed jobs" adds the missing one
-    if: always() && github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v')
+    if: always() && vars.ATTACH_INSTALLERS == 'yes' && github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v')
     needs: build
     runs-on: ubuntu-latest
     permissions:
