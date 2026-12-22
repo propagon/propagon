@@ -45,10 +45,11 @@ fresh trace.
 from __future__ import annotations
 
 import copy
-import json
+from pathlib import Path
 
 import numpy as np
 
+from ..config import _parse
 from ..geometry import SPEED_OF_LIGHT
 
 DEFAULTS = {
@@ -70,8 +71,7 @@ def read_params(params=None, **overrides) -> dict:
     if isinstance(params, dict):
         src = params
     elif params is not None:
-        from ..config import load_config
-        src = load_config(params) if not str(params).endswith(".json") else json.load(open(params))
+        src = _parse(Path(params).read_text(encoding="utf-8"), Path(params).suffix.lower())
     for sec, vals in list(src.items()) + list(overrides.items()):
         if not isinstance(vals, dict):
             raise ValueError(f"parameter section {sec!r} must be a table")

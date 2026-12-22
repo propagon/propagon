@@ -313,3 +313,47 @@ def test_bundled_library_1_index():
         assert h["carriers_ghz"] == [3.5, 7.0, 15.0, 28.0, 60.0, 140.0]
     assert library.scenario_url("chicago-loop").endswith("/atlas-1/chicago-loop.pgs")
     assert len(atlas.search(city="Chicago", carrier=28e9)) == 2
+
+
+def test_user_choice_field_of_view_and_parameter_file(scen, tmp_path):
+    s, _ = scen
+    f = tmp_path / "p.toml"
+    f.write_text("[scenario]\ncarrier = 3.5e9\n[ofdm]\nsubcarriers = 4\nbandwidth = 20e6\n")
+    ds = atlas.generate(s, f)
+    np.testing.assert_array_equal(ds.H, atlas.generate(s, dict(scenario=dict(carrier=3.5e9),
+                                                              ofdm=dict(subcarriers=4, bandwidth=20e6))).H)
+    # users
+    act = ds.active()
+    assert 0 < act.n_rx and np.all(act.n_paths.max(0) >= 1)
+    g = act.gain_db.max(0)
+    cov = act.coverage(min_gain_db=float(np.median(g)))
+    np.testing.assert_array_equal(cov.rx_index, act.rx_index[g >= np.median(g)])
+    np.testing.assert_array_equal(act.coverage(min_snr_db=float(np.median(g)) + 124).rx_index, cov.rx_index)
+    a, b = ds.rx_positions[0], ds.rx_positions[-1]
+    near = ds.along([a, b], width=6.0)
+    along = (near.rx_positions - a)[:, :2] @ (b - a)[:2]
+    assert near.n_rx >= 2 and np.all(np.diff(along) >= 0)
+    # field of view at the transmitter and at the receiver
+    for key, d in (("tx_fov", "dod"), ("rx_fov", "doa")):
+        half = ds.filter_paths(**{key: [0, 180, 0, 180]})
+        assert np.all(half.paths[d][:, 0] >= -1e-9)
+        assert len(half.paths["order"]) == np.count_nonzero(ds.paths[d][:, 0] >= 0)
+
+
+def test_tensors_and_plots(scen):
+    s, _ = scen
+    ds = atlas.generate(s, dict(scenario=dict(carrier=3.5e9), ofdm=dict(subcarriers=4))).active()
+    try:
+        import torch  # noqa: F401
+        np.testing.assert_array_equal(ds.to_torch().numpy(), ds.H)
+    except ImportError:
+        pass
+    mpl = pytest.importorskip("matplotlib")
+    mpl.use("Agg")
+    import matplotlib.pyplot as plt
+    tx, rx = np.argwhere(ds.n_paths > 0)[0]
+    for draw in (lambda ax: ds.plot_coverage(ax=ax), lambda ax: ds.plot_rays(rx, tx, ax=ax), lambda ax: ds.plot_pdp(rx, tx, ax=ax)):
+        fig, ax = plt.subplots()
+        draw(ax)
+        assert ax.has_data()
+        plt.close(fig)

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased - Cross-tool validation and the feature checklist (4.0)
+- One ray-traced city scenario runs end to end in Propagon Link, Sionna and the MATLAB 5G
+  Toolbox, with the same transport blocks and noise samples (`tools/cross_tool_validation.py`,
+  `tools/cross_tool_matlab.m`, results in `docs/cross-tool.json`). It compares coded bits,
+  resource grids, waveforms, channels and block errors, and runs on GitHub on every release.
+- `docs/generator-checklist.json`: every feature of today's dataset generators with its Propagon
+  equivalent. A test checks that each function and test it names exists.
+- New in `atlas.Dataset`: `look_at` (point arrays at a target), `path_tracks` (how long each path
+  lives along a route), `late_power` (power beyond one OFDM symbol) and `to_csv`. New:
+  `Scenario.scene_stats`; `atlas.search` also filters by transmitters, paths between base stations
+  and file size.
+- Fixed in `propagon.atlas`: `with_params` ignored a changed array orientation; `select` and
+  `merge` of a time series mixed up instants and transmitters; `with_velocity` kept the old
+  channels of a time series; TOML and YAML parameter files for `atlas.generate` were rejected.
+
 ## Unreleased - Propagon channels in other link simulators (3.3)
 - Sionna PHY: `interop.CIRSource` gives channels of any origin (`Simulation`, ray-traced,
   stored or imported scenarios) as `(a, tau)` impulse responses with Sionna's antenna and time
