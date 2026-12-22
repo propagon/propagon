@@ -56,7 +56,7 @@ def test_calculated_requirements():
     assert t.user_data_rate(c, 0.5)["user_data_rate/DU-IC/DL"]["value"] == pytest.approx(300)
     assert t.area_traffic_capacity(c, 27.0)["area_traffic_capacity/InH-IC/DL"]["value"] == pytest.approx(32.4)
     e = t.energy_unloaded(c)["energy/unloaded"]
-    assert 0 < e["inputs"]["device"] < e["value"] < 1
+    assert 0 < e["value"]["device"] < e["value"]["network"] < 1
 
 
 def test_channel_tables_against_the_report():

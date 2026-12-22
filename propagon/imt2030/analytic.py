@@ -41,8 +41,11 @@ def latency(c: Candidate) -> dict:
     mean over the arrival time) and control plane latency (clause 7.2.5)."""
     from ..stack.latency import control_plane_latency, user_plane_latency
     kw = dict(c.latency)
-    up = {d: 1e3 * user_plane_latency(d, **kw) for d in ("DL", "UL")}
-    cp = 1e3 * control_plane_latency(**c.control_latency)
+    try:
+        up = {d: 1e3 * user_plane_latency(d, **kw) for d in ("DL", "UL")}
+        cp = 1e3 * control_plane_latency(**c.control_latency)
+    except TypeError as e:
+        raise ValueError(f"latency or control_latency of the candidate: {e}") from None
     how = "Processing, waiting for the slot, transmission and retransmission, with the steps of 3GPP TR 37.910"
     out = {}
     for s in ("IC", "HRLLC"):
@@ -112,6 +115,6 @@ def energy_unloaded(c: Candidate, ssb_period_ms: float = 20.0) -> dict:
     p_full = float(phone.evaluate(np.full(2000, PDCCH | PDSCH), 0.5e-3).power)
     if not all(math.isfinite(x) and x > 0 for x in (busy, p_full)):
         raise RuntimeError("the power model returned no reference power")
-    return {"energy/unloaded": _item(max(idle / busy, p_idle / p_full),
+    return {"energy/unloaded": _item(dict(network=idle / busy, device=p_idle / p_full),
                                      "Base station: 3GPP TR 38.864 power model; device: 3GPP TR 38.840 power model",
-                                     network=idle / busy, device=p_idle / p_full, ssb_period_ms=ssb_period_ms)}
+                                     ssb_period_ms=ssb_period_ms)}

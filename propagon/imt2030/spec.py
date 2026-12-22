@@ -139,12 +139,13 @@ def configuration(environment: str, config: str = "A", purpose: str | None = Non
 def meets(req: dict, value) -> bool | None:
     """Whether ``value`` meets the requirement row ``req``. Requirements
     without a number take a bool (a function is supported) or, for energy
-    efficiency, any reported value; None when nothing was reported."""
+    efficiency, the energy relative to full load (below 1), alone or as
+    ``dict(network=..., device=...)``; None when nothing was reported."""
     if value is None:
         return None
     if req["op"] is None:
         if req["key"] == "energy":
-            return 0.0 <= float(value) < 1.0
+            return all(0.0 <= float(v) < 1.0 for v in (value.values() if isinstance(value, dict) else [value]))
         return bool(value)
     want = req["value"]
     if isinstance(want, dict):
