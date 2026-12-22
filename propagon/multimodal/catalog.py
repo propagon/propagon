@@ -280,7 +280,7 @@ def multimodal_preset(name: str, fc=28e9, seed: int = 0, frames: int = 10, dt: f
 def city_sequence(scenario, streets=None, vehicles: int = 30, pedestrians: int = 20, frames: int = 10, dt: float = 0.2, seed: int = 0,
                   tx_set: str | None = None, receivers="all", cameras=(), lidars=(), fc=None, **record_kw):
     """Traffic, sensors and channels in a map-based scenario: a file or library
-    name of :mod:`propagon.atlas` (``"chicago"``), or an open
+    name of :mod:`propagon.atlas` (``"chicago-loop"``), or an open
     :class:`propagon.atlas.Scenario`.
 
     The buildings, base stations (``tx_set``, default the first set), carrier
