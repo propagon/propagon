@@ -1,12 +1,28 @@
-"""Propagon's O-RAN interfaces: the E2 interface between the base stations
-and the near-real-time controller (near-RT RIC), byte for byte.
+"""O-RAN for the simulated network: base stations with an E2 interface, a
+near-real-time RAN intelligent controller (near-RT RIC), and control programs
+(xApps) that watch the network and steer it.
 
-* :func:`e2ap_encode`, :func:`e2ap_decode`: the messages of E2AP v04.00;
-  :func:`e2sm_encode`, :func:`e2sm_decode`: what the service models put
-  inside, with E2SM-KPM v06.00.
+* :mod:`~propagon.oran.ric`: the controller and the base class of xApps
+* :mod:`~propagon.oran.xapps`: ready-made xApps for load, slices, energy and
+  traffic steering
+* :mod:`~propagon.oran.a1`: the operator's policies
+* :mod:`~propagon.oran.kpm`: measurements over E2 (E2SM-KPM)
+* :mod:`~propagon.oran.control`: control over E2 (Propagon's own model)
+* :mod:`~propagon.oran.e2node`: the base station's end of E2, and the base
+  class of service models
+* :mod:`~propagon.oran.messages`: all E2 messages as bytes
+* :mod:`~propagon.oran.capture`: E2 traffic as a file for Wireshark
+
+Everything between a base station and the controller travels as encoded E2
+messages of E2AP v04.00 with a delay, so an xApp learns no more, and no
+sooner, than it would in a real network.
 """
-from .messages import (E2apMessage, e2ap_asn1, e2ap_decode, e2ap_describe, e2ap_encode, e2sm_asn1, e2sm_decode,
-                       e2sm_describe, e2sm_encode)
-
-__all__ = ["E2apMessage", "e2ap_asn1", "e2ap_decode", "e2ap_describe", "e2ap_encode", "e2sm_asn1", "e2sm_decode",
-           "e2sm_describe", "e2sm_encode"]
+from .a1 import *  # noqa: F401,F403
+from .capture import *  # noqa: F401,F403
+from .common import *  # noqa: F401,F403
+from .control import *  # noqa: F401,F403
+from .e2node import *  # noqa: F401,F403
+from .kpm import *  # noqa: F401,F403
+from .messages import *  # noqa: F401,F403
+from .ric import *  # noqa: F401,F403
+from .xapps import *  # noqa: F401,F403
