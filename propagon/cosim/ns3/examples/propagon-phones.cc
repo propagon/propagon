@@ -11,7 +11,7 @@
  *   from propagon.cosim import CoSimulation
  *   from propagon.stack import ProtocolBench
  *   CoSimulation(network=ProtocolBench(n_users=2, duration=2.0)).run(
- *       ["./ns3", "run", "propagon-network --phones=2 --seconds=2"], echo=True)
+ *       ["./ns3", "run", "propagon-phones --phones=2 --seconds=2"], echo=True)
  */
 
 #include "ns3/applications-module.h"

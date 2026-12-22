@@ -9,10 +9,10 @@ import numpy as np
 import pytest
 
 from propagon import AntennaArray, RayTracer, Receiver, Scene, Simulation, Track, Transmitter
-from propagon.cosim import (Client, CoSimulation, FunctionChannel, LiveCells, ProtocolError, RayTracedCells,
-                            RayTracedChannel, StatisticalChannel, response, wire)
+from propagon.cosim import (Client, CoSimulation, FunctionChannel, LiveCells, LiveNetwork, ProtocolError,
+                            RayTracedCells, RayTracedChannel, StatisticalChannel, response, wire)
 from propagon.geometry import SPEED_OF_LIGHT
-from propagon.stack import DriveTest, Outside, ProtocolBench
+from propagon.stack import DriveTest, EventClock, Outside, ProtocolBench
 from propagon.stack.ip import ECT1, udp_packet
 from propagon.system import Handover, Network, Path
 
@@ -158,6 +158,42 @@ def test_step_by_step_equals_one_run():
     assert out.asked["steps"] < 1200                                     # nothing to do, nothing to exchange
 
 
+@pytest.mark.parametrize("kind", ["EventClock", "SimPy"])
+def test_an_event_simulator_in_python(kind):
+    """The phones answer every packet at once; the same as when it is known
+    before what they send."""
+    clock = EventClock() if kind == "EventClock" else pytest.importorskip("simpy").Environment()
+    net = LiveNetwork(Client(exchange=CoSimulation(network=bench()).answer), clock)
+    sent, got = [], []
+
+    def send(user, direction, ident, answer):
+        a, b = (1, 2 + user) if direction == "DL" else (2 + user, 1)
+        p = udp_packet(a, 7, b, 7, bytes(200), ident=ident)
+        sent.append((clock.now, user, direction, "data", p))
+
+        def then(e):
+            assert e.what == "arrived" and abs(clock.now - e.time) < 1e-12
+            got.append((user, direction, p, e.time, e.delay))
+            if answer:
+                send(user, "UL", ident + 1000, False)
+        assert net.send(user, direction, p, then) == len(sent)
+
+    if kind == "SimPy":
+        def server():
+            for i in range(80):
+                yield clock.timeout(0.0061)
+                send(i % 2, "DL", i, True)
+        clock.process(server())
+        clock.run(0.6)
+    else:
+        for i in range(80):
+            clock.at(0.0061 * (i + 1), lambda i=i: send(i % 2, "DL", i, True))
+        clock.run(0.6)
+    ref, _ = native(bench(), sent)
+    assert len(got) == 160 and [x[:3] for x in got] == [x[:3] for x in ref]
+    assert np.allclose([x[3:] for x in got], [x[3:] for x in ref], rtol=0, atol=1e-12)
+
+
 def test_over_a_socket_and_as_a_program(tmp_path):
     sends = [(t, 0, "DL", "data", p) for t, p in packets(20)]
     ref, _ = native(bench(), sends)
@@ -225,7 +261,7 @@ def test_live_cells_are_a_drive_test():
     kw = dict(net=net, n_users=1, duration=4.0, seed=2, radio={"fading": None, "tracked": net.n_cells},
               measurement=Handover(meas_error_db=0.0))
     way = Path(net.positions[0, :2] + np.array([[0.3], [0.8]]) * (net.positions[3, :2] - net.positions[0, :2]))
-    ref, live = DriveTest(mobility=way, speed_kmh=250.0, **kw), LiveCells(**kw)
+    ref, live = DriveTest(mobility=way, speed_kmh=250.0, **kw), LiveCells(**kw, step=0.0)
     sends = [(t, 0, "DL", "data", p) for t, p in packets(190, 100, step=0.02)]
     a, r = native(ref, sends)
     cosim = CoSimulation(network=live, flows={"data": 9, "voice": 1})
@@ -254,6 +290,41 @@ def test_fading_follows_the_place():
     x = c.state()
     assert x["cell"][0] >= 0 and x["rsrp_dbm"][0] == pytest.approx(live.level(0, x["cell"][0]))
     assert x["cell"][1] == -1 and np.isnan(x["sinr_db"][1])              # nothing to send, no connection
+
+
+def test_a_phone_that_moves_in_jumps():
+    """Another simulator may move its phones every 20 ms only, right after
+    an exchange, and exchange more often than that."""
+    net = Network.hexagonal(200.0, n_rings=0, scenario="UMi")
+    live = LiveCells(net=net, n_users=1, duration=1.0, seed=1, radio={"fading": None}, step=0.0)
+    c, x = Client(exchange=CoSimulation(network=live).answer), 20.0
+    for k in range(200):
+        c.advance(k * 0.005, {0: (x, 20.0, 1.5)})
+        if k % 4 == 0:
+            x += 0.4
+    way = live.ways[0]
+    want = live._propagation[0].coupling_db(way.xy[:way.n]) + live._sent
+    assert np.ptp(way.xy[:way.n, 0]) > 19 and np.abs(way.mean_dbm[:way.n] - want).max() < 1e-9
+
+
+def test_the_lattice_of_live_cells():
+    """Exact at its points, close to it in between, and exact for phones that
+    go up."""
+    net, h = Network.hexagonal(200.0, n_rings=0, scenario="UMi"), 1.5
+    kw = dict(net=net, n_users=2, duration=2.0, seed=1, radio={"fading": None})
+    live = LiveCells(**kw)
+    c = Client(exchange=CoSimulation(network=live).answer)
+    for k in range(200):
+        h = 1.5 + max(k - 100, 0) * 0.1
+        c.advance(k * 0.01, {0: (-30.0 + 0.25 * k, 41.0, 1.5), 1: (50.0, 60.0 - 0.1 * k, h)})
+    exact = live._propagation[0]
+    a, b = live.ways
+    off = np.abs(a.mean_dbm - exact.coupling_db(a.xy) - live._sent)
+    assert off[::4].max() < 1e-9 < np.median(off[2::4]) < 1.5             # shadow fading of 3GPP is rough
+    assert np.allclose(b.mean_dbm[150], exact.coupling_db(b.xy[150], 1.5 + 50 * 0.1)[0] + live._sent, atol=1e-9)
+    assert len(live._lattices[0].tiles) <= 13                             # 50 m, 20 m
+    with pytest.raises(ValueError, match="step"):
+        LiveCells(**kw, step=-1.0)
 
 
 def test_fading_has_the_right_statistics():

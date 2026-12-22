@@ -42,6 +42,30 @@ class RayTracedCells:
         return rt_link_budget(self.net, ues, tracer=self.tracer).coupling_db
 
 
+class _Lattice:
+    """The gains of ``propagation`` at the points of a square lattice, and
+    straight lines (in dB) in between. They are worked out in tiles where
+    the phones come: that costs little more than a single place."""
+    TILE = 8
+
+    def __init__(self, propagation, step: float):
+        self.propagation, self.step, self.tiles = propagation, step, {}
+
+    def coupling_db(self, xy: np.ndarray, h: float) -> np.ndarray:
+        n, at = self.TILE, np.asarray(xy, float) / self.step
+        corner = np.floor(at).astype(int)
+        w, tile = at - corner, corner // n
+        inside, out = corner - tile * n, []
+        for (a, b), (i, j), (u, v) in zip(tile.tolist(), inside.tolist(), w.tolist()):
+            g = self.tiles.get((a, b, h))
+            if g is None:
+                x, y = np.meshgrid(np.arange(n + 1) + a * n, np.arange(n + 1) + b * n, indexing="ij")
+                g = self.propagation.coupling_db(np.c_[x.ravel(), y.ravel()] * self.step, h)
+                g = self.tiles[a, b, h] = g.reshape(n + 1, n + 1, -1)
+            out.append((1 - u) * ((1 - v) * g[i, j] + v * g[i, j + 1]) + u * ((1 - v) * g[i + 1, j] + v * g[i + 1, j + 1]))
+        return np.array(out)
+
+
 class _Pattern:
     """Fast fading as a function of the place: every tap of a cell is a sum of
     plane waves from all sides, so a phone that moves fades with its Doppler
@@ -79,7 +103,8 @@ class _LiveWay(_Way):
         self._rng = np.random.default_rng([test._base_seed, u, 2])
         self._fields: dict = {}
         self._last: dict = {}
-        self.n, self.time, self.at_xyz = 0, 0.0, None                 # frames so far, last position
+        self.n, self.time, self.at_xyz = 0, 0.0, None                 # frames so far, last position given
+        self.last = None                                              # where the last frame found the phone
 
     # -- positions ------------------------------------------------------------------
     def points(self, t: float, to, n: int) -> np.ndarray:
@@ -111,7 +136,7 @@ class _LiveWay(_Way):
                 self.power[:, a + m, c] *= band.T
         for k in range(a, b):
             self._measure(k, first[k - a])
-        self.n = b
+        self.n, self.last = b, xyz[-1]
 
     def _measure(self, k: int, p: np.ndarray):
         """Layer 1 and layer 3 of the phone, as in
@@ -161,11 +186,18 @@ class LiveCells(DriveTest):
     spatial consistency), ``fading`` (default ``"TDL-C"``; None: none),
     ``n_rx`` and ``tracked`` (number of the strongest cells that fade). Fast
     fading depends on the place: a phone that stands still keeps its
-    channel."""
+    channel.
+
+    ``step``: the propagation is worked out at the points of a lattice with
+    this distance (m), once for each, with straight lines in dB in between;
+    0: at every place where a phone is, as for phones that go up or down."""
+    step: float = 1.0
 
     def __post_init__(self):
         if self.traces is not None:
             raise ValueError("the positions of live cells come from outside, not from traces")
+        if self.step < 0:
+            raise ValueError("step must be positive, or 0")
         super().__post_init__()
         self._first = None
 
@@ -193,6 +225,7 @@ class LiveCells(DriveTest):
         given = radio["propagation"]
         given = list(given) if isinstance(given, (list, tuple)) else [given] * len(self.nets)
         self._propagation = [p or NetworkPropagation(net, seed=self.seed) for p, net in zip(given, self.nets)]
+        self._lattices = [_Lattice(p, self.step) if self.step else p for p in self._propagation]
         of = np.repeat(np.arange(len(self.nets)), [net.n_cells for net in self.nets])
         self._same = [np.flatnonzero(of == i) for i in of]
         cells = [c for net in self.nets for c in net.cells]
@@ -211,24 +244,23 @@ class LiveCells(DriveTest):
     def place(self, t: float, where: dict | None = None):
         """It is ``t`` (s) now, and the phones in ``where`` (number ->
         position in m) are there; the others have not moved."""
-        n, todo = min(int(t / DT + 1e-6) + 1, self.frames), {}
+        n, flat, rising = min(int(t / DT + 1e-6) + 1, self.frames), {}, {}
         for u, w in enumerate(self.ways):
-            to = (where or {}).get(u)
-            still = w.n and (to is None or np.array_equal(to, w.at_xyz))
-            p = w.points(t, to, n)
+            p = w.points(t, (where or {}).get(u), n)
             if not len(p):
                 continue
-            if still:
+            if w.n and (p == w.last).all():
                 w.fill(p, np.repeat(w.mean_dbm[w.n - 1:w.n], len(p), 0))
             else:
-                todo[u] = p
-        if not todo:
-            return
-        p = np.vstack(list(todo.values()))
-        rsrp = np.empty((len(p), len(self.cells)))
-        for h in np.unique(p[:, 2]):
-            m = p[:, 2] == h
-            rsrp[m] = np.hstack([x.coupling_db(p[m, :2], h) for x in self._propagation]) + self._sent
-        for u, part in todo.items():
-            self.ways[u].fill(part, rsrp[:len(part)])
-            rsrp = rsrp[len(part):]
+                (flat if w.last is None or (p[:, 2] == w.last[2]).all() else rising)[u] = p
+        for todo, propagation in ((flat, self._lattices), (rising, self._propagation)):
+            if not todo:
+                continue
+            p = np.vstack(list(todo.values()))
+            rsrp = np.empty((len(p), len(self.cells)))
+            for h in np.unique(p[:, 2]):
+                m = p[:, 2] == h
+                rsrp[m] = np.hstack([x.coupling_db(p[m, :2], h) for x in propagation]) + self._sent
+            for u, part in todo.items():
+                self.ways[u].fill(part, rsrp[:len(part)])
+                rsrp = rsrp[len(part):]

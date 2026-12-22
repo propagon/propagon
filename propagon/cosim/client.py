@@ -13,7 +13,7 @@ import numpy as np
 from . import wire
 from .wire import Kind, ProtocolError, Stream, pack_text, unpack_text
 
-__all__ = ["Client", "PacketEvent"]
+__all__ = ["Client", "LiveNetwork", "PacketEvent"]
 
 
 @dataclass
@@ -151,3 +151,52 @@ class Client:
             self.close()
         elif self._stream is not None:
             self._stream.close()
+
+
+class LiveNetwork:
+    """The network as a part of an event simulator in Python: it carries
+    packets, and comes along with the clock of the simulator.
+
+    ``client``: a :class:`Client`; ``clock``: a SimPy ``Environment``, or an
+    object with the time ``now`` (s) and a method ``at(time, action)``, such as
+    :class:`propagon.stack.EventClock`; ``where``: function that returns a
+    dictionary phone -> position (m) at this moment, for a network that asks
+    for it (:class:`propagon.cosim.LiveCells`)."""
+
+    def __init__(self, client: Client, clock, where=None):
+        self.client, self.clock, self.where = client, clock, where
+        self._then, self._due = {}, math.inf
+        self._plan(clock.now)
+
+    def send(self, user: int, direction: str, packet: bytes, then=None, flow: str | int = 0) -> int:
+        """A packet, from its IP header on, that enters the network now, at
+        the gateway (``"DL"``) or at the phone ``user`` (``"UL"``).
+        ``then(event)`` is called when it has arrived or the network has given
+        it up, with a :class:`PacketEvent`; returns its number."""
+        now = self.clock.now
+        number = self.client.send(user, direction, packet, now, flow)
+        if then is not None:
+            self._then[number] = then
+        self._plan(self.client.due(now, self._due))
+        return number
+
+    def _plan(self, due: float):
+        if due < self._due:
+            self._due = due
+            if hasattr(self.clock, "at"):
+                self.clock.at(due, lambda: self._exchange(due))
+            else:
+                wait = self.clock.timeout(max(due - self.clock.now, 0.0))
+                wait.callbacks.append(lambda _: self._exchange(due))
+
+    def _exchange(self, due: float):
+        if due != self._due:                                          # an earlier one took its place
+            return
+        self._due = math.inf
+        now = max(due, self.clock.now)
+        due, events = self.client.advance(now, self.where() if self.client.wants_positions else None)
+        for e in events:
+            then = self._then.pop(e.number, None)
+            if then is not None:
+                then(e)
+        self._plan(due)

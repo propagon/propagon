@@ -161,7 +161,7 @@ def network(ns3: Path) -> dict:
                                  ("on the move", cells, ("--seconds=4", "--tcp=0", "--speed=30"))):
             record = Path(folder) / "record.txt"
             CoSimulation(network=make()).run(
-                [program(ns3, "propagon-network"), "--phones=2", *args, f"--record={record}"])
+                [program(ns3, "propagon-phones"), "--phones=2", *args, f"--record={record}"])
             out[name] = replay(make(), record, walk=walk if make is cells else None)
     return out
 
@@ -176,7 +176,7 @@ def speeds(ns3: Path, seconds: float = 4.0) -> dict:
     out = {}
     for bits, bler in ((250, 0.0), (700, 0.1), (2500, 0.1)):
         bench = dict(duration=seconds, seed=2, dl_bits=bits, bler=bler)
-        r = CoSimulation(network=ProtocolBench(**bench)).run([program(ns3, "propagon-network"), f"--seconds={seconds}"])
+        r = CoSimulation(network=ProtocolBench(**bench)).run([program(ns3, "propagon-phones"), f"--seconds={seconds}"])
         cable = Internet(distance_km=0, core_delay=0.01, rate=1e9)
         own = ProtocolBench(apps=[Download(start=0.01)], internet=cable, **bench).run()
         d = next(iter(own.apps.values()))

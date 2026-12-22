@@ -9,8 +9,8 @@ build_lib_example(
 
 if((applications IN_LIST ns3-all-enabled-modules) AND (point-to-point IN_LIST ns3-all-enabled-modules))
   build_lib_example(
-    NAME propagon-network
-    SOURCE_FILES propagon-network.cc
+    NAME propagon-phones
+    SOURCE_FILES propagon-phones.cc
     LIBRARIES_TO_LINK
       ${libapplications}
       ${libpoint-to-point}
