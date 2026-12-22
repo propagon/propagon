@@ -28,6 +28,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import cached_property, lru_cache
 
 import numpy as np
 
@@ -52,6 +53,11 @@ _FIXED = {61: 0, 62: 1}                                               # bytes of
 def _per_priority(value, priority: int):
     """The entry of a setting that is one number or one per priority."""
     return value[priority - 1] if isinstance(value, (tuple, list)) else value
+
+
+@lru_cache(maxsize=None)
+def _period_slots(cycle: int, period_ms: float) -> int:
+    return math.ceil(cycle * Fraction(str(period_ms)) / FRAME_MS)
 
 
 def _field(value: int, bits: int, name: str) -> str:
@@ -199,10 +205,14 @@ class ResourcePool:
         left = np.flatnonzero(keep)
         return left[np.array([c == "1" for c in self.bitmap])[np.arange(len(left)) % size]]
 
+    @cached_property
+    def slots_per_cycle(self) -> int:
+        """Slots of the pool in 10240 ms, T'max."""
+        return FRAME_MS << self.mu if self.bitmap is None else len(self.slots())
+
     def period_slots(self, period_ms: float) -> int:
         """A reservation period in slots of the pool, P' (Clause 8.1.7)."""
-        n = FRAME_MS << self.mu if self.bitmap is None else len(self.slots())
-        return math.ceil(n * Fraction(str(period_ms)) / FRAME_MS)
+        return _period_slots(self.slots_per_cycle, period_ms)
 
     # -- sizes -----------------------------------------------------------------
     def frequency_bits(self) -> int:

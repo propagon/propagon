@@ -18,6 +18,10 @@ too weak: the simulation counts who gets what, when, and why not.
     >>> r = Sidelink(HighwayChannel(), Messages(size=300, period=0.1)).run(3.0)
     >>> r.prr_at(310)
 
+Apps can run between two devices as well (:mod:`propagon.stack.peer`):
+
+    >>> Sidelink(DeviceChannel([0, 40]), apps=[Download(size=5e6, user=0, peer=1)])
+
 Every transmission carries real control information, whose bits set its size
 and its chance to be read. Not simulated: synchronization signals, the set-up
 of keys between devices, power control, sleeping devices with partial
@@ -34,6 +38,7 @@ import numpy as np
 from .internet import EventClock
 from .mode2 import Candidates, LoadMeter, SensingLog, free_resources, reselection_counter, selection_window
 from .pc5 import ResourcePool, Sci1, Sci2, TxSettings, zone_distance, zone_id
+from .peer import PeerConfig, _Radio
 from .tables import pqi, sl_tables
 from .v2x import (Air, DeviceChannel, HighwayChannel, SidelinkRadio, block_error, control_error, effective_sinr,
                   mcs)
@@ -130,11 +135,12 @@ class _Packet:
 
 class _Stream:
     """The messages of one device."""
+    link = None                                                       # it is not part of a connection
 
     def __init__(self, sim, kind: Messages, device: int, number: int, members=(), target=None):
         self.sim, self.kind, self.device, self.number = sim, kind, device, number
         self.priority, self.cast, self.feedback = kind.priority, kind.cast, kind.feedback
-        self.attempts = kind.attempts or sim.settings.attempts
+        self.settings, self.attempts = sim.settings, kind.attempts or sim.settings.attempts
         self.members, self.target = members, target
         self.grant = None
         self.queue: deque = deque()
@@ -194,6 +200,21 @@ class _Stream:
         """The receivers of a block."""
         return content[0][0].meant
 
+    def rank(self, content) -> int:
+        """The priority of a block."""
+        return self.priority
+
+    def top(self, length: int) -> int:
+        """The highest MCS that may be used."""
+        return self.settings.mcs[1]
+
+    def again(self, block) -> bool:
+        """Another attempt, beyond those for which there are resources?"""
+        return False
+
+    def repeat(self, length: int):
+        """A block that takes the place of a new one."""
+
     def _expire(self, slot: int):
         while self.queue and self.queue[0].last < slot:
             self.queue.popleft()
@@ -211,7 +232,7 @@ class _Stream:
         """Bytes that a transport block needs for this message."""
         return 4 + self._room(packet.left + 1)
 
-    def waiting(self, slot: int) -> int:
+    def waiting(self, slot: int, length: int = 0) -> int:
         """Bytes of a transport block that takes all messages."""
         self._expire(slot)
         return 4 + sum(self._room(p.left + 1) for p in self.queue) if self.queue else 0
@@ -259,7 +280,7 @@ class _Stream:
 class _Block:
     """A transport block on its way."""
     __slots__ = ("flow", "content", "size", "index", "table", "length", "to", "got", "luck", "sinr", "clean", "coded",
-                 "versions", "deaf", "done", "sent", "process", "ndi", "nacks", "zone", "open")
+                 "versions", "deaf", "done", "sent", "process", "ndi", "nacks", "zone", "open", "priority", "question")
 
 
 class _Grant:
@@ -267,11 +288,12 @@ class _Grant:
     sub-channel)] of one block, which repeat every ``step`` slots for ``left``
     blocks; ``known``: those that a control message has announced."""
 
-    def __init__(self, number, flow, resources, length, last, step=0, period_ms=0, left=1, repeats=1):
+    def __init__(self, number, flow, resources, length, last, priority, step=0, period_ms=0, left=1, repeats=1,
+                 block=None):
         self.number, self.flow, self.resources, self.length, self.last = number, flow, resources, length, last
-        self.step, self.period_ms, self.left, self.repeats = step, period_ms, left, repeats
+        self.priority, self.step, self.period_ms, self.left, self.repeats = priority, step, period_ms, left, repeats
         self.known: set = set()
-        self.block = None
+        self.block = block
         self.keep = None
         self.unused, self.dead, self.used = 0, False, 0
 
@@ -308,16 +330,28 @@ class Sidelink:
     once more whether it is still free. ``versions``: redundancy versions of
     messages that are repeated without feedback; version 3 decodes alone like
     version 0 and brings new parity bits. ``log``: keep every transmission in
-    ``result.log``."""
+    ``result.log``.
+
+    ``apps``: applications between two devices, :class:`propagon.stack.App`
+    objects with a ``user`` and a ``peer``. The peer takes the place of the
+    server; an app with an ``internet`` of its own, or all of them with
+    ``internet``, reach a server behind the peer, which shares its connection.
+    ``peers``: how they run their connections (:class:`PeerConfig`);
+    ``capture``: devices whose IP packets are kept for
+    :func:`propagon.stack.write_ip_pcap` (True: all)."""
 
     def __init__(self, channel: DeviceChannel | None = None, messages=(), pool: ResourcePool | None = None,
                  settings: TxSettings | None = None, radio: SidelinkRadio | None = None, mode: str = "sensing",
                  t1: int = 2, t2: int | None = None, reevaluate: bool = True, versions: tuple = (0, 3),
-                 log: bool = False, seed=0):
+                 log: bool = False, seed=0, apps=(), internet=None, peers: PeerConfig | None = None, capture=()):
         if mode not in ("sensing", "random"):
             raise ValueError('mode is "sensing" or "random"')
         self.channel = channel or HighwayChannel(seed=seed)
-        self.pool, self.settings = pool or ResourcePool(), settings or TxSettings()
+        if pool is None:
+            pool = ResourcePool(psfch_period=1, periods_ms=(0, 2, 5, 10, 20, 50, 100)) if apps else ResourcePool()
+        if apps and not pool.psfch_period:
+            raise ValueError("apps between devices need a pool with a feedback channel (psfch_period)")
+        self.pool, self.settings = pool, settings or TxSettings()
         self.radio, self.mode, self.versions = radio or SidelinkRadio(), mode, versions
         self.t1, self.t2, self.reevaluate = t1, t2, reevaluate
         self.seed = tuple(np.atleast_1d(seed).tolist())
@@ -338,7 +372,8 @@ class Sidelink:
         self._due: dict = {}                                          # slot -> feedback that is expected there
         self._grants: list = [[] for _ in range(n)]
         self._sent: list = [deque() for _ in range(n)]                # slots in which a device could not listen
-        self._process = np.zeros(n, int)
+        self._process = [0] * n                                       # the next HARQ process
+        self._used: list = [{} for _ in range(n)]                     # processes in use -> block
         self._ndi = np.zeros((n, 16), int)
         self._numbers = 0
         self.slot = 0
@@ -357,6 +392,9 @@ class Sidelink:
         self.streams: list = []
         for m in self.messages:
             self._add(m)
+        radio = _Radio(self, list(apps), internet, capture, peers or PeerConfig()) if apps else None
+        self.gateway, self.links = (radio.gateway, radio.links) if apps else (None, [])
+        self._limited = any(s.cr_limit is not None for s in (self.settings, *(x.settings for x in self.links)))
 
     # -- time ------------------------------------------------------------------
     def time(self, slot: int) -> float:
@@ -395,16 +433,17 @@ class Sidelink:
             self.streams.append(_Stream(self, m, int(u), len(self.streams), members, target))
 
     # -- the choice of resources ---------------------------------------------------
-    def _fit(self, size: int, length: int | None = None) -> tuple[int, int]:
+    def _fit(self, flow, size: int, length: int | None = None) -> tuple[int, int]:
         """(sub-channels, MCS) for ``size`` bytes: as few sub-channels as
-        possible, and with them the lowest MCS that is enough; the largest of
-        both when nothing is."""
-        s, p = self.settings, self.pool
+        possible, and with them the lowest MCS that is enough; what carries
+        most when nothing is."""
+        s, p = flow.settings, self.pool
         lengths = [length] if length else range(s.subchannels[0], min(s.subchannels[1], p.subchannels) + 1)
-        for n in lengths:
-            if self._bytes(s.mcs[1], n) >= size:
-                return n, next(i for i in range(s.mcs[0], s.mcs[1] + 1) if self._bytes(i, n) >= size)
-        return lengths[-1], s.mcs[1]
+        tops = [flow.top(n) for n in lengths]
+        for n, top in zip(lengths, tops):
+            if self._bytes(top, n) >= size:
+                return n, next(i for i in range(s.mcs[0], top + 1) if self._bytes(i, n) >= size)
+        return max(zip(lengths, tops), key=lambda x: self._bytes(x[1], x[0]))
 
     def _bytes(self, index: int, length: int) -> int:
         """Size of a transport block."""
@@ -428,23 +467,28 @@ class Sidelink:
         p = self.pool
         return p.psfch_gap + p.psfch_period + 1 if flow.feedback else 1
 
-    def _candidates(self, flow, length: int, last: int, period_ms: int, repeats: int, skip=None) -> Candidates:
-        """What a device can choose from in this slot."""
+    def _candidates(self, flow, priority: int, length: int, last: int, period_ms: int, repeats: int, skip=None,
+                    avoid=()) -> Candidates:
+        """What a device can choose from in this slot, without the slots in
+        ``avoid``."""
         p, u, k = self.pool, flow.device, self.slot
-        window = selection_window(p, k, flow.priority, last - k, self.t1, self.t2)
+        window = selection_window(p, k, priority, last - k, self.t1, self.t2)
         if self.mode == "random":
             free = np.ones((window[1] - window[0] + 1, p.subchannels - length + 1), bool)
             c = Candidates(window[0], length, free, 0.0, free.size)
         else:
             own = [s for s in self._sent[u] if k - self._t0 <= s < k - self._proc0]
             c = free_resources(p, self.sensing.heard(u, k - self._t0, k - self._proc0), k, window, length,
-                               flow.priority, period_ms, repeats, own)
+                               priority, period_ms, repeats, own)
         for g in self._grants[u]:                                     # one transmission at a time
             if g is not skip:
                 for s, _ in g.resources:
                     for y in range(s, window[1] + 1, g.step or window[1] + 1):
                         if y >= window[0]:
                             c.free[y - window[0]] = False
+        for s in avoid:
+            if window[0] <= s <= window[1]:
+                c.free[s - window[0]] = False
         return c
 
     def request(self, flow, packet):
@@ -466,25 +510,27 @@ class Sidelink:
             self.select(flow, min(size, self.biggest), packet.last, flow.period_ms)
             size -= self.biggest - 8
 
-    def select(self, flow, size: int, last: int, period_ms: int = 0):
+    def select(self, flow, size: int, last: int, period_ms: int = 0, block=None, avoid=()):
         """Choose resources for a block of ``size`` bytes that must be sent
-        until slot ``last``."""
+        until slot ``last``, or for one more attempt of ``block``."""
         p, k = self.pool, self.slot
         step = p.period_slots(period_ms) if period_ms else 0
         if step:
-            last = min(last, k + step)
+            last = min(last, k + max(step, self.t1))
         if last < k + self.t1:
             return None
-        length, _ = self._fit(size)
+        length = self._fit(flow, size)[0] if block is None else block.length
+        priority = flow.priority if block is None else block.priority
         left = reselection_counter(period_ms, self.rng) if step else 1
-        c = self._candidates(flow, length, last, period_ms, 10 * left if step else 1)
+        c = self._candidates(flow, priority, length, last, period_ms, 10 * left if step else 1, avoid=avoid)
         chosen = c.draw(self.rng, flow.attempts, self._gap(flow))
         if not chosen:
             return None
         self.stats["selections"] += 1
         self.stats["raised_db"] += c.raised_db
         self._numbers += 1
-        g = _Grant(self._numbers, flow, chosen, length, last, step, period_ms, left, 10 * left if step else 1)
+        g = _Grant(self._numbers, flow, chosen, length, last, priority, step, period_ms, left,
+                   10 * left if step else 1, block)
         self._grants[flow.device].append(g)
         if step:
             flow.grant = g
@@ -516,11 +562,11 @@ class Sidelink:
         contested = res[i] in g.known and p.preemption is not None
         if not fresh and not contested:
             return
-        c = self._candidates(g.flow, g.length, g.last, g.period_ms, g.repeats, skip=g)
+        c = self._candidates(g.flow, g.priority, g.length, g.last, g.period_ms, g.repeats, skip=g)
         bad = [r for r in fresh if r not in c]
         self.stats["reevaluated"] += len(bad)
         if contested and res[i] not in c:
-            other, own = c.claimed(res[i]), g.flow.priority
+            other, own = c.claimed(res[i]), g.priority
             if other < own and (p.preemption == 0 or other < p.preemption):
                 bad.append(res[i])
                 self.stats["preempted"] += 1
@@ -536,11 +582,11 @@ class Sidelink:
     # -- sending ---------------------------------------------------------------------
     def _build(self, g, k: int, t: float):
         """A new transport block for the first resource of a grant."""
-        flow = g.flow
-        need = flow.waiting(k)
-        if not need:
+        flow, u = g.flow, g.flow.device
+        need, used = flow.waiting(k), self._used[u]
+        if not need or len(used) == 16:
             return None
-        length, index = self._fit(need, g.length)
+        length, index = self._fit(flow, need, g.length)
         size = self._bytes(index, length)
         content = flow.fill(size, k, t)
         if not content:
@@ -552,9 +598,11 @@ class Sidelink:
         b.got, b.deaf, b.luck = np.zeros(n, bool), np.ones(n, bool), self.rng.random(n)
         b.sinr, b.clean, b.coded, b.versions = [], [], [], []
         b.done, b.sent, b.nacks, b.open = n == 0, 0, 0, 0
-        u = flow.device
-        b.process = int(self._process[u])
+        b.priority, b.question = flow.rank(content), False
+        b.process = next(q for q in (*range(self._process[u], 16), *range(16)) if q not in used)
         self._process[u] = (b.process + 1) % 16
+        if not b.done:
+            used[b.process] = b
         self._ndi[u, b.process] ^= 1
         b.ndi = int(self._ndi[u, b.process])
         b.zone = None
@@ -573,13 +621,13 @@ class Sidelink:
             return (0, 2, 3, 1)[b.nacks % 4]
         return self.versions[b.sent % len(self.versions)]
 
-    def _allowed(self, u: int, length: int, priority: int) -> bool:
+    def _allowed(self, g) -> bool:
         """Congestion control: may the device use this much more?"""
-        if self.settings.cr_limit is None or not self._ratios:
+        s, u = g.flow.settings, g.flow.device
+        if s.cr_limit is None or not self._ratios:
             return True
-        limit = self.settings.limit(float(self._ratios[0][u]))
-        more = length / (self.pool.subchannels * self.meter.span)
-        return self.meter.occupancy(u, self.slot, priority) + more <= limit
+        more = g.length / (self.pool.subchannels * self.meter.span)
+        return self.meter.occupancy(u, self.slot, g.priority) + more <= s.limit(float(self._ratios[0][u]))
 
     def _transmit(self, k: int, t: float, plan: dict):
         p, out, ended, busy = self.pool, [], [], set()
@@ -589,23 +637,26 @@ class Sidelink:
             u, flow = g.flow.device, g.flow
             if i == len(g.resources) - 1:
                 ended.append(g)
-            ready = g.block is not None and not g.block.done or g.block is None and flow.waiting(k)
+            ready = g.block is not None and not g.block.done or g.block is None and flow.waiting(k, g.length)
             if not ready or u in busy:
                 continue
-            if not self._allowed(u, g.length, flow.priority):
+            if not self._allowed(g):
                 self.stats["held_back"] += 1
                 continue
             if g.block is None:
-                g.block = self._build(g, k, t)
+                g.block = flow.repeat(g.length) or self._build(g, k, t)
                 if g.block is None or g.block.done:
                     continue
                 if g.step and g.left == 1:
-                    g.keep = bool(self.rng.random() <= self.settings.keep) if self.settings.keep else False
+                    keep = flow.settings.keep
+                    g.keep = bool(self.rng.random() <= keep) if keep else False
             b = g.block
             goes_on = g.step and (g.left > 1 or g.keep)
             later = [r for r in g.resources[i + 1:i + p.max_reserve] if r[0] - k <= 31]
-            sci = Sci1(flow.priority, g.resources[i][1], g.length, tuple((s - k, x) for s, x in later),
+            sci = Sci1(b.priority, g.resources[i][1], g.length, tuple((s - k, x) for s, x in later),
                        g.period_ms if goes_on else 0, b.index, b.table, self._dmrs, "2-B" if b.zone else "2-A")
+            if flow.link is not None:
+                b.question = flow.sends(k, t, b)
             g.known.add(g.resources[i])
             g.known.update(later)
             busy.add(u)
@@ -633,10 +684,15 @@ class Sidelink:
             if self.mode == "sensing":
                 self.sensing.add(k, sci, r.rsrp_dbm[i], read)
             self._sent[u].append(k)
-            self.meter.used(u, k, sci.length, flow.priority)
+            self.meter.used(u, k, sci.length, b.priority)
             to, rv, (qm, second, data) = b.to, self._version(b), forms[i]
             x, chance = r.sinr[i][to, a:z], rng.random(len(to))
             heard = read[to] & (chance >= control_error(effective_sinr(x, 2), 48 if b.zone else 35, second, loss))
+            if flow.link is not None:
+                if not flow.listens(b):
+                    heard[:] = False
+                elif heard[0]:
+                    flow.hears(k, sci, b, r.snr[i][to[0], a:z])
             deaf = np.isin(to, senders)
             b.deaf &= deaf
             b.sinr.append(effective_sinr(x, qm) * heard)
@@ -655,7 +711,7 @@ class Sidelink:
                 cast = "nack only" if flow.feedback == "nack" else flow.cast
                 zone = dict(zone=b.zone[0], range_index=b.zone[1]) if b.zone else {}
                 sci2 = Sci2(b.process, b.ndi, rv, u & 0xFF, flow.destination & 0xFFFF, bool(flow.feedback), cast,
-                            **zone)
+                            b.question, **zone)
                 self.log.append(Sent(k, t, u, sci, sci2, b.sent - 1, to, b.got.copy(), b.size))
             if flow.feedback:
                 self._expect(k, sci, b, heard)
@@ -667,7 +723,7 @@ class Sidelink:
         b, g.block = g.block, None
         if b is not None and not b.done:
             b.open |= 2                                               # no attempt is left
-            if not b.open & 1:
+            if not b.open & 1 and not b.flow.again(b):
                 self._close(b)
         if g.dead:
             return
@@ -677,8 +733,8 @@ class Sidelink:
         if b is None:
             g.unused += 1
             self.stats["unused"] += 1
-            idle = g.unused * g.step * self.pool.slot_s >= 1.0
-            if idle or self.settings.reselect_after is not None and g.unused >= self.settings.reselect_after:
+            idle, most = g.unused * g.step * self.pool.slot_s >= 1.0, g.flow.settings.reselect_after
+            if idle or most is not None and g.unused >= most:
                 self._release(g)
                 return
         else:
@@ -698,6 +754,7 @@ class Sidelink:
     def _close(self, b):
         """Nothing more is sent of this block: why did some not get it?"""
         b.done = True
+        self._used[b.flow.device].pop(b.process, None)
         miss = np.flatnonzero(~b.got)
         if len(miss) and b.sent:
             p, (loss, more), clean = self.pool, self.radio.loss_db, []
@@ -736,7 +793,7 @@ class Sidelink:
         jobs = self._due.pop(k)
         send, hear = {}, {}
         for b, answers, _ in jobs:
-            q, u = b.flow.priority, b.flow.device
+            q, u = b.priority, b.flow.device
             hear[u] = min(hear.get(u, 9), q)
             for v, *_ in answers:
                 send.setdefault(v, []).append(q)
@@ -759,32 +816,34 @@ class Sidelink:
             (b.flow.device, prb, (s,) if b.flow.feedback == "nack" else (s, s + 6))
             for b, ears in listening for prb, s in ears]))
         for b, _, ears in jobs:
-            b.open &= ~1
             heard = [next(energy) for _ in ears] if b.flow.device in hear else None
-            self._judge(b, heard)
-            if b.open & 2 and not b.done:
-                self._close(b)
-
-    def _judge(self, b, heard):
-        """What the sender concludes from the feedback of an attempt."""
-        lim = self._threshold
-        if heard is None:                                             # it was answering itself and knows nothing
-            self.stats["unheard"] += 1
-            return
-        if b.flow.feedback == "nack":
-            if heard[0][0] <= lim:
+            if b.done:                                                # its connection is gone
+                continue
+            b.open &= ~1
+            verdict = self._judge(b, heard)
+            if verdict == "ack":
                 self._close(b)
             else:
-                b.nacks += 1
-            return
-        ack = [e[1] > max(lim, e[0]) for e in heard]
-        absent = [max(e) <= lim for e in heard]
-        if all(ack):
-            self._close(b)
-        elif any(absent):
-            b.nacks = 0
-        else:
-            b.nacks += 1
+                b.nacks = b.nacks + 1 if verdict == "nack" else 0 if verdict == "absent" else b.nacks
+            if b.flow.link is not None:
+                b.flow.judged(b, verdict)
+            if b.open & 2 and not b.done and not b.flow.again(b):
+                self._close(b)
+
+    def _judge(self, b, heard) -> str | None:
+        """What the sender concludes from the feedback of an attempt: all have
+        it (``"ack"``), someone needs it again (``"nack"``) or did not answer
+        (``"absent"``); None when it was answering itself and knows
+        nothing."""
+        lim = self._threshold
+        if heard is None:
+            self.stats["unheard"] += 1
+            return None
+        if b.flow.feedback == "nack":
+            return "ack" if heard[0][0] <= lim else "nack"
+        if all(e[1] > max(lim, e[0]) for e in heard):
+            return "ack"
+        return "absent" if any(max(e) <= lim for e in heard) else "nack"
 
     # -- the run -------------------------------------------------------------------------
     def run(self, duration: float = 3.0, warmup: float | None = None) -> "SidelinkRun":
@@ -800,6 +859,8 @@ class Sidelink:
             t = self.time(k)
             self.channel.advance(t)
             self.clock.run(t)
+            for link in self.links:
+                link.tick(k, t)
             for (_, i), g in self._checks.pop(k, {}).items():
                 self._check(g, i)
             plan = self._plan.pop(k, None)
@@ -807,7 +868,7 @@ class Sidelink:
             if k in self._due:
                 self._feedback(k, t)
             self.meter.slot(k, rssi, senders)
-            if self.settings.cr_limit is not None:
+            if self._limited:
                 self._ratios.append(self.meter.busy_ratio())
             if t >= next_look:
                 next_look += 0.1
@@ -819,6 +880,8 @@ class Sidelink:
                     busy.append(self.meter.busy_ratio())
                     own.append([self.meter.occupancy(u, k) for u in range(self.channel.n)])
             self.slot += 1
+        if self.gateway is not None:
+            self.gateway.finish(duration)
         return SidelinkRun(self, duration, warmup, np.array(busy), np.array(own))
 
 
@@ -833,12 +896,18 @@ class SidelinkRun:
     ``cause`` (index in ``REASONS``: received, own transmission,
     interference, weak signal, not sent). ``busy``: channel busy ratio
     and ``used``: channel occupancy ratio [time, device], every 100 ms;
-    ``stats``: counters of the simulation; ``log``: the transmissions."""
+    ``stats``: counters of the simulation; ``log``: the transmissions.
+    ``apps``: the applications by name, with their results; ``links``: the
+    connections between devices (:class:`propagon.stack.PeerLink`);
+    ``gateway``: where the IP packets of the apps are kept, for
+    :func:`propagon.stack.write_ip_pcap`."""
     REASONS = REASONS
 
     def __init__(self, sim: Sidelink, duration: float, warmup: float, busy, used):
         self.sim, self.duration, self.warmup, self.busy, self.used = sim, duration, warmup, busy, used
         self.stats, self.log = sim.stats, sim.log
+        self.gateway, self.links = sim.gateway, sim.links
+        self.apps = sim.gateway.apps if sim.gateway is not None else {}
         ps = [p for p in sim.packets if p.born >= warmup and p.born + p.stream.kind.budget <= duration - 0.005]
         n, m = len(ps), sim.channel.n
         self.born = np.array([p.born for p in ps])

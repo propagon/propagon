@@ -31,7 +31,7 @@ def test_random_choice_against_the_exact_expression():
     sim = Sidelink(ch, Messages(size=800, period=period, repeat=False, spread=0), pool, TxSettings(mcs=(0, 20)), PLAIN,
                    mode="random", seed=3)
     r = sim.run(3.0, warmup=0.02)
-    index = sim._fit(815)[1]
+    index = sim._fit(sim.streams[0], 815)[1]
     size = 8 * pool.block_bytes(index, 1)
     s = 10 ** (np.linspace(-15, 30, 451) / 10)
     ok = (1 - control_error(s, pool.sci1_bits, pool.sci1_coded)) * (

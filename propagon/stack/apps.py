@@ -43,7 +43,8 @@ class App:
     directions; apps with the same value share a bearer. ``internet``: the
     way to its server, by default that of the simulation; ``tcp``:
     :class:`TcpConfig` of its connections, at both ends; ``seed``: of its
-    random numbers.
+    random numbers. ``peer``: another device that takes the place of the
+    server, over a direct link (:class:`propagon.stack.Sidelink` only).
 
     To write another one, make a subclass with a method ``begin``. It is
     called at ``start`` and finds the time and a timer in ``clock``, and the
@@ -58,6 +59,7 @@ class App:
     internet: Internet | None = None
     tcp: TcpConfig | None = None
     seed: int = 0
+    peer: int | None = None
     kind = "app"
 
     def begin(self):

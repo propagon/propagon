@@ -135,6 +135,8 @@ class StackDriver:
         missing = [n for n in traffic.names if n not in flows]
         if missing:
             raise ValueError(f"no 5QI or bearer for the flows {missing}")
+        if any(getattr(a, "peer", None) is not None for a in apps):
+            raise ValueError("an app with a peer needs a direct link between two devices: Sidelink(apps=[...])")
         self.pk = pk = traffic.sort()
         self.n_users, self.mtu, self.k2, self.grant = int(n_users), int(mtu), int(k2), grant
         self.tx_delay, self.rx_delay, self.sched_delay = tx_delay, rx_delay, sched_delay

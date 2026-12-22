@@ -57,7 +57,8 @@ class DeviceChannel:
     :meth:`advance` moves the devices. ``gain_db``, ``distance``, ``rice``
     (linear) and ``across`` are arrays [sender, receiver]; ``across`` is the
     sine of the direction in which the receiver sees the sender, against the
-    direction in which the receiver drives."""
+    direction in which the receiver drives. :meth:`block` puts something
+    between two devices for a while."""
 
     def __init__(self, x, y=None, fc: float = 5.9e9, loss=None, velocity=None, shadow_db: float = 0.0,
                  decorrelation_m: float = 25.0, k_db: float = -math.inf, spread_s: float = 0.0, step: float = 0.1,
@@ -73,6 +74,7 @@ class DeviceChannel:
         heading = np.where(self.speed > 0, np.arctan2(self.v[:, 1], self.v[:, 0]), 0.0)
         self._cos, self._sin = np.cos(heading), np.sin(heading)
         self.time, self.updates = 0.0, 0
+        self._blocks: list = []                                       # [devices, from (s), until (s), loss (dB), now?]
         self._shadow = self._pairs() if shadow_db else 0.0
         self._update()
 
@@ -103,11 +105,19 @@ class DeviceChannel:
         loss, self.rice, self.kind = self._links()
         self.gain_db = np.array(self.shadow_db * self._shadow - loss, float)
         np.fill_diagonal(self.gain_db, -np.inf)
+        for pair, _, _, wall, now in self._blocks:
+            if now:
+                self.gain_db[pair] -= wall
         self.across = (dy * self._cos - dx * self._sin) / np.maximum(self.distance, 1e-9)
         self.updates += 1
 
     def _move(self):
         self.x, self.y = self.x + self.v[:, 0] * self.step, self.y + self.v[:, 1] * self.step
+
+    def block(self, first: int, second: int, start: float, stop: float, loss_db: float = 40.0):
+        """Something stands between two devices from ``start`` to ``stop``
+        (s): it takes ``loss_db`` from the signals in both directions."""
+        self._blocks.append([(np.array([first, second]), np.array([second, first])), start, stop, loss_db, False])
 
     def advance(self, t: float):
         """Go on to time ``t`` (s)."""
@@ -116,6 +126,12 @@ class DeviceChannel:
             if self.speed.any():
                 self._move()
                 self._update()
+        for b in self._blocks:
+            pair, start, stop, wall, now = b
+            if now != (start <= t < stop):
+                b[4] = not now
+                self.gain_db[pair] += wall if now else -wall
+                self.updates += 1
 
 
 class HighwayChannel(DeviceChannel):

@@ -67,6 +67,7 @@ class PdcpEntity:
     ``uplink``: this end transmits in the uplink (the UE); it sets the
     DIRECTION input of the security algorithms. ``acknowledged``: the bearer
     uses RLC AM, so SDUs are kept until :meth:`acknowledge`."""
+    always_mac = True                                                 # a signalling bearer: a MAC-I also without keys
 
     def __init__(self, config: PdcpConfig, uplink: bool = False, acknowledged: bool = False):
         self.cfg, self.uplink, self.acknowledged = config, uplink, acknowledged
@@ -99,7 +100,10 @@ class PdcpEntity:
         """The same keys for every COUNT in both directions."""
         self._tx_keys = [(0, security)]                               # (first COUNT, keys)
         self._rx_keys = [(0, security)]
-        self.overhead = self.header + (4 if self.cfg.srb or (security is not None and security.integrity) else 0)
+        self.overhead = self.header + (4 if self._has_mac(security) else 0)
+
+    def _has_mac(self, security: Security | None) -> bool:
+        return self.cfg.srb and self.always_mac or security is not None and security.integrity
 
     @staticmethod
     def _keys(stages, count: int) -> Security | None:
@@ -261,7 +265,8 @@ class PdcpEntity:
     def _head(self, count: int) -> bytes:
         sn = count & ((1 << self.cfg.sn_bits) - 1)
         dc = 0 if self.cfg.srb else 0x80
-        return bytes([dc | sn >> 8, sn & 255]) if self.header == 2 else bytes([dc | sn >> 16, (sn >> 8) & 255, sn & 255])
+        return bytes([dc | sn >> 8, sn & 255]) if self.cfg.sn_bits == 12 else (
+            bytes([dc | sn >> 16, (sn >> 8) & 255, sn & 255]))
 
     def _build(self, count: int, sdu: bytes) -> bytes:
         h, s = self._head(count), self._keys(self._tx_keys, count)
@@ -269,7 +274,7 @@ class PdcpEntity:
         mac = b""
         if s is not None and s.integrity:
             mac = nia2(s.key_int, count, s.bearer, d, h + sdu)
-        elif self.cfg.srb:
+        elif self._has_mac(s):
             mac = bytes(4)
         if s is not None and s.ciphering:
             k = self.cfg.sdap_header
@@ -282,7 +287,7 @@ class PdcpEntity:
         if s is not None and s.ciphering:
             k = self.cfg.sdap_header
             body = body[:k] + nea2(s.key_enc, count, s.bearer, d, body[k:])
-        if self.cfg.srb or (s is not None and s.integrity):
+        if self._has_mac(s):
             return body[:-4], body[-4:]
         return body, b""
 
@@ -299,7 +304,7 @@ class PdcpEntity:
         return low + ((sn - low) & ((1 << self.cfg.sn_bits) - 1))
 
     def _sn(self, pdu: bytes) -> int:
-        return ((pdu[0] & 0x0F) << 8 | pdu[1]) if self.header == 2 else ((pdu[0] & 3) << 16 | pdu[1] << 8 | pdu[2])
+        return ((pdu[0] & 15) << 8 | pdu[1]) if self.cfg.sn_bits == 12 else ((pdu[0] & 3) << 16 | pdu[1] << 8 | pdu[2])
 
     def acknowledge(self, pdu: bytes):
         """The RLC AM entity confirmed the delivery of ``pdu``."""

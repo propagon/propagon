@@ -231,3 +231,18 @@ def test_wrong_input():
         SidelinkRadio(receiver="best")
     with pytest.raises(ValueError):
         SidelinkRadio(antennas=(2, 3))
+
+
+def test_something_between_two_devices():
+    """An obstacle takes power from one link, both ways, for a while."""
+    ch = DeviceChannel([0, 50.0, 100.0], velocity=[[1, 0]] * 3, step=0.1)
+    ch.block(0, 1, 0.25, 0.55, 30.0)
+    free = ch.gain_db.copy()
+    for t, behind in ((0.0, False), (0.25, True), (0.4, True), (0.55, False), (0.9, False)):
+        n = ch.updates
+        ch.advance(t)
+        want = free.copy()
+        if behind:
+            want[0, 1] -= 30
+            want[1, 0] -= 30
+        assert np.allclose(ch.gain_db, want, atol=1e-9) and (ch.updates > n) == (t > 0)

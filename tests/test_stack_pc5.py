@@ -240,3 +240,17 @@ def test_bearers_between_devices():
     assert read_message("SCCH", done) == ("rrcReconfigurationCompleteSidelink", {}, 3)
     with pytest.raises(ValueError, match="does not set up"):
         read_bearer_message(done)
+
+
+def test_largest_blocks_against_the_highest_rate():
+    """TS 38.306 V19.5.0 Clause 4.1.5: the approximate highest data rate of a
+    direct link, with an overhead of 21.7 % below 7 GHz."""
+    def highest(blocks, scs_khz, bits):
+        return bits * 948 / 1024 * blocks * 12 * 14 * (scs_khz / 15) * 1e3 * (1 - 0.217)
+    wide = dict(subchannels=5, subchannel_prb=50, tables=("qam64", "qam256"))
+    for how, table, index, bits in ((dict(subchannels=10), "qam64", 28, 6), (wide, "qam256", 27, 8),
+                                    (dict(subchannels=2, subchannel_prb=100), "qam64", 28, 6),
+                                    (dict(subchannels=10, scs_khz=15), "qam64", 28, 6)):
+        p = ResourcePool(dmrs=(2,), **how)
+        rate = 8 * p.block_bytes(index, p.subchannels, table) / p.slot_s
+        assert 0.96 < rate / highest(p.n_prb, p.scs_khz, bits) <= 1.0

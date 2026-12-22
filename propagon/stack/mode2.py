@@ -191,15 +191,14 @@ def free_resources(pool: ResourcePool, heard: Heard, now: int, window: tuple[int
     total = n_y * n_s
     need = _per_priority(pool.percentage, priority) / 100 * total
     step = pool.period_slots(period_ms) if period_ms else 0
-    ms = pool.slot_s * 1e3 if pool.bitmap is None else 10240 / len(pool.slots())
+    ms = pool.slot_s * 1e3 if pool.bitmap is None else 10240 / pool.slots_per_cycle
     scale = (last - now) * ms                                         # end of the selection window, T_scal in ms
 
-    def rounds(period, slot):
-        """P' of every message in slots, and Q: how often it counts."""
-        kinds, which = np.unique(period, return_inverse=True)
-        p = np.array([pool.period_slots(x) if x else 0 for x in kinds.tolist()], int)[which]
+    def rounds(period, p, slot):
+        """Q: how often a message in ``slot`` counts whose period is
+        ``period`` ms or ``p`` slots."""
         q = np.where((period < scale) & (now - slot <= p), np.ceil(scale / np.maximum(period, 1)), 1).astype(int)
-        return p, np.where(period > 0, q, 0)
+        return np.where(period > 0, q, 0)
 
     def back(slot):
         """(y, index) for the slots y of the window from which the device's
@@ -220,7 +219,8 @@ def free_resources(pool: ResourcePool, heard: Heard, now: int, window: tuple[int
     unseen = np.zeros(n_y, bool)
     if len(own):
         for period in {p for p in pool.periods_ms if p}:
-            p, q = rounds(np.full(len(own), period), own)
+            p = pool.period_slots(period)
+            q = rounds(period, p, own)
             for k in range(1, int(q.max()) + 1):
                 y, _ = back((own + k * p)[q >= k])
                 unseen[y - first] = True
@@ -231,7 +231,9 @@ def free_resources(pool: ResourcePool, heard: Heard, now: int, window: tuple[int
     h = heard
     limit = np.clip([pool.threshold(p, priority) for p in range(1, 9)], -1e4, 1e4)
     excess = h.rsrp_dbm - limit[h.priority - 1]
-    p, q = rounds(h.period_ms, h.slot)
+    kinds, which = np.unique(h.period_ms, return_inverse=True)
+    p = np.array([pool.period_slots(x) if x else 0 for x in kinds.tolist()], int)[which]
+    q = rounds(h.period_ms, p, h.slot)
     slot, start, row = [], [], []
     for k in range(int(q.max(initial=0)) + 1):
         i = np.flatnonzero(q >= k)
@@ -283,7 +285,7 @@ class LoadMeter:
 
     def __init__(self, pool: ResourcePool, devices: int):
         self.pool = pool
-        per_ms = 1 / (pool.slot_s * 1e3) if pool.bitmap is None else len(pool.slots()) / 10240
+        per_ms = 1 / (pool.slot_s * 1e3) if pool.bitmap is None else pool.slots_per_cycle / 10240
         self.window = 100 if pool.cbr_slots else max(round(100 * per_ms), 1)
         self.span = 1000 if pool.cr_slots else max(round(1000 * per_ms), 1)
         self._busy = np.zeros((self.window, devices), np.int16)       # busy sub-channels per slot
