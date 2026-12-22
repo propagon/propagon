@@ -6,6 +6,8 @@
     python tools/check_walls.py array      # a finite array solved by the method of moments
     python tools/check_walls.py blindness  # exact: the surface wave that blinds an array
     python tools/check_walls.py scene      # the ray tracer against one solution of a whole metal fence
+    python tools/check_walls.py losses     # no check: loss of the ready-made walls from 0.6 to 6 GHz
+    python tools/check_walls.py steering   # no check: gain of a panel element over the steering angle
 
 Each prints a table and, with ``--json FILE``, updates its entry in the file.
 """
@@ -211,6 +213,15 @@ def array(args):
     return out
 
 
+def surface_wave(eps, height):
+    """Wave number of the first surface wave (TM0) of a grounded slab ``height``
+    wavelengths thick, over that of free space: the exact dispersion relation."""
+    b = np.linspace(1 + 1e-9, np.sqrt(eps) - 1e-9, 400001)                   # eps sqrt(b^2 - 1) = q tan(q k h), q = sqrt(eps - b^2)
+    q = np.sqrt(eps - b ** 2)
+    f = eps * np.sqrt(b ** 2 - 1) - q * np.tan(q * 2 * np.pi * height)
+    return float(b[np.nonzero((f[1:] * f[:-1] < 0) & (np.abs(f[1:]) < 1))[0][0]])
+
+
 def blindness(args):
     """The scan angle at which an array on a grounded slab goes blind, against
     the surface wave of the slab (exact dispersion relation): there the
@@ -219,11 +230,8 @@ def blindness(args):
     lam = pg.wavelength(fc)
     a = 0.5 * lam
     for eps, height in ((2.55, 0.19), (2.55, 0.12), (6.0, 0.10), (12.8, 0.06)):
-        b = np.linspace(1 + 1e-9, np.sqrt(eps) - 1e-9, 400001)               # TM0: eps sqrt(b^2-1) = q tan(q k h), q = sqrt(eps-b^2)
-        q = np.sqrt(eps - b ** 2)
-        f = eps * np.sqrt(b ** 2 - 1) - q * np.tan(q * 2 * np.pi * height)
-        i = np.nonzero((f[1:] * f[:-1] < 0) & (np.abs(f[1:]) < 1))[0][0]
-        exact = float(np.degrees(np.arcsin(lam / a - b[i])))
+        b = surface_wave(eps, height)
+        exact = float(np.degrees(np.arcsin(lam / a - b)))
         cell = fw.Cell((a, a), height * lam, eps, backing="metal").port((a / 2, a / 2), (0, height * lam), 0.2 * a)
         lo, hi = exact - 1, exact + 1                                    # narrow: the reactance also crosses zero
         y = lambda t: 1 / cell.solve(fc, t, 0, order=3).impedance().imag     # noqa: E731
@@ -232,7 +240,7 @@ def blindness(args):
             m = 0.5 * (lo + hi)
             ym = y(m)
             lo, hi, ylo = (m, hi, ym) if ym * ylo > 0 else (lo, m, ylo)
-        out.append(dict(eps=eps, height_wavelengths=height, surface_wave=round(float(b[i]), 4), exact_angle=round(exact, 2),
+        out.append(dict(eps=eps, height_wavelengths=height, surface_wave=round(b, 4), exact_angle=round(exact, 2),
                         found_angle=round(0.5 * (lo + hi), 2)))
         print(out[-1], flush=True)
     return out
@@ -276,12 +284,65 @@ def scene(args):
     return out
 
 
+WALLS = {                                                                    # the ready-made walls, and the same without their inside
+    "blocks": (fw.hollow_blocks, [("itu-concrete", 0.19)], 0.1),
+    "studs": (fw.stud_wall, [("itu-plasterboard", 0.0125), (1.0, 0.075), ("itu-plasterboard", 0.0125)], 0.1),
+    "bars": (fw.reinforced_wall, [("itu-concrete", 0.2)], 0.1),
+    "coating": (fw.coated_window, [("itu-glass", 0.006), (1.0, 0.012), ("itu-glass", 0.006)], 0.1),
+    "lines-10mm": (lambda: fw.coated_window(pitch=0.01), None, 0.6),
+    "lines-3mm": (lambda: fw.coated_window(pitch=0.003), None, 0.6),
+}
+
+
+def losses(args):
+    """Loss straight through the ready-made walls from 0.6 to 6 GHz, square to
+    the wall: the numbers of the documentation page."""
+    out = []
+    for name in args.walls:
+        make, plain, step = WALLS[name]
+        cell, f = make(), np.round(np.arange(0.6, 6.001, step), 2)
+        kw = dict(order=3, per_wave=2.5) if None in cell.period else dict(order=2, per_wave=4.0)
+        s = [cell.solve(g * 1e9, **kw) for g in f]
+        r = dict(wall=name, ghz=f.tolist())
+        for c, pol in enumerate("VH"):
+            r[pol] = [round(-20 * float(np.log10(abs(q.transmission()[c, c]))), 2) for q in s]
+            r[pol + "_all"] = [round(-10 * float(np.log10(sum(o["power"][c] for o in q.orders() if o["side"] == "transmitted"))), 2) for q in s]
+        if plain:
+            r["simple"] = [round(-20 * float(np.log10(abs(pg.materials.slab_coefficients(plain, g * 1e9, np.array([1.0]))[2][0]))), 2) for g in f]
+        out.append(r)
+        print(name, {g: (v, h) for g, v, h in zip(r["ghz"], r["V"], r["H"]) if g in (0.6, 0.9, 1.8, 3.6, 6.0)}, flush=True)
+    return out
+
+
+def steering(args):
+    """Gain of one element of an endless panel of square patches, half a
+    wavelength apart, over the steering angle in the E plane: on a thin plastic
+    board and on a thick ceramic one, which goes blind at one angle."""
+    fc, out = 3.5e9, []
+    lam = pg.wavelength(fc)
+    for name, eps, h, size in (("plastic", 2.55, 0.06, 0.285), ("ceramic", 12.8, 0.06, 0.118)):
+        if name not in args.boards:
+            continue
+        blind = np.degrees(np.arcsin(min(2.0 - surface_wave(eps, h), 1.0)))
+        cell = patch_cell(fc, 0.5 * lam, h * lam, eps - 0.001j, size * lam, 0.3 * size * lam, 0.02 * lam)
+        ang = sorted({*range(0, 86, 5), *range(41, 50)})
+        s = [cell.solve(fc, t, 0, order=2, per_wave=6.0 if eps < 6 else 3.0) for t in ang]
+        z0 = float(s[0].impedance().real)
+        gain = [10 * np.log10(max(np.sum(np.abs(q.element_field(z0=z0)) ** 2), 1e-9)) for q in s]
+        out.append(dict(board=name, eps=eps, height_wavelengths=h, blind_angle=round(float(blind), 2), z0=round(z0, 1),
+                        angle=ang, gain_dbi=[round(float(g), 2) for g in gain]))
+        print(out[-1], flush=True)
+    return out
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=("slabs", "bricks", "metal", "array", "blindness", "scene"))
+    ap.add_argument("what", choices=("slabs", "bricks", "metal", "array", "blindness", "scene", "losses", "steering"))
     ap.add_argument("--grade", type=int, default=2, help="levels of smaller elements at metal edges")
     ap.add_argument("--order", type=int, default=2, help="element order for array")
     ap.add_argument("--elements", type=int, default=5, help="elements per side of the finite array")
+    ap.add_argument("--walls", nargs="+", choices=list(WALLS), default=list(WALLS), help="walls for losses")
+    ap.add_argument("--boards", nargs="+", default=["plastic", "ceramic"], help="boards for steering")
     ap.add_argument("--dump", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--json")
     a = ap.parse_args()
