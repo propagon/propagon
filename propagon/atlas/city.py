@@ -345,7 +345,7 @@ def build_cities(cities, out_dir: str, skip_existing: bool = True, log=print, **
     os.makedirs(out_dir, exist_ok=True)
     idx_path = os.path.join(out_dir, "index.json")
     index = json.load(open(idx_path)) if os.path.exists(idx_path) else {"scenarios": {}}
-    meta_keys = ("city", "country", "continent", "environment", "region", "notes")
+    meta_keys = ("city", "country", "continent", "environment", "region", "population", "notes")
     for c in cities:
         c = dict(c)
         name = c.pop("name")
