@@ -161,7 +161,8 @@ knows no real time. The numbers are in [stack-emulation.json](stack-emulation.js
   40 million rounds per second during the check. Run the tool on yours to see what it can do.
 - **Capture.** `tshark` 4.2 reads the file of a download with 15,318 packets, with no malformed packet and no wrong
   checksum.
-- **Browser.** Chromium loads a page with 3 MB through the proxy, as SOCKS5 and as HTTP proxy.
+- **Browser.** Chromium loads a page with 3 MB through the proxy, as SOCKS5 and as HTTP proxy. `curl` gets the same bytes
+  from four sites of the real Internet (HTTPS, HTTP/2) with the simulated phone in between and without it.
 
 ## What it shows
 
