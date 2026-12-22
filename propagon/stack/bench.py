@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..system.scheduler import make_scheduler
+from ..system.scheduler import MaxRate, ProportionalFair, RoundRobin, make_scheduler
 from .connection import ControlConfig
 from .control import ConnectionDriver
 from .driver import QosScheduler, SlotClock, StackDriver, StackResult
@@ -24,6 +24,8 @@ from .latency import _PATTERNS, processing_symbols, tdd_masks
 from .rrc import NrCell
 
 __all__ = ["ProtocolBench"]
+
+_BUILT_IN = (ProportionalFair, RoundRobin, MaxRate, QosScheduler)
 
 
 @dataclass(eq=False)
@@ -111,6 +113,21 @@ class SlotRadio:
         """Is the block, sent for the ``block.tx``-th time, decoded?"""
         raise NotImplementedError
 
+    def _share(self, d: str, cand, rate, avg: dict, last: dict, need, free: int, n: int) -> list:
+        """(user, number of groups) of the new blocks of a cell with ``free``
+        groups in slot ``n``. ``rate``: bits per group of every candidate."""
+        cap = self._limits(d, cand, n)
+        if len(cand) == 1 and type(self.sched) in _BUILT_IN:          # nobody to share with: the same result, faster
+            r, left, k = float(rate[0]), float(need[cand[0]]), 0
+            most = free if cap is None else min(free, max(int(cap[0]), 1))
+            while left > 0 and k < most:
+                left -= r
+                k += 1
+            return [(int(cand[0]), k)]
+        alloc = self.sched.allocate(cand, np.repeat(rate[:, None], self.rbgs, 1), avg[d][cand], last[d][cand],
+                                    need[cand], np.arange(self.rbgs) < free, cap)
+        return [(int(cand[i]), int(np.sum(alloc == i))) for i in np.unique(alloc[alloc >= 0])]
+
     # -- run ----------------------------------------------------------------------
     def _loop(self, drv, n_cells: int = 1) -> dict:
         """All slots; returns the share of the groups used by direction."""
@@ -150,10 +167,7 @@ class SlotRadio:
                     cand, rate = cand[rate > 0], rate[rate > 0]
                     if not (cand.size and free[c]):
                         continue
-                    alloc = self.sched.allocate(cand, np.repeat(rate[:, None], K, 1), avg[d][cand], last[d][cand],
-                                                need[cand], np.arange(K) < free[c], self._limits(d, cand, n))
-                    for i in np.unique(alloc[alloc >= 0]):
-                        u, k = int(cand[i]), int(np.sum(alloc == i))
+                    for u, k in self._share(d, cand, rate, avg, last, need, int(free[c]), n):
                         tbs, how = self._size(d, u, k, need[u], n, share)
                         segs, bits = buf[d].fill(u, tbs, need)
                         now.append(_Block(u, k, segs, bits, how))

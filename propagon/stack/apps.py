@@ -382,8 +382,8 @@ class Video(App):
     """Video streaming: the player loads ``segment`` seconds after another over
     TLS, in the best quality that the connection carries.
 
-    ``ladder``: (name, bit/s) of the qualities, by default from the typical
-    rates of TR 26.925 Clause 5.1 for HEVC. ``ahead``: the player stops
+    ``ladder``: the qualities, (name, bit/s) or just bit/s, by default from
+    the typical rates of TR 26.925 Clause 5.1 for HEVC. ``ahead``: the player stops
     loading with this much in store (s); ``enough``: it starts to play, and
     goes on after a stall, with this much; ``safety``: it takes the best
     quality below this share of the mean (harmonic) speed of the last five
@@ -403,6 +403,7 @@ class Video(App):
     kind = "video"
 
     def begin(self):
+        self.ladder = tuple((f"{x / 1e6:g} Mbit/s", x) if np.isscalar(x) else x for x in self.ladder)
         self.segments, self.plays, self.stalls, self.startup = [], [], [], None
         self._stored, self._level = 0.0, 0                            # seconds of video loaded, quality
         self.look_up(self._connect)

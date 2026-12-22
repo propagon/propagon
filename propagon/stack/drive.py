@@ -92,14 +92,17 @@ class _TraceWay(_Way):
         self.power = 10 ** (x / 10)
 
     def sinr(self, c):
-        if self.trace.sinr_db is not None:
-            return 10 ** (np.asarray(self.trace.sinr_db, float)[:, c] / 10)
-        p = self.power[:, c]
-        return p / (self.load * np.maximum(self.power.sum(1) - p, 0.0) + self.noise)
+        if c not in self._sinr:
+            p, given = self.power[:, c], self.trace.sinr_db
+            self._sinr[c] = (p / (self.load * np.maximum(self.power.sum(1) - p, 0.0) + self.noise) if given is None
+                             else 10 ** (np.asarray(given, float)[:, c] / 10))
+        return self._sinr[c]
 
     def gain(self, c):
         """(T,) channel gain between the phone and cell ``c`` (linear)."""
-        return self.power[:, c] / 10 ** (self.sent[c] / 10)
+        if c not in self._gain:
+            self._gain[c] = self.power[:, c] / 10 ** (self.sent[c] / 10)
+        return self._gain[c]
 
     def path_loss_db(self, c, k):
         """Path loss that the phone measures (dB)."""

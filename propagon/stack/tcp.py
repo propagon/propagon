@@ -166,7 +166,7 @@ class TcpEndpoint:
         self._dsack_round, self._mult, self._persist = None, 1, 16
         self._probe_end, self._probe_again, self._probe_ok = None, False, True
         self._undo_from: int | None = None
-        self._undo_left, self._undo_time = 0, 0.0
+        self._undo_left, self._undo_time, self._again_end = -1, 0.0, self.iss
         # pacing and timers
         self._release, self._quantum, self._last_sent = 0.0, 0, 0.0
         self._timers: dict[str, float] = {}
@@ -520,9 +520,8 @@ class TcpEndpoint:
                 s.lost = False
                 self.n_lost -= 1
             self.stats["retransmissions"] += 1
-            if self._undo_from is not None:
-                self._undo_left += 1
-                self._undo_time = self._undo_time or now
+            self._undo_left = max(self._undo_left, 0) + 1
+            self._undo_time, self._again_end = self._undo_time or now, max(self._again_end, s.end)
         self._prr = (self._prr[0], self._prr[1], self._prr[2] + 1)
         self._turn += 1
         s.sent = self._last_sent = now
@@ -762,8 +761,8 @@ class TcpEndpoint:
         self.phase, self._point = phase, self.nxt
         if reduce:
             self._prr = (max(self.cc.cwnd, 1.0), 0, 0)
-            if not ecn:
-                self._undo_from, self._undo_left, self._undo_time = self.una, 0, 0.0
+            if not ecn:                                               # repeated segments may still be on the way
+                self._undo_from, self._undo_left = self.una, sum(s.tries > 1 for s in self._order.values()) or -1
             self.cc.reduce(now, ecn)
 
     def _recover(self, ack: int, una: int, lost: int, echo: bool, dsack: bool, p: IpPacket, now: float):
@@ -787,6 +786,8 @@ class TcpEndpoint:
             if self.phase in ("recovery", "cwr") and not self.cc.own_recovery and self.cc.ssthresh < math.inf:
                 self.cc.cwnd = self.cc.ssthresh
             self.phase, self._undo_from = "open", None
+        if self.phase in ("open", "cwr") and ack >= self._again_end:  # nothing that was repeated is on the way
+            self._undo_time = 0.0
         if lost and self.phase in ("open", "cwr"):
             self.stats["recoveries"] += 1
             self._begin("recovery", now, self.phase == "open")

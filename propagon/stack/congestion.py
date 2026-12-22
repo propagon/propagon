@@ -313,8 +313,8 @@ class Bbr(CongestionControl):
             while self._bw and self._bw[-1][1] <= a.rate:
                 self._bw.pop()
             self._bw.append((self.rounds, a.rate))
-        while self._bw[0][0] < self.rounds - 9:
-            self._bw.popleft()
+            while self._bw[0][0] < self.rounds - 9:                   # an old value stays until there is a new one
+                self._bw.popleft()
         return new
 
     def _aggregation(self, a: AckSample, new: bool):

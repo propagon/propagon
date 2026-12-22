@@ -218,7 +218,7 @@ class Gateway:
 
     def __init__(self, driver, apps, flows, internet: Internet | None = None, capture=()):
         self.driver, self.log, self.apps = driver, [], {}
-        self.capture = set(range(driver.n_users)) if capture is True else set(capture)
+        self.capture = set(range(driver.n_users)) if capture is True else set(capture or ())
         self.bytes = {"DL": 0, "UL": 0}
         self._servers: dict = {}
         self._asked: dict = {}                                        # who waits for an answer of the name server

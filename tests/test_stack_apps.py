@@ -283,7 +283,7 @@ def test_captures(tmp_path):
         write_ip_pcap(tmp_path / "x.pcap", r.driver, "roof")
     with pytest.raises(ValueError, match="no apps"):
         write_ip_pcap(tmp_path / "x.pcap", ProtocolBench(duration=0.01).run().driver)
-    assert not bench([Ping()], duration=0.2).driver.gateway.log
+    assert not bench([Ping()], duration=0.2, stack=dict(capture=False)).driver.gateway.log
     if shutil.which("tshark"):
         out = subprocess.run(["tshark", "-r", tmp_path / "phone.pcap", "-o", "ip.check_checksum:TRUE", "-o",
                               "tcp.check_checksum:TRUE", "-o", "udp.check_checksum:TRUE", "-T", "fields", "-e",

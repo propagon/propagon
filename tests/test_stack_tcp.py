@@ -508,9 +508,21 @@ def test_cubic_fills_the_queue_and_bbr_does_not():
     # it measures the empty path every 10 s, with four segments on the way
     quiet = [t for t, w, *_ in s[0].trace if w <= 4 and t > 2]
     assert quiet and 10 < quiet[0] < 11 and quiet[-1] - quiet[0] < 0.35
+    # a near server: 50 round trips with four segments, but it remembers the rate of the path
+    (near,), s, _ = path("bbr", seconds=12.0, rate=10e6, delay=0.002)
+    assert near > 0.93 * top / 2 and s[0].cc.bandwidth * 1500 * 8 == pytest.approx(10e6, rel=0.05)
     # 1 % loss: BBR does not mind, CUBIC does
     bbr, cubic = (path(cc, seconds=5.0, loss=0.01)[0][0] for cc in ("bbr", "cubic"))
     assert bbr > 0.85 * top and cubic < 0.3 * top
+
+
+def test_real_losses_are_not_taken_back():
+    """Nothing overtakes on these paths, so no reduction was a mistake, also
+    when the next one starts while segments that the last one repeated are
+    still on the way (BBR sends new data all the time)."""
+    for cc, loss, queue in (("bbr", 0.005, 100_000), ("bbr", 0.05, 500_000), ("cubic", 0.02, 100_000)):
+        _, s, _ = path(cc, seconds=4.0, loss=loss, queue=queue)
+        assert s[0].stats["recoveries"] > 8 and s[0].stats["undone"] == 0, (cc, loss)
 
 
 def test_l4s_keeps_the_queue_short():
