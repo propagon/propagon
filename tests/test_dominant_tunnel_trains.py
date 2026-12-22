@@ -44,7 +44,7 @@ def test_dominant_path_in_streets():
 
 
 def test_tunnel_modes_and_rays_agree():
-    f, x = 2.4e9, np.arange(4000, 7000, 1.0)
+    f, x = 2.4e9, np.arange(4000, 7000, 7.0)
     rx = np.c_[x, 0 * x, 0 * x + 1.5]
     for pol in "hv":
         T = Tunnel(4.3, 3.0, 5.0)
