@@ -22,10 +22,12 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .. import rtcore
 from ..geometry import SPEED_OF_LIGHT, phi_hat, theta_hat, unit_vector
+from . import kernels
 from .integrals import inner_far, inner_near, triangle_points
 
-__all__ = ["Body", "Port", "Model", "Solution", "ETA0"]
+__all__ = ["Body", "Port", "Model", "Solution", "Factor", "ETA0"]
 
 ETA0 = 4e-7 * np.pi * SPEED_OF_LIGHT
 _MIRROR = np.array([1.0, 1.0, -1.0])
@@ -88,6 +90,25 @@ class Port:
         o = np.asarray(offset, float)
         return Port([(R @ np.asarray(a, float) + o, R @ np.asarray(b, float) + o) for a, b in self.edges],
                     tuple(R @ np.asarray(self.direction, float)), self.name)
+
+
+class Factor:
+    """A system matrix ready for many right-hand sides: LU factors with SciPy
+    when it is installed, else the inverse."""
+
+    def __init__(self, Z):
+        self.n = len(Z)
+        try:
+            from scipy.linalg import lu_factor
+            self._lu, self._inv = lu_factor(Z, check_finite=False), None
+        except ImportError:
+            self._lu, self._inv = None, np.linalg.inv(Z)
+
+    def solve(self, b):
+        if self._lu is None:
+            return self._inv @ b
+        from scipy.linalg import lu_solve
+        return lu_solve(self._lu, b, check_finite=False)
 
 
 def _weld(v, f, tol):
@@ -223,29 +244,37 @@ def _local_blocks(a, w, TA, nA, lenA, areaA, TB, lenB, areaB, g0, g1, gg, k, kin
     sb = lenB / (2 * areaB[..., None])
     scale = pre_a[:, :, None, None] * (sb[None, None] if TB.ndim == 3 else sb[:, None])
     L = K = None
-    vj = "qjc" if TB.ndim == 3 else "pqjc"
     if "L" in kind:
-        s = np.einsum("m,pmq->pq", w, g0)
-        X = np.einsum("m,pmqc->pqc", w, g1)
-        Y = np.einsum("m,pmc,pmq->pqc", w, a, g0, optimize=True)
-        t = np.einsum("m,pmc,pmqc->pq", w, a, g1, optimize=True)
-        VX = np.einsum("pic,pqc->piq", TA, X)
-        YV = np.einsum(f"pqc,{vj}->pqj", Y, TB)
-        VV = np.einsum("pic,qjc->piqj" if TB.ndim == 3 else "pic,pqjc->piqj", TA, TB)
-        A = t[:, None, :, None] - VX[..., None] - YV[:, None] + s[:, None, :, None] * VV
-        L = scale * (1j * k * A + (4 / (1j * k)) * s[:, None, :, None])
+        s = X = Y = t = 0
+        for m in range(len(w)):
+            am, gm = w[m] * a[:, m, None], g0[:, m]
+            s = s + w[m] * gm
+            X = X + w[m] * g1[:, m]
+            Y = Y + am * gm[..., None]
+            t = t + np.sum(am * g1[:, m], -1)
+        VX = sum(TA[:, :, None, c] * X[:, None, :, c] for c in range(3))
+        L = np.empty(VX.shape + (3,), complex)
+        for j in range(3):
+            v = TB[..., j, :]                              # (Q, 3) or (P, 1, 3)
+            YV = np.sum(Y * v, -1)
+            VV = sum(TA[:, :, None, c] * (v[None, None, :, c] if TB.ndim == 3 else v[:, None, :, c]) for c in range(3))
+            L[..., j] = scale[..., j] * (1j * k * (t[:, None] - VX - YV[:, None] + s[:, None] * VV)
+                                         + (4 / (1j * k)) * s[:, None])
     if "K" in kind or "nK" in kind:
         b = a[:, :, None] - TA[:, None]                   # (P, m, 3, 3)
         if "nK" in kind:
             b = np.cross(b, nA[:, None, None])
-        ab = np.cross(a[:, :, None], b)
-        s = np.einsum("m,pmic,pmqc->piq", w, ab, gg, optimize=True)
-        eps = np.zeros((3, 3, 3))
-        eps[0, 1, 2] = eps[1, 2, 0] = eps[2, 0, 1] = 1
-        eps[0, 2, 1] = eps[2, 1, 0] = eps[1, 0, 2] = -1
-        be = np.einsum("m,pmix,xyz->pmizy", w, b, eps)      # (b x I)_z = b_x I_y eps_xyz
-        D = np.einsum("pmizy,pmqy->piqz", be, gg, optimize=True)
-        K = scale * (s[..., None] - np.einsum(f"piqc,{vj}->piqj", D, TB))
+        c0 = D = 0
+        for m in range(len(w)):
+            bm, I = w[m] * b[:, m, :, None], gg[:, m, None]                      # (P, 3, 1, 3), (P, 1, Q, 3)
+            x = np.stack([bm[..., (c + 1) % 3] * I[..., (c + 2) % 3] - bm[..., (c + 2) % 3] * I[..., (c + 1) % 3]
+                          for c in range(3)], -1)                                # b x I
+            D = D + x
+            c0 = c0 + np.sum(a[:, m, None, None] * x, -1)                        # I . (a x b) = a . (b x I)
+        K = np.empty(c0.shape + (3,), complex)
+        for j in range(3):
+            v = TB[..., j, :]
+            K[..., j] = scale[..., j] * (c0 - np.sum(D * (v if TB.ndim == 3 else v[:, None]), -1))
     return L, K
 
 
@@ -257,51 +286,83 @@ def _operators(A: _Surface, B: _Surface, k, kind=("L",), mirror=False, near=1.5,
     P, Q = len(A.T), len(TB)
     grad = "K" in kind or "nK" in kind
     npairs = _near_pairs(A, TB, near)
+    npairs = npairs[:, np.lexsort((npairs[1], npairs[0]))]
     a3, w3 = triangle_points(A.T, 3)
-    out = [np.zeros((A.N, B.N), complex) if use else None for use in ("L" in kind, grad)]
-    step = max(1, block // (3 * Q * (3 if grad else 1)))
-    order = np.argsort(npairs[0], kind="stable")
-    npairs = npairs[:, order]
     a7, w7 = triangle_points(A.T, 7)
+    out = [np.zeros((A.N, B.N), complex) if use else None for use in ("L" in kind, grad)]
+    fast = kernels.HAVE_NUMBA and rtcore.USE_KERNELS
+    if fast:
+        bA = a3[:, :, None] - A.T[:, None]
+        if "nK" in kind:
+            bA = np.cross(bA, A.n[:, None, None])
+        ptsB = triangle_points(TB, 3)[0]
+        r = np.r_[3 * B.tp + B.lp, (3 * B.tm + B.lm)[B.tm >= 0]]
+        col, sgn = np.r_[np.arange(B.N), np.nonzero(B.tm >= 0)[0]], np.r_[np.ones(B.N), -np.ones(int((B.tm >= 0).sum()))]
+        o = np.argsort(r, kind="stable")
+        col, sgn, start = col[o], sgn[o], np.r_[0, np.cumsum(np.bincount(r, minlength=3 * Q))]
+        none = np.zeros((0, 0), complex)
+    step = max(1, block // (Q * 9) if not fast else 40 * block // (3 * B.N * (2 if grad else 1)))
     for s in range(0, P, step):
         sl = slice(s, min(P, s + step))
         p = sl.stop - s
-        g0, g1, gg = inner_far(a3[sl].reshape(-1, 3), TB, B.area, k, 3, grad)
-        blocks = list(_local_blocks(a3[sl], w3, A.T[sl], A.n[sl], A.len[sl], A.area[sl], TB, B.len, B.area,
-                                    g0.reshape(p, 3, Q), g1.reshape(p, 3, Q, 3),
-                                    gg.reshape(p, 3, Q, 3) if grad else None, k, kind))
         i0, i1 = np.searchsorted(npairs[0], [s, sl.stop])
+        if fast:
+            rows = [none if Z is None else np.zeros((3 * p, B.N), complex) for Z in out]
+            kernels.far_rows(a3[sl], A.T[sl], A.len[sl], bA[sl], ptsB, TB, B.len, B.area, float(np.real(k)),
+                             float(np.imag(k)), "L" in kind, grad, col, sgn, start, B.N, npairs[1, i0:i1],
+                             np.searchsorted(npairs[0, i0:i1], np.arange(s, sl.stop + 1)), *rows)
+        else:
+            g0, g1, gg = inner_far(a3[sl].reshape(-1, 3), TB, B.area, k, 3, grad)
+            blocks = list(_local_blocks(a3[sl], w3, A.T[sl], A.n[sl], A.len[sl], A.area[sl], TB, B.len, B.area,
+                                        g0.reshape(p, 3, Q), g1.reshape(p, 3, Q, 3),
+                                        gg.reshape(p, 3, Q, 3) if grad else None, k, kind))
         for c in range(i0, i1, 20000):
             i, j = npairs[:, c:min(c + 20000, i1)]
             h0, h1, hg = inner_near(a7[i], TB[j], B.area[j], k, 7, grad)
             nb = _local_blocks(a7[i], w7, A.T[i], A.n[i], A.len[i], A.area[i], TB[j][:, None], B.len[j][:, None],
                                B.area[j][:, None], h0[:, :, None], h1[:, :, None],
                                hg[:, :, None] if grad else None, k, kind)
-            for full, part in zip(blocks, nb):
-                if part is not None:
-                    full[i - s, :, j] = part[:, :, 0]
-        for Z, loc in zip(out, blocks):
-            if loc is None:
+            for q, part in enumerate(nb):
+                if part is None:
+                    continue
+                if not fast:
+                    blocks[q][i - s, :, j] = part[:, :, 0]
+                    continue
+                e = (3 * j[:, None] + np.arange(3)).ravel()                      # source (triangle, edge)
+                n = start[e + 1] - start[e]
+                src = np.repeat(np.arange(len(e)), n)
+                pos = start[e][src] + np.arange(len(src)) - np.repeat(np.r_[0, np.cumsum(n)[:-1]], n)
+                val = np.moveaxis(part[:, :, 0], 1, 2).reshape(-1, 3)[src] * sgn[pos][:, None]          # (entries, 3)
+                rr = 3 * (np.repeat(i, 3)[src] - s)[:, None] + np.arange(3)
+                np.add.at(rows[q].reshape(-1), rr * B.N + col[pos][:, None], val)
+        if not fast:
+            rows = [None if loc is None else B.gather(loc.reshape(3 * p, 3 * Q)) for loc in blocks]
+        for Z, row in zip(out, rows):
+            if Z is None:
                 continue
-            rows = B.gather(loc.reshape(3 * p, 3 * Q))
             m = np.nonzero((A.tp >= s) & (A.tp < sl.stop))[0]
-            Z[m] += rows[3 * (A.tp[m] - s) + A.lp[m]]
+            Z[m] += row[3 * (A.tp[m] - s) + A.lp[m]]
             m = np.nonzero((A.tm >= s) & (A.tm < sl.stop))[0]
-            Z[m] -= rows[3 * (A.tm[m] - s) + A.lm[m]]
+            Z[m] -= row[3 * (A.tm[m] - s) + A.lm[m]]
     return out
 
 
-def _gram(A: _Surface):
-    """``int f_m . f_n`` on the same surface."""
+def _add_gram(Z, A: _Surface, scale):
+    """Add ``scale int f_m . f_n`` on one surface to ``Z`` in place."""
     a, w = triangle_points(A.T, 3)
     b = (a[:, :, None] - A.T[:, None]) * (A.len / (2 * A.area[:, None]))[:, None, :, None]
-    g = np.einsum("m,pmic,pmjc,p->pij", w, b, b, A.area, optimize=True)
-    F = len(A.f)
-    loc = np.zeros((3 * F, 3 * F))
-    i = np.arange(3 * F).reshape(F, 3)
-    loc[i[:, :, None], i[:, None, :]] = g
-    c = A.gather(loc)
-    return A.gather(c.T).T
+    g = scale * np.einsum("m,pmic,pmjc,p->pij", w, b, b, A.area, optimize=True)
+    fn = [[[] for _ in range(3)] for _ in range(len(A.f))]                       # functions of every (triangle, edge)
+    for n in range(A.N):
+        fn[A.tp[n]][A.lp[n]].append((n, 1.0))
+        if A.tm[n] >= 0:
+            fn[A.tm[n]][A.lm[n]].append((n, -1.0))
+    for t, e in enumerate(fn):
+        for i in range(3):
+            for m, sm in e[i]:
+                for j in range(3):
+                    for n, sn in e[j]:
+                        Z[m, n] += sm * sn * g[t, i, j]
 
 
 class Model:
@@ -320,6 +381,7 @@ class Model:
         allv = np.concatenate([b.vertices for b in self.bodies])
         self.size = float(np.linalg.norm(np.ptp(allv, axis=0)))
         self.tol = 1e-7 * self.size if tol is None else float(tol)
+        self._cfie = 0.0
         if ground and allv[:, 2].min() < -self.tol:
             raise ValueError("with a ground plane every body must be at z >= 0")
         metal = [b for b in self.bodies if b.material is None]
@@ -371,7 +433,7 @@ class Model:
             raise ValueError("the port direction must cross its edges")
         return g
 
-    def matrix(self, fc: float, formulation: str = "auto", alpha: float = 0.5) -> np.ndarray:
+    def matrix(self, fc: float, formulation: str = "auto", alpha: float = 0.8) -> np.ndarray:
         """System matrix at ``fc`` (Hz); see :meth:`solve`."""
         k0 = 2 * np.pi * fc / SPEED_OF_LIGHT
         S, D = self.metal, self.dielectrics
@@ -384,10 +446,17 @@ class Model:
                 raise ValueError("the combined-field equation needs one closed conductor without ports or ground")
             L, K = _operators(S, S, k0, ("L", "nK"))
             self._cfie = 1 - alpha
-            # f . (n x K J) = (f x n) . (K J)
-            return ETA0 * (alpha * L + (1 - alpha) * (0.5 * _gram(S) - K))
+            L *= ETA0 * alpha                              # in place: these arrays can take gigabytes
+            K *= -ETA0 * (1 - alpha)                       # f . (n x K J) = (f x n) . (K J)
+            L += K
+            _add_gram(L, S, 0.5 * ETA0 * (1 - alpha))
+            return L
         if formulation != "efie":
             raise ValueError("formulation is 'auto', 'efie' or 'cfie'")
+        if S is not None and not D and not self.ground:
+            Z = _operators(S, S, k0)[0]
+            Z *= ETA0
+            return Z
         surf = ([S] if S is not None else []) + [s for _, s in D]
         nj = [s.N for s in surf]
         first_d = 0 if S is None else 1
@@ -420,8 +489,8 @@ class Model:
                     Z[rm, rm] += ETA0 * nr * L
         return Z
 
-    def solve(self, fc: float, incident=None, polarization=None, formulation: str = "auto", alpha: float = 0.5,
-              max_unknowns: int = 12000) -> "Solution":
+    def solve(self, fc: float, incident=None, polarization=None, formulation: str = "auto", alpha: float = 0.8,
+              max_unknowns: int = 12000, factor: Factor | None = None) -> "Solution":
         """Solve the currents at ``fc`` (Hz).
 
         With ports, one solution per port for 1 V across it (the others
@@ -433,11 +502,12 @@ class Model:
 
         ``formulation``: ``"efie"``, ``"cfie"`` or ``"auto"`` (CFIE for a
         closed conductor without ports). ``alpha`` weighs the electric part
-        of the CFIE."""
+        of the CFIE. ``factor``: the result of :meth:`factor` at the same
+        frequency, to reuse it."""
         if self.n_unknowns > max_unknowns:
             raise MemoryError(f"{self.n_unknowns} unknowns need {self.n_unknowns ** 2 * 16 / 1e9:.1f} GB; "
                               f"use a coarser mesh or raise max_unknowns")
-        Z = self.matrix(fc, formulation, alpha)
+        Z = self.matrix(fc, formulation, alpha) if factor is None else None
         k = 2 * np.pi * fc / SPEED_OF_LIGHT
         n = self.n_unknowns
         cols, exc = [], []
@@ -456,28 +526,71 @@ class Model:
                 exc = [(d, e) for d, B in zip(ki, _basis(-ki)) for e in B]
             else:
                 exc = list(zip(ki, np.broadcast_to(np.asarray(polarization, float), ki.shape)))
-            cols = [self._plane_wave(k, d, e) for d, e in exc]
-        x = np.linalg.solve(Z, np.array(cols).T)
+            cols = [self.tested(plane_wave(k, d, e)) for d, e in exc]
+        b = np.array(cols).T
+        x = np.linalg.solve(Z, b) if factor is None else factor.solve(b)
         return Solution(self, float(fc), x, exc)
 
-    def _plane_wave(self, k, d, e):
+    def factor(self, fc: float, formulation: str = "auto", alpha: float = 0.8) -> Factor:
+        """The factorised system at ``fc``, for ``solve(..., factor=)`` with
+        many excitations one after the other."""
+        return Factor(self.matrix(fc, formulation, alpha))
+
+    def tested(self, wave, reaction: bool = False) -> np.ndarray:
+        """An incident field tested with every function: the right-hand side.
+
+        ``wave(r) -> (E, eta0 H)`` for points ``r (..., 3)``. ``reaction=True``
+        gives instead the vector ``u`` whose product with the currents, ``u . x``,
+        is the reaction ``int J . E - M . H`` on that wave (reciprocity: what a
+        source of the wave receives from the body)."""
         S = self.metal
         parts, mparts = [], []
         surf = ([(S, False)] if S is not None else []) + [(s, True) for _, s in self.dielectrics]
-        waves = [(d, e)] + ([(d * _MIRROR, -e * _MIRROR)] if self.ground else [])
         for A, diel in surf:
             a, w = triangle_points(A.T, 7)
             b = (a[:, :, None] - A.T[:, None]) * (A.len / 2)[:, None, :, None]
-            E = sum(np.exp(-1j * k * (a @ dd))[..., None] * ee for dd, ee in waves)
-            H = sum(np.exp(-1j * k * (a @ dd))[..., None] * np.cross(dd, ee) for dd, ee in waves)      # eta0 H
+            E, H = wave(a)
+            if self.ground:                               # the wave reflected by the plane
+                E2, H2 = wave(a * _MIRROR)
+                E, H = E - E2 * _MIRROR, H + H2 * _MIRROR
             t = np.einsum("m,pmic,pmc->pi", w, b, E, optimize=True)
-            if self._cfie:
+            if self._cfie and not reaction:
                 c = self._cfie
                 t = (1 - c) * t + c * np.einsum("m,pmic,pmc->pi", w, b, np.cross(A.n[:, None], H), optimize=True)
             parts.append(A.gather(t.reshape(1, -1))[0])
             if diel:
-                mparts.append(A.gather(np.einsum("m,pmic,pmc->pi", w, b, H, optimize=True).reshape(1, -1))[0])
+                t = np.einsum("m,pmic,pmc->pi", w, b, H, optimize=True)
+                mparts.append(A.gather((-t if reaction else t).reshape(1, -1))[0])
         return np.concatenate(parts + mparts)
+
+
+def plane_wave(k, direction, e):
+    """``wave(r) -> (E, eta0 H)`` of a plane wave of 1 V/m times the vector ``e``."""
+    d, e = np.asarray(direction, float), np.asarray(e)
+
+    def wave(r):
+        ph = np.exp(-1j * k * (r @ d))[..., None]
+        return ph * e, ph * np.cross(d, e)
+    return wave
+
+
+def dipole_wave(k, source, p, reference):
+    """``wave(r) -> (E, eta0 H)`` of a short dipole along ``p`` at ``source``,
+    scaled to ``p exp(-j k |r - source|) R / |r - source|`` far away, with ``R``
+    the distance to ``reference``: 1 V/m there, near field included."""
+    s, p = np.asarray(source, float), np.asarray(p, float)
+    R0 = np.linalg.norm(np.asarray(reference, float) - s)
+
+    def wave(r):
+        d = r - s
+        R = np.linalg.norm(d, axis=-1, keepdims=True)
+        u = d / R
+        q = 1 / (1j * k * R)
+        pr = np.sum(u * p, -1, keepdims=True)
+        g = R0 * np.exp(-1j * k * R) / R
+        E = g * ((p - u * pr) * (1 + q + q * q) - 2 * u * pr * (q + q * q))
+        return E, g * (1 + q) * np.cross(u, p)
+    return wave
 
 
 @dataclass
@@ -715,10 +828,21 @@ class Solution:
         th, a = np.meshgrid(np.pi / 2 - np.deg2rad(el), a, indexing="ij")
         B = np.stack([theta_hat(th, a), phi_hat(a)], 2)
         F = np.einsum("eapc,eack->eapk", B, F) * np.exp(-1j * self.k * (unit_vector(th, a) @ o))[..., None, None]
-        F = np.moveaxis(F, -1, 0) * np.sqrt(4 * np.pi / (2 * ETA0) / np.broadcast_to(P, (x.shape[1],)))[:, None, None, None]
-        # field patterns of Propagon have no j: a positive theta dipole field stays as it is
+        # the factor -j makes the pattern of a short dipole along z real and positive, as in propagon.antenna
+        F = -1j * np.moveaxis(F, -1, 0) * np.sqrt(4 * np.pi / (2 * ETA0) / np.broadcast_to(P, (x.shape[1],)))[:, None, None, None]
         return PatternArray(F[..., 0], F[..., 1], np.deg2rad(el), np.deg2rad(az),
                             positions=np.broadcast_to(o, (len(F), 3)), fc=self.fc, name=name)
+
+    def monostatic(self, reference=(0.0, 0.0, 0.0)) -> np.ndarray:
+        """Scattering matrices ``(K, 2, 2)`` back towards the source of each
+        of the ``K`` incident directions (conventions of :meth:`scattering`)."""
+        ki = np.array([d for d, _ in self.excitations])[::2]
+        from ..radar import _basis
+        B, ref, out = _basis(-ki), np.asarray(reference, float), []
+        for i, d in enumerate(ki):
+            F = self._far_cartesian(-d[None], self.x[:, 2 * i:2 * i + 2])[0]
+            out.append(np.sqrt(4 * np.pi) * (B[i] @ F) * np.exp(2j * self.k * (d @ ref)))
+        return np.array(out)
 
     def scattering(self, scattered, reference=(0.0, 0.0, 0.0)) -> np.ndarray:
         """Scattering matrices ``S (K, D, 2, 2)`` for the ``K`` incident and
