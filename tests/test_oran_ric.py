@@ -174,7 +174,7 @@ def test_an_order_the_base_station_cannot_carry_out():
     (lambda x: x.hand_over(0, 2), lambda x: x.hand_over(1, 2), 0.5, True),                       # the same target
     (lambda x: x.hand_over(0, 2), lambda x: x.switch(2, False), 0.5, False),                     # its new cell
     (lambda x: x.switch(2, False), lambda x: x.switch(2, True), 0.5, False),
-    (lambda x: x.switch(3, True), lambda x: x.hand_over(0, 3), 0.5, True),                       # it is on for everybody
+    (lambda x: x.switch(3, True), lambda x: x.hand_over(0, 3), 0.5, True),                       # it is on for all
     (lambda x: x.switch(3, True), lambda x: x.switch(3, False), 0.5, False),
     (lambda x: x.set_offset(1, 2, 3), lambda x: x.set_offset(1, 2, -3), 0.5, False),
     (lambda x: x.set_offset(1, 2, 3), lambda x: x.set_offset(2, 1, -3), 0.5, True),

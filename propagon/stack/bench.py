@@ -367,13 +367,16 @@ class ProtocolBench(SlotRadio):
         self.serving = np.zeros(self.n_users, int)
         if self.control is not None:
             if self.cell is None:
-                fc = 28e9 if self.scs_khz > 60 else 2.14e9 if self.pattern.upper() == "FDD" else 3.5e9
-                self.cell = NrCell(fc=fc, scs_khz=self.scs_khz, pattern=self.pattern, special=self.special,
-                                   prbs={15: 106, 30: 273}.get(self.scs_khz, 66))
+                self.cell = self._nr_cell({15: 106, 30: 273}.get(self.scs_khz, 66))
             elif (self.cell.pattern, tuple(self.cell.special), self.cell.scs_khz) != (
                     self.pattern, tuple(self.special), self.scs_khz):
                 raise ValueError("the cell needs the pattern and subcarrier spacing of the radio")
             self.cells = [self.cell]
+
+    def _nr_cell(self, prbs: int) -> NrCell:
+        """A cell with the slots of this radio."""
+        fc = 28e9 if self.scs_khz > 60 else 2.14e9 if self.pattern.upper() == "FDD" else 3.5e9
+        return NrCell(fc=fc, prbs=prbs, scs_khz=self.scs_khz, pattern=self.pattern, special=self.special)
 
     def _rates(self, d, users, n, share):
         return share * self._rate[d][users]

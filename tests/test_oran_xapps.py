@@ -74,6 +74,7 @@ def test_an_idle_slice_leaves_its_share_to_others():
     r = ProtocolBench(apps=[Download(user=0, qos=(9, S[1]))], n_users=1, duration=2.0, rbgs=16, rbg_prbs=4,
                       dl_bits=1000.0, ric=ric, meter=(m := Meter())).run()
     assert m.value("RRU.PrbDl", 1.0, 2.0, 0) >= 90 and r.driver.stacks
+    assert ric.cells[1].prbs == 64                                    # as many as the radio has
 
 
 def test_policies_of_slices_come_and_go():

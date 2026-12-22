@@ -14,7 +14,6 @@ from __future__ import annotations
 import copy
 from dataclasses import dataclass
 
-from ..stack.rrc import NrCell
 from .common import Refused, plmn_octets
 from .messages import E2apMessage, e2ap_decode, e2ap_encode
 
@@ -119,7 +118,7 @@ class E2Node:
     """The E2 interface of one base station.
 
     ``radio``: the simulation; ``station``: its 32-bit identity; ``cells``:
-    index -> :class:`NrCell` of its cells; ``models``: its service models, one
+    index -> :class:`propagon.stack.NrCell` of its cells; ``models``: its service models, one
     after the other they get the function identities 1, 2, ...; ``out(node,
     bytes)`` sends a message to the controller."""
 
@@ -279,8 +278,7 @@ def nodes_of(radio, models, out) -> dict:
     """An :class:`E2Node` for every base station of a simulation: 32-bit
     identity -> node. ``models``: classes of service models, or prepared
     instances that every node gets a copy of."""
-    n = len(radio.asleep)
-    cells = getattr(radio, "cells", None) or [NrCell(pci=1 + i, identity=0x10 + i) for i in range(n)]
+    cells = getattr(radio, "cells", None) or [radio.cell or radio._nr_cell(min(radio.rbgs * radio.rbg_prbs, 273))]
     stations: dict = {}
     for i, c in enumerate(cells):
         stations.setdefault(c.station, {})[i] = c
