@@ -109,9 +109,23 @@ def test_payload_budget_is_enforced_and_counted_from_the_bits():
     assert bench.score("csi-compression", z, s, 0)["sgcs"] == pytest.approx(1, abs=1e-5)
 
 
+def test_network_codec_sends_no_more_bits_than_counted():
+    from propagon.ai import csi_models
+    w = bench.load("csi-compression", "test").inputs["w"]
+    for k, m in csi_models().items():
+        if k not in ("X", "Y", "Z"):
+            continue
+        c = reference.NetworkCodec(m)
+        bits = c.encode(w)
+        assert len(bits) == len(w) and bits.shape[1] <= m.payload
+        a, b = c.decode(bits), m(w)                               # equal up to a phase per subband
+        same = np.abs((a.conj() * b).sum(-1)) / np.linalg.norm(a, axis=-1) / np.linalg.norm(b, axis=-1)
+        assert same.min() > 1 - 1e-6
+
+
 FAST = [(n, m) for n in NAMES for m in bench.baselines(n)
         if (n, m) not in {("radio-map", "network-real"), ("materials", "ray-tracer-fit"),
-                          ("measured-rss", "live-twin")}]
+                          ("measured-rss", "live-twin"), ("csi-compression", "network")}]
 
 
 @pytest.mark.parametrize("name,method", FAST)

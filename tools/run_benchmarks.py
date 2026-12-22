@@ -52,7 +52,7 @@ else:
                 continue
             t0 = time.time()
             pred = {sp: bench.run_baseline(t.name, m, sp) for sp in ("test", "shift")}
-            data = DATA.get(m, "the benchmark's train split" if info["trained"] else "none")
+            data = DATA.get(m, "the benchmark's train split" if info["trained"] or m == "network" else "none")
             e = bench.entry(t.name, m, pred, title=info["title"], by="Propagon", code=CODE, training_data=data)
             out.append(e)
             print(f"{t.name} {m}: test {e['results']['test'][t.primary]}, shift {e['results']['shift'][t.primary]} "

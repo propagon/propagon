@@ -426,6 +426,24 @@ ai.evaluate_radio_map(m, n_maps=10)                 # RMSE vs the ray tracer on 
 F, E, T = ai.radio_map_training_data(1000, workers=4); net, _ = ai.train_network(F, E)
 ```
 
+## CSI compression and prediction (v2.24, AI part 2)
+
+The two CSI use cases of 3GPP TR 38.843 with their 3GPP benchmarks and bundled models: the Rel-16
+enhanced Type II codebook (from the TS 38.214 tables) against a two-sided AI compressor, and the
+nearest historical CSI and a Wiener filter against an AI predictor, compared with the company
+results of the TR 38.843 workbooks:
+
+```python
+from propagon import ai
+from propagon.ai import csi
+w = csi.layer1(ai.csi_dataset(500))                 # layer-1 eigenvectors, 14 subbands x 32 ports
+w_hat, bits = csi.etype2(w, param_combination=1)    # 65-bit enhanced Type II report, SGCS ~0.76
+m = csi.csi_models()                                # AI models X (80 bits), Y (129), Z (234), predictor
+csi.evaluate_compression(w)                         # SGCS against payload, codebook and AI
+past, fut = csi.prediction_windows(ai.csi_dataset(50, purpose="prediction", speed_kmh=30))
+csi.evaluate_prediction(past, fut, speed_kmh=30)    # nearest 0.76, Wiener 0.88, AI 0.93
+csi.compare_38843()                                 # spread of the company results
+
 ## Benchmarks for AI channel models (AI part 2)
 
 Eight tasks with frozen data, fixed splits and one scoring function: radio maps of 100 real cities,
@@ -466,6 +484,25 @@ table = ai.infer_table(base, {"DS": ds}, fc=6e9).parameters()        # 3GPP tabl
 
 On a real campus, three measurements per receiver predict the rest within 7.4 dB RMS (least squares:
 10.9 dB). `examples/46_learned_calibration.py`.
+
+## Model hub (v3.0, AI-native complete)
+
+Every trained model in Propagon is in one hub, each with a model card: what it is for, what it
+was trained on, where it is valid, how accurate it is on unseen data (next to the classical method
+or the 3GPP companies), where it fails, its size and the SHA-256 of its weights. Each card also
+has a short check with fixed seeds, so `verify` reproduces the card's value on your machine:
+
+```python
+from propagon.ai import hub
+print(hub.table())                        # 10 models: channel statistics, radio map, CSI, receivers
+card = hub.card("neural-radio-map")
+print(card.markdown())                    # the full card
+m = hub.load("neural-radio-map")          # refuses a file that doesn't match the card's hash
+hub.verify("csi-compressor-80")           # {"hash_ok": True, "value": 0.803, "expected": 0.803, "ok": True}
+hub.save_model("mine.json", card, model.to_dict())   # pack your own model with its card
+hub.register("my_models/")                # and add a folder of them to the hub
+hub.fetch("csi-predictor")                # download from https://propagon.github.io/models/
+```
 
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
