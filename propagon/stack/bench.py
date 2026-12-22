@@ -156,7 +156,9 @@ class ProtocolBench:
                 for b in now:
                     used[d] += b.rbgs
                     b.tx += 1
-                    if rng.random() >= self.bler / self.retx_gain ** (b.tx - 1):
+                    ok = rng.random() >= self.bler / self.retx_gain ** (b.tx - 1)
+                    buf[d].attempt(b.u, b.segs, end, ok)
+                    if ok:
                         got[b.u] += b.bits
                         buf[d].acked(b.u, b.segs, end)
                     elif b.tx >= self.harq_max_tx:

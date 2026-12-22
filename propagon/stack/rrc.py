@@ -30,7 +30,7 @@ from .mac import UeMacConfig
 from .pdcp import PdcpConfig
 from .random_access import PrachConfig, RaConfig, prach_for
 from .rlc import RlcConfig
-from .security import nia2
+from .security import algorithm_key, nia2
 from .tables import l3_tables
 
 __all__ = ["NrCell", "PagingConfig", "RadioBearer", "RlfTimers", "arfcn", "bearer_config", "cell_group", "choose",
@@ -579,13 +579,14 @@ def read_cell_group(v: dict) -> dict:
     return out
 
 
-def read_bearers(config: dict | None, group: dict | None) -> list[RadioBearer]:
-    """The bearers that a RadioBearerConfig and a CellGroupConfig add; fields
-    that are left out for a signalling bearer have their default values."""
+def read_bearers(config: dict | None, group: dict | None, known=()) -> list[RadioBearer]:
+    """The bearers that a RadioBearerConfig and a CellGroupConfig add to the
+    ``known`` ones (names); fields that are left out for a signalling bearer
+    have their default values."""
     rows = {}
     for r in (group or {}).get("rlc-BearerToAddModList", []):
-        (kind, i), = r["servedRadioBearer"].items()
-        rows[kind[:3].upper(), i] = r
+        for kind, i in r.get("servedRadioBearer", {}).items():
+            rows[kind[:3].upper(), i] = r
     out = []
 
     def lower(b: RadioBearer, r: dict) -> RadioBearer:
@@ -600,9 +601,11 @@ def read_bearers(config: dict | None, group: dict | None) -> list[RadioBearer]:
 
     for x in (config or {}).get("srb-ToAddModList", []):
         b = signalling_bearer(x["srb-Identity"])
+        if b.name in known:
+            continue
         out.append(lower(b, rows.get(("SRB", b.identity), {"logicalChannelIdentity": b.lcid})))
     for x in (config or {}).get("drb-ToAddModList", []):
-        if ("DRB", x["drb-Identity"]) not in rows:
+        if ("DRB", x["drb-Identity"]) not in rows or f"DRB{x['drb-Identity']}" in known:
             continue
         p, s = x["pdcp-Config"], x["cnAssociation"]["sdap-Config"]
         d = p["drb"]
@@ -686,22 +689,41 @@ def short_mac_i(key_int: bytes, pci: int, c_rnti: int, identity: int, resume: bo
 
 
 # --------------------------------------------------------------------- NAS message
-def service_request(tmsi: int, service: str = "data", ksi: int = 0) -> bytes:
+def service_request(tmsi: int, service: str = "data", ksi: int = 0, k_amf: bytes | None = None,
+                    count: int = 0) -> bytes:
     """SERVICE REQUEST of the non-access stratum (TS 24.501 V19.9.0 Clause
-    8.2.16) without security protection. ``tmsi``: the 48-bit 5G-S-TMSI;
-    ``service``: ``"data"``, ``"signalling"``, ``"mobile terminated
-    services"`` ...; ``ksi``: key set identifier."""
+    8.2.16). ``tmsi``: the 48-bit 5G-S-TMSI; ``service``: ``"data"``,
+    ``"signalling"``, ``"mobile terminated services"`` ...; ``ksi``: key set
+    identifier. With the key ``k_amf`` the message is integrity protected
+    (Clause 9.1.1), and ``count`` is its number (NAS COUNT)."""
     n = l3_tables()["nas"]
-    head = bytes([n["protocol"]["5GS mobility management messages"], 0, n["message"]["Service request"],
-                  n["service"][service] << 4 | ksi])
+    protocol = n["protocol"]["5GS mobility management messages"]
+    head = bytes([protocol, 0, n["message"]["Service request"], n["service"][service] << 4 | ksi])
     identity = bytes([0xF0 | n["identity"]["5G-S-TMSI"]]) + tmsi.to_bytes(6, "big")
-    return head + len(identity).to_bytes(2, "big") + identity
+    plain = head + len(identity).to_bytes(2, "big") + identity
+    if k_amf is None:
+        return plain
+    text = bytes([count & 255]) + plain
+    return bytes([protocol, n["header"]["Integrity protected"]]) + _nas_mac(k_amf, count, text) + text
 
 
-def read_service_request(data: bytes) -> dict:
-    """``tmsi``, ``service`` and ``ksi`` of a SERVICE REQUEST."""
-    n = l3_tables()["nas"]
+def _nas_mac(k_amf: bytes, count: int, text: bytes) -> bytes:
+    return nia2(algorithm_key(k_amf, "NAS-int"), count, 1, 0, text)    # bearer 1: 3GPP access, uplink
+
+
+def read_service_request(data: bytes, k_amf: bytes | None = None, last: int = -1) -> dict:
+    """``tmsi``, ``service``, ``ksi`` and ``count`` (None without protection)
+    of a SERVICE REQUEST. The key ``k_amf`` checks a protected message; its
+    COUNT is the first one after ``last`` that ends with the sequence number
+    in the message."""
+    n, count = l3_tables()["nas"], None
+    if data[0] == n["protocol"]["5GS mobility management messages"] and data[1] & 15:
+        mac, text = data[2:6], data[6:]
+        count = last + 1 + (text[0] - last - 1) % 256
+        if k_amf is not None and _nas_mac(k_amf, count, text) != mac:
+            raise ValueError("the integrity check of the NAS message failed")
+        data = text[1:]
     if data[0] != n["protocol"]["5GS mobility management messages"] or data[2] != n["message"]["Service request"]:
         raise ValueError("not a service request")
     service = {v: k for k, v in n["service"].items()}
-    return dict(tmsi=int.from_bytes(data[7:13], "big"), service=service[data[3] >> 4], ksi=data[3] & 7)
+    return dict(tmsi=int.from_bytes(data[7:13], "big"), service=service[data[3] >> 4], ksi=data[3] & 7, count=count)

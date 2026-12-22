@@ -30,12 +30,14 @@ class SlotClock:
     group (cell) c. ``ul`` (C, P): slots with a PUSCH; ``sr`` (C, P): slots
     with an SR occasion; ``sr_end`` (C, P): time from the slot start until
     the request has arrived (s); ``lead`` (C, P): slots between a PUSCH slot
-    and the slot of its grant; ``slot_s``."""
+    and the slot of its grant; ``slot_s``; ``dl`` (C, P): slots with a
+    PDSCH."""
     slot_s: float
     ul: np.ndarray
     sr: np.ndarray
     sr_end: np.ndarray
     lead: np.ndarray
+    dl: np.ndarray | None = None
 
     @classmethod
     def from_masks(cls, slot_s: float, dl, ul, k2: int, sr=None, sr_end=None) -> "SlotClock":
@@ -52,7 +54,7 @@ class SlotClock:
                 lead[c, p] = k
         sr = ul if sr is None else np.atleast_2d(np.asarray(sr, bool))
         end = np.full((C, P), slot_s) if sr_end is None else np.atleast_2d(np.asarray(sr_end, float))
-        return cls(slot_s, ul, sr, end, lead)
+        return cls(slot_s, ul, sr, end, lead, dl)
 
 
 class _Side:
@@ -68,6 +70,11 @@ class _Side:
 
     def fill(self, u: int, tbs: int, need: np.ndarray):
         return self.driver._fill(self.d, u, int(tbs), need)
+
+    def attempt(self, u: int, segs, t_end: float, ok: bool):
+        """A radio may report every transmission of a block and whether it
+        was decoded."""
+        self.driver._attempt(self.d, u, segs, t_end, ok)
 
     def acked(self, u: int, segs, t_done: float):
         self.driver._delivered(self.d, u, segs, t_done)
@@ -119,8 +126,7 @@ class StackDriver:
                 keys.append(k)
                 self.bearers.append(v if isinstance(v, BearerConfig) else bearer_for(v, harq_s))
             self.flow_bearer.append(keys.index(k))
-        self.stacks = [UserStack(self.bearers, self.flow_bearer, mac, self._deliver, sdap)
-                       for _ in range(self.n_users)]
+        self.stacks = [self._make_stack(u, mac, sdap) for u in range(self.n_users)]
         for s in self.stacks:
             s.on_discard = self._discard
         self.views = [UplinkView(sr_grant) for _ in range(self.n_users)]
@@ -143,6 +149,8 @@ class StackDriver:
         self.record = set(range(self.n_users)) if record is True else set(record)
         self.log: list = []
         self._air: list = []                                          # (time, number, direction, user, PDU, order)
+        self.epoch = [0] * self.n_users                               # blocks of an earlier epoch are void
+        self.linked = np.ones(self.n_users, bool)                     # the user is connected to its cell
         # what the scheduler learns: (time, PDU order or None for a scheduling request, BSR or None)
         self._events = [[] for _ in range(self.n_users)]
         self._busy: set = set()
@@ -151,6 +159,15 @@ class StackDriver:
         self.clock: SlotClock | None = None
         self.group = np.zeros(self.n_users, int)
         self.now, self.n = 0.0, 0
+
+    def _make_stack(self, u: int, mac, sdap: bool) -> UserStack:
+        return UserStack(self.bearers, self.flow_bearer, mac, self._deliver, sdap)
+
+    def at(self, time: float, action):
+        """Call ``action`` at the first slot that starts at ``time`` (s) or
+        later; ``now`` is ``time`` for it."""
+        self._count += 1
+        heapq.heappush(self._air, (time, self._count, None, 0, action, None))
 
     # -- radio side -----------------------------------------------------------
     def attach(self, radio) -> dict:
@@ -182,24 +199,10 @@ class StackDriver:
         first."""
         if d == "UL":
             return self._uplink_slot(t)
-        self.now, self.n = t, int(round(t / self.clock.slot_s))
-        eps = 1e-9
-        # transport blocks that were decoded by now
-        while self._air and self._air[0][0] <= t + eps:
-            when, _, way, u, pdu, order = heapq.heappop(self._air)
-            self._busy.add(u)
-            bsr = self.stacks[u].receive(way, pdu, when)
-            if way == "UL":
-                self._events[u].append((when + self.sched_delay, order, bsr))
-        # packets that are ready for transmission
-        pk, P = self.pk, len(self.pk)
-        while self.ptr < P and pk.t[self.ptr] + self.tx_delay <= t + eps:
-            i = self.ptr
-            u, f, ul = int(pk.ue[i]), int(pk.flow[i]), bool(self.is_ul[i])
-            for x in ip_packets(self.size[i], int(self.first[i]), self.mtu, u, f, ul):
-                self.stacks[u].send("UL" if ul else "DL", f, x, float(pk.t[i]))
-            self._busy.add(u)
-            self.ptr += 1
+        self.n = int(round(t / self.clock.slot_s))
+        self._until(t)
+        self.now = t
+        self._packets(t)
         dl = self.side["DL"].unsent
         for u in sorted(self._busy):
             s = self.stacks[u]
@@ -207,6 +210,36 @@ class StackDriver:
             dl[u] = 8.0 * s.demand("DL", t)
             if s.idle():
                 self._busy.discard(u)
+
+    def _until(self, t: float):
+        """Everything that happens until ``t``: transport blocks that were
+        decoded, and actions."""
+        while self._air and self._air[0][0] <= t + 1e-9:
+            self.now, _, way, u, pdu, order = heapq.heappop(self._air)
+            if way is None:
+                pdu()
+            else:
+                self._received(way, u, pdu, order)
+
+    def _received(self, way: str, u: int, pdu: bytes, order):
+        self._busy.add(u)
+        bsr = self.stacks[u].receive(way, pdu, self.now)
+        if way == "UL":
+            self._events[u].append((self.now + self.sched_delay, order, bsr))
+
+    def _packets(self, t: float):
+        """Packets of the traffic model that are ready for transmission."""
+        pk, P = self.pk, len(self.pk)
+        while self.ptr < P and pk.t[self.ptr] + self.tx_delay <= t + 1e-9:
+            i = self.ptr
+            u, f, ul = int(pk.ue[i]), int(pk.flow[i]), bool(self.is_ul[i])
+            for x in ip_packets(self.size[i], int(self.first[i]), self.mtu, u, f, ul):
+                self._enters(u, "UL" if ul else "DL", f, x, float(pk.t[i]))
+            self._busy.add(u)
+            self.ptr += 1
+
+    def _enters(self, u: int, d: str, flow: int, packet: bytes, arrival: float):
+        self.stacks[u].send(d, flow, packet, arrival)
 
     def _uplink_slot(self, t: float):
         ul, ck = self.side["UL"].unsent, self.clock
@@ -217,10 +250,11 @@ class StackDriver:
             return
         for u in self._busy:
             c = self.group[u]
-            if ck.sr[c, p]:
+            if ck.sr[c, p] and self.linked[u]:
                 k = (self.n // ck.sr.shape[1]) * self._sr_per[c] + self._sr_index[c, p]
                 if (k - u) % self._sr_every[c] == 0 and self.stacks[u].ue_mac.scheduling_request(t):
                     self._events[u].append((t + ck.sr_end[c, p] + self.sched_delay, None, None))
+                    self._requested(u)
         for u, ev in enumerate(self._events):
             c = self.group[u]
             if not ck.ul[c, p]:
@@ -241,6 +275,9 @@ class StackDriver:
                 self._events[u] = later
             ul[u] = 8.0 * math.ceil(v.bytes)
 
+    def _requested(self, u: int):
+        """User ``u`` sent a scheduling request in this slot."""
+
     def _fill(self, d: str, u: int, tbs: int, need: np.ndarray):
         s, t = self.stacks[u], self.now
         pdu, used = s.build(d, tbs // 8, t)
@@ -253,15 +290,19 @@ class StackDriver:
             left = 8.0 * math.ceil(self.views[u].bytes)
         self.side[d].unsent[u] = need[u] = left
         self._busy.add(u)
+        h = self._harq[d][u]
+        self._harq[d][u] = (h + 1) % 16
         if u in self.record:
-            h = self._harq[d][u]
-            self._harq[d][u] = (h + 1) % 16
             self.log.append((t, d, u, h, self.n, pdu))
-        return (pdu, order), 8.0 * used
+        return (pdu, order, self.epoch[u], h), 8.0 * used
+
+    def _attempt(self, d: str, u: int, segs, t_end: float, ok: bool):
+        """A block was sent (again) in this slot."""
 
     def _delivered(self, d: str, u: int, segs, t_done: float):
-        self._count += 1
-        heapq.heappush(self._air, (t_done + self.rx_delay, self._count, d, u, segs[0], segs[1]))
+        if segs[2] == self.epoch[u]:
+            self._count += 1
+            heapq.heappush(self._air, (t_done + self.rx_delay, self._count, d, u, segs[0], segs[1]))
 
     # -- packets --------------------------------------------------------------
     def _deliver(self, d: str, packet: bytes, now: float):
@@ -274,15 +315,14 @@ class StackDriver:
             self.done[i] = now
 
     def _discard(self, sdu: bytes, now: float):
-        i = self.of_ip[ip_tag(sdu)]
-        if not self.dropped[i]:
+        k = ip_tag(sdu)
+        i = self.of_ip[k]
+        if not self.dropped[i] and np.isnan(self.ip_done[k]):
             self.dropped[i], self.drop_t[i] = True, now
 
     def finish(self, t_end: float):
         """Deliver what was decoded by ``t_end``; call after the last slot."""
-        while self._air and self._air[0][0] <= t_end + 1e-9:
-            when, _, way, u, pdu, _ = heapq.heappop(self._air)
-            self.stacks[u].receive(way, pdu, when)
+        self._until(t_end)
 
     def packets(self, d: str) -> dict:
         """The packets of one direction, in the form of

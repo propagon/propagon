@@ -147,7 +147,8 @@ def kdf(key: bytes, clause: str, *parameters: bytes) -> bytes:
 
 def algorithm_key(k_gnb: bytes, use: str, algorithm: int = 2) -> bytes:
     """128-bit key for one ``use`` (``"RRC-enc"``, ``"RRC-int"``, ``"UP-enc"``
-    or ``"UP-int"``) with ``algorithm`` 1 to 3, here 2 for AES (Annex A.8)."""
+    or ``"UP-int"``; from the key of the core network also ``"NAS-enc"`` or
+    ``"NAS-int"``) with ``algorithm`` 1 to 3, here 2 for AES (Annex A.8)."""
     kind = l3_tables()["keys"]["algorithm_type"][f"N-{use}-alg"]
     return kdf(k_gnb, "A.8", bytes([kind]), bytes([algorithm]))[-16:]
 

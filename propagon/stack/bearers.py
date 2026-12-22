@@ -146,6 +146,9 @@ def ip_tag(packet: bytes) -> int:
 
 
 # ------------------------------------------------------------------ both ends
+_OTHER = {"DL": "UL", "UL": "DL"}
+
+
 class UserStack:
     """The protocol entities of one user at the network and at the UE.
 
@@ -172,12 +175,13 @@ class UserStack:
         self.pdcp: dict = {"DL": {}, "UL": {}}
         self.rlc: dict = {"DL": {}, "UL": {}}
         self.channels: dict = {"DL": [], "UL": []}
+        self._paused: dict = {"DL": [], "UL": []}
         self.elements: deque = deque()                                # downlink MAC control elements to send
         self.ue_mac = UeMac(self.channels["UL"], mac)
         ignore = lambda *_: None                                      # noqa: E731
         self.deliver, self.control, self.element = deliver or ignore, control or ignore, element or ignore
         self.stats = dict(dl_pdus=0, dl_padding_bytes=0, dl_bytes=0, ul_bytes=0, malformed=0)
-        self._past: list = []                                         # (layer, direction, statistics) of released entities
+        self._past: list = []                                         # (layer, direction, statistics) of the released
         self._all, self._rx = [], {"DL": [], "UL": []}
         self.on_discard = None                                        # called with (packet, time) for discarded packets
         if connect:
@@ -216,9 +220,40 @@ class UserStack:
             s.mapping = {q: x for q, x in s.mapping.items() if x != k}
             s.headers.discard(k)
         self.channels[end][:] = [c for c in self.channels[end] if c.lcid in self.rlc[end]]
+        self._paused[end] = [c for c in self._paused[end] if c.lcid in self.rlc[end]]
         if end == "DL":
             self.elements.clear()
         self._index()
+
+    def pause(self, end: str, keep=()):
+        """Suspend the bearers of one ``end``, except the logical channels in
+        ``keep`` and the common one: they take data but send nothing."""
+        out = [c for c in self.channels[end] if c.lcid and c.lcid not in keep]
+        self._paused[end] += out
+        self.channels[end][:] = [c for c in self.channels[end] if c not in out]
+
+    def resume(self, end: str, lcids=None):
+        """Let suspended bearers (default: all) go on."""
+        out = [c for c in self._paused[end] if lcids is None or c.lcid in lcids]
+        self._paused[end] = [c for c in self._paused[end] if c not in out]
+        self.channels[end][:] = sorted(self.channels[end] + out, key=lambda c: c.lcid)
+
+    def renew(self, end: str, lcid: int, security: Security | None, now: float):
+        """Re-establish RLC and PDCP of a bearer at one ``end`` with new
+        keys. An acknowledged data bearer reports at once what it has."""
+        self.rlc[end][lcid].reestablish()
+        p = self.pdcp[end][lcid]
+        self._up(_OTHER[end], lcid, p.reestablish(security), now)
+        if p.acknowledged and lcid >= 4:
+            p.send_status_report()
+
+    def suspend(self, end: str, now: float):
+        """The connection goes to sleep: suspend every bearer and keep the
+        packets that were not sent."""
+        for lcid, p in self.pdcp[end].items():
+            self.rlc[end][lcid].reestablish()
+            self._up(_OTHER[end], lcid, p.reestablish() if lcid < 4 else p.suspend(now), now)
+        self.pause(end)
 
     def common(self, message: bytes):
         """Queue a downlink message on the common control channel (SRB0,
@@ -230,9 +265,8 @@ class UserStack:
         self.rlc["DL"][0].submit(message)
 
     def _index(self):
-        other = {"DL": "UL", "UL": "DL"}
         self._all = [e for d in ("DL", "UL") for e in self.rlc[d].values()]
-        self._rx = {d: list(self.pdcp[other[d]].items()) for d in ("DL", "UL")}
+        self._rx = {d: list(self.pdcp[_OTHER[d]].items()) for d in ("DL", "UL")}
 
     def _discarded(self, sdu: bytes, now: float):
         if self.on_discard is not None:
@@ -275,7 +309,7 @@ class UserStack:
         except ValueError:
             self.stats["malformed"] += 1
             return None
-        other = "UL" if d == "DL" else "DL"                           # the receiving end's entities
+        other = _OTHER[d]                                             # the receiving end's entities
         bsr = None
         for lcid, body in ces:
             if d == "UL" and LCID.SHORT_TRUNCATED_BSR <= lcid <= LCID.LONG_BSR:
@@ -301,7 +335,7 @@ class UserStack:
             for x in sdus:
                 self.control(d, lcid, x, now)
             return
-        sdap = self.sdap["UL" if d == "DL" else "DL"]
+        sdap = self.sdap[_OTHER[d]]
         for x in sdus:
             _, packet = sdap.unpack(lcid, x)
             if packet is not None:

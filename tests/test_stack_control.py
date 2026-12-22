@@ -115,7 +115,15 @@ def test_signalling_bearers_have_the_default_configuration():
 def test_service_request():
     data = service_request(0x123456789ABC, "mobile terminated services", 3)
     assert data[:4] == bytes([0x7E, 0, 0x4C, 0x23]) and data[7:] == bytes.fromhex("123456789abc")
-    assert read_service_request(data) == dict(tmsi=0x123456789ABC, service="mobile terminated services", ksi=3)
+    assert read_service_request(data) == dict(tmsi=0x123456789ABC, service="mobile terminated services", ksi=3,
+                                              count=None)
+    key = bytes(range(32))
+    safe = service_request(0x123456789ABC, k_amf=key, count=261)       # only the low byte of the number travels
+    assert safe[:2] == b"\x7e\x01" and safe[6] == 261 - 256
+    assert read_service_request(safe, key, last=250)["count"] == 261
+    for changed in (safe[:-1] + b"\0", safe[:6] + b"\x06" + safe[7:]):
+        with pytest.raises(ValueError):
+            read_service_request(changed, key, last=250)
 
 
 # --------------------------------------------------------------------- security

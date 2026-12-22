@@ -23,6 +23,7 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
+from ..system.abstraction import mcs_table, tbs
 from .tables import l3_tables
 
 __all__ = ["PrachConfig", "Occasion", "PrachOccasions", "prach_for", "RarGrant", "Rar", "encode_rar", "decode_rar",
@@ -255,6 +256,22 @@ class RarGrant:
             pos -= n
             out[name] = v >> pos & ((1 << n) - 1)
         return cls(**out)
+
+    @classmethod
+    def for_bytes(cls, n_bytes: int, prbs: int, time: int = 0, mcs: int = 0, start: int = 0) -> "RarGrant":
+        """The smallest grant for ``n_bytes`` in a bandwidth part of ``prbs``
+        resource blocks, from block ``start`` on (type 1 allocation)."""
+        for n in range(1, min(prbs // 2, 1 + (1 << 14) // prbs)):
+            g = cls(frequency=prbs * (n - 1) + start, time=time, mcs=mcs)
+            if g.bytes(prbs) >= n_bytes:
+                return g
+        raise ValueError(f"no grant of a random access response holds {n_bytes} bytes")
+
+    def bytes(self, prbs: int) -> int:
+        """Transport block size of Msg3 in bytes: a whole slot with three
+        DM-RS symbols (the default before a phone has a configuration)."""
+        m = mcs_table(1)[self.mcs]
+        return tbs(m.qm, m.rate, self.frequency // prbs + 1, 14, 36) // 8
 
 
 @dataclass

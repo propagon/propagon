@@ -264,9 +264,11 @@ class UeMac:
         self.stats["sr"] += 1
         return True
 
-    def build(self, size: int, now: float) -> bytes:
-        """The MAC PDU for a grant of ``size`` bytes."""
+    def build(self, size: int, now: float, first=()) -> bytes:
+        """The MAC PDU for a grant of ``size`` bytes. ``first``: (LCID, bytes)
+        control elements that go before everything else."""
         cfg = self.cfg
+        total, size = size, size - sum(1 + len(body) for _, body in first)
         groups = self._groups(self._volumes(now))
         n = len(groups)
         need = 0
@@ -301,7 +303,7 @@ class UeMac:
         self.stats["pdus"] += 1
         self.stats["padding_bytes"] += room
         self.stats["sdu_bytes"] += sum(len(s) for _, s in sdus)
-        return encode_mac_pdu(size, sdus, ces, uplink=True)
+        return encode_mac_pdu(total, sdus, [*first, *ces], uplink=True)
 
     def _padding_bsr(self, groups: dict, room: int, now: float) -> tuple[int, bytes]:
         """Padding BSR for ``room`` >= 2 spare bytes (Clause 5.4.5)."""

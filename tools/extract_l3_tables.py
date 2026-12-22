@@ -4,8 +4,8 @@ from the 3GPP documents besides the RRC messages.
 Sources (all from https://www.3gpp.org/ftp/Specs/archive/):
 
 * TS 24.007 V19.5.0 (24007-j50.docx) and TS 24.501 V19.9.0 (24501-j90.docx):
-  codes of the NAS messages, Tables 11.2.3.1.1A.1, 9.7.1, 9.11.3.4.1 and
-  9.11.3.50.1;
+  codes of the NAS messages, Tables 11.2.3.1.1A.1, 9.3.1, 9.7.1, 9.11.3.4.1
+  and 9.11.3.50.1;
 * TS 38.104 V19.6.0 (38104-j60.docx): operating bands, Tables 5.2-1 and
   5.2-2; global frequency raster, Table 5.4.2.1-1;
 * TS 38.133 V19.6.0 (38133-j60_1_s0-7.docx): the longest times for a
@@ -322,7 +322,7 @@ def main():
              for r in table(t214, "Table 6.1.2.1.1-2:")[1:]]
     pairs = lambda rows: {r[0].strip(): int(r[1]) for r in rows[1:]}  # noqa: E731
     data = dict(
-        sources=dict(nas="TS 24.007 V19.5.0 Table 11.2.3.1.1A.1; TS 24.501 V19.9.0 Tables 9.7.1, 9.11.3.4.1 and "
+        sources=dict(nas="TS 24.007 V19.5.0 Table 11.2.3.1.1A.1; TS 24.501 V19.9.0 Tables 9.3.1, 9.7.1, 9.11.3.4.1 and "
                          "9.11.3.50.1",
                      bands="TS 38.104 V19.6.0 Tables 5.2-1, 5.2-2 and 5.4.2.1-1",
                      prach="TS 38.211 V19.6.0 Tables 6.3.3.1-1, 6.3.3.2-1 to -4",
@@ -336,7 +336,8 @@ def main():
                      power="TR 38.840 V16.0.0 Tables 18 to 21, Clauses 8.1.3 and 8.2"),
         nas=dict(protocol={k: v for k, v in codes([r for r in table(t007, "Table 11.2.3.1.1A.1:")
                                                                 if r[-1] != "reserved"], 8).items()},
-                 message=codes(table(t24, "Table 9.7.1:"), 8), identity=codes(table(t24, "Table 9.11.3.4.1:"), 3),
+                 header=codes(table(t24, "Table 9.3.1:"), 4), message=codes(table(t24, "Table 9.7.1:"), 8),
+                 identity=codes(table(t24, "Table 9.11.3.4.1:"), 3),
                  service={k: v for k, v in codes(table(t24, "Table 9.11.3.50.1:"), 4).items() if "unused" not in k}),
         bands=bands(table(t104, "Table 5.2-1:"), table(t104, "Table 5.2-2:")),
         raster_columns=["low_mhz", "high_mhz", "step_khz", "offset_mhz", "offset"],
