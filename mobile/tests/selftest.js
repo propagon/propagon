@@ -13,13 +13,14 @@ const check = async (name, f) => { const t = performance.now(); try { const m = 
 const near = (a, b) => { const [d, at] = far(a, b); if (!(d <= 0.11)) throw new Error(`differs by ${d} at ${at}`); return `largest difference ${d.toFixed(3)}`; };
 addEventListener('error', e => { bad++; say('FAIL page', e.message); });
 
+localStorage.setItem('propagon-seen', '1');         // no run by itself at the first start
 (async () => {
   say('start', host.platform(), 'native', host.native(), navigator.userAgent);
   await check('start', () => until(() => engine.state.phase === 'ready' || engine.state.phase === 'failed').then(() => { if (engine.state.phase === 'failed') throw new Error(engine.state.text); return JSON.stringify(engine.state.info); }));
   await until(() => !$('#run').disabled).catch(() => {}); await look('start');
   await check('ray tracing on screen', async () => { $('#run').click(); await until(() => $('#out .kpis')); return $('#out .kpis').textContent; }); await look('paths');
   await check('coverage on screen', async () => { $('[data-mode=coverage]').click(); $('#run').click(); await until(() => $('#out .bar')); return $('#out .kpis').textContent; }); await look('coverage');
-  await check('lab on screen', async () => { $('nav [data-v=lab]').click(); document.querySelectorAll('#lab .item')[2].click(); await until(() => $('#lab .chart')); }); await look('lab');
+  await check('lab on screen', async () => { $('nav [data-v=lab]').click(); document.querySelectorAll('#lab .item')[2].click(); await until(() => $('#v-lab .chart')); }); await look('lab');
   await check('saved runs', async () => { $('nav [data-v=runs]').click(); await until(() => document.querySelectorAll('.run').length === 2, 10); }); await look('runs');
   const ref = await (await fetch('reference.json')).json();
   for (const [k, v] of Object.entries(ref.runs)) await check(k, async () => { const r = await engine.call('run', { setup: v.setup }); for (const q of ['zip', 'ms', 'toml']) delete r[q]; return near(v.result, r); });

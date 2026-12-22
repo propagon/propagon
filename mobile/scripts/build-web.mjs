@@ -32,8 +32,7 @@ async function numpy() {
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.cpSync(path.join(root, 'src'), out, { recursive: true, filter: f => !f.startsWith(path.join(root, 'src/py')) });
-fs.mkdirSync(path.join(out, 'fonts'), { recursive: true });
-for (const w of [400, 500, 600]) fs.copyFileSync(path.join(root, `node_modules/@fontsource/barlow/files/barlow-latin-${w}-normal.woff2`), path.join(out, `fonts/barlow-latin-${w}-normal.woff2`));
+execFileSync('python3', ['-I', path.join(root, 'scripts/first.py'), repo, path.join(out, 'first.json')], { stdio: 'inherit' });
 
 // the simulator: the propagon package of this repository, unchanged, plus mobile_api.py and its map
 execFileSync('python3', ['-I', path.join(root, 'scripts/pack.py'), repo, path.join(out, 'propagon.zip')], { stdio: 'inherit' });

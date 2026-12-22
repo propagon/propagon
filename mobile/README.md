@@ -4,7 +4,7 @@ The Propagon simulator as a phone app, one code base for both. The whole Python 
 phone (Pyodide and NumPy in a background worker), so it works without internet and gives the same
 numbers as on a computer.
 
-- **Map:** place an antenna and receivers in a city, trace the signal paths or map the coverage. Two
+- **Map:** a city in 3D. Place an antenna and receivers, trace the signal paths or map the coverage. Two
   maps are built in; others are downloaded from OpenStreetMap around you or around coordinates.
 - **Lab:** eight experiments that need no map (path loss, fading, beams, smart surfaces, satellites,
   air and rain, sensing, MIMO).
@@ -20,6 +20,10 @@ numbers as on a computer.
 | `scripts/build-web.mjs` | puts interface, Python and the `propagon/` package of this repository into `www/` |
 | `android/`, `ios/` | the native projects (Capacitor 8) |
 | `tests/` | see below |
+
+`src/map.js` draws the city with plain WebGL. `src/app.css` holds two looks, `html.ios` and
+`html.android` (Material 3); both follow the phone's light or dark mode. The build computes the
+built-in maps and the Lab previews (`scripts/first.py`), so the first screen does not wait for Python.
 
 ## Build
 

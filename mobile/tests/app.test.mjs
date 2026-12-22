@@ -27,7 +27,8 @@ const browser = await chromium.launch();
 
 async function phone(name, opt = {}) {
   const { defaultBrowserType, ...dev } = devices[name];
-  const ctx = await browser.newContext({ ...dev, acceptDownloads: true, permissions: ['geolocation'], geolocation: { latitude: ref.overpass.lat, longitude: ref.overpass.lon } });
+  const ctx = await browser.newContext({ ...dev, colorScheme: name.startsWith('iPhone 15') ? 'dark' : 'light', acceptDownloads: true, permissions: ['geolocation'], geolocation: { latitude: ref.overpass.lat, longitude: ref.overpass.lon } });
+  if (!opt.small) await ctx.addInitScript(() => localStorage.setItem('propagon-seen', '1'));   // the small phone checks the run that the very first start does by itself
   const page = await ctx.newPage(); page.setDefaultTimeout(20000); const errors = [], outside = [];
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => m.type() === 'error' && errors.push(m.text()));
   await ctx.route(u => !u.href.startsWith(url) && u.protocol.startsWith('http'), r => {
@@ -36,23 +37,34 @@ async function phone(name, opt = {}) {
   });
   const shot = n => shots && page.screenshot({ path: path.join(shots, `${name.replace(/\W+/g, '-').toLowerCase()}-${n}.png`) });
   const idle = () => page.waitForFunction(() => document.querySelector('#run').textContent === 'Run' && !document.querySelector('#run').disabled, null, { timeout: 120000 });
-  const wide = async n => check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.view.on.scroll, #sheet:not([hidden]) .card, #out:not([hidden])')].every(e => e.scrollWidth <= e.clientWidth + 1)), `${name}: ${n} fits the width`);
+  const wide = async n => check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.view.on .scroll, #sheet:not([hidden]) .card, #out:not([hidden])')].every(e => e.scrollWidth <= e.clientWidth + 1)), `${name}: ${n} fits the width`);
 
   const t0 = Date.now(); await page.goto(url); await idle();
   console.log(`-- ${name}: ready after ${((Date.now() - t0) / 1000).toFixed(1)} s`); await shot('start');
+  if (opt.small) { await page.waitForSelector('#out .kpis'); check(await page.locator('.run').count() === 0, `${name}: the first start shows a result without saving it`); }
   await page.click('#run'); await page.waitForSelector('#out .kpis'); await idle();
   check(/2[0-9]|[0-9]/.test(await page.textContent('#out .kpis')), `${name}: ray tracing gives a result`); await shot('paths'); await wide('the result');
   const links = await page.locator('#out .chip').count(); check(links === 3, `${name}: three receivers`);
   await page.locator('#out .chip').nth(2).click(); check(await page.locator('#out .chip').nth(2).getAttribute('aria-pressed') === 'true', `${name}: pick a receiver`);
   // a tap on a building is refused, a tap on a street adds a receiver
-  const tap = async (x, y) => { const [px, py] = await page.evaluate(([a, b]) => { const c = document.querySelector('#map'), m = c.cityMap, r = c.getBoundingClientRect(); return [r.x + m.X(a), r.y + m.Y(b)]; }, [x, y]); await page.touchscreen.tap(px, py); };
-  await page.click('#grab'); await tap(0, 80); check(await page.locator('#toast').isVisible() && await page.locator('#out').isHidden(), `${name}: a building is not a place for a receiver`);
-  await tap(100, 40);
+  const tap = async (x, y, z = 1.5) => { await page.waitForTimeout(700); const [px, py] = await page.evaluate(([a, b, z]) => { const c = document.querySelector('#map'), m = c.cityMap, r = c.getBoundingClientRect(); const q = m.project([a, b, z]); return [r.x + q[0], r.y + q[1]]; }, [x, y, z]); await page.touchscreen.tap(px, py); };
+  const roof = await page.evaluate(() => { const m = document.querySelector('#map').cityMap; for (const b of m.map.buildings) { const q = [(b.x[0] + b.x[2]) / 2, (b.y[0] + b.y[2]) / 2, b.h], [px, py] = m.project(q); if (!m.hit(px, py) && document.elementFromPoint(px, py)?.id === 'map') return q; } });
+  await tap(...roof);
+  check(await page.locator('#toast').isVisible() && await page.locator('#out').isVisible(), `${name}: a building is not a place for a receiver`);
+  const street = await page.evaluate(() => {       // a street point that no building or button hides from this side
+    const m = document.querySelector('#map').cityMap;
+    for (let y = -100; y < 100; y += 8) for (const x of [-40, 40]) { const [px, py] = m.project([x, y, 1.5]); if (!m.hidden([x, y, 1.6]) && !m.hit(px, py) && document.elementFromPoint(px, py)?.id === 'map') return [x, y]; }
+  });
+  await tap(...street);
   check(await page.locator('#out').isHidden(), `${name}: a new receiver clears the old result`);
   await page.click('#run'); await page.waitForSelector('#out .kpis'); await idle();
   check(await page.locator('#out .chip').count() === 4, `${name}: a tap adds a receiver`);
-  await page.click('[data-mode=coverage]'); await page.click('#run'); await page.waitForSelector('#out .bar'); await idle(); await shot('coverage');
-  await tap(-40, 20);
+  const where = () => page.evaluate(() => { const m = document.querySelector('#map').cityMap, q = m.pinAt(m.rx[3], 1.5), r = document.querySelector('#map').getBoundingClientRect(); return [r.x + q[0], r.y + q[1], ...m.rx[3]]; });
+  await page.waitForTimeout(700); const from = await where(); await page.mouse.move(from[0], from[1]); await page.mouse.down(); await page.mouse.move(from[0] + 12, from[1] + 6, { steps: 4 }); await page.mouse.up(); const to = await where();
+  check(Math.hypot(to[2] - from[2], to[3] - from[3]) > 1 && Math.abs(to[0] - from[0] - 12) < 3, `${name}: a receiver follows the finger in 3D`, `${from.slice(2)} to ${to.slice(2)}`);
+  await page.click('#tilt'); await page.waitForTimeout(700); check(await page.evaluate(() => document.querySelector('#map').cityMap.view.tilt) === 0, `${name}: looks straight down`); await shot('flat'); await page.click('#tilt');
+  await page.click('[data-mode=coverage]'); await page.click('#run'); await page.waitForSelector('#out .bar'); await idle(); await page.waitForTimeout(1000); await shot('coverage');
+  await tap(...street);
   check(/dBm here|building|No signal/.test(await page.textContent('#hint')), `${name}: reading the coverage`, await page.textContent('#hint'));
   await page.click('#set'); await shot('settings'); await wide('settings'); await page.click('#sheet-x');
 
@@ -66,17 +78,17 @@ async function phone(name, opt = {}) {
     await page.click('nav [data-v=runs]'); await page.waitForSelector('.run'); check(await page.locator('.run').count() === 4, `${name}: four saved runs`); await shot('runs'); await wide('runs');
     await page.setInputFiles('#file', zip); await page.waitForFunction(() => document.querySelector('#v-map').classList.contains('on') && document.querySelector('#place-n').textContent === 'Opened map');
     await idle(); check(true, `${name}: a shared file opens again`);
-    await page.click('nav [data-v=runs]'); await page.locator('.run .item').last().click(); await page.waitForSelector('#out .kpis'); check(await page.textContent('#place-n') === 'City grid', `${name}: a saved run opens`);
+    await page.click('nav [data-v=runs]'); await page.locator('.run .row').last().click(); await page.waitForSelector('#out .kpis'); check(await page.textContent('#place-n') === 'City grid', `${name}: a saved run opens`);
   }
   await page.click('nav [data-v=lab]'); await shot('lab'); await wide('the lab');
   for (let i = 0; i < 8; i++) {
     const it = page.locator('#lab .item').nth(i), title = await it.locator('b').textContent(); await it.click();
-    await page.waitForSelector('#lab .chart, #lab .err', { timeout: 120000 }); check(!(await page.locator('#lab .err').count()), `${name}: lab "${title}"`); await wide(title); await shot('lab-' + (i + 1));
-    await page.click('#lab .back');
+    await page.waitForSelector('#v-lab .chart, #v-lab .err', { timeout: 120000 }); check(!(await page.locator('#v-lab .err').count()), `${name}: lab "${title}"`); check(!/\[object|undefined|NaN/.test(await page.textContent('#v-lab .page')), `${name}: ${title} reads well`); await wide(title); await page.waitForTimeout(500); await shot('lab-' + (i + 1));
+    await page.click('.page .back'); await page.waitForSelector('.page', { state: 'detached' });
   }
   await page.click('nav [data-v=about]'); await shot('about'); await wide('about');
   // stopping a run
-  await page.click('nav [data-v=map]'); await page.click('[data-mode=coverage]').catch(() => {}); await page.click('#set'); await page.click('.chip:text-is("60") >> nth=1'); await page.click('#sheet-x');
+  await page.click('nav [data-v=map]'); await page.click('[data-mode=coverage]').catch(() => {}); await page.click('#set'); await page.click('.opt:text-is("60") >> nth=1'); await page.click('.opt:text-is("3")'); await page.click('#sheet-x');
   await page.click('#run'); await page.waitForTimeout(300); await page.click('#run'); await idle(); check(await page.locator('#out').isHidden(), `${name}: a run can be stopped`);
   check(!errors.length, `${name}: no errors`, errors.slice(0, 4).join(' | '));
 
