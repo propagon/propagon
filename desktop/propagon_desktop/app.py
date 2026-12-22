@@ -80,11 +80,10 @@ def main(argv=None) -> int:
     api = Api(dialogs, open_path=str(Path(a.setup).resolve()) if a.setup else None)
     server = Server(api).start()
     width, height = 1360, 860
-    if webview.screens:                            # not larger than a small laptop's screen
-        width = max(980, min(width, webview.screens[0].width - 40))
-        height = max(640, min(height, webview.screens[0].height - 100))
+    # on a small laptop's screen, fill the screen instead of hanging over its edge
+    small = bool(webview.screens) and (webview.screens[0].width < width + 40 or webview.screens[0].height < height + 100)
     window = webview.create_window("Propagon", server.url, width=width, height=height, min_size=(980, 640),
-                                   background_color="#000000", text_select=True)
+                                   maximized=small, background_color="#000000", text_select=True)
     dialogs.window = window
 
     def closing():

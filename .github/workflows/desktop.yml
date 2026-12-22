@@ -83,7 +83,7 @@ jobs:
           python - <<'PY'
           import base64, glob, io
           from PIL import Image
-          for f in sorted(glob.glob("shots/*.png"))[-3:]:
+          for f in sorted(glob.glob("shots/*.png"))[-5:-1]:
               im = Image.open(f).convert("RGB"); im.thumbnail((1200, 900)); b = io.BytesIO(); im.save(b, "JPEG", quality=60)
               print("IMG", f, base64.b64encode(b.getvalue()).decode())
           PY
