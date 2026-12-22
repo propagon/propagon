@@ -14,8 +14,11 @@
 - New in `atlas.Dataset`: `look_at` (point arrays at a target), `link_paths` (the paths of one
   user as a table), `path_tracks` (how long each path lives along a route), `late_power` (power
   beyond one OFDM symbol) and `to_csv` (with latitude and longitude for places on the map);
-  `gain_map` and `plot_coverage` draw any quantity. New: `Scenario.scene_stats`; `atlas.search`
-  also filters by transmitters, paths between base stations and file size.
+  `gain_map` and `plot_coverage` draw any quantity. New in `atlas.Scenario`: `scene_stats`,
+  `set_object_velocities` (new speeds for scene objects without a new trace) and `objects_at`
+  (what a path meets). `atlas.search` also filters by transmitters, paths between base stations
+  and file size.
+- Example `62_inside_datasets_and_links.py`.
 - Fixed in `propagon.atlas`: `with_params` ignored a changed array orientation; `select` and
   `merge` of a time series mixed up instants and transmitters; `with_velocity` kept the old
   channels of a time series; TOML and YAML parameter files and arrays given by their `kind`
