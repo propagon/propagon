@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.17.0 - Editable builders and spatial consistency at both ends (Phase 3)
+- `pg.Builder`: the parameters of every link in stages (large-scale parameters, clusters,
+  scatterer positions, channels). Read, change or reuse a stage before generating the next;
+  an unedited builder gives the same channels as `Simulation.run`. `copy`, `split`,
+  `with_arrays`, `set_values`; `Layout.builders()` makes one per scenario.
+- `Builder.add_paths(scenario)` combines the paths of two scenarios on one link, with rules for
+  the direct path and the ground reflection. `Builder.add_clusters(...)` places clusters relative
+  to the map, a terminal, its heading or the direct line, with power relative to free
+  space, the transmit power or the path loss.
+- `Simulation(link_consistency="both")`: LOS state, large-scale parameters and (with
+  `ssf_consistency`) clusters are functions of both positions, so nearby transmitters see
+  similar links. **Changed:** this is now the default when the transmitter moves, so
+  dual-mobility channels with the same seed differ from 2.16; `link_consistency="rx"` restores
+  them.
+- Long tracks: `run(transition="paired")` replaces clusters one at a time with a partner of
+  similar power; `merge_segments` does the same for separate channels; `Simulation.stream`
+  yields the track piece by piece with two segments in memory.
+- `Simulation(k_profile=True)` follows the K-factor along the track; `sf_profile` returns shadow
+  fading, K-factor and loss at every snapshot.
+- `Simulation(element_delays=True)`: a delay per antenna pair (`Channel.element_delays`), used by
+  `frequency_response` and `impulse_response` (beam squint of large arrays).
+- `Simulation(spread_matching=True)`: every link meets its drawn delay and angular spreads, for any
+  scenario. XPR correlations of parameter tables now take effect (per-link XPR).
+- `Track.street(street_length="berlin")`: way from crossing to crossing measured on 7,475 streets of
+  the Overture Maps road network (`tools/measure_street_lengths.py`).
+
 ## 2.16.0 - The last scenario families (Phase 3)
 - WINNER II (D1.1.2 V1.2): `WINNER-A1`, `B1`, `B3`, `B4`, `C1`, `C2`, `C4`, `D1` with their
   own path loss (street grid, walls and floors, outdoor to indoor), LOS probability and
