@@ -93,6 +93,12 @@ def test_ldpc_equals_numpy(bg, Z):
         b = E.ldpc_decode(llr, bg, Z, algorithm=alg)
         assert np.allclose(b.llr.numpy(), a.llr, rtol=1e-6, atol=1e-4), alg
         assert (b.iterations.numpy() == a.iterations).all() and (b.converged.numpy() == a.converged).all()
+        # min-sum adds single-precision messages in another order here, and blocks that do not converge amplify the rounding
+        n = 20 if alg == "bp" else 2
+        a = L.ldpc_decode(llr, bg, Z, algorithm=alg, schedule="flooding", max_iter=n)
+        b = E.ldpc_decode(llr, bg, Z, algorithm=alg, schedule="flooding", max_iter=n)
+        assert np.allclose(b.llr.numpy(), a.llr, rtol=1e-6, atol=1e-4), alg
+        assert (b.iterations.numpy() == a.iterations).all() and (b.converged.numpy() == a.converged).all()
     f = E.ldpc_decode(llr, bg, Z, schedule="flooding", max_iter=40)
     assert (f.bits.numpy()[f.converged.numpy()] == c[f.converged.numpy()]).all()
     assert (E.ldpc_observable(llr, bg, Z).numpy() == L.ldpc_observable(llr, bg, Z)).all()

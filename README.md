@@ -94,6 +94,12 @@ outdoors and 3 dB indoors. Known differences: delay spreads are 14 to 23 % low (
 the companies applied shadow fading) and UMa ZSD is 2.3 against 1.9 deg in the large-scale campaign. See
 the docs for details.
 
+Against other tools: one ray-traced city scenario runs end to end in Propagon Link, Sionna,
+NeoRadium and the MATLAB 5G Toolbox on every release, with the same data and noise, and is
+compared block by block ([docs/cross-tool.json](docs/cross-tool.json),
+`tools/cross_tool_validation.py`). [docs/generator-checklist.json](docs/generator-checklist.json)
+lists the features of today's dataset generators with their Propagon equivalent.
+
 ```bash
 pytest -q
 python examples/02_calibration.py
@@ -200,6 +206,9 @@ pg.itu.p1812(hill, 900e6, h_tx=30, h_rx=1.5).loss                    # also p452
 pg.longley_rice(hill, 900e6, h_tx=30, h_rx=1.5).loss
 walk = pg.TCSLModel("UMa", seed=1).channel(tx, rx, 28e9)             # measured statistics, moving user
 ```
+
+The METIS channel model is missing: its parameter tables (deliverable D1.4) are no longer published.
+[docs/scenario-coverage.md](docs/scenario-coverage.md) lists all scenarios.
 
 v2.16 adds the last scenario families:
 
@@ -545,7 +554,7 @@ user_plane_latency("UL", "DDDSU", scs_khz=30)                  # analysis of TR 
 `StackSimulation` runs the same protocols over Propagon System's network simulation (TR 38.901 channels, interference, MIMO,
 HARQ, TDD and subband full duplex). Wireshark decodes the simulated blocks without a difference, latency agrees with 3GPP's
 own evaluation (TR 37.910), and the tests replay the conformance sequences of TS 38.523-1. Guide:
-[docs/stack.md](docs/stack.md), example: [examples/60_network_stack.py](examples/60_network_stack.py).
+[docs/stack.md](docs/stack.md), example: [examples/63_network_stack.py](examples/63_network_stack.py).
 
 With `control=ControlConfig()` phones start without a connection. They get paged, use the random access channel, set up
 and secure a connection with the real messages of TS 38.331, sleep between packets, hand over to other cells and find
@@ -565,7 +574,7 @@ r.messages(), r.moves(), r.states(), r.power().power           # RRC messages, h
 ```
 
 Guide: [docs/stack-control.md](docs/stack-control.md), example:
-[examples/61_connection_control.py](examples/61_connection_control.py).
+[examples/64_connection_control.py](examples/64_connection_control.py).
 
 Applications give the phones something to do: web pages, videos, calls, games and downloads, packet by packet over TCP
 (CUBIC, BBR, Reno, L4S) and UDP, through the radio, the core network and the Internet to a server and back:
@@ -582,7 +591,7 @@ r.apps["call"].quality("DL"), r.apps["download"].goodput()     # delay, lost spe
 
 Transfers are as fast as between two Linux kernels (12 cases, at most 3 % apart), and Propagon's TCP talks to the
 kernel's. Guide: [docs/stack-internet.md](docs/stack-internet.md), example:
-[examples/62_internet_and_applications.py](examples/62_internet_and_applications.py).
+[examples/65_internet_and_applications.py](examples/65_internet_and_applications.py).
 
 `propagon.oran` opens the base stations to controllers. Your own control program (xApp) subscribes to measurements and
 sends orders over the E2 interface of the O-RAN ALLIANCE, in its real messages:
@@ -612,7 +621,7 @@ r.apps["download"].goodput(1.0), ric.actions[-1], write_e2_pcap("e2.pcap", ric)
 There are 106 measurements as 3GPP defines them, ready-made xApps for slices, load, energy and traffic steering, and A1
 policies of the operator. The messages are the same as those of two independent ASN.1 programs, and Wireshark reads them
 without a difference. Guide: [docs/stack-oran.md](docs/stack-oran.md), example:
-[examples/63_oran_xapps.py](examples/63_oran_xapps.py).
+[examples/66_oran_xapps.py](examples/66_oran_xapps.py).
 
 ## Setup files, command line and ns-3 export (2.0, module 8)
 

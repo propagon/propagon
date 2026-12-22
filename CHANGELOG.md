@@ -1,5 +1,152 @@
 # Changelog
 
+## 4.4.0 - The network stack: protocols, connections, applications and O-RAN
+Releases 4.1 to 4.4 of the roadmap in one: the first four parts of the full network stack. The new packages
+`propagon.stack` and `propagon.oran` run the protocols of 5G NR over Propagon's radio, message by message.
+
+O-RAN: controllers that watch and steer the network (4.4):
+- New package `propagon.oran`: base stations with an E2 interface (E2AP v04.00, E2SM-KPM v06.00), a near-real-time
+  controller (`Ric`) and control programs on it (`XApp`). Everything between them travels as encoded messages with
+  a delay. An xApp of your own is a class with one or two methods.
+- `Meter`: 106 performance measurements as 3GPP defines them (TS 28.552, TS 38.314), by cell, phone, slice and 5QI.
+- Network slices: `slices={Slice(1, 1): RrmPolicyRatio(minimum, maximum, dedicated)}` (TS 28.541) in
+  `ProtocolBench` and `DriveTest`; a bearer or an application names its slice, `qos=(9, Slice(1, 1))`.
+- `DriveTest` takes networks on several carriers, cells that sleep, and interference that follows the traffic
+  (`mutual=True`).
+- Ready-made xApps: `Monitor`, `SliceAssurance`, `LoadBalancer`, `TrafficSteering`, `EnergySaver`; A1 policies of the
+  operator (`slice_policy`, `steering_policy`, `load_policy`, `energy_policy`), checked with the schemas of the
+  standard. The orders of an xApp use Propagon's own service model, because O-RAN's is not published by ETSI.
+- `write_e2_pcap` writes the E2 traffic for Wireshark.
+- Checks: 17,000 random values have the same bytes as with pycrate or asn1tools (`tools/check_e2_codec.py`);
+  Wireshark 4.6 reads 1,089 messages with 60,279 values, none different (`tools/check_e2_wireshark.py`); policies get
+  the same verdict as from `jsonschema` (`tools/check_a1_policies.py`). Two published experiments on OpenAirInterface
+  test beds are repeated (`tools/check_oran_experiments.py`): slices that take turns get up to 16 % more blocks than on
+  the test beds, and with three promises that do not fit in a cell the same phones lose under each policy.
+- `Download(until=...)`: a speed test of fixed length.
+
+Internet and applications (4.3):
+- `apps=[WebPage(), Video(), Call(), Game(), Download(), Upload(), Ping()]` puts applications on the phones, in
+  `ProtocolBench`, `DriveTest` and `StackSimulation`. Every packet is a real IP packet that crosses the radio, the
+  core network and the Internet to a server and back. An application of your own is a class with one method.
+- `TcpEndpoint`: a TCP written from the RFCs, with selective acknowledgements, loss detection by time (RACK-TLP),
+  pacing, ECN, and CUBIC, BBR, Reno or L4S as congestion control. It exchanges files with the Linux kernel over a
+  path that loses and reorders packets, and 12 transfers are at most 3 % faster or slower than between two Linux
+  kernels (`tools/check_linux_tcp.py`).
+- `QueueConfig` (a limit, CoDel, marks for L4S), `Internet` (distance, jitter, loss, narrow links).
+- `call_quality`, `web_quality`, `gaming_quality`: opinion scores after ITU-T G.107, G.1030 and G.1072;
+  `JitterBuffer`, the playout buffer of a call, which meets TS 26.114 on its six delay series.
+
+Connection control (4.2):
+- `ControlConfig`: phones that start without a connection. Broadcast, paging, random access, set-up, security,
+  handover, lost links, release and suspension, with the messages of TS 38.331 V19.5.0 in their real bits
+  (`rrc_message`, `read_message`: all 2,820 types; the same bytes as pycrate for 56,360 random values).
+- `DriveTest`: phones with running traffic that move through a network, or along a `RadioTrace` of your own.
+- `DrxConfig`, `sleep_study`, `PowerModel`: sleep cycles and the battery, after TR 38.840. `RachLoad`: thousands of
+  devices on one random access channel, after TR 37.868.
+- Set-up times agree with TR 37.910 (284 values, 0.5 to 1.1 % mean difference by slot pattern).
+- In Propagon System: `VoIPTraffic`.
+
+Layer 2 (4.1):
+- `ProtocolBench` (one cell, seconds) and `StackSimulation` (Propagon System's network with channels, interference,
+  MIMO and HARQ) run SDAP, PDCP, RLC and MAC byte for byte: segmentation, retransmissions, reordering, ciphering,
+  priorities, buffer status reports and scheduling requests.
+- A scheduler that knows deadlines (`scheduler="qos"`), `user_plane_latency` after TR 37.910 (685 values, 0.7 to
+  2.9 % mean difference), and `write_pcap` for Wireshark, which decodes the simulated traffic without a difference.
+- The tests replay 31 clauses of 3GPP's conformance sequences for phones (TS 38.523-1).
+- In Propagon System: `DuplexSimulation(buffers=...)`, the hook for the protocols, and `Packets.named()`. Without the
+  hook the results are the same as before.
+
+Guides `docs/stack.md`, `docs/stack-control.md`, `docs/stack-internet.md` and `docs/stack-oran.md`; examples 63 to 66.
+
+## 4.0.0 - Cross-tool validation and the feature checklist
+- One ray-traced city scenario runs end to end in Propagon Link, Sionna, NeoRadium and the MATLAB
+  5G Toolbox, with the same transport blocks and noise samples (`tools/cross_tool_validation.py`,
+  `tools/cross_tool_matlab.m`, results in `docs/cross-tool.json`). It compares coded bits,
+  resource grids, waveforms, channels and block errors, and runs on GitHub on every release;
+  `tests/test_cross_tool.py` repeats a part of it.
+- `docs/generator-checklist.json`: every feature of today's dataset generators with its Propagon
+  equivalent. A test checks that each function and test it names exists.
+- `interop.load` finds out by itself whether files come from Sionna, Wireless InSite, AODT or the
+  MATLAB ray tracer and calls the right import; `interop.detect` only names the tool.
+- `atlas.generate` takes arrays by their `kind`, from a QDANT `file` (measured patterns) or as an
+  `AntennaArray` object.
+- New in `atlas.Dataset`: `look_at` (point arrays at a target), `link_paths` (the paths of one
+  user as a table), `path_tracks` (how long each path lives along a route), `late_power` (power
+  beyond one OFDM symbol) and `to_csv` (with latitude and longitude for places on the map);
+  `gain_map` and `plot_coverage` draw any quantity. New in `atlas.Scenario`: `scene_stats`,
+  `set_object_velocities` (new speeds for scene objects without a new trace) and `objects_at`
+  (what a path meets). `atlas.search` also filters by transmitters, paths between base stations
+  and file size.
+- Link 3.5.1: `ldpc_decode` and `sch_decode` take `schedule="flooding"`, the decoder of Sionna and
+  the MATLAB 5G Toolbox, also without PyTorch.
+- Example `62_inside_datasets_and_links.py`.
+- The README and the list of scenarios say that the METIS channel model is missing: its parameter
+  tables are no longer published.
+
+## 3.3.0 - Other ray tracers and link simulators
+Releases 3.2 and 3.3 of the roadmap in one.
+
+Propagon channels in other link simulators (3.3):
+- Sionna PHY: `interop.CIRSource` gives channels of any origin (`Simulation`, ray-traced,
+  stored or imported scenarios) as `(a, tau)` impulse responses with Sionna's antenna and time
+  axes, for one or several base stations and users; `.dataset(batch_size)` is a Sionna
+  `CIRDataset`. `interop.cir_arrays` returns the same as plain NumPy arrays for any other
+  Python link simulator.
+- NeoRadium: `interop.neoradium_channel` gives an object of NeoRadium's own `ChannelModel`
+  class with the gains and delays of a Propagon channel, or of a list of channels along a
+  trajectory. NeoRadium is an InterDigital product with its own licence; Propagon does not
+  contain or install it.
+- MATLAB 5G Toolbox: `interop.save_matlab_channel` writes path gains, delays and sample times
+  to a version 7.3 MAT-file (`interop.save_mat73`); `interop.cdl_profile` and `tdl_profile`
+  give custom delay profiles for `nrCDLChannel` and `nrTDLChannel` from traced paths, simulated
+  channels or TR 38.901 profiles. New MATLAB functions from `interop.matlab_tools`:
+  `propagon_nr_channel`, `propagon_apply_channel`, `propagon_channel_grid` and
+  `propagon_read_scenario` (reads `.pgs` scenario files).
+- Checked with live Sionna 2.2.1 (`tools/compare_link_tools.py`,
+  `docs/link-tools-benchmark.json`): Sionna's OFDM channel equals Propagon's to rounding
+  error. In NeoRadium 0.5.3 the channel matrix agrees within 0.5 % with its default channel
+  filter and 0.009 % with a 64-tap one.
+- Checked in MATLAB R2026b with the 5G Toolbox on every change (`tools/matlab_check.py`,
+  `.github/workflows/matlab.yml`, `docs/matlab-benchmark.json`): with the same seed, CDL-A,
+  CDL-D, TDL-A and TDL-D from Propagon as custom profiles give the same path gains as the
+  toolbox's own; a filtered waveform, the channel grid and the scenario reader match Propagon
+  (all to 1e-15).
+
+Import and export of ray-tracing results (3.2):
+- New package `propagon.interop` (`pip install propagon[interop]` for SciPy, PyArrow and
+  OpenUSD): scenes, devices and paths of other ray tracers as a `propagon.atlas.Scenario`,
+  and back. Every importer writes what it assumed or left out to `meta["import_report"]`.
+  - Sionna RT: `save_sionna` (inside Sionna's environment), `load_sionna`, `to_sionna`
+    (arrays named, shaped and coded like Sionna's `Paths`). Full 2x2 field matrices from
+    `"VH"` or `"cross"` arrays.
+  - Wireless InSite: `load_insite` (`.p2m` paths, `.xml`, `.setup`, `.txrx`),
+    `load_insite_scene` (`.city`, `.ter`, `.flp`, `.object`), `save_insite`.
+  - NVIDIA Aerial Omniverse Digital Twin: `load_aodt`, `save_aodt` (Parquet result tables),
+    with length unit, radiated power, polarizations and wall crossings.
+  - MATLAB ray tracing: `load_matlab`, `save_matlab` and two MATLAB functions
+    (`matlab_tools`) that turn `comm.Ray` objects into a MAT-file and back; Cartesian and
+    geographic sites.
+  - OpenUSD scenes: `load_usd`, `save_usd`.
+- `interop.compare_paths` pairs two sets of paths by delay and arrival direction;
+  `interop.regenerate` traces an imported scene again and compares.
+- Checked with live Sionna RT 2.2.1 (`tools/compare_interop.py`, `docs/interop-benchmark.json`):
+  all 318 line-of-sight and reflected paths of a city and of Sionna's street canyon found
+  again, at most 0.023 dB apart per path. Diffracted paths pair up (2,839 of 2,840) but their
+  strengths differ by 3.5 dB (median), as before: the tools use different formulas for lossy
+  edges.
+- Checked with MATLAB R2026b's own ray tracer in a Propagon city: 95 of 96 line-of-sight and
+  reflected paths the same with its SBR method, less than 1e-6 dB apart; the missing one meets
+  a wall 3 cm above the ground. Its image method returned 58, none of them with a ground
+  reflection. 231 of 247 diffracted and direct paths the same (positions and delays compared).
+  In the other direction `comm.Ray` objects made from Propagon's paths keep all 96 paths, and
+  MATLAB's `raypl` computes the same loss (0.0001 dB). `save_matlab` stores the material of
+  each reflecting surface, which current MATLAB releases require.
+- InSite and AODT were checked by round trips of files written by Propagon (1,815 of 1,815
+  paths) and their documentation, not with the tools themselves; the InSite path reader also
+  read a real result file.
+- Fixed: Mitsuba scenes written by `save_scene` could not be opened by Sionna RT when a
+  Propagon material had the name of an ITU material (`Found material with name ...`).
+
 ## 3.1.0 - Every scenario, every modality
 - New package `propagon.multimodal`: traffic, camera, depth, LiDAR and ray-traced channels of
   the same moments, in the same 3D scene.

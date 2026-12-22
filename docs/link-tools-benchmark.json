@@ -1,0 +1,27 @@
+{
+ "sionna": {
+  "sionna": "2.2.1",
+  "links": 50,
+  "max_relative_error": 1.2e-15,
+  "batch": [
+   8,
+   2,
+   2,
+   14,
+   64
+  ]
+ },
+ "neoradium": {
+  "neoradium": "0.5.3",
+  "links": 12,
+  "slots": 10,
+  "default_filter": {
+   "channel_matrix_max_relative_error": 0.0052,
+   "waveform_error_db": -54.5
+  },
+  "long_filter": {
+   "channel_matrix_max_relative_error": 8.8e-05,
+   "waveform_error_db": -66.1
+  }
+ }
+}

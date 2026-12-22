@@ -185,7 +185,7 @@ for Wireshark; `wireshark_options(result.driver)` gives the settings that decode
 
 ## Results of the example
 
-`examples/60_network_stack.py`, saved in [stack.json](stack.json).
+`examples/63_network_stack.py`, saved in [stack.json](stack.json).
 
 **When HARQ is not enough.** One user, 10 % of all transmissions lost, retransmissions no better than
 first transmissions:

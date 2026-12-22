@@ -109,7 +109,7 @@ gets a new number with every new key. `ControlConfig(nea=0)` leaves the data in 
 
 ## 3GPP's own numbers
 
-All values of this section come from `examples/61_connection_control.py` (about one minute), saved in
+All values of this section come from `examples/64_connection_control.py` (about one minute), saved in
 [stack-control.json](stack-control.json).
 
 **Set-up time.** `control_plane_latency` follows the evaluation of TR 37.910 V19.0.0 Clause 5.7.2.1, from

@@ -181,7 +181,7 @@ stalls, bit rates.
 
 ## Published numbers
 
-The values of this section and the next come from `examples/62_internet_and_applications.py` (about 4
+The values of this section and the next come from `examples/65_internet_and_applications.py` (about 4
 minutes), saved in [stack-internet.json](stack-internet.json), and from the tools above.
 
 **The TCP of Linux.** Transfers of 15 s, Linux / Propagon, with the window and the round-trip time over the

@@ -1,0 +1,137 @@
+{
+ "matlab": "R2026b",
+ "names": {
+  "refused": []
+ },
+ "waveform": {
+  "time_error": 5.387776113478359e-16,
+  "frequency_error": 3.376310064050613e-16
+ },
+ "scenario": {
+  "field_error": 0.0,
+  "position_error": 0.0
+ },
+ "profiles": {
+  "CDL_A": {
+   "taps": [
+    23,
+    23
+   ],
+   "delay_error_s": 0.0,
+   "gain_error_db": 7.105427357601002e-15,
+   "same_seed_path_gain_error": 4.769932933592132e-16
+  },
+  "CDL_D": {
+   "taps": [
+    14,
+    14
+   ],
+   "delay_error_s": 0.0,
+   "gain_error_db": 3.552713678800501e-15,
+   "same_seed_path_gain_error": 2.214035055168186e-16
+  },
+  "TDL_A": {
+   "taps": [
+    23,
+    23
+   ],
+   "delay_error_s": 0.0,
+   "gain_error_db": 7.105427357601002e-15,
+   "same_seed_path_gain_error": 2.2034542477538557e-16
+  },
+  "TDL_D": {
+   "taps": [
+    13,
+    13
+   ],
+   "delay_error_s": 0.0,
+   "gain_error_db": 3.552713678800501e-15,
+   "same_seed_path_gain_error": 5.577333149208512e-16
+  }
+ },
+ "custom_profile": {
+  "CDL": {
+   "delay_error_s": 0.0,
+   "taps": 9,
+   "paths": 8
+  },
+  "TDL": {
+   "delay_error_s": 0.0,
+   "taps": 8,
+   "paths": 8
+  }
+ },
+ "trace_image": {
+  "matched": 58,
+  "only_a": 0,
+  "only_b": 38,
+  "path_gain_diff_db": {
+   "median": 7.463798158343577e-11,
+   "p90": 1.0501247398983733e-06,
+   "max": 1.9854297959985962e-06
+  },
+  "field_error": 4.097354664897246e-08,
+  "max_delay_diff_s": 1.559630219661481e-14,
+  "rays": 58,
+  "seconds": 1.6,
+  "phase": {
+   "3.5 GHz": "matlab"
+  }
+ },
+ "trace_sbr": {
+  "matched": 95,
+  "only_a": 0,
+  "only_b": 1,
+  "path_gain_diff_db": {
+   "median": 0.0,
+   "p90": 0.0,
+   "max": 0.0
+  },
+  "field_error": 2.515766357845325e-13,
+  "max_delay_diff_s": 1.0587911840678754e-22,
+  "rays": 95,
+  "seconds": 1.3,
+  "phase": {
+   "3.5 GHz": "matlab"
+  }
+ },
+ "trace_diffraction": {
+  "matched": 231,
+  "only_a": 0,
+  "only_b": 16,
+  "max_delay_diff_s": 9.27574636760972e-15,
+  "rays": 231,
+  "seconds": 2.6,
+  "phase": {
+   "3.5 GHz": "matlab"
+  }
+ },
+ "rays_in": {
+  "round_trip": {
+   "matched": 96,
+   "only_a": 0,
+   "only_b": 0,
+   "path_gain_diff_db": {
+    "median": 0.0,
+    "p90": 0.0,
+    "max": 0.0
+   },
+   "field_error": 2.459750601110327e-16,
+   "max_delay_diff_s": 1.164670302474663e-21
+  },
+  "raypl_max_db": 7.561228461201564e-05,
+  "raypl_field_error": 8.173827809966444e-08
+ },
+ "ray_channel": {
+  "isotropic": {
+   "ray_gain_max_db": 4.949178801249898,
+   "ray_phase_max_rad": 3.1255014844246896,
+   "response_max_db": 17.575643041271803
+  },
+  "vertical": {
+   "ray_gain_max_db": 7.46586215403684e-07,
+   "ray_phase_max_rad": 0.0020259891914754984,
+   "response_max_db": 0.14713831217013323
+  }
+ }
+}

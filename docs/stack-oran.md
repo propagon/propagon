@@ -93,8 +93,8 @@ that the controller takes for a message. O-RAN gives this controller the loops o
 
 ## Measurements
 
-`measurements()` lists the 106 names with units and clauses. `Label` picks a part: a slice, a 5QI, bins of
-a distribution. Reports can be about a whole cell, about phones by number, or about those that meet a
+`propagon.stack.measurements()` lists the 106 names with units and clauses. `Label` picks a part: a slice, a 5QI,
+bins of a distribution. Reports can be about a whole cell, about phones by number, or about those that meet a
 `Condition` (level, 5QI, slice, guaranteed rate), and can be left out unless a value passes a test:
 
 ```python
@@ -219,7 +219,7 @@ The simulation uses the limits fully, in whole resource block groups; the test b
 
 ## What it shows
 
-From `examples/63_oran_xapps.py` (about 3 minutes), saved in [stack-oran.json](stack-oran.json).
+From `examples/66_oran_xapps.py` (about 3 minutes), saved in [stack-oran.json](stack-oran.json).
 
 **What travels over E2.** The first message of the base station is the longest: 17 kB with the names of all
 measurements. After that the xApp of the quick start costs 200 bytes every 100 ms: a report of 105 bytes, an

@@ -10,6 +10,13 @@ completes it). Link 3.1 to 3.4 bring Propagon Link to parity with Sionna PHY: th
 engine, more codes, iterative receivers, end-to-end learning and other channels. Link 3.5 adds
 every other waveform and multiple-access scheme.
 
+## Link 3.5.1 - Flooding schedule in the NumPy LDPC decoder
+- `ldpc_decode` and `sch_decode` take `schedule="flooding"`: every iteration updates all parity
+  checks at once, as Sionna and the MATLAB 5G Toolbox do. The default stays `"layered"`, which
+  needs 0.3 to 0.4 dB less SNR at 10 % block errors and 20 iterations.
+- The cross-tool validation of Propagon 4.0.0 compares Propagon Link block by block with Sionna,
+  the MATLAB 5G Toolbox and NeoRadium (`docs/cross-tool.json`).
+
 ## Link 3.5.0 - Every waveform and multiple access
 - `multicarrier`: CP-OFDM, WOLA, UFMC, filtered OFDM, FBMC with offset QAM (PHYDYAS and Hermite
   prototypes) and GFDM (matched, zero-forcing or MMSE receiver) as exact linear modulators:
