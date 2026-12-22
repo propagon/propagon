@@ -319,6 +319,13 @@ def codes(rows, width) -> dict:
     return out
 
 
+def n1_additional(rows, paras) -> dict:
+    """N1 of a PDSCH with additional DM-RS (UE capability 1): last column of
+    Table 5.3-1, whose value at 15 kHz is given in the text."""
+    usual = next(m.group(1) for m in (re.search(r"otherwise N1,0\s*=\s*(\d+)", p) for p in paras) if m)
+    return {r[0].strip(): int(usual if r[2].strip() == "N1,0" else r[2]) for r in rows if r[0].strip().isdigit()}
+
+
 def main():
     src = Path(sys.argv[1])
     find = lambda k: next(iter(sorted(src.rglob(k + "-*.docx"))))  # noqa: E731
@@ -327,7 +334,7 @@ def main():
     t104, _ = blocks(find("38104"), text)
     t133, p133 = blocks(find("38133"), text)
     t211, _ = blocks(find("38211"), text)
-    t214, _ = blocks(find("38214"), text)
+    t214, p214 = blocks(find("38214"), text)
     t321, _ = blocks(find("38321"), text)
     t331, _ = blocks(find("38331"), text)
     t501, p501 = blocks(find("33501"), text)
@@ -345,6 +352,7 @@ def main():
                      preamble_snr_db="TS 38.104 V19.6.0 Tables 8.4.2.2-1 to -3, 11.4.2.2.2-1 and -2",
                      prach="TS 38.211 V19.6.0 Tables 6.3.3.1-1, 6.3.3.2-1 to -4",
                      pusch="TS 38.214 V19.5.0 Tables 6.1.2.1.1-2, -4, -5",
+                     n1_additional="TS 38.214 V19.5.0 Table 5.3-1 and Clause 5.3",
                      mobility_ms="TS 38.133 V19.6.0 Clauses 6.1.1.2.2 and 6.2.1.2.1",
                      mac="TS 38.321 V19.5.0 Tables 7.1-1, 7.2-1, 7.3-1, 7.3-2",
                      rrc="TS 38.331 V19.5.0 Table 12.1-1 and Clause 9.2", keys="TS 33.501 V19.7.0 Annexes A.8 to A.11",
@@ -367,6 +375,7 @@ def main():
         prach_formats=formats, prach_blocks=rb, preamble_snr_db=preamble_snr(t104),
         pusch_default_columns=["mapping", "k2_minus_j", "start", "length"], pusch_default=pusch,
         pusch_j=pairs(table(t214, "Table 6.1.2.1.1-4:")), msg3_delta=pairs(table(t214, "Table 6.1.2.1.1-5:")),
+        n1_additional=n1_additional(table(t214, "Table 5.3-1:"), p214),
         rnti={r[1].strip(): int(r[0], 16) for r in table(t321, "Table 7.1-1:")[1:] if re.fullmatch("[0-9A-F]{4}", r[0])
               and r[1].strip() != "N/A"},
         backoff_ms=[int(r[1]) for r in table(t321, "Table 7.2-1:")[1:] if r[1].strip().isdigit()],

@@ -13,8 +13,9 @@ import numpy as np
 import pytest
 
 from propagon.stack import (ProtocolBench, StackDriver, StackSimulation, UserStack, bearer_for, compare_tr37910,
-                            decode_mac_pdu, ip_packets, ip_tag, latency_samples, processing_symbols, tdd_masks,
-                            user_plane_latency, wireshark_options, write_pcap)
+                            compare_tr37910_control, control_plane_latency, decode_mac_pdu, ip_packets, ip_tag,
+                            latency_samples, processing_symbols, tdd_masks, user_plane_latency, wireshark_options,
+                            write_pcap)
 from propagon.stack.pdcp import Security
 from propagon.system.duplex_sim import DuplexSimulation, FrameConfig, sbfd_scenario
 from propagon.system.traffic import FTPModel3, Packets, PeriodicTraffic, XRTraffic
@@ -38,6 +39,25 @@ def test_latency_matches_tr_37910():
         assert np.mean(e) < 0.03 and np.max(e) < 0.12, k
     # the requirements of ITU-R M.2410 (4 ms eMBB, 1 ms URLLC) as the TR concludes
     assert user_plane_latency("DL", "FDD", 15) < 4e-3 and user_plane_latency("DL", "FDD", 30, 2, "B", 2) < 1e-3
+
+
+def test_control_plane_latency_matches_tr_37910():
+    rows = compare_tr37910_control()
+    assert len(rows) == 284
+    err = np.array([r["propagon_ms"] - r["ms"] for r in rows])
+    rel = abs(err) / [r["ms"] for r in rows]
+    assert rel.mean() < 0.008 and rel.max() < 0.12 and np.mean(abs(err) <= 0.1) > 0.75
+    # FDD, 15 kHz, type B, 7 symbols: preamble 2, N2 10, response 7, N1 + N2 + 0.5 ms = 30, request 7,
+    # 3 ms = 42, resume 7, 7 ms = 98 symbols: 203, and the waits for a start in which 7 symbols fit
+    assert 203 / 14 < 1e3 * control_plane_latency("FDD", 15, 1, "B", 7) < 203 / 14 + 0.5
+    assert control_plane_latency("FDD", 15, phone=6e-3) == pytest.approx(control_plane_latency("FDD", 15) - 1e-3)
+    assert control_plane_latency("DSUUD", 15, any_slot=True) - control_plane_latency("DSUUD", 15) == pytest.approx(1.2e-3)
+    # IMT-2020 asks for 20 ms (ITU-R M.2410)
+    assert max(r["propagon_ms"] for r in rows) < 20
+    with pytest.raises(ValueError, match="does not fit"):
+        control_plane_latency("DDDSU", 30, prach_symbols=None)         # 1 ms preamble, 0.5 ms of uplink
+    with pytest.raises(ValueError):
+        control_plane_latency(mapping="C")
 
 
 def test_latency_options():

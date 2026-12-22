@@ -878,7 +878,7 @@ class ConnectionDriver(StackDriver):
         if len(self._by_pci) < len(self.cells):
             raise ValueError("every cell needs its own physical cell identity")
         c = self.control
-        plan = [replace(b, ciphered=c.ciphering, integrity=c.integrity)
+        plan = [replace(b, ciphered=c.ciphering or c.nea == 0, integrity=c.integrity)
                 for b in radio_bearers(self.bearers, self.flow_bearer, self.sdap_headers)]
         if self.record:                                               # the capture shows the broadcast once per cell
             for c in self.cells:

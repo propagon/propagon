@@ -1,12 +1,14 @@
 """Phones that connect, sleep, get paged and move between cells (v4.2)."""
 import math
+import struct
 from collections import Counter
 
 import numpy as np
 import pytest
 
 from propagon.stack import (ControlConfig, DriveTest, DrxConfig, NrCell, ProtocolBench, RaConfig, RadioTrace, RlfTimers,
-                            StackDriver, UeMacConfig, l3_tables, prach_for, read_message, tdd_masks, write_pcap)
+                            StackDriver, UeMacConfig, l3_tables, prach_for, read_message, tdd_masks,
+                            wireshark_options, write_pcap, write_rrc_pcap)
 from propagon.system import Handover, MobilitySimulation, Packets, network_36839
 
 SETUP = ["rrcSetupRequest", "rrcSetup", "rrcSetupComplete", "securityModeCommand", "securityModeComplete",
@@ -335,6 +337,42 @@ def test_capture_of_a_handover(tmp_path):
     kinds = Counter((e[1], e[6]) for e in r.driver.log)
     assert kinds["DL", 2] == 2 and kinds["DL", 0] == kinds["DL", 4] == 2   # two responses, two cells
     assert {e[8] for e in r.driver.log} == {0, 1, 2}                   # a number for every set of keys
+    keys = [x for x in wireshark_options(r.driver) if "ue_keys" in x]
+    assert len(keys) == 2 and keys[0].startswith('uat:pdcp_nr_ue_keys:"1",') and keys[0][24:] != keys[1][24:]
+
+
+def test_messages_alone_in_a_capture(tmp_path):
+    r = ProtocolBench(packets([0.1, 2.0], "UL"), FLOWS, duration=3.0, control=ControlConfig(inactivity=0.5)).run()
+    n = write_rrc_pcap(tmp_path / "a.pcap", r.driver)
+    raw, k, seen = (tmp_path / "a.pcap").read_bytes(), 24, []
+    assert int.from_bytes(raw[20:24], "little") == 252                 # LINKTYPE_WIRESHARK_UPPER_PDU
+    while k < len(raw):
+        s, us, size, _ = struct.unpack("<IIII", raw[k:k + 16])
+        f, k = raw[k + 16:k + 16 + size], k + 16 + size
+        i, tags = 0, {}
+        while (tag := int.from_bytes(f[i:i + 2], "big")):
+            m = int.from_bytes(f[i + 2:i + 4], "big")
+            tags[tag], i = f[i + 4:i + 4 + m], i + 4 + m
+        channel = tags[12].rstrip(b"\0").decode().removeprefix("nr-rrc.").replace(".", "-").upper()
+        seen.append((read_message(channel, f[i + 4:])[0], s + 1e-6 * us, tags[20]))
+    assert n == len(seen) and [x[0] for x in seen] == names(r)
+    assert [x[1] for x in seen] == pytest.approx([s.sent for s in r.messages()], abs=1e-6)
+    assert {x[2] for x in seen} == {bytes([10, 0, 0, 1]), bytes([10, 1, 0, 1])}
+
+
+@pytest.mark.parametrize("nea", [0, 2])
+def test_ciphering_algorithm(nea):
+    """Without ciphering every message can be read in the radio blocks."""
+    r = ProtocolBench(packets([0.1, 2.0], "UL"), FLOWS, duration=3.0, stack=dict(record=True),
+                      control=ControlConfig(inactivity=0.5, nea=nea)).run()
+    air, last = b"".join(e[5] for e in r.driver.log), [s for s in r.messages() if s.name == "rrcRelease"][-1]
+    assert (last.data in air) == (nea == 0) and np.isfinite(r.packets("UL")["done"]).all()
+    command = next(s for s in r.messages() if s.name == "securityModeCommand")
+    chosen = read_message("DL-DCCH", command.data)[1]["securityConfigSMC"]["securityAlgorithmConfig"]
+    assert chosen == {"cipheringAlgorithm": f"nea{nea}", "integrityProtAlgorithm": "nia2"}
+    agree(r)
+    with pytest.raises(ValueError, match="nea"):
+        ControlConfig(nea=1)
 
 
 def test_wrong_use():

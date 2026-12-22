@@ -1,17 +1,18 @@
-"""Captures of the simulated MAC PDUs for Wireshark.
+"""Captures of the simulated MAC PDUs and RRC messages for Wireshark.
 
 Wireshark decodes NR MAC (and the RLC, PDCP and SDAP inside) from UDP
 packets that start with the text ``mac-nr``. :func:`write_pcap` writes this
 framing (documented in Wireshark's ``packet-mac-nr.h``), and
 :func:`wireshark_options` gives the settings that tell Wireshark which
-bearers run on which logical channels.
+bearers run on which logical channels, and the keys of ciphered messages.
+:func:`write_rrc_pcap` writes the RRC messages alone, in the clear.
 """
 from __future__ import annotations
 
 import struct
 from pathlib import Path
 
-__all__ = ["write_pcap", "wireshark_options"]
+__all__ = ["write_pcap", "write_rrc_pcap", "wireshark_options"]
 
 _PORT = 9999
 _TAG_PAYLOAD, _TAG_RNTI, _TAG_UEID, _TAG_SUBFRAME, _TAG_HARQ = 1, 2, 3, 4, 6
@@ -55,14 +56,50 @@ def write_pcap(path, driver, tdd: bool = True) -> int:
     return count
 
 
+def write_rrc_pcap(path, driver) -> int:
+    """Write the RRC messages of a run with connection control to a pcap
+    file, in the clear, one packet per message in the format of exported PDUs
+    (LINKTYPE_WIRESHARK_UPPER_PDU). Wireshark opens it without settings or
+    keys. Phone ``u`` has the address 10.0.0.(u + 1), the network 10.1.0.1;
+    pages go to 255.255.255.255. Returns the number of messages."""
+    out = [struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 252)]
+    signals = driver.signals()
+    for s in signals:
+        name = f"nr-rrc.{'pcch' if s.channel == 'PCCH' else f'{s.direction}.{s.channel}'.lower()}"
+        if s.direction == "UL" and s.channel == "CCCH" and len(s.data) == 8:
+            name += "1"                                               # the longer resume request has its own channel
+        phone = bytes([10, 0, *divmod(s.user + 1, 256)]) if s.channel != "PCCH" else b"\xff" * 4
+        ends = (phone, b"\x0a\1\0\1") if s.direction == "UL" else (b"\x0a\1\0\1", phone)
+        f = b""
+        for tag, value in ((12, name.encode()), (20, ends[0]), (21, ends[1])):  # dissector, IPv4 source, destination
+            value += b"\0" * (-len(value) % 4)
+            f += struct.pack(">HH", tag, len(value)) + value
+        f += bytes(4) + s.data
+        us = int(round(s.sent * 1e6))
+        out += [struct.pack("<IIII", us // 1_000_000, us % 1_000_000, len(f), len(f)), f]
+    Path(path).write_bytes(b"".join(out))
+    return len(signals)
+
+
 def wireshark_options(driver) -> list[str]:
     """Command line options for ``wireshark`` or ``tshark`` (from 4.0) that
     decode a capture: the MAC-NR heuristic, the RLC mode of every logical
     channel and, when all bearers have the same PDCP SN length (Wireshark
     has one setting for all), PDCP. Run the driver with ``sdap=False`` to
-    see the IP packets too: Wireshark learns about SDAP headers only from
-    RRC messages."""
+    see the IP packets too: Wireshark does not expect SDAP headers.
+
+    With connection control they also hold the keys. Wireshark checks the
+    integrity of every message with them (``tshark -2``), but deciphers only
+    under numbers whose security handshake it has seen, and a phone gets a
+    new number with every new key (resumption, handover, re-establishment).
+    With ``ControlConfig(nea=0)`` it reads everything."""
     opt = ["--enable-heuristic", "mac_nr_udp", "-o", "rlc-nr.reassemble_um_frames:TRUE"]
+    if hasattr(driver, "ue_keys"):
+        opt += ["-o", "pdcp-nr.default_integrity_algorithm:NIA2 (AES)", "-o", "pdcp-nr.decipher_userplane:TRUE"]
+        for i, (_, k) in enumerate(driver.ue_keys, 1):
+            if k is not None:
+                keys = ",".join(f'"{k.key(x).hex()}"' for x in ("RRC-enc", "UP-enc", "RRC-int", "UP-int"))
+                opt += ["-o", f'uat:pdcp_nr_ue_keys:"{i}",{keys}']
     for i, b in enumerate(driver.bearers):
         kind = f"{b.mode}, SN Len={b.rlc.sn_bits}"
         opt += ["-o", f'uat:drb_bearerconfig:"LCID {4 + i}","{i + 1}","{kind}","{kind}"']

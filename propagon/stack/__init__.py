@@ -13,8 +13,10 @@ connection control: the RRC layer (TS 38.331), random access and sleep.
 * :class:`ProtocolBench`: one cell with a simple scripted radio.
 * :class:`StackSimulation`: the stacks over the network simulation of
   :mod:`propagon.system`, with channels, interference and scheduling.
-* :func:`user_plane_latency`: the analytical latency of TR 37.910.
-* :func:`write_pcap`: the simulated PDUs as a Wireshark capture.
+* :func:`user_plane_latency`, :func:`control_plane_latency`: the analytical
+  latencies of TR 37.910.
+* :func:`write_pcap`, :func:`write_rrc_pcap`: the simulated PDUs, or the
+  RRC messages alone, as a Wireshark capture.
 * :class:`NrCell`, :func:`rrc_message`, :func:`rrc_encode`: what a cell
   broadcasts and the RRC messages, encoded as on the air.
 * :class:`RandomAccess`: the procedure in a phone; :class:`RachLoad`: many
@@ -33,11 +35,12 @@ from .control import Connection, ConnectionDriver, Link, Move, RadioCell, Signal
 from .drive import DriveResult, DriveTest, RadioTrace
 from .driver import QosScheduler, SlotClock, StackDriver, StackResult, flow_statistics
 from .drx import Drx, DrxConfig, PowerModel, PowerResult, SleepResult, compare_tr38840, idle_study, sleep_study
-from .latency import compare_tr37910, latency_samples, processing_symbols, tdd_masks, user_plane_latency
+from .latency import (compare_tr37910, compare_tr37910_control, control_plane_latency, latency_samples,
+                      processing_symbols, tdd_masks, user_plane_latency)
 from .mac import (LCID, LogicalChannel, UeMac, UeMacConfig, UplinkView, decode_bsr, decode_mac_pdu, encode_bsr,
                   encode_mac_pdu, prioritize)
 from .network import StackSimulation
-from .pcap import wireshark_options, write_pcap
+from .pcap import wireshark_options, write_pcap, write_rrc_pcap
 from .pdcp import PdcpConfig, PdcpEntity, Security
 from .rach_load import RachLoad, RachLoadResult, beta_arrivals, compare_tr37868
 from .random_access import (PrachConfig, PrachOccasions, RaConfig, RandomAccess, Rar, RarGrant, decode_rar, encode_rar,
@@ -57,10 +60,11 @@ __all__ = ["BearerConfig", "Connection", "ConnectionDriver", "ControlConfig", "D
            "RlfTimers", "SdapEntity", "Security", "Signal", "SleepResult", "SlotClock", "StackDriver", "StackResult",
            "StackSimulation", "UeMac", "UeMacConfig", "UplinkView", "UserStack", "bearer_config", "bearer_for",
            "beta_arrivals", "bsr_index", "bsr_value", "cell_group", "compare_tr37868", "compare_tr37910",
-           "compare_tr38840", "decode_bsr", "decode_header", "decode_mac_pdu", "decode_rar", "decode_status",
-           "encode_bsr", "encode_mac_pdu", "encode_rar", "encode_status", "five_qi", "flow_statistics", "idle_study",
-           "ip_packets", "ip_tag", "l2_tables", "l3_tables", "latency_samples", "make_rlc", "measurement_config",
-           "nea2", "nia2", "prach_for", "prioritize", "processing_symbols", "radio_bearers", "read_bearers",
-           "read_cell_group", "read_message", "rrc_asn1", "rrc_decode", "rrc_describe", "rrc_encode", "rrc_message",
-           "service_request", "signalling_bearer", "sleep_study", "tdd_masks", "user_plane_latency",
-           "wireshark_options", "write_pcap"]
+           "compare_tr37910_control", "compare_tr38840", "control_plane_latency", "decode_bsr", "decode_header",
+           "decode_mac_pdu", "decode_rar", "decode_status", "encode_bsr", "encode_mac_pdu", "encode_rar",
+           "encode_status", "five_qi", "flow_statistics", "idle_study", "ip_packets", "ip_tag", "l2_tables",
+           "l3_tables", "latency_samples", "make_rlc", "measurement_config", "nea2", "nia2", "prach_for", "prioritize",
+           "processing_symbols", "radio_bearers", "read_bearers", "read_cell_group", "read_message", "rrc_asn1",
+           "rrc_decode", "rrc_describe", "rrc_encode", "rrc_message", "service_request", "signalling_bearer",
+           "sleep_study", "tdd_masks", "user_plane_latency", "wireshark_options", "write_pcap",
+           "write_rrc_pcap"]

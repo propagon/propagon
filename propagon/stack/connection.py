@@ -31,8 +31,6 @@ from .tables import l3_tables
 
 __all__ = ["ControlConfig", "NetworkRrc", "PhoneRrc"]
 
-_ALGORITHMS = {"cipheringAlgorithm": "nea2", "integrityProtAlgorithm": "nia2"}
-
 
 @dataclass
 class ControlConfig:
@@ -49,7 +47,8 @@ class ControlConfig:
     which triggers handovers; ``dedicated``: handovers get a preamble of
     their own; ``t304``: longest time for a handover; ``ciphering`` and
     ``integrity``: protection of the user data (signalling always is
-    protected).
+    protected); ``nea``: the ciphering algorithm, 2 (AES) or 0 (none, as in
+    test networks: Wireshark then reads everything without keys).
 
     Processing: ``phone``: share of the time that TS 38.331 and TS 38.133
     allow a phone that it really needs (1: a phone that just meets the
@@ -75,6 +74,7 @@ class ControlConfig:
     t304: float = 1.0
     ciphering: bool = False
     integrity: bool = False
+    nea: int = 2
     phone: float = 1.0
     network: float = 0.003
     core: float = 0.010
@@ -82,6 +82,10 @@ class ControlConfig:
     preparation: float = 0.050
     msg3_bytes: int = 24
     msg3_transmissions: int = 4
+
+    def __post_init__(self):
+        if self.nea not in (0, 2):
+            raise ValueError("the ciphering algorithm nea is 0 (none) or 2 (AES)")
 
 
 class _End:
@@ -97,6 +101,7 @@ class _End:
         self.timers: dict = {}
         self.keys: KeyChain | None = None
         self.secure = False
+        self.nea = config.nea                                         # the phone learns it from the network
         self.context: dict | None = None                              # what a suspended connection keeps
         self.bearers: dict = {}                                       # name -> RadioBearer
         self._life, self._busy = 0, 0.0
@@ -156,7 +161,7 @@ class _End:
         srb = b.kind == "SRB"
         use = "RRC" if srb else "UP"
         return Security(self.keys.key(use + "-enc"), self.keys.key(use + "-int"), b.identity - 1,
-                        srb or b.ciphered, srb or b.integrity)
+                        self.nea > 0 and (srb or b.ciphered), srb or b.integrity)
 
     def _set_up(self, bearers):
         for b in bearers:
@@ -295,10 +300,12 @@ class PhoneRrc(_End):
     def _security_mode(self, v, transaction):
         """SecurityModeCommand (Clause 5.3.4.3)."""
         def done():
-            self.keys, self.secure = KeyChain(self.k_amf, self.nas_count), True
+            chosen = v["securityConfigSMC"]["securityAlgorithmConfig"]
+            nea, nia = chosen["cipheringAlgorithm"], chosen.get("integrityProtAlgorithm")
+            self.keys, self.secure, self.nea = KeyChain(self.k_amf, self.nas_count), True, int(nea[3:])
             pdcp = self.link.stack.pdcp["UL"][1]
             keys = self._security(self.bearers["SRB1"])
-            if v["securityConfigSMC"]["securityAlgorithmConfig"] == _ALGORITHMS and pdcp.verify(keys):
+            if nea in ("nea0", "nea2") and nia == "nia2" and pdcp.verify(keys):
                 pdcp.activate(keys, sent=1)
                 self.link.rekeyed()
                 self._send("securityModeComplete", {}, transaction)
@@ -631,8 +638,8 @@ class NetworkRrc(_End):
             self.nas_count = nas["count"]
             self.keys, self.secure = KeyChain(self.k_amf, self.nas_count), True
             self.link.stack.pdcp["DL"][1].activate(self._security(self.bearers["SRB1"]), sent=1, received=1)
-            self._send("securityModeCommand", {"securityConfigSMC": {"securityAlgorithmConfig": _ALGORITHMS}},
-                       self._transaction())
+            self._send("securityModeCommand", {"securityConfigSMC": {"securityAlgorithmConfig": {
+                "cipheringAlgorithm": f"nea{self.nea}", "integrityProtAlgorithm": "nia2"}}}, self._transaction())
 
         self.stop("setup")
         self._work(self.cfg.network + self.cfg.core, answer)
