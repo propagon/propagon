@@ -52,9 +52,11 @@ def main():
     print(f"data {time.time() - t0:.0f} s", flush=True)
     w_tr, w_te = W[:56000], W[56000:]
     comps, info = {}, dict(source="tools/train_csi.py", dataset="csi_dataset TR 38.843 Table 6.2.1-1, UMa 2 GHz")
-    for k, nz in (("X", 18), ("Y", 43), ("Z", 95)):   # 44 basis bits + 2 bits each: 80, 130, 234
+    # (range, beams L, delay bases M, latents): fewer bases pay off at small payloads.
+    # Basis bits (with their order) 22, 37 and 44; + 2 bits per latent: 80, 129, 234.
+    for k, L, M, nz in (("X", 2, 3, 29), ("Y", 4, 5, 46), ("Z", 4, 7, 95)):
         t = time.time()
-        m = C.train_compressor(w_tr, n_latent=nz, bits=2, epochs=a.epochs, w_val=w_te[:1000], log=print)
+        m = C.train_compressor(w_tr, n_latent=nz, bits=2, L=L, M=M, epochs=a.epochs, w_val=w_te[:1000], log=print)
         m.info.update(range=k, train_seconds=round(time.time() - t))
         comps[k] = m
         print(k, m.payload, "bits", flush=True)

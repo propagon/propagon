@@ -1144,11 +1144,13 @@ payload is counted from the index ranges of that clause (N3 <= 19, R = 1). How t
 delay bases and coefficients is not specified; Propagon picks the most power, and leaves a
 coefficient out of the bitmap when zero is closer than the smallest level.
 
-**Compression model.** `CSICompressor` keeps the codebook's L = 4 beams and M = 7 delay bases, sorted by power
-(44 bits: 26 say which were chosen, 18 their order, which the decoder needs) and compresses the 56 coefficients with an encoder / decoder network (two hidden layers of
+**Compression model.** `CSICompressor` keeps the codebook's strongest L beams and M delay bases, sorted by power
+(the basis bits say which were chosen and their order, which the decoder needs) and compresses the 2LM coefficients with an encoder / decoder network (two hidden layers of
 256 GELU units, sigmoid latent, 2-bit scalar quantization trained with the straight-through
-estimator). Bundled models X, Y, Z: 18, 43 and 95 latent values (80, 130, 234 bits). Trained on
-56,000 users, tested on 2,000 others.
+estimator). Fewer bases pay off at small payloads (found by the AI benchmarks): bundled model X
+uses L = 2, M = 3 (22 basis bits) and 29 latents (80 bits), Y L = 4, M = 5 (37 bits) and 46 latents
+(129 bits), Z L = 4, M = 7 (44 bits) and 95 latents (234 bits). Trained on 56,000 users, tested on
+2,000 others.
 
 **Prediction.** `prediction_windows` cuts `purpose="prediction"` datasets (CSI every 5 ms) into 4
 observed snapshots and the one 5 ms later. Benchmark 1 is the nearest historical CSI, benchmark 2
@@ -1163,8 +1165,8 @@ compression rank-1 sheets, 24 entries; Table 6 prediction, 36 entries; `compare_
 | | Propagon | companies (median) |
 |---|---|---|
 | codebook, X (<= 80 bits) | 0.757 (65 bits) | 0.705 |
-| AI gain at the same payload, X | +0.020 (80 bits) | +0.062 |
-| AI gain, Y (100-140 bits) | +0.009 (130 bits) | +0.037 |
+| AI gain at the same payload, X | +0.055 (80 bits) | +0.062 |
+| AI gain, Y (100-140 bits) | +0.016 (129 bits) | +0.037 |
 | AI gain, Z (>= 230 bits) | -0.013 (234 vs 228 bits) | +0.047 |
 | nearest CSI, 30 km/h | 0.757 | 0.759 |
 | Wiener, 30 km/h | 0.879 | 0.944 |

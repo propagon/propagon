@@ -438,7 +438,7 @@ from propagon import ai
 from propagon.ai import csi
 w = csi.layer1(ai.csi_dataset(500))                 # layer-1 eigenvectors, 14 subbands x 32 ports
 w_hat, bits = csi.etype2(w, param_combination=1)    # 65-bit enhanced Type II report, SGCS ~0.76
-m = csi.csi_models()                                # AI models X (80 bits), Y (130), Z (234), predictor
+m = csi.csi_models()                                # AI models X (80 bits), Y (129), Z (234), predictor
 csi.evaluate_compression(w)                         # SGCS against payload, codebook and AI
 past, fut = csi.prediction_windows(ai.csi_dataset(50, purpose="prediction", speed_kmh=30))
 csi.evaluate_prediction(past, fut, speed_kmh=30)    # nearest 0.76, Wiener 0.88, AI 0.93
