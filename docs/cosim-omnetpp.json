@@ -60,9 +60,9 @@
    "worst_ns": 0.0005714595463501837
   },
   "on the move": {
-   "packets": 2196,
-   "arrived": 2113,
-   "worst_ns": 0.000999644811372491,
+   "packets": 2204,
+   "arrived": 2125,
+   "worst_ns": 0.0005715428130770306,
    "cells": [
     2,
     2
