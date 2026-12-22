@@ -63,6 +63,7 @@ Import and export of ray-tracing results (3.2):
   read a real result file.
 - Fixed: Mitsuba scenes written by `save_scene` could not be opened by Sionna RT when a
   Propagon material had the name of an ITU material (`Found material with name ...`).
+
 ## 3.1.0 - Every scenario, every modality
 - New package `propagon.multimodal`: traffic, camera, depth, LiDAR and ray-traced channels of
   the same moments, in the same 3D scene.
