@@ -89,7 +89,7 @@ async function phone(name, opt = {}) {
   await page.click('nav [data-v=about]'); await shot('about'); await wide('about');
   // stopping a run
   await page.click('nav [data-v=map]'); await page.click('[data-mode=coverage]').catch(() => {}); await page.click('#set'); await page.click('.opt:text-is("60") >> nth=1'); await page.click('.opt:text-is("3")'); await page.click('#sheet-x');
-  await page.click('#run'); await page.waitForTimeout(300); await page.click('#run'); await idle(); check(await page.locator('#out').isHidden(), `${name}: a run can be stopped`);
+  await page.waitForTimeout(500); await page.evaluate(() => new Promise(r => { const b = document.querySelector('#run'); b.click(); setTimeout(() => { b.click(); r(); }, 200); })); await idle(); check(await page.locator('#out').isHidden(), `${name}: a run can be stopped`);
   check(!errors.length, `${name}: no errors`, errors.slice(0, 4).join(' | '));
 
   if (name === 'iPhone 15') {                     // the numbers in the app against normal Python
