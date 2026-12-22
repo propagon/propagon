@@ -155,22 +155,23 @@ V19 Clause 7.8, extracted by `tools/extract_r19_calibration.py`. Results with 15
 
 | Case | Coupling loss median (Propagon / 3GPP) | Geometry median | DS median | ASA median |
 |---|---|---|---|---|
-| UMa 7 GHz | -122.4 / -122.4 dB | 7.3 / 7.9 dB | 185 / 214 ns | 59.8 / 60.2 deg |
-| UMi 7 GHz | -112.6 / -113.3 dB | 7.0 / 6.6 dB | 145 / 181 ns | 55.6 / 57.7 deg |
+| UMa 7 GHz | -121.9 / -122.4 dB | 8.0 / 7.9 dB | 189 / 214 ns | 60.6 / 60.2 deg |
+| UMi 7 GHz | -113.6 / -113.3 dB | 6.6 / 6.6 dB | 153 / 181 ns | 56.5 / 57.7 deg |
 | SMa 7 GHz, ISD 1299 m | -103.6 / -104.3 dB | 5.9 / 5.9 dB | 49 / 59 ns | 38.3 / 38.3 deg |
 | SMa 7 GHz, ISD 1732 m | -108.8 / -111.3 dB | 6.2 / 6.6 dB | 53 / 58 ns | 40.2 / 39.1 deg |
 
-ZSA, ZSD and ASA agree within about 5 %. Delay spreads are 10-20 % low, as in the original
+ZSA and ASA agree within about 5 %; UMa ZSD is 2.4 deg against 2.0 deg. Delay spreads are 10-20 % low, as in the original
 campaign (see below).
 
 **Zenith spread of indoor users.** Note 5 of Table 7.5-6 and the heading of Table 7.5-7 give an O2I link the ZSD and
 the ZOD offset of its outdoor LOS state (TR 36.873 Note 2 says the same). Since 2.19 Propagon
-does so; before, every O2I link used the NLOS values, which made the UMa ZSD 40-50 % too large.
+does so; before, every O2I link used the NLOS values, which made the UMa ZSD 40-50 % too large. The median
+is now 2.3 against 1.9 deg in the large-scale campaign and 1.8 against 1.8 deg in the fast-fading one.
 
 **Release 14 tables.** The 2016 campaign ran on TR 38.900 V14.0.0, whose indoor-office
 table differs from every version of TR 38.901. `get_scenario("InH", release=14)` holds it
 (`tools/extract_38900_tables.py`). With it the InH arrival azimuth spread is 44 deg against 47 deg
-of the companies; with the later table it was 31 deg.
+of the companies; with the later table it was 31 deg. The indoor delay spread is 12 against 16 ns.
 
 **Fast-fading calibration.** `calibration.run_full_calibration` follows Table 7.8-2 for both antenna
 configurations, and `full_reference` returns the company curves of R1-165975 (median, 10 and 90 % of 15
