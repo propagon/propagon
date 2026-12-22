@@ -320,12 +320,12 @@ class LiveTracer:
             e = self._still[key] = dict(seqs=seqs or self._still_sequences(tx), rx=np.zeros((0, 3)), recs=[])
         old = e["rx"]
         n = min(len(old), len(rx))
-        same = np.zeros(len(rx), bool)
+        same = np.zeros(max(len(old), len(rx)), bool)
         same[:n] = np.all(old[:n] == rx[:n], axis=1)
-        moved = np.flatnonzero(~same)
+        moved = np.flatnonzero(~same[:len(rx)])
         self.stats["retraced"] += len(moved)
         if len(moved) or len(old) != len(rx):
-            recs = [_select(r, same[np.minimum(r["rx"], len(rx) - 1)] & (r["rx"] < len(rx))) for r in e["recs"]]
+            recs = [_select(r, same[r["rx"]]) for r in e["recs"]]
             if len(moved):
                 for r in self._trace_still(tx, rx[moved], fc, e["seqs"]):
                     r["rx"] = moved[r["rx"]]

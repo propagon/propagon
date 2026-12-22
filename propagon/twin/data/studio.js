@@ -239,8 +239,8 @@
     _newId(what) {
       const all = ["building", "object", "cell", "mesh"].map(k => this.doc[k]);
       let n = Object.keys(this.doc[what]).length + 1;
-      while (all.some(t => `${what} ${n}` in t)) n++;
-      return `${what} ${n}`;
+      while (all.some(t => `${NOUN[what]} ${n}` in t)) n++;
+      return `${NOUN[what]} ${n}`;
     }
 
     // change the document: here at once, and in Python; or only as a trial
@@ -650,7 +650,6 @@
       this.ui.hint.textContent = HINTS[name] || "";
       this.ui.hint.hidden = !HINTS[name];
       this.ui.hint.classList.toggle("ps-low", !more.hidden);
-      this.ui.hint.style.top = more.hidden ? "" : "66px";
       this.view.canvas.classList.toggle("ps-draw", name !== "select");
       this._marks(); this.view.draw();
     }
@@ -1195,7 +1194,7 @@
         else box.append(this._field("Kind", "kind", v, { choices: Object.entries(KIND_NAMES), set: k => k === "box" ? { kind: k, size: v.size || [6, 2.4, 2.6] } : { kind: k, size: null } }),
           h("div.ps-two", {}, this._field("Direction", "heading", v, { unit: "°", digits: 1, min: -3600, max: 3600 }), this._field("Speed", "velocity", v, { unit: "km/h", digits: 1, min: 0, max: 2000, get: o => 3.6 * Math.hypot(o.velocity[0], o.velocity[1]), set: (x, o) => ({ velocity: [x / 3.6 * Math.cos(o.heading * RAD), x / 3.6 * Math.sin(o.heading * RAD), 0] }) }),
             this._field("Above zero", "position", v, { unit: "m", get: c => c.position[2], set: (x, c) => ({ position: [c.position[0], c.position[1], x] }) })),
-          v.kind === "box" && v.size ? h("div.ps-two", {}, ["Length", "Width", "Height"].map((t, i) => this._field(t, "size", v, { unit: "m", min: 0.05, max: 500, get: o => (o.size || [6, 2.4, 2.6])[i], set: (x, o) => ({ size: (o.size || [6, 2.4, 2.6]).map((y, j) => j === i ? x : y) }) }))) : null, tools);
+          ...(v.kind !== "box" || !v.size ? [] : [h("div.ps-two", {}, ["Length", "Width", "Height"].map((t, i) => this._field(t, "size", v, { unit: "m", min: 0.05, max: 500, get: o => (o.size || [6, 2.4, 2.6])[i], set: (x, o) => ({ size: (o.size || [6, 2.4, 2.6]).map((y, j) => j === i ? x : y) }) })))]), tools);
       } else box.append(h("p.ps-note", {}, `A shape of ${v.faces.length} triangles from the file.`), this._field("Material", "material", v, { choices: this._materials() }), tools);
     }
 
@@ -1297,7 +1296,7 @@
       if (this._liveFor !== "live") {
         this._liveFor = "live"; box.textContent = ""; users.textContent = "";
         const t = this.tiles = {}, tile = (k, unit, text) => h("div", {}, h("b", {}, t[k] = h("span", { style: "display:inline;color:inherit;font-size:inherit" }), h("small", {}, unit)), t[k + "Text"] = h("span", {}, text));
-        box.append(h("h3", {}, h("span", {}, "How well the twin follows")), h("div.ps-tiles", {}, tile("rms", "dB", "off, before it learns"), tile("expected", "dB", "off by its own estimate"), tile("reports", "", "reports so far"), tile("ms", "ms", "for the last step")));
+        box.append(h("h3", {}, h("span", {}, "How well the twin follows")), h("div.ps-tiles", {}, tile("rms", "dB", "off, before it learns"), tile("expected", "dB", "off by its own estimate"), tile("reports", "", "reports so far"), tile("ms", "ms", "for the last reports")));
         users.append(h("h3", {}, h("span", {}, "Serve everybody")), h("p.ps-note", {}, "Let Propagon System schedule all phones that are there now, each loading as much as it can."), t.users = h("div"), h("div.ps-row", {}, h("button", { type: "button", onclick: () => this.serve() }, "Run 0.1 seconds")));
       }
       box.hidden = false; users.hidden = !s.phones.length;

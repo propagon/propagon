@@ -364,11 +364,13 @@ class LiveTwin:
         items = [x for f in self.feeds for x in f.poll(now)]
         self._move([x for x in items if isinstance(x, Track)], now)
         self.now = now
-        events = self._learn([x for x in items if isinstance(x, Report)])
+        reports = [x for x in items if isinstance(x, Report)]
+        events = self._learn(reports)
         self.events += events
         self.last_reports = {n: r for n, r in self.last_reports.items() if now - r.time <= self.phone_time}
         self.stats["steps"] += 1
-        self.stats["seconds"] = _time.perf_counter() - t0
+        if reports:
+            self.stats["seconds"] = _time.perf_counter() - t0
         return events
 
     def run(self, until: float | None = None, interval: float = 1.0, speed: float | None = None, on_step=None):

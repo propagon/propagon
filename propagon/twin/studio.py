@@ -22,6 +22,7 @@ import base64
 import json
 import math
 import secrets
+import sys
 import tempfile
 import threading
 import time as _time
@@ -33,7 +34,7 @@ from pathlib import Path
 import numpy as np
 
 from .document import OBJECT_KINDS, SiteModel
-from .feed import Inbox
+from .feed import Inbox, Recorder, Replay
 from .live import LiveTwin
 
 __all__ = ["Studio"]
@@ -72,11 +73,13 @@ class Studio:
         without a network. ``None``: an empty site.
     path : where :meth:`save` writes the site (default: the file it was loaded from).
     speed : how many seconds of the twin pass in one real second.
+    record : a file for everything that a practice network reports
+        (:class:`~propagon.twin.Recorder`).
     threaded : the twin runs in a thread of its own. ``False``: it moves on
         whenever the page asks for its :meth:`state` (in a browser without threads).
     """
 
-    def __init__(self, twin=None, path=None, speed: float = 1.0, threaded: bool = True, pause: float = 0.5):
+    def __init__(self, twin=None, path=None, speed: float = 1.0, threaded: bool = True, pause: float = 0.5, record=None):
         if isinstance(twin, (str, Path)):
             path = path or (twin if Path(twin).suffix.lower() == ".json" else None)
             twin = SiteModel.load(twin)
@@ -84,7 +87,7 @@ class Studio:
             twin = SiteModel()
         self.twin = twin if isinstance(twin, LiveTwin) else LiveTwin(twin)
         self.path = Path(path) if path else None
-        self.net = None                                     # the practice network, when there is one
+        self.net, self.record = None, record                # the practice network, when there is one
         self.speed, self.pause, self.threaded = float(speed), float(pause), bool(threaded)
         self.running, self.edits, self.error = False, 0, None
         self._lock, self._waiting = threading.RLock(), 0
@@ -205,12 +208,8 @@ class Studio:
         with tempfile.TemporaryDirectory(prefix="propagon-") as d:
             f = Path(d) / (Path(str(name).replace("\\", "/")).name or "site.json")
             f.write_bytes(base64.b64decode(data))
-            try:
-                return self._take(SiteModel.load(f))
-            except ValueError:
-                raise
-            except Exception as e:                          # a file can be broken in any way
-                raise ValueError(f"cannot read {f.name}: {e}") from e
+            site = SiteModel.load(f)
+        return self._take(site)
 
     def save(self) -> dict:
         """Write the site to its file; without one the page saves :meth:`document` itself."""
@@ -453,7 +452,8 @@ class Studio:
                     t.site.apply(dict(op="remove", what="object", id=n), undoable=False)
             self.net = PracticeNetwork(t.site, int(min(max(phones, 1), 500)), int(min(max(vehicles, 0), 200)), seed=int(seed),
                                        max_depth=t._tracer_kw["max_depth"])
-            self.twin = LiveTwin(t.site, self.net, t.follow, t.correct, t.phone_height, t.phone_sd_db, t.load,
+            feed = self.net if self.record is None else Recorder(self.net, self.record)
+            self.twin = LiveTwin(t.site, feed, t.follow, t.correct, t.phone_height, t.phone_sd_db, t.load,
                                  t.noise_figure_db, t.track_time, t.phone_time, t.diffuse_db, **t._tracer_kw)
             self._last, self._asked = None, _time.perf_counter()
         return self.run(True)
@@ -592,7 +592,15 @@ def add_parsers(sub):
 
 def run_command(a) -> int:
     """Carry out ``propagon edit`` or ``propagon twin``."""
-    from .feed import Recorder, Replay
+    try:
+        _studio(a).serve(a.port, not a.no_browser)
+    except (OSError, ValueError) as e:                      # a wrong name, a broken file, a port that is taken
+        print(f"propagon {a.cmd}: {e}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def _studio(a) -> Studio:
     if a.cmd == "edit":
         s = Studio(a.site)
     else:
@@ -603,8 +611,8 @@ def run_command(a) -> int:
                 print(f"taking reports on UDP port {feeds[0].listen(a.udp, a.listen)}")
         if a.record:
             feeds = [Recorder(f, a.record) for f in feeds]
-        s = Studio(LiveTwin(a.site, feeds, correct=not a.watch), a.site if a.site.lower().endswith(".json") else None, a.speed)
+        s = Studio(LiveTwin(a.site, feeds, correct=not a.watch), a.site if a.site.lower().endswith(".json") else None, a.speed,
+                   record=a.record)
         if a.practice is not None:
             s.practice(a.practice, a.vehicles)
-    s.serve(a.port, not a.no_browser)
-    return 0
+    return s

@@ -105,8 +105,15 @@ def _plain(x) -> str:
 
 def read_reports(path) -> list:
     """The reports and tracks of a file with one JSON object per line, by time."""
+    out = []
     with open(path, encoding="utf-8") as f:
-        return sorted((parse_item(line) for line in f if line.strip()), key=lambda r: r.time)
+        for i, line in enumerate(f, 1):
+            if line.strip():
+                try:
+                    out.append(parse_item(line))
+                except (ValueError, TypeError, AttributeError) as e:
+                    raise ValueError(f"{Path(path).name}, line {i}: {e}") from e
+    return sorted(out, key=lambda r: r.time)
 
 
 def write_reports(items, path) -> Path:
@@ -147,7 +154,7 @@ class Replay:
 
 class Recorder:
     """A feed that writes down what another feed brings, one JSON object per
-    line, to play it again with :class:`Replay`."""
+    line at the end of the file, to play it again with :class:`Replay`."""
 
     def __init__(self, feed, path):
         self.feed, self.path = feed, Path(path)

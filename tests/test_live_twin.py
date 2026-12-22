@@ -63,6 +63,19 @@ def test_live_tracer_finds_the_paths_of_the_full_tracer(depth):
     assert live.stats["retraced"] == 0 and live.stats["kept"]  # and the still part was not traced again
 
 
+def test_live_tracer_keeps_what_did_not_move():
+    s = pg.city_grid(4, 4, height=(12, 28), seed=1)
+    s.add_object(ob.bus("bus", position=[0, -10, 0], velocity=[8, 0, 0]))
+    lt, tx = LiveTracer(s, max_depth=2), [-80, 0, 32]
+    rx = np.c_[np.linspace(-90, 90, 40), np.zeros(40), np.full(40, 1.5)]
+    full = lt.trace(tx, rx, 3.5e9)
+    for some in (rx[:7], rx[:0], rx, rx[::-1]):             # fewer, none, more, others
+        p = lt.trace(tx, some, 3.5e9)
+        assert p.n_rx == len(some)
+        g = full.path_gain().sum(1)[[int(np.flatnonzero((rx == q).all(1))[0]) for q in some]] if len(some) else np.zeros(0)
+        np.testing.assert_allclose(p.path_gain().sum(1), g, rtol=1e-12)
+
+
 def test_live_tracer_follows_edits():
     s = pg.city_grid(4, 4)
     lt = LiveTracer(s, max_depth=1)
@@ -221,6 +234,25 @@ def test_twin_learns_and_notices(followed):
     rms = [np.sqrt(np.mean((x.level[:, out][ok] - true[ok]) ** 2)) for x in (learned, model)]
     assert rms[0] < 0.85 * rms[1]
     assert 0.8 < tw.accuracy()["within_2sd"] <= 1
+
+
+def test_what_was_found_gets_more_precise():
+    site = small_site()
+    net = PracticeNetwork(site, phones=16, seed=1)
+    tw = LiveTwin(site, net)
+    for k in range(20):
+        tw.step(2.0 * k)
+    net.change("east-1", azimuth_deg=90.0)                  # by 60 degrees
+    said = []
+    for k in range(20, 40):
+        tw.step(2.0 * k)
+        said += [e.change for e in tw.events if not said or e.change != said[-1]]
+    assert [(e.kind, e.cell) for e in tw.events] == [("azimuth", "east-1")]  # still one event
+    assert tw.revised == len(said) - 1 >= 1
+    assert abs(said[-1] - 60) <= 10 < abs(said[0] - 60)
+    e = tw.events[0]
+    assert e.old == 30 and e.new == tw.site.things["cell"]["east-1"]["azimuth_deg"] == 30 + e.change
+    assert f"{e.change:.0f}" in e.text
 
 
 def test_twin_answers(followed):

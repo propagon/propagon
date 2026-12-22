@@ -383,13 +383,18 @@ class SiteModel:
     def load(cls, path, **kw) -> SiteModel:
         """A saved site, or any scene file that :func:`propagon.load_scene`
         reads (OpenStreetMap, GeoJSON, glTF, Mitsuba, OBJ, PLY, STL)."""
-        path = Path(path)
-        if path.suffix.lower() == ".json":
-            d = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(d, dict) and d.get("propagon") == "site":
-                return cls.from_dict(d)
         from ..sceneio import load_scene
-        s = cls.from_scene(load_scene(path, **kw))
+        path = Path(path)
+        try:
+            if path.suffix.lower() == ".json":
+                d = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(d, dict) and d.get("propagon") == "site":
+                    return cls.from_dict(d)
+            s = cls.from_scene(load_scene(path, **kw))
+        except OSError:
+            raise
+        except Exception as e:                              # a file can be broken in any way
+            raise ValueError(f"cannot read {path.name}: {e}") from e
         s.settings["name"] = path.stem[:200]
         return s
 

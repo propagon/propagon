@@ -8,14 +8,14 @@
 .ps-frame{display:grid;height:100%;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 316px}
 .ps-root button,.ps-root input,.ps-root select{font:inherit;color:inherit;margin:0;letter-spacing:normal;text-transform:none}
 .ps-root button{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:30px;min-height:0;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--field);font-weight:500;white-space:nowrap;cursor:pointer}
-.ps-root button:hover:not(:disabled){background:#1f242b}
+.ps-root button:hover:not(:disabled):not([aria-pressed=true]){background:#1f242b}
 .ps-root button:disabled{color:#5d6670;cursor:default}
 .ps-root button.ps-main{background:#fff;border-color:#fff;color:#000;font-weight:600}
-.ps-root button.ps-main:hover:not(:disabled){background:#d5dae1}
+.ps-root button.ps-main:hover:not(:disabled):not([aria-pressed=true]){background:#d5dae1}
 .ps-root button.ps-main:disabled{background:var(--field);border-color:var(--line);color:#5d6670}
 .ps-root button.ps-icon{width:30px;padding:0;flex:none}
 .ps-root button.ps-plain{border-color:transparent;background:none}
-.ps-root button.ps-plain:hover:not(:disabled){background:#1f242b}
+.ps-root button.ps-plain:hover:not(:disabled):not([aria-pressed=true]){background:#1f242b}
 .ps-root button[aria-pressed=true]{background:#e4e8ee;border-color:#e4e8ee;color:#000}
 .ps-root button svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .ps-root :focus-visible{outline:2px solid var(--blue);outline-offset:1px}
@@ -58,7 +58,7 @@
 .ps-card{position:absolute;background:rgba(10,12,15,.9);border:1px solid var(--line);border-radius:9px;box-shadow:0 4px 18px rgba(0,0,0,.35)}
 .ps-tools{left:12px;top:12px;display:flex;flex-direction:column;padding:4px;gap:2px}
 .ps-root .ps-tools button{flex-direction:column;gap:3px;width:62px;height:52px;padding:0;border-color:transparent;background:none;font-size:12px;border-radius:6px}
-.ps-root .ps-tools button:hover:not(:disabled){background:#1f242b}
+.ps-root .ps-tools button:hover:not(:disabled):not([aria-pressed=true]){background:#1f242b}
 .ps-root .ps-tools button[aria-pressed=true]{background:#e4e8ee;color:#000}
 .ps-tools svg{width:19px!important;height:19px!important}
 .ps-more{left:88px;top:12px;padding:5px;display:flex;gap:4px;align-items:center}
@@ -72,6 +72,7 @@
 .ps-ends b{color:var(--ink);font-weight:500}
 .ps-legend .ps-note{margin:7px 0 0}
 .ps-hint{position:absolute;left:50%;top:14px;transform:translateX(-50%);max-width:calc(100% - 240px);padding:6px 12px;border-radius:7px;background:rgba(10,12,15,.88);border:1px solid var(--line);font-size:13px;color:#d5dae1;text-align:center;pointer-events:none}
+.ps-hint.ps-low{top:66px}
 .ps-toast{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);max-width:min(480px,calc(100% - 40px));padding:9px 14px;border-radius:7px;background:#14181d;border:1px solid var(--line);z-index:3}
 .ps-toast.ps-bad{border-color:#7a2f32;background:#2a1214}
 .ps-empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mute);padding:20px}
@@ -133,9 +134,13 @@
  .ps-frame{height:auto;grid-template:auto clamp(360px,62vh,560px) auto/minmax(0,1fr)}
  .ps-panel{border-left:0;border-top:1px solid var(--line);overflow:visible}
  .ps-bar{flex-wrap:wrap}
- .ps-hint{top:auto;bottom:70px;max-width:calc(100% - 90px)}
- .ps-hint.ps-low{bottom:140px}
- .ps-trial{left:88px;right:12px;transform:none;max-width:none;flex-wrap:wrap}
- .ps-more{top:72px;flex-wrap:wrap;max-width:calc(100% - 100px)}
+ .ps-tools{flex-direction:row;right:12px;justify-content:space-between}
+ .ps-root .ps-tools button{flex:1 1 0;width:auto}
+ .ps-more{left:12px;right:12px;top:82px;gap:2px;overflow-x:auto}
+ .ps-more span{display:none}
+ .ps-root .ps-more button{flex:1 0 auto;padding:0 9px}
+ .ps-hint{left:12px;right:12px;top:82px;transform:none;max-width:none;text-align:center}
+ .ps-hint.ps-low{top:134px}
+ .ps-trial{left:12px;right:12px;top:82px;transform:none;max-width:none;flex-wrap:wrap}
 }
 .ps-page .ps-root{overflow:auto}
