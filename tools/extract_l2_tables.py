@@ -40,8 +40,9 @@ def text(el) -> str:
     return "".join(out).replace("\xa0", " ").strip()
 
 
-def blocks(path):
-    """(last caption, rows) of every table, and all paragraph texts."""
+def blocks(path, text=text):
+    """(last caption, rows) of every table, and all paragraph texts;
+    ``text`` reads one paragraph."""
     tables, paras, cap = {}, [], ""
     for el in docx.Document(str(path)).element.body.iterchildren():
         if el.tag == qn("w:p"):
