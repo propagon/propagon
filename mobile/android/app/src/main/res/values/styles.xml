@@ -13,8 +13,8 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
-        <!-- the strips behind the status and gesture bars on phones with an older web engine -->
-        <item name="android:windowBackground">@color/ic_launcher_background</item>
+        <!-- the behind the app, also seen in the strips of the system bars on phones with an older web engine -->
+        <item name="android:windowBackground">@color/app_background</item>
     </style>
 
 
