@@ -786,13 +786,9 @@ class Link:
             pdu = cell.paged.get(n)
             self.mark(n, PDCCH if pdu is None else PDCCH | PDSCH)
             if pdu is not None and self.driver.happens(self.u, cell, "paging"):
-                c = self.phone.context
-                mine = {"ng-5G-S-TMSI": f"{self.phone.tmsi:048b}"} if c is None else {"fullI-RNTI": c["full"]}
-                records = read_message("PCCH", pdu)[1]["pagingRecordList"]
-                if any(r["ue-Identity"] == mine for r in records):
-                    s = next(s for s in reversed(self.signals) if s.name == "paging")
+                s = next((s for s in reversed(self.signals) if s.data == pdu), None)
+                if self.phone.paged(read_message("PCCH", pdu)[1]["pagingRecordList"]) and s is not None:
                     s.received = self.now
-                    self.phone.connect("mt-Access")
             self.after(cell.slot_s, plan)
 
         self.driver.at(self.driver.now, plan)

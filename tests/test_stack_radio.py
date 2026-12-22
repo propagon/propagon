@@ -51,7 +51,8 @@ def test_control_plane_latency_matches_tr_37910():
     # 3 ms = 42, resume 7, 7 ms = 98 symbols: 203, and the waits for a start in which 7 symbols fit
     assert 203 / 14 < 1e3 * control_plane_latency("FDD", 15, 1, "B", 7) < 203 / 14 + 0.5
     assert control_plane_latency("FDD", 15, phone=6e-3) == pytest.approx(control_plane_latency("FDD", 15) - 1e-3)
-    assert control_plane_latency("DSUUD", 15, any_slot=True) - control_plane_latency("DSUUD", 15) == pytest.approx(1.2e-3)
+    wait = control_plane_latency("DSUUD", 15, any_slot=True) - control_plane_latency("DSUUD", 15)
+    assert wait == pytest.approx(1.2e-3)
     # IMT-2020 asks for 20 ms (ITU-R M.2410)
     assert max(r["propagon_ms"] for r in rows) < 20
     with pytest.raises(ValueError, match="does not fit"):

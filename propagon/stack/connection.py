@@ -248,6 +248,21 @@ class PhoneRrc(_End):
         else:
             self._ask_for_setup(cause)
 
+    def paged(self, records) -> bool:
+        """Paging (Clause 5.3.2.3): is one of the ``records`` for this
+        phone? The radio network pages a suspended phone by its I-RNTI. The
+        core network pages by 5G-S-TMSI, also when the network has lost the
+        context of a suspended phone, which then starts again from idle."""
+        identities = [r["ue-Identity"] for r in records]
+        resume = self.context is not None and {"fullI-RNTI": self.context["full"]} in identities
+        if not resume and {"ng-5G-S-TMSI": f"{self.tmsi:048b}"} not in identities:
+            return False
+        if self.state == "inactive" and not resume and self.procedure is None:
+            self.link.take_back("UL")
+            self._leave("idle")
+        self.connect("mt-Access")
+        return True
+
     def _ask_for_setup(self, cause: str):
         self.procedure = "setup"
         self.start("T300", self.cell.timers["t300"], lambda: self._give_up("T300"))
@@ -279,6 +294,7 @@ class PhoneRrc(_End):
         if self.procedure is None:
             return
         self.stop()
+        whole = self.procedure != "setup"                             # the request did not name part of the identity
         again = bool(self.bearers)
         if again:
             self.link.begins_anew()
@@ -290,10 +306,12 @@ class PhoneRrc(_End):
             self.procedure = None
             self._enter("connected")
             self.nas_count += 1
+            tmsi = f"{self.tmsi:048b}"
             self._send("rrcSetupComplete", {
                 "selectedPLMN-Identity": 1,
                 "dedicatedNAS-Message": service_request(self.tmsi, k_amf=self.k_amf, count=self.nas_count),
-                "ng-5G-S-TMSI-Value": {"ng-5G-S-TMSI-Part2": f"{self.tmsi:048b}"[:9]}}, transaction)
+                "ng-5G-S-TMSI-Value": {"ng-5G-S-TMSI": tmsi} if whole else {"ng-5G-S-TMSI-Part2": tmsi[:9]}},
+                transaction)
 
         self._process("setup", done)
 
@@ -541,7 +559,7 @@ class PhoneRrc(_End):
         """MeasurementReport with the cells that triggered it, best first."""
         def result(pci):
             return {"physCellId": pci, "measResult": {"cellResults": {"resultsSSB-Cell": {
-                "rsrp": min(max(round(levels[pci] + 156), 0), 126)}}}}
+                "rsrp": min(max(math.floor(levels[pci]) + 157, 0), 126)}}}}  # TS 38.133 Table 10.1.6.1-1
 
         cells = sorted((p for p in self._reported if p in levels), key=lambda p: -levels[p])[:self.events["cells"]]
         if cells:
