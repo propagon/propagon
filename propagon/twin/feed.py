@@ -26,8 +26,8 @@ from pathlib import Path
 
 import numpy as np
 
-__all__ = ["Report", "Track", "Replay", "Inbox", "read_reports", "write_reports", "report_from_rrc", "report_to_rrc",
-           "parse_item"]
+__all__ = ["Report", "Track", "Replay", "Inbox", "Recorder", "read_reports", "write_reports", "report_from_rrc",
+           "report_to_rrc", "parse_item"]
 
 
 @dataclass
@@ -143,6 +143,29 @@ class Replay:
                 r.time += shift
             self._next = 0
         return out
+
+
+class Recorder:
+    """A feed that writes down what another feed brings, one JSON object per
+    line, to play it again with :class:`Replay`."""
+
+    def __init__(self, feed, path):
+        self.feed, self.path = feed, Path(path)
+        self._file = open(self.path, "a", encoding="utf-8")
+
+    def __getattr__(self, name):                            # start, done, put, ...
+        return getattr(self.__dict__["feed"], name)
+
+    def poll(self, now=None) -> list:
+        items = self.feed.poll(now)
+        self._file.writelines(_plain(x) + "\n" for x in items)
+        self._file.flush()
+        return items
+
+    def close(self):
+        self._file.close()
+        if hasattr(self.feed, "close"):
+            self.feed.close()
 
 
 class Inbox:

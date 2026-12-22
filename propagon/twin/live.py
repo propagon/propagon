@@ -142,6 +142,7 @@ class LiveTwin:
     load : how busy the interfering cells are, 0 to 1 (a number, or a dict by
         cell; the network's own figures from E2 go in here).
     track_time : vehicles that nobody has reported for so long (s) are taken out.
+    phone_time : phones that have been quiet for so long (s) are no longer shown.
     diffuse_db : the ray tracer finds no path to every corner. Below its paths
         lies a weak background, this many dB under the TR 38.901 street-canyon
         path loss without line of sight.
@@ -154,14 +155,15 @@ class LiveTwin:
 
     def __init__(self, site, feeds=(), follow: FollowConfig | None = None, correct: bool = True,
                  phone_height: float = 1.5, phone_sd_db: float = 2.0, load=1.0, noise_figure_db: float = 7.0,
-                 track_time: float = 10.0, diffuse_db: float = 10.0, max_depth: int = 2, **tracer):
+                 track_time: float = 10.0, phone_time: float = 60.0, diffuse_db: float = 10.0, max_depth: int = 2,
+                 **tracer):
         self.site = site if isinstance(site, SiteModel) else SiteModel.load(site)
         self.feeds = list(feeds) if isinstance(feeds, (list, tuple)) else [feeds]
         self.follow = follow or FollowConfig()
         self.correct = bool(correct)
         self.phone_height, self.phone_sd_db = float(phone_height), float(phone_sd_db)
         self.load, self.noise_figure_db = load, float(noise_figure_db)
-        self.track_time, self.diffuse_db = float(track_time), float(diffuse_db)
+        self.track_time, self.phone_time, self.diffuse_db = float(track_time), float(phone_time), float(diffuse_db)
         self._tracer_kw = dict(max_depth=max_depth, **tracer)
         self.tracer = LiveTracer(self.site.scene, **self._tracer_kw)
         self.now = None
@@ -319,6 +321,37 @@ class LiveTwin:
         P, shape, *_ = self._grid(area, spacing)
         return replace(self.predict(P, live, group="map"), shape=shape)
 
+    def look(self, point, cell: str | None = None, live: bool = True, most: int = 24) -> dict:
+        """What a phone at ``point`` (x, y) or (x, y, z) would receive, and by
+        which ways: ``prediction`` (:class:`Prediction` of that one point),
+        ``model`` (the levels without what was learned), ``cell`` (the one
+        asked for, or the strongest) and its ``paths``, the strongest ``most``
+        of them: ``kind``, ``level`` (dBm, as ``Prediction.level``), ``delay``
+        (s), ``doppler`` (Hz) and ``points``, from the antenna to the phone."""
+        from ..raytrace import KIND_NAMES
+        P = self._points(point)
+        p = self.predict(P, live, group="look")
+        cells = self.site.cells
+        if cell is not None and cell not in cells:
+            raise ValueError(f"there is no cell {cell!r}")
+        out = dict(prediction=p, model=self.predict(P, False, group="look").level[:, 0], cell=cell, paths=[])
+        if p.indoor[0] or not cells:
+            return out
+        i = list(cells).index(cell) if cell else int(p.serving[0])
+        if i < 0:
+            return out
+        out["cell"], c = list(cells)[i], list(cells.values())[i]
+        fc = self.site.settings["fc"]
+        t = self.tracer.trace(c.position, P, fc, group="look")
+        v = np.flatnonzero(t.valid[0])
+        g = 10 * np.log10(np.maximum(t.path_gain()[0, v], 1e-30)) + c.antenna_gain_db(t.dod[0, v], fc)
+        for g_, j in sorted(zip(g + c.power_dbm + self._per_re(), v), reverse=True)[:most]:
+            x = t.points[0, j]
+            out["paths"].append(dict(kind=KIND_NAMES[int(t.kind[0, j])], level=float(g_), delay=float(t.delay[0, j]),
+                                     doppler=float(t.doppler[0, j]) if t.doppler is not None else 0.0,
+                                     points=np.r_[[c.position], x[np.isfinite(x).all(1)], P]))
+        return out
+
     # ------------------------------------------------------------------ time
     def step(self, now: float | None = None) -> list[Event]:
         """Take in what the feeds have until ``now`` (seconds; default: the
@@ -330,6 +363,7 @@ class LiveTwin:
         self.now = now
         events = self._learn([x for x in items if isinstance(x, Report)])
         self.events += events
+        self.last_reports = {n: r for n, r in self.last_reports.items() if now - r.time <= self.phone_time}
         self.stats["steps"] += 1
         self.stats["seconds"] = _time.perf_counter() - t0
         return events
