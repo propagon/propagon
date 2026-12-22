@@ -259,6 +259,36 @@ def test_matlab_functions_run_in_octave(city, tmp_path):
     same(old, links(interop.load_matlab(tmp_path / "b.mat", scene=sc)), 1e-6)
 
 
+def test_load_finds_the_ray_tracer(city, tmp_path):
+    s, sc, old = city
+    s.save(tmp_path / "s.pgs")
+    np.savez(tmp_path / "sionna.npz", **interop.to_sionna(s))
+    interop.save_insite(s, tmp_path / "insite")
+    files = [("propagon", tmp_path / "s.pgs", {}), ("sionna", tmp_path / "sionna.npz", dict(scene=sc)),
+             ("sionna", interop.to_sionna(s), {}), ("insite", tmp_path / "insite", dict(fc=FC)),
+             ("insite", next((tmp_path / "insite").glob("*.paths.*.p2m")), dict(fc=FC))]
+    try:
+        import scipy  # noqa: F401
+        files.append(("matlab", interop.save_matlab(s, tmp_path / "rays.mat"), {}))
+    except ImportError:
+        pass
+    try:
+        import pyarrow  # noqa: F401
+        interop.save_aodt(s, tmp_path / "aodt")
+        files += [("aodt", tmp_path / "aodt", {}), ("aodt", tmp_path / "aodt" / "raypaths.parquet", {})]
+    except ImportError:
+        pass
+    for tool, source, kw in files:
+        assert interop.detect(source) == tool
+        same(old, links(interop.load(source, **kw)), 2e-4)
+    (tmp_path / "empty").mkdir()
+    for unknown in (tmp_path / "empty", {}, 3):
+        with pytest.raises(ValueError, match="cannot tell"):
+            interop.load(unknown)
+    with pytest.raises(FileNotFoundError):
+        interop.load(tmp_path / "missing")
+
+
 def test_matlab_rays_carry_the_wall_materials(tmp_path):
     sio = pytest.importorskip("scipy.io")
     scene = pg.city_grid(3, 3, seed=2, material="itu-glass")

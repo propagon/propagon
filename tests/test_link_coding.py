@@ -185,7 +185,8 @@ def test_ldpc_decoding(algorithm):
     assert res.iterations.max() < 15
 
 
-def test_layered_decoder_matches_per_check_reference():
+@pytest.mark.parametrize("schedule", ["layered", "flooding"])
+def test_decoder_matches_per_check_reference(schedule):
     rng = np.random.default_rng(4)
     bg, Z = 2, 4
     g = _graph(bg, Z)
@@ -193,11 +194,12 @@ def test_layered_decoder_matches_per_check_reference():
     d = ldpc_encode(rng.integers(0, 2, (1, g.K)).astype(np.int8), bg, Z)
     llr = _bpsk_llr(d, -2.0, rng)
     for alg in ("bp", "ms"):
-        res = ldpc_decode(llr, bg, Z, max_iter=2, algorithm=alg, early_stop=False)
+        res = ldpc_decode(llr, bg, Z, max_iter=2, algorithm=alg, early_stop=False, schedule=schedule)
         L = np.zeros(g.cols * Z)
         L[2 * Z:] = llr[0]
         msg = {}
         for _ in range(2):
+            total = np.r_[np.zeros(2 * Z), llr[0]]                  # flooding: the channel and all new messages
             for i in range(g.rows):
                 new = L.copy()
                 for ck in range(i * Z, (i + 1) * Z):
@@ -211,7 +213,11 @@ def test_layered_decoder_matches_per_check_reference():
                             r = 2 * np.arctanh(np.clip(np.prod(np.tanh(o / 2)), -1 + 1e-16, 1 - 1e-16))
                         msg[(ck, v)] = r
                         new[v] = Q[k] + r
-                L = new
+                        total[v] += r
+                if schedule == "layered":
+                    L = new
+            if schedule == "flooding":
+                L = total
         np.testing.assert_allclose(res.llr[0], L[:g.K], rtol=1e-4, atol=1e-3)
 
 

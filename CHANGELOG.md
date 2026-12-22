@@ -1,5 +1,30 @@
 # Changelog
 
+## 4.0.0 - Cross-tool validation and the feature checklist
+- One ray-traced city scenario runs end to end in Propagon Link, Sionna, NeoRadium and the MATLAB
+  5G Toolbox, with the same transport blocks and noise samples (`tools/cross_tool_validation.py`,
+  `tools/cross_tool_matlab.m`, results in `docs/cross-tool.json`). It compares coded bits,
+  resource grids, waveforms, channels and block errors, and runs on GitHub on every release;
+  `tests/test_cross_tool.py` repeats a part of it.
+- `docs/generator-checklist.json`: every feature of today's dataset generators with its Propagon
+  equivalent. A test checks that each function and test it names exists.
+- `interop.load` finds out by itself whether files come from Sionna, Wireless InSite, AODT or the
+  MATLAB ray tracer and calls the right import; `interop.detect` only names the tool.
+- `atlas.generate` takes arrays by their `kind`, from a QDANT `file` (measured patterns) or as an
+  `AntennaArray` object.
+- New in `atlas.Dataset`: `look_at` (point arrays at a target), `link_paths` (the paths of one
+  user as a table), `path_tracks` (how long each path lives along a route), `late_power` (power
+  beyond one OFDM symbol) and `to_csv` (with latitude and longitude for places on the map);
+  `gain_map` and `plot_coverage` draw any quantity. New in `atlas.Scenario`: `scene_stats`,
+  `set_object_velocities` (new speeds for scene objects without a new trace) and `objects_at`
+  (what a path meets). `atlas.search` also filters by transmitters, paths between base stations
+  and file size.
+- Link 3.5.1: `ldpc_decode` and `sch_decode` take `schedule="flooding"`, the decoder of Sionna and
+  the MATLAB 5G Toolbox, also without PyTorch.
+- Example `62_inside_datasets_and_links.py`.
+- The README and the list of scenarios say that the METIS channel model is missing: its parameter
+  tables are no longer published.
+
 ## 3.3.0 - Other ray tracers and link simulators
 Releases 3.2 and 3.3 of the roadmap in one.
 
