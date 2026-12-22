@@ -1131,3 +1131,41 @@ The small-scale paths of two users are independent even when they stand close to
 **METIS.** The tables of METIS deliverable D1.4 are not included: the project's web site no longer exists, and CORDIS, the EU's
 archive, does not hold this report. The map-based part of METIS has a counterpart here in the ray tracer and the map-based
 hybrid model of TR 38.901 Clause 8 (`propagon.hybrid`).
+
+## Benchmarks (`propagon.benchmarks`)
+
+Edition v1: 32 frozen `.npz` files (eight tasks; train, val, test, shift), built by
+`tools/build_benchmarks.py`, listed with SHA-256 checksums in `data/index_v1.json` and downloaded on
+first use. A published edition never changes.
+
+| Task | Source | Test | Shift | Main score |
+|---|---|---|---|---|
+| radio-map | scenario library atlas-1, 3.5 GHz, 5 m grid | 16 other cities | Africa and Oceania | RMSE of the excess loss on reached cells |
+| csi-compression | TR 38.843 Table 6.2.1-1, UMa, 32 ports, 14 subbands, layer 1 | other deployments | UMi, 10 m mast | SGCS, mean of 64, 128 and 256 bits |
+| csi-prediction | TR 38.843, UMa, 30 km/h, 16 ports, observation noise -20 dB | other deployments | 60 km/h | NMSE over 5 to 20 ms |
+| beam-spatial | TR 38.843 Table 6.3.1-1, 8 of 32 beams | other deployments | UMi | top-1 |
+| beam-temporal | the same, five looks 80 ms apart, 30 km/h | other deployments | 90 km/h | top-1 over the next four |
+| positioning | TR 38.843 Table 6.4.1-1, InF-DH {60 %, 6 m, 2 m}, thermal noise | same hall | another hall, {40 %, 2 m, 2 m} | 90th percentile error |
+| materials | generated scenes, `RayTracer(max_depth=2, diffraction=True)`, 1 dB noise | other scenes | 28 GHz | median error of the permittivity |
+| measured-rss | POWDER RSS (CC BY 4.0), the dataset's own 'grid' split | blocks never measured | November | RMSE above noise floor + 3 dB |
+
+Choices of the benchmark, not of a specification: the split sizes, the payload budgets, the noise
+levels, the shift conditions and the choice of the main score. Deployments are separate simulation seeds (125
+devices each), so train and test share no large-scale parameter field; in `positioning` train and test
+share the hall on purpose (fingerprinting needs a survey), but small-scale clusters are drawn per link.
+Validation data of `measured-rss` is whole 150 m tiles of the training blocks. RSS of receivers without
+training data is left out, and receivers without a transmitter-off recording take their weakest 1 % of
+training links as noise floor.
+
+`score` recomputes everything from the predictions. The 95 % interval is a bootstrap over groups: cities
+in `radio-map`, transmitter positions in `measured-rss`, samples elsewhere. It covers the finite test
+set, not the randomness of training. `evaluate_codec` counts a payload from the bits a decoder really gets.
+
+Reference methods (`reference.py`) are deliberately plain. `materials / ray-tracer-fit` is a
+regularised Gauss-Newton inversion of the tracer that made the data, so it shows what the noise
+allows rather than what a real street would. `radio-map / network-real` is the network of
+`propagon.ai.radiomap` trained on the 60 training cities. `csi-prediction / network` sees one series
+at a time (one beam, delay tap and receive antenna) and learns from the 30 km/h training split;
+`network-any-speed` adds as many random series, each the sum of one to four clusters of ten waves at a
+speed drawn between 0 and 66 km/h. At 30 km/h both reach -5.1 dB. At 60 km/h the first fails (9.6 dB)
+and the second holds (-3.5 dB).

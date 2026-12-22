@@ -426,6 +426,29 @@ ai.evaluate_radio_map(m, n_maps=10)                 # RMSE vs the ray tracer on 
 F, E, T = ai.radio_map_training_data(1000, workers=4); net, _ = ai.train_network(F, E)
 ```
 
+## Benchmarks for AI channel models (AI part 2)
+
+Eight tasks with frozen data, fixed splits and one scoring function: radio maps of 100 real cities,
+CSI compression and prediction, beam prediction in space and time, indoor positioning, material
+calibration, and signal strength measured on a campus. Every task has a second test set under other
+conditions. Leaderboards: https://propagon.github.io/benchmarks/
+
+```python
+from propagon import benchmarks as bench
+train, test = bench.load("beam-spatial", "train"), bench.load("beam-spatial", "test")   # downloaded once, checked
+pred = {"scores": my_model(test.inputs["rsrp_b"])}
+bench.score("beam-spatial", pred)                    # all metrics, 95 % interval of the main one
+bench.run_baseline("beam-spatial", "knn")            # reference methods to compare with
+print(bench.format_table("beam-spatial"))
+```
+
+```bash
+propagon benchmark list
+propagon benchmark run positioning time-of-arrival --out a.npz
+propagon benchmark score positioning a.npz
+propagon benchmark leaderboard positioning --split shift
+```
+
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
 ```bash
