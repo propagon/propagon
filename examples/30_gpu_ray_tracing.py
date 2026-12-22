@@ -9,18 +9,21 @@ import numpy as np
 
 import propagon as pg
 
+# 1. A 16 x 16 block city and 3000 random outdoor receivers
 scene = pg.city_grid(16, 16, seed=1)                       # 256 blocks, 2560 triangles
 rng = np.random.default_rng(0)
 rx = np.c_[rng.uniform(-600, 600, (3000, 2)), np.full(3000, 1.5)]
 rx = rx[scene.inside(rx) < 0]                              # outdoor receivers only
 tx = np.array([5.0, 5.0, 30.0])
 
+# 2. The bounding volume hierarchy against the 2.3 engine
 for engine in ("brute", "bvh"):                            # 2.3 engine against 2.4
     rt = pg.RayTracer(scene, max_depth=2, diffraction=True, engine=engine)
     t = time.perf_counter()
     paths = rt.trace(tx, rx, fc=3.5e9)
     print(f"{engine:5s}: {time.perf_counter() - t:5.1f} s, {paths.n_paths.sum()} paths to {len(rx)} receivers")
 
+# 3. On PyTorch, with a million launch rays (when PyTorch is installed)
 backends = pg.available_backends()
 if "torch" in backends:
     device = backends["torch"][-1]                         # cuda:0 / mps / cpu

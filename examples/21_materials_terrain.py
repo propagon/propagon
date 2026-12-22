@@ -1,11 +1,10 @@
 """Materials and terrain: ITU-R P.2040 walls, layered glass, and a hill in San Francisco.
 
-Runs offline on a bundled Copernicus GLO-30 excerpt around Twin Peaks (30 m grid).
+Downloads a Copernicus GLO-30 excerpt around Twin Peaks (30 m grid) from AWS Open Data on
+the first run and caches it in ~/.cache/propagon/dem.
 Produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence
 and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA.
 """
-from pathlib import Path
-
 import numpy as np
 
 import propagon as pg
@@ -21,9 +20,7 @@ pg.layered_material("double-glazing", [("itu-glass", 0.004), ("itu-vacuum", 0.01
 print("double glazing at 28 GHz:", round(pg.get_material("double-glazing").transmission_loss_db(28e9), 1), "dB")
 
 # 2) Terrain: Twin Peaks, San Francisco
-d = np.load(Path(__file__).resolve().parents[1] / "tests" / "data" / "sf_twin_peaks_dem.npz")
-terrain = pg.Terrain(d["x"], d["y"], d["z"], origin=tuple(d["origin"]), elevation_at_origin=float(d["elevation_at_origin"]),
-                     source="Copernicus DEM GLO-30")
+terrain = pg.fetch_dem(37.733, -122.474, 37.776, -122.421, origin=(37.7544, -122.4477))   # 4.7 km x 4.7 km
 print("terrain", terrain.z.shape, "relief", round(float(terrain.z.max() - terrain.z.min())), "m")
 
 tx = [0.0, 0.0, 30.0]                                  # a 30 m mast on the hill

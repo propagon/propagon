@@ -27,6 +27,7 @@ from propagon.cdl import TDL
 from propagon.link import engine as E
 from propagon.link.channel import channel_times
 
+# 1. Settings: device, carrier and random generator
 DEV = "cuda" if "--cuda" in sys.argv and torch.cuda.is_available() else "cpu"
 CAR = L.Carrier(n_rb=24, scs_khz=30)
 rng = np.random.default_rng(0)

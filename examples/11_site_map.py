@@ -10,6 +10,7 @@ import numpy as np
 
 import propagon as pg
 
+# 1. Buildings from OpenStreetMap: a bundled extract, or any place given on the command line
 if len(sys.argv) >= 3:
     lat, lon = float(sys.argv[1]), float(sys.argv[2])
     radius = float(sys.argv[3]) if len(sys.argv) > 3 else 300.0
@@ -18,6 +19,7 @@ else:
     scene = pg.from_osm(Path(__file__).parent.parent / "tests" / "data" / "west_oakland.osm.bz2")
 print(scene.summary())
 
+# 2. Line of sight from a rooftop base station, from the map
 lo, hi = scene.bounds()
 tx = np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 25.0])     # rooftop-height BS at the centre
 x = np.linspace(lo[0], hi[0], 80)

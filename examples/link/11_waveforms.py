@@ -19,6 +19,7 @@ import numpy as np
 from propagon.link import Impairments
 from propagon.link import waveforms as W
 
+# Settings and a helper that prints a results table
 M, N, SCS = 32, 8, 15e3
 FS = M * SCS
 

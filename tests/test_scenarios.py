@@ -82,3 +82,15 @@ def test_inf_channel_runs():
     tr = pg.Track.linear([20, 5, 1.5], heading=0, distance=1.0, speed=1.0, spacing=0.01)
     ch = sim.run(bs, pg.Receiver(tr, pg.AntennaArray(1, 1, "V", "omni")))
     assert ch.coeff.shape[0] == 101 and np.isfinite(ch.coeff).all()
+
+
+@pytest.mark.parametrize("variant, r, d_c, h_c", [("SH", 0.2, 10.0, 2.0), ("DH", 0.6, 2.0, 6.0)])
+def test_inf_high_bs_los_probability(variant, r, d_c, h_c):
+    # TR 38.901 V19.5.0 Table 7.4.2-1: k_subsce = -d_clutter / ln(1 - r) * (h_BS - h_UT) / (h_c - h_UT),
+    # so a BS above the clutter sees more LOS than the low-BS variants
+    sc = InF(variant)
+    d = np.array([10.0, 40.0])
+    k = -d_c / np.log(1 - r) * (8.0 - 1.5) / (h_c - 1.5)
+    assert np.allclose(sc.los_probability(d, 1.5, h_bs=8.0), np.exp(-d / k))
+    low = InF("SL" if variant == "SH" else "DL")
+    assert np.all(sc.los_probability(d, 1.5, h_bs=8.0) > low.los_probability(d, 1.5, h_bs=1.0))

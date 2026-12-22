@@ -75,6 +75,20 @@ def test_bs_to_bs_has_no_self_link(scen):
     assert p.n_paths[0] == 0 and p.n_paths[1] > 0
 
 
+def test_retrace_matches_trace_scenario(scen):
+    # retrace at a new carrier: the same links as trace_scenario (no BS self link), no warnings
+    s, path = scen
+    s2 = atlas.load(path)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        s2.retrace(28e9)
+    for ts, rs in (("bs", "grid"), ("bs", "bs")):
+        a, b = s.paths(ts, rs, 28e9, 0), s2.paths(ts, rs, 28e9, 0)
+        np.testing.assert_array_equal(a.n_paths, b.n_paths)
+        np.testing.assert_allclose(a.gain_db(), b.gain_db(), rtol=1e-4)
+    assert s2.paths("bs", "bs", 28e9, 0).n_paths[0] == 0
+
+
 def test_generator_matches_to_channel(scen):
     s, _ = scen
     P = dict(scenario=dict(tx_set="bs", rx_set="grid", carrier=28e9),

@@ -96,7 +96,7 @@ def errors(ms, test):
     return r
 
 
-# 1. ----------------------------------------------------------------------------
+# 1. Prediction error on the dataset's own train/test splits ---------------------
 SPLITS = {
     "random": (("random_split/random_train.json",), ("random_split/random_test.json",)),
     "grid": (("grid_split/grid_train.json",), ("grid_split/grid_test.json",)),
@@ -125,7 +125,7 @@ for sp, (tr_f, te_f) in SPLITS.items():
           "  ".join(f"{n} {e[n]['above']['rmse']:.2f} ({e[n]['all']['rmse']:.2f})" for n in MODELS) +
           f"  [{time.time() - t:.0f} s]", flush=True)
 
-# 2. ----------------------------------------------------------------------------
+# 2. A live network: fit on April, then take July and November in batches -------
 april = data.subset(keys("seasonal_split/april.json"))
 stream = data.subset(keys("seasonal_split/july.json", "seasonal_split/november.json"))
 batch = 400 if quick else 200
@@ -157,7 +157,7 @@ for b0 in range(0, stream.n_samples, batch):
              if "live_new_receivers" in row else f"  ({row['new_links']} links at new receivers)"), flush=True)
 res["live"] = dict(batch=batch, fitted_on="april", rows=rows)
 
-# 3. ----------------------------------------------------------------------------
+# 3. Locate transmitters from the RSS at the fixed receivers -------------------
 step = 40.0 if quick else 20.0
 gx = np.arange(data.tx[:, 0].min() - 100, data.tx[:, 0].max() + 100, step)
 gy = np.arange(data.tx[:, 1].min() - 100, data.tx[:, 1].max() + 100, step)

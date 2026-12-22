@@ -9,6 +9,7 @@ import numpy as np
 
 import propagon as pg
 
+# 1. Overture Maps buildings around 1130 South Michigan Avenue, Chicago
 data = Path(__file__).resolve().parents[1] / "tests" / "data" / "chicago_1130_s_michigan.geojson"
 scene = pg.from_geojson(data, center=(41.8685, -87.6244), radius_m=150)
 home = next(b for b in scene.buildings if b.name == "1130 South Michigan")
@@ -19,6 +20,7 @@ los = scene.los_map(tx, np.linspace(-150, 150, 61), np.linspace(-150, 150, 61))
 print(f"LOS share around the building: {(los == 1).mean():.0%}")
 print(pg.ATTRIBUTION["overture"])
 
+# 2. Downloading OpenStreetMap or Overture data for another place (off by default)
 if __name__ == "__main__" and False:      # set to True to download (needs internet)
     loop = pg.fetch_osm_bbox(41.875, -87.635, 41.885, -87.620)           # tiles cached on disk
     print(loop.summary())

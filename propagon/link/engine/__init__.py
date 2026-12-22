@@ -25,6 +25,15 @@ precision their results equal the NumPy blocks' (the tests check each one).
   propagation for any parity-check matrix with trainable edge weights (:func:`bp_decode`,
   :class:`BPDecoder`, :func:`bp_multiloss`), polar BP (:func:`polar_bp_decode`), linear
   codes (:func:`linear_encode`, :func:`osd_decode`);
+* Link 3.3 receivers - :func:`ep_detect`, :func:`mmse_pic_detect`, :func:`ml_detect` with
+  priors, :func:`idd_receive` and :class:`IDDReceiver` (trainable feedback and state scales),
+  :func:`interpolate` with nearest / linear / averaged / LMMSE passes, and superimposed pilots
+  with a learned power map and neural receiver (:mod:`propagon.link.engine.superimposed`);
+* Link 3.4 - trainable pulse-shaping filters (:mod:`~propagon.link.engine.pulse`),
+  differentiable discrete channels (:mod:`~propagon.link.engine.discrete`), the fibre and
+  learned digital back-propagation (:mod:`~propagon.link.engine.optical`), and trainable
+  constellations with geometric and probabilistic shaping and channel-free training
+  (:mod:`~propagon.link.engine.e2e`);
 * :func:`run_coded` - the batched coded-link simulator (same result as NumPy's for the same
   ``rng``, or fully on the device with ``fading=``), and :class:`CodedLink`, the chain as a
   trainable module;
@@ -38,6 +47,9 @@ from .channel import (TDLChannel, apply_channel_freq, apply_channel_time, awgn, 
                       frequency_channel, rayleigh, snr_to_n0, time_taps)
 from .crc import crc_attach, crc_check, crc_length, crc_parity, descramble, gold_sequence, scramble
 from .estimation import LSEstimator, PilotPattern, interpolate, ls_estimate
+from .iterative import (EPDetector, IDDReceiver, MMSEPICDetector, ep_detect, idd_receive, ldpc_siso, ml_detect,
+                        mmse_pic_detect)
+from . import discrete, e2e, optical, pulse, superimposed
 from .bp import BPDecoder, BPResult, PolarBPDecoder, bp_decode, bp_multiloss, polar_bp_decode
 from .conv import (BCJRDecoder, ConvCode, TurboCode, TurboDecoder, bcjr_decode, conv_code, conv_encode, lte_conv_code,
                    turbo_code, turbo_decode, turbo_encode, viterbi_decode)

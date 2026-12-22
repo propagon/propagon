@@ -37,6 +37,7 @@ N_SLOTS = 20_000 if quick else 80_000
 NAMES = {1: "GEO Ka, FRF 1", 2: "GEO Ka, FRF 3", 6: "LEO-600 Ka, FRF 1", 7: "LEO-600 Ka, FRF 3",
          9: "LEO-600 S, FRF 1", 10: "LEO-600 S, FRF 3", 14: "LEO-1200 S, FRF 1", 15: "LEO-1200 S, FRF 3"}
 
+# 1. The study cases at 20 % and 50 % resource use
 RUNS = {}
 for case in SAT.STUDY_CASES:
     for ru in (0.2, 0.5):

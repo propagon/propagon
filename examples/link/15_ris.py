@@ -24,6 +24,7 @@ from propagon.link.dmrs import DMRSConfig, SharedChannel
 from propagon.link.numerology import Carrier
 from propagon.ris import RIS, ris_power_far_field
 
+# 1. The link: 24 resource blocks at 120 kHz, a base station, a user and a surface
 CAR = Carrier(n_rb=24, scs_khz=120)
 TX = np.array([30.0, -20.0, 10.0])
 RX = np.array([5.0, 4.0, 1.5])

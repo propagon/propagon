@@ -37,6 +37,7 @@ import numpy as np                                             # noqa: E402
 from propagon.system import imt2030                           # noqa: E402
 from propagon.system.energy import PowerModel                 # noqa: E402
 
+# Settings: --quick runs a shorter version
 quick = "--quick" in sys.argv
 root = Path(__file__).resolve().parents[2] / "docs"
 out = root / "system-imt2030.json"
@@ -55,6 +56,7 @@ def run(name):
                                                (np.arange(0, 101, 2) / 100).tolist()))))
 
 
+# The 6G cases, each in a fresh process
 t0 = time.time()
 # finished cases are kept in a cache, so an interrupted run resumes; every case runs in a fresh
 # process (the 128-port cases need about 8 GB each, and a reused process keeps its heap)

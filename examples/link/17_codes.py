@@ -21,6 +21,7 @@ import numpy as np
 import propagon.link as L
 from propagon.link import bp, conv, exitchart, linear, turbo
 
+# Settings and the LLRs of BPSK over AWGN
 rng = np.random.default_rng(1)
 
 

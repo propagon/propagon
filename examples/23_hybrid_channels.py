@@ -10,6 +10,7 @@ import numpy as np
 
 import propagon as pg
 
+# 1. Ray-traced paths with 3GPP clusters around them (TR 38.901 Sec. 8.4)
 data = Path(__file__).resolve().parents[1] / "tests" / "data" / "chicago_1130_s_michigan.geojson"
 scene = pg.from_geojson(data, center=(41.8685, -87.6244), radius_m=150)
 rt = pg.RayTracer(scene, max_depth=2, diffraction=True)
@@ -22,10 +23,12 @@ for i, L in enumerate(hyb.info["links"]):
           f"DS {paths.delay_spread()[i] * 1e9:5.1f} -> {hyb.delay_spread()[i] * 1e9:5.1f} ns, "
           f"gain {paths.gain_db()[i]:6.1f} -> {hyb.gain_db()[i]:6.1f} dB")
 
+# 2. The hybrid channel for a 4 x 8 panel
 bs = pg.AntennaArray(rows=4, cols=8, polarization="X", element="3gpp")
 H = hyb.to_channel(tx_array=bs, rx_index=[0])[0].frequency_response(100e6, 64)
 print("channel", H.shape)
 
+# 3. A hybrid coverage map: 3GPP fills in where no ray arrives
 x = np.linspace(-140, 140, 29)
 cov = pg.coverage_map(pg.Site(tx), x, x, fc=28e9, scene=scene, method="hybrid", scenario="UMi",
                       hybrid=dict(no_path="3gpp"))
