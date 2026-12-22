@@ -426,7 +426,7 @@ ai.evaluate_radio_map(m, n_maps=10)                 # RMSE vs the ray tracer on 
 F, E, T = ai.radio_map_training_data(1000, workers=4); net, _ = ai.train_network(F, E)
 ```
 
-## Network stack (v4.1 and v4.2)
+## Network stack (v4.1 to v4.3)
 
 `propagon.stack` runs the user-plane protocols of 5G NR (SDAP, PDCP, RLC, MAC) over a simulated radio, byte for byte: real
 IP packets in, transport blocks over the channel, IP packets out with the delay and the losses that the protocols cause.
@@ -466,6 +466,23 @@ r.messages(), r.moves(), r.states(), r.power().power           # RRC messages, h
 
 Guide: [docs/stack-control.md](docs/stack-control.md), example:
 [examples/61_connection_control.py](examples/61_connection_control.py).
+
+Applications give the phones something to do: web pages, videos, calls, games and downloads, packet by packet over TCP
+(CUBIC, BBR, Reno, L4S) and UDP, through the radio, the core network and the Internet to a server and back:
+
+```python
+from propagon.stack import Call, Download, Internet, ProtocolBench, QueueConfig, TcpConfig, WebPage, bearer_for
+
+r = ProtocolBench(apps=[WebPage(main=30_000, objects=[20_000] * 20)], duration=3.0, internet=Internet(2000)).run()
+r.apps["web"].load_time, r.apps["web"].mos                     # seconds; mean opinion score (ITU-T G.1030)
+short = bearer_for(9, queue=QueueConfig(aqm="codel"))          # a queue that does not grow
+r = ProtocolBench(apps=[Call(qos=short), Download(qos=short, tcp=TcpConfig("cubic"))], duration=10.0).run()
+r.apps["call"].quality("DL"), r.apps["download"].goodput()     # delay, lost speech and score of the call; bit/s
+```
+
+Transfers are as fast as between two Linux kernels (12 cases, at most 3 % apart), and Propagon's TCP talks to the
+kernel's. Guide: [docs/stack-internet.md](docs/stack-internet.md), example:
+[examples/62_internet_and_applications.py](examples/62_internet_and_applications.py).
 
 ## Setup files, command line and ns-3 export (2.0, module 8)
 

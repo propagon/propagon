@@ -300,6 +300,15 @@ def summary(r: dict, skip: float = 0.0) -> dict:
                 cwnd=sum(x[1] for x in rows) / len(rows), again=rows[-1][3], dropped=r["dropped"])
 
 
+def thin(rows) -> list:
+    """Ten samples per second: time (s), window (segments), smoothed round-trip time (ms)."""
+    return [[round(x[0], 2), round(x[1]), round(1e3 * x[2], 1)] for x in rows[::10]]
+
+
+def rounded(x: dict) -> dict:
+    return {k: round(v, 2) for k, v in x.items()}
+
+
 PATHS = {"20 Mbit/s, 40 ms, queue of one BDP": dict(rate=20e6, delay=0.02, queue=100_000),
          "20 Mbit/s, 40 ms, queue of five BDP": dict(rate=20e6, delay=0.02, queue=500_000),
          "20 Mbit/s, 40 ms, short queue, 0.5 % loss": dict(rate=20e6, delay=0.02, queue=100_000, loss=0.005),
@@ -315,10 +324,12 @@ def compare(seconds: float = 15.0, out: str | None = None):
     keep = []
     for (cc, name), a, b in zip(jobs, real, sim):
         x, y = summary(a), summary(b)
-        keep.append(dict(path=name, cc=cc, linux=x, propagon=y, linux_rows=a["rows"], propagon_rows=b["rows"]))
+        keep.append(dict(path=name, cc=cc, linux=rounded(x), propagon=rounded(y), linux_rows=thin(a["rows"]),
+                         propagon_rows=thin(b["rows"])))
         print(f"{name:42s} {cc:6s}", *(f"{k} {x[k]:7.1f} /{y[k]:7.1f}" for k in x))
     if out:
-        Path(out).write_text(json.dumps(keep))
+        rows = ",\n".join(json.dumps(x, separators=(",", ":")) for x in keep)
+        Path(out).write_text(f"[{rows}]\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

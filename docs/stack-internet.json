@@ -1,0 +1,813 @@
+{
+ "page": [
+  {
+   "page": 1,
+   "object": "page",
+   "size": 30000,
+   "wanted": 0.0,
+   "found": 18.2,
+   "open": 43.7,
+   "secure": 71.2,
+   "request": 71.2,
+   "first": 101.2,
+   "done": 129.6
+  },
+  {
+   "page": 1,
+   "object": "object 1",
+   "size": 20000,
+   "wanted": 259.6,
+   "found": null,
+   "open": null,
+   "secure": null,
+   "request": 259.6,
+   "first": 286.2,
+   "done": 288.7
+  },
+  {
+   "page": 1,
+   "object": "object 2",
+   "size": 20000,
+   "wanted": 259.6,
+   "found": null,
+   "open": null,
+   "secure": null,
+   "request": 259.6,
+   "first": 289.2,
+   "done": 293.7
+  },
+  {
+   "page": 1,
+   "object": "object 3",
+   "size": 20000,
+   "wanted": 259.6,
+   "found": null,
+   "open": null,
+   "secure": null,
+   "request": 259.6,
+   "first": 293.7,
+   "done": 316.7
+  },
+  {
+   "page": 1,
+   "object": "object 4",
+   "size": 20000,
+   "wanted": 259.6,
+   "found": null,
+   "open": null,
+   "secure": null,
+   "request": 259.6,
+   "first": 316.7,
+   "done": 319.6
+  },
+  {
+   "page": 1,
+   "object": "object 5",
+   "size": 20000,
+   "wanted": 259.6,
+   "found": null,
+   "open": null,
+   "secure": null,
+   "request": 259.6,
+   "first": 319.6,
+   "done": 323.2
+  },
+  {
+   "page": 1,
+   "object": "object 6",
+   "size": 20000,
+   "wanted": 259.6,
+   "found": null,
+   "open": null,
+   "secure": null,
+   "request": 259.6,
+   "first": 323.2,
+   "done": 341.2
+  },
+  {
+   "page": 1,
+   "object": "object 7",
+   "size": 20000,
+   "wanted": 259.6,
+   "found": null,
+   "open": null,
+   "secure": null,
+   "request": 259.6,
+   "first": 341.2,
+   "done": 345.7
+  },
+  {
+   "page": 1,
+   "object": "object 8",
+   "size": 20000,
+   "wanted": 259.6,
+   "found": null,
+   "open": null,
+   "secure": null,
+   "request": 259.6,
+   "first": 345.7,
+   "done": 348.2
+  },
+  {
+   "page": 1,
+   "object": "object 9",
+   "size": 20000,
+   "wanted": 259.6,
+   "found": null,
+   "open": null,
+   "secure": null,
+   "request": 259.6,
+   "first": 348.2,
+   "done": 365.7
+  },
+  {
+   "page": 1,
+   "object": "object 10",
+   "size": 20000,
+   "wanted": 259.6,
+   "found": null,
+   "open": null,
+   "secure": null,
+   "request": 259.6,
+   "first": 365.7,
+   "done": 368.7
+  },
+  {
+   "page": 1,
+   "object": "object 11",
+   "size": 20000,
+   "wanted": 259.6,
+   "found": null,
+   "open": null,
+   "secure": null,
+   "request": 259.6,
+   "first": 368.7,
+   "done": 376.7
+  },
+  {
+   "page": 1,
+   "object": "object 12",
+   "size": 20000,
+   "wanted": 259.6,
+   "found": null,
+   "open": null,
+   "secure": null,
+   "request": 259.6,
+   "first": 376.7,
+   "done": 383.7
+  },
+  {
+   "page": 1,
+   "object": "object 13",
+   "size": 20000,
+   "wanted": 259.6,
+   "found": null,
+   "open": null,
+   "secure": null,
+   "request": 259.6,
+   "first": 383.7,
+   "done": 391.2
+  },
+  {
+   "page": 1,
+   "object": "object 14",
+   "size": 20000,
+   "wanted": 259.6,
+   "found": null,
+   "open": null,
+   "secure": null,
+   "request": 259.6,
+   "first": 391.2,
+   "done": 394.2
+  },
+  {
+   "page": 1,
+   "object": "object 15",
+   "size": 20000,
+   "wanted": 259.6,
+   "found": null,
+   "open": null,
+   "secure": null,
+   "request": 259.6,
+   "first": 394.2,
+   "done": 405.7
+  },
+  {
+   "page": 1,
+   "object": "object 16",
+   "size": 20000,
+   "wanted": 259.6,
+   "found": null,
+   "open": null,
+   "secure": null,
+   "request": 259.6,
+   "first": 405.7,
+   "done": 409.2
+  },
+  {
+   "page": 1,
+   "object": "object 17",
+   "size": 20000,
+   "wanted": 259.6,
+   "found": null,
+   "open": null,
+   "secure": null,
+   "request": 259.6,
+   "first": 409.2,
+   "done": 419.2
+  },
+  {
+   "page": 1,
+   "object": "object 18",
+   "size": 20000,
+   "wanted": 259.6,
+   "found": null,
+   "open": null,
+   "secure": null,
+   "request": 259.6,
+   "first": 419.2,
+   "done": 423.7
+  },
+  {
+   "page": 1,
+   "object": "object 19",
+   "size": 20000,
+   "wanted": 259.6,
+   "found": null,
+   "open": null,
+   "secure": null,
+   "request": 259.6,
+   "first": 423.7,
+   "done": 428.7
+  },
+  {
+   "page": 1,
+   "object": "object 20",
+   "size": 20000,
+   "wanted": 259.6,
+   "found": null,
+   "open": null,
+   "secure": null,
+   "request": 259.6,
+   "first": 428.7,
+   "done": 433.7
+  }
+ ],
+ "page_time": {
+  "ms": 433.7,
+  "mos": 4.39
+ },
+ "page_distance": [
+  {
+   "km": 0,
+   "http2_ms": 364,
+   "http1_ms": 381,
+   "http2_mos": 4.61,
+   "http1_mos": 4.56
+  },
+  {
+   "km": 500,
+   "http2_ms": 434,
+   "http1_ms": 452,
+   "http2_mos": 4.39,
+   "http1_mos": 4.34
+  },
+  {
+   "km": 2000,
+   "http2_ms": 521,
+   "http1_ms": 632,
+   "http2_mos": 4.15,
+   "http1_mos": 3.9
+  },
+  {
+   "km": 8000,
+   "http2_ms": 1121,
+   "http1_ms": 1382,
+   "http2_mos": 3.16,
+   "http1_mos": 2.89
+  }
+ ],
+ "page_speed": [
+  {
+   "mbps": 2,
+   "ms": 2252,
+   "mos": 2.26
+  },
+  {
+   "mbps": 5,
+   "ms": 1028,
+   "mos": 3.28
+  },
+  {
+   "mbps": 20,
+   "ms": 474,
+   "mos": 4.27
+  },
+  {
+   "mbps": 100,
+   "ms": 368,
+   "mos": 4.6
+  },
+  {
+   "mbps": 400,
+   "ms": 358,
+   "mos": 4.64
+  }
+ ],
+ "page_from_idle_ms": 489,
+ "windows": [
+  {
+   "control": "standard TCP",
+   "rtt": 0.1,
+   "loss": 0.01,
+   "rfc8312": 12,
+   "propagon": 12.0
+  },
+  {
+   "control": "standard TCP",
+   "rtt": 0.1,
+   "loss": 0.001,
+   "rfc8312": 38,
+   "propagon": 38.5
+  },
+  {
+   "control": "standard TCP",
+   "rtt": 0.1,
+   "loss": 0.0001,
+   "rfc8312": 120,
+   "propagon": 122.0
+  },
+  {
+   "control": "standard TCP",
+   "rtt": 0.1,
+   "loss": 1e-05,
+   "rfc8312": 379,
+   "propagon": 387.0
+  },
+  {
+   "control": "standard TCP",
+   "rtt": 0.1,
+   "loss": 1e-06,
+   "rfc8312": 1200,
+   "propagon": 1224.0
+  },
+  {
+   "control": "CUBIC",
+   "rtt": 0.1,
+   "loss": 0.01,
+   "rfc8312": 12,
+   "propagon": 11.1
+  },
+  {
+   "control": "CUBIC",
+   "rtt": 0.1,
+   "loss": 0.001,
+   "rfc8312": 38,
+   "propagon": 38.8
+  },
+  {
+   "control": "CUBIC",
+   "rtt": 0.1,
+   "loss": 0.0001,
+   "rfc8312": 187,
+   "propagon": 191.5
+  },
+  {
+   "control": "CUBIC",
+   "rtt": 0.1,
+   "loss": 1e-05,
+   "rfc8312": 1054,
+   "propagon": 1008.9
+  },
+  {
+   "control": "CUBIC",
+   "rtt": 0.1,
+   "loss": 1e-06,
+   "rfc8312": 5926,
+   "propagon": 5458.7
+  },
+  {
+   "control": "CUBIC",
+   "rtt": 0.1,
+   "loss": 1e-07,
+   "rfc8312": 33325,
+   "propagon": 32521.0
+  },
+  {
+   "control": "CUBIC",
+   "rtt": 0.1,
+   "loss": 1e-08,
+   "rfc8312": 187400,
+   "propagon": 175480.6
+  },
+  {
+   "control": "CUBIC",
+   "rtt": 0.01,
+   "loss": 0.01,
+   "rfc8312": 12,
+   "propagon": 11.2
+  },
+  {
+   "control": "CUBIC",
+   "rtt": 0.01,
+   "loss": 0.001,
+   "rfc8312": 38,
+   "propagon": 37.3
+  },
+  {
+   "control": "CUBIC",
+   "rtt": 0.01,
+   "loss": 0.0001,
+   "rfc8312": 120,
+   "propagon": 121.4
+  },
+  {
+   "control": "CUBIC",
+   "rtt": 0.01,
+   "loss": 1e-05,
+   "rfc8312": 379,
+   "propagon": 386.4
+  },
+  {
+   "control": "CUBIC",
+   "rtt": 0.01,
+   "loss": 1e-06,
+   "rfc8312": 1200,
+   "propagon": 1275.9
+  },
+  {
+   "control": "CUBIC",
+   "rtt": 0.01,
+   "loss": 1e-07,
+   "rfc8312": 5926,
+   "propagon": 5918.8
+  },
+  {
+   "control": "CUBIC",
+   "rtt": 0.01,
+   "loss": 1e-08,
+   "rfc8312": 33325,
+   "propagon": 33144.4
+  }
+ ],
+ "rate_equation": [
+  {
+   "loss": 0.003,
+   "rfc5348": 544,
+   "propagon": 589
+  },
+  {
+   "loss": 0.01,
+   "rfc5348": 281,
+   "propagon": 296
+  },
+  {
+   "loss": 0.03,
+   "rfc5348": 138,
+   "propagon": 159
+  }
+ ],
+ "queues": [
+  {
+   "control": "reno",
+   "queue": "no limit",
+   "mbps": 28.5,
+   "ping_ms": [
+    1751,
+    1761,
+    1770
+   ],
+   "repeated": 0
+  },
+  {
+   "control": "cubic",
+   "queue": "no limit",
+   "mbps": 28.6,
+   "ping_ms": [
+    170,
+    297,
+    418
+   ],
+   "repeated": 0
+  },
+  {
+   "control": "cubic",
+   "queue": "500 kB",
+   "mbps": 28.5,
+   "ping_ms": [
+    111,
+    128,
+    156
+   ],
+   "repeated": 29
+  },
+  {
+   "control": "cubic",
+   "queue": "CoDel",
+   "mbps": 27.4,
+   "ping_ms": [
+    25,
+    30,
+    34
+   ],
+   "repeated": 7
+  },
+  {
+   "control": "bbr",
+   "queue": "no limit",
+   "mbps": 28.7,
+   "ping_ms": [
+    45,
+    51,
+    57
+   ],
+   "repeated": 0
+  },
+  {
+   "control": "bbr",
+   "queue": "CoDel",
+   "mbps": 28.7,
+   "ping_ms": [
+    29,
+    41,
+    58
+   ],
+   "repeated": 374
+  },
+  {
+   "control": "l4s",
+   "queue": "L4S marks",
+   "mbps": 28.0,
+   "ping_ms": [
+    25,
+    28,
+    32
+   ],
+   "repeated": 0
+  }
+ ],
+ "neighbours": [
+  {
+   "case": "alone",
+   "call_ms": 68,
+   "call_late": 0.0,
+   "call_mos": 4.3,
+   "game_ms": 31,
+   "game_shown": 60.0,
+   "game_mos": 3.78,
+   "download_mbps": null
+  },
+  {
+   "case": "own bearers",
+   "call_ms": 68,
+   "call_late": 0.0,
+   "call_mos": 4.3,
+   "game_ms": 28,
+   "game_shown": 60.0,
+   "game_mos": 3.79,
+   "download_mbps": 18.6
+  },
+  {
+   "case": "one bearer",
+   "call_ms": 295,
+   "call_late": 0.1235,
+   "call_mos": 1.8,
+   "game_ms": 353,
+   "game_shown": 60.0,
+   "game_mos": 1.56,
+   "download_mbps": 19.1
+  },
+  {
+   "case": "one bearer, CoDel",
+   "call_ms": 93,
+   "call_late": 0.0,
+   "call_mos": 4.3,
+   "game_ms": 35,
+   "game_shown": 59.6,
+   "game_mos": 3.58,
+   "download_mbps": 18.0
+  },
+  {
+   "case": "one bearer, L4S",
+   "call_ms": 78,
+   "call_late": 0.0,
+   "call_mos": 4.3,
+   "game_ms": 32,
+   "game_shown": 60.0,
+   "game_mos": 3.77,
+   "download_mbps": 17.3
+  }
+ ],
+ "distance": [
+  {
+   "km": 0,
+   "call_ms": 66,
+   "call_mos": 4.3,
+   "game_ms": 23,
+   "game_mos": 4.11
+  },
+  {
+   "km": 500,
+   "call_ms": 69,
+   "call_mos": 4.3,
+   "game_ms": 31,
+   "game_mos": 4.08
+  },
+  {
+   "km": 2000,
+   "call_ms": 79,
+   "call_mos": 4.3,
+   "game_ms": 48,
+   "game_mos": 4.0
+  },
+  {
+   "km": 5000,
+   "call_ms": 97,
+   "call_mos": 4.3,
+   "game_ms": 86,
+   "game_mos": 3.76
+  },
+  {
+   "km": 10000,
+   "call_ms": 129,
+   "call_mos": 4.3,
+   "game_ms": 148,
+   "game_mos": 3.24
+  },
+  {
+   "km": 15000,
+   "call_ms": 159,
+   "call_mos": 4.29,
+   "game_ms": 210,
+   "game_mos": 2.71
+  }
+ ],
+ "video": [
+  {
+   "dip_db": 38,
+   "ahead_s": 8,
+   "stalls": 2,
+   "stalled_s": 3.8,
+   "mbps": 3.53,
+   "switches": 5,
+   "rates": [
+    0.4,
+    5.0,
+    5.0,
+    5.0,
+    5.0,
+    5.0,
+    5.0,
+    3.0,
+    1.5,
+    1.5,
+    1.5,
+    3.0,
+    5.0
+   ]
+  },
+  {
+   "dip_db": 38,
+   "ahead_s": 15,
+   "stalls": 1,
+   "stalled_s": 0.3,
+   "mbps": 5.26,
+   "switches": 8,
+   "rates": [
+    0.4,
+    5.0,
+    5.0,
+    8.0,
+    8.0,
+    8.0,
+    8.0,
+    5.0,
+    3.0,
+    1.5,
+    3.0,
+    3.0,
+    5.0,
+    8.0,
+    8.0
+   ]
+  },
+  {
+   "dip_db": 38,
+   "ahead_s": 30,
+   "stalls": 0,
+   "stalled_s": 0,
+   "mbps": 6.65,
+   "switches": 4,
+   "rates": [
+    0.4,
+    5.0,
+    5.0,
+    8.0,
+    8.0,
+    8.0,
+    8.0,
+    8.0,
+    8.0,
+    8.0,
+    8.0,
+    8.0,
+    5.0,
+    5.0,
+    5.0,
+    5.0,
+    8.0,
+    8.0,
+    8.0
+   ]
+  },
+  {
+   "dip_db": 60,
+   "ahead_s": 8,
+   "stalls": 1,
+   "stalled_s": 16.8,
+   "mbps": 2.79,
+   "switches": 2,
+   "rates": [
+    0.4,
+    5.0,
+    5.0,
+    5.0,
+    5.0,
+    1.5,
+    1.5,
+    1.5,
+    1.5,
+    1.5
+   ]
+  },
+  {
+   "dip_db": 60,
+   "ahead_s": 30,
+   "stalls": 0,
+   "stalled_s": 0,
+   "mbps": 6.49,
+   "switches": 4,
+   "rates": [
+    0.4,
+    5.0,
+    5.0,
+    8.0,
+    8.0,
+    8.0,
+    8.0,
+    8.0,
+    8.0,
+    8.0,
+    8.0,
+    5.0,
+    5.0,
+    5.0,
+    5.0,
+    5.0,
+    8.0,
+    8.0,
+    8.0
+   ]
+  }
+ ],
+ "move": [
+  {
+   "case": "handover",
+   "interruption_ms": 47.8,
+   "call_lost": 0.0,
+   "call_mos": 4.3,
+   "mbps": 142.8,
+   "repeated": 0
+  },
+  {
+   "case": "link lost",
+   "interruption_ms": 294.2,
+   "call_lost": 0.0636,
+   "call_mos": 3.0,
+   "mbps": 74.7,
+   "repeated": 12
+  }
+ ],
+ "network": [
+  {
+   "frame": "TDD DDDSU",
+   "phones": 63,
+   "loaded": 63,
+   "ms": {
+    "5": 346,
+    "50": 418,
+    "95": 496
+   }
+  },
+  {
+   "frame": "SBFD XXXXU",
+   "phones": 63,
+   "loaded": 63,
+   "ms": {
+    "5": 344,
+    "50": 402,
+    "95": 477
+   }
+  }
+ ]
+}

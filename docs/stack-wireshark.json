@@ -135,5 +135,23 @@
    "ip_packets_seen_by_wireshark": 77,
    "malformed_frames": 0
   }
+ },
+ "applications": {
+  "packets": 9995,
+  "values_compared": 139178,
+  "sack_blocks": 548,
+  "marked": 133,
+  "mismatches": [],
+  "malformed_frames": 0,
+  "wrong_checksums": 0,
+  "tls_records_phone": 18,
+  "tls_records_server": 18,
+  "retransmissions": 11,
+  "dropped_by_the_queue": 0,
+  "kinds": {
+   "UDP": 1665,
+   "TCP": 8298,
+   "ICMP": 32
+  }
  }
 }

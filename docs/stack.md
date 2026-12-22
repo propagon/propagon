@@ -14,8 +14,9 @@ This is Phase 6 of the roadmap (v4.1 to v5.0). v4.1 brings layer 2 of the user p
 | MAC | TS 38.321 V19.5.0 | transport blocks with subheaders, control elements and padding, logical channel prioritization with token buckets, all four buffer status report formats, scheduling requests |
 
 v4.2 adds [connection control](stack-control.md): the messages of RRC, random access, paging, sleep cycles,
-handover and lost links. Later releases add TCP, UDP and applications with a core network (v4.3), O-RAN
-E2 (v4.4), edge computing, sidelink and dual connectivity (v4.5), real-time emulation (v4.6) and live
+handover and lost links. v4.3 adds the [Internet and applications](stack-internet.md): web pages, videos,
+calls, games and downloads over TCP and UDP, with the way to their servers. Later releases add O-RAN E2
+(v4.4), edge computing, sidelink and dual connectivity (v4.5), real-time emulation (v4.6) and live
 co-simulation (v5.0).
 
 ## Quick start
@@ -238,7 +239,8 @@ padding 0.7 % and 7.4 %.
 - Without [connection control](stack-control.md) (`control=ControlConfig()`) users are connected from the
   start. They count again after the last scheduling request attempt, where a phone starts random access, and
   an RLC entity that reaches `maxRetxThreshold` goes on, where a phone declares its link lost.
-- Latency is that of the radio network: core network and internet delays come with v4.3.
+- The latency of traffic tables is that of the radio network. [Applications](stack-internet.md) come with a
+  core network and the way to their servers.
 - `StackSimulation` uses the frames of `DuplexSimulation` (TDD, subband full duplex, dynamic TDD);
   `ProtocolBench` has FDD as well.
 - Scheduling requests and HARQ feedback always arrive; grants get lost only in `DriveTest`.
