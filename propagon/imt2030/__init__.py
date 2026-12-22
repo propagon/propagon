@@ -15,10 +15,11 @@ from .analytic import (area_traffic_capacity, energy_unloaded, inspection, inter
 from .candidate import Candidate, nr_reference
 from .channel import compare_channel_tables
 from .evaluation import PLANS, Evaluation, plan
+from .factory import FactorySensing
 from .linkbudget import format_link_budget, link_budget_table, shadow_margin
 from .report import fill_template, report
-from .simulate import (composite, connection_density, energy_loaded, mobility, positioning, reliability, sensing_uma,
-                       spectral_efficiency, uplink_sinr, uplink_user_rate)
+from .simulate import (composite, connection_density, energy_loaded, mobility, positioning, reliability, sensing_factory,
+                       sensing_uma, spectral_efficiency, uplink_sinr, uplink_user_rate)
 from .spec import acceptance, configuration, documents, environments, meets, requirements
 from .uplink import UplinkMIMO, UplinkResult
 
@@ -27,7 +28,7 @@ __all__ = [
     "Candidate", "nr_reference", "Evaluation", "plan", "PLANS", "report", "fill_template",
     "peak", "latency", "interruption", "inspection", "user_data_rate", "area_traffic_capacity", "energy_unloaded",
     "spectral_efficiency", "uplink_user_rate", "uplink_sinr", "mobility", "reliability", "connection_density",
-    "composite", "energy_loaded", "positioning", "sensing_uma",
-    "link_budget_table", "format_link_budget", "shadow_margin", "compare_channel_tables",
+    "composite", "energy_loaded", "positioning", "sensing_uma", "sensing_factory",
+    "FactorySensing", "link_budget_table", "format_link_budget", "shadow_margin", "compare_channel_tables",
     "UplinkMIMO", "UplinkResult",
 ]

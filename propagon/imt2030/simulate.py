@@ -21,7 +21,8 @@ id: dict(value, how, inputs, samples, interval)}`` for
 * :func:`energy_loaded`: network and device energy at light load;
 * :func:`positioning`: round-trip times to the base stations with the
   absolute time of arrival of Table A-18;
-* :func:`sensing_uma`: monostatic sensing of small drones.
+* :func:`sensing_uma` and :func:`sensing_factory`: monostatic sensing of small
+  drones and of vehicles or people on a factory floor.
 
 ``interval`` is a 95 % confidence interval: over the drops when there are at
 least three, else a bootstrap over users or cells."""
@@ -37,7 +38,8 @@ from .spec import configuration
 from .uplink import UplinkMIMO
 
 __all__ = ["ANTENNAS", "case", "interval", "spectral_efficiency", "uplink_user_rate", "uplink_sinr", "mobility", "reliability",
-           "connection_density", "composite", "energy_loaded", "positioning", "sensing_uma"]
+           "connection_density", "composite", "energy_loaded", "positioning", "sensing_uma",
+           "sensing_factory"]
 
 #: Reference antennas per test configuration: base station ``bs`` (M, N, P)
 #: elements in ``txru`` (vertical, horizontal) sub-arrays per polarization,
@@ -814,18 +816,49 @@ def sensing_uma(config: str = "A", drops: int = 40, empty: int = 40, seed: int =
     cfg = SensingConfig(fc=q["fc"], power_dbm=q["power_dbm"]["100"], bandwidth=bandwidth_hz, isd=q["isd"], h_bs=q["h_bs"],
                         noise_figure_db=q["bs_nf"], trp_selection=trps, **kw)
     r = SensingSimulation(cfg, seed=seed).run(drops, empty)
-    n = sum(d.n_targets for d in r.drops)
+    return _sensing_items("UMa-ISAC", r, "Drone sensing simulation with 9 cooperating sectors",
+                          dict(configuration=f"UMa-ISAC/{config}", mode="base station monostatic", target="small drone",
+                               bandwidth_mhz=cfg.bandwidth / 1e6, seed=int(seed)))
+
+
+def _sensing_items(env, r, how, inputs) -> dict:
+    """The requirement rows of one :class:`propagon.system.sensing.SensingResult`."""
+    n, empty = sum(d.n_targets for d in r.drops), len(r.empty_drops)
     miss = sum(d.n_missed for d in r.drops)
-    inputs = dict(configuration=f"UMa-ISAC/{config}", mode="base station monostatic", target="small drone", targets=int(n),
-                  empty_drops=int(empty), bandwidth_mhz=cfg.bandwidth / 1e6, false_alarm_type_2=r.false_alarm_2,
-                  velocity=r.velocity_kind, seed=int(seed))
-    how = "Drone sensing simulation with 9 cooperating sectors"
-    k = "sensing/UMa-ISAC/"
-    fa = sum(d.n_objects > 0 for d in r.empty_drops)
+    inputs = dict(inputs, targets=int(n), empty_drops=int(empty), false_alarm_type_2=r.false_alarm_2, velocity=r.velocity_kind)
+    k = f"sensing/{env}/"
+    out = {k + "detection": dict(value=1 - miss / n, how=how, inputs=inputs, interval=_wilson(n - miss, n))}
+    if empty:                                                        # type 1: something is reported in an empty drop
+        fa = sum(d.n_objects > 0 for d in r.empty_drops)
+        out[k + "false_alarm"] = dict(value=fa / empty, how=how, inputs=inputs, interval=_wilson(fa, empty))
+    else:
+        out[k + "false_alarm"] = dict(value=r.false_alarm_2, how=how + " (type 2)", inputs=inputs)
     err = {"horizontal_m": r._cat("h_err"), "vertical_m": r._cat("v_err"), "velocity_ms": r._cat("vel_err")}
-    out = {k + "detection": dict(value=1 - miss / n, how=how, inputs=inputs, interval=_wilson(n - miss, n)),
-           k + "false_alarm": dict(value=fa / max(empty, 1), how=how, inputs=inputs, interval=_wilson(fa, max(empty, 1)))}
+    if env == "InF-ISAC":
+        del err["vertical_m"]                                        # required outdoors only
     for m, e in err.items():
-        out[k + m] = dict(value=float(np.percentile(e, 90)), how=how, inputs=inputs, samples=np.sort(e).tolist(),
-                          interval=interval(e, lambda z: float(np.percentile(z, 90))))
+        out[k + m] = dict(value=float(np.percentile(e, 90)) if e.size else math.inf, how=how, inputs=inputs,
+                          samples=np.sort(e).tolist(), interval=interval(e, lambda z: float(np.percentile(z, 90))))
     return out
+
+
+def sensing_factory(config: str = "A", drops: int = 20, empty: int = 20, seed: int = 0, bandwidth_hz: float = 100e6,
+                    target: str = "agv", **kw) -> dict:
+    """Sensing in the indoor factory (clause 7.1.8): moving vehicles on the
+    floor (or ``target="human"``) found by the 18 ceiling stations
+    themselves (:class:`~propagon.imt2030.FactorySensing`, which takes the
+    other keywords). False alarms are type 1 (drops without a target).
+    Objects that stand still are invisible to this receiver, and the static
+    background is taken to cancel completely."""
+    from ..system.sensing import SensingResult
+    from .factory import FactorySensing
+    q = configuration("InF-ISAC", config, "sensing")
+    if q["fc"] > 8e9:
+        raise ValueError("the bundled sensing receiver is for configurations A and B")
+    if bandwidth_hz > q["bandwidth_max"]:
+        raise ValueError(f"at most {q['bandwidth_max'] / 1e6:g} MHz")
+    f = FactorySensing(q, target=target, bandwidth_hz=bandwidth_hz, seed=seed, **kw)
+    r = SensingResult(f.cfg, [f.drop(k) for k in range(drops)], [f.drop(100000 + k, 0) for k in range(empty)])
+    return _sensing_items("InF-ISAC", r, "Sensing simulation with 18 cooperating ceiling stations",
+                          dict(configuration=f"InF-ISAC/{config}", mode="base station monostatic", target=target,
+                               speed_ms=list(f.speed), bandwidth_mhz=bandwidth_hz / 1e6, seed=int(seed)))

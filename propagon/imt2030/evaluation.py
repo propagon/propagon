@@ -30,7 +30,7 @@ __all__ = ["Evaluation", "plan", "PLANS"]
 FORMAT = 1
 _ANALYTIC = ("peak", "latency", "interruption", "inspection", "energy_unloaded")
 _SIMULATE = ("spectral_efficiency", "uplink_user_rate", "mobility", "reliability", "connection_density", "composite",
-             "energy_loaded", "positioning", "sensing_uma")
+             "energy_loaded", "positioning", "sensing_uma", "sensing_factory")
 
 _CALCULATED = [dict(function=f, args={}) for f in _ANALYTIC]
 _LINKS = [dict(function="mobility", args=dict(environment=e, speed_kmh=v))
@@ -52,14 +52,15 @@ PLANS = {
     "quick": _CALCULATED + _LINKS + _se(("UL",)) + [
         dict(function="uplink_user_rate", args={}),
         dict(function="energy_loaded", args=dict(n_slots=400)),
-        dict(function="sensing_uma", args=dict(drops=2, empty=2))],
+        dict(function="sensing_uma", args=dict(drops=2, empty=2)),
+        dict(function="sensing_factory", args=dict(drops=2, empty=2))],
     # everything the package simulates
     "full": _CALCULATED + _LINKS + _se(("DL", "UL"), drops=3) + [
         dict(function="uplink_user_rate", args=dict(drops=3)),
         dict(function="composite", args={}),
         dict(function="energy_loaded", args={}),
         dict(function="positioning", args=dict(environment="UMa-ISAC", config="B", users=500, anchors=18)),
-        dict(function="sensing_uma", args={})],
+        dict(function="sensing_uma", args={}), dict(function="sensing_factory", args={})],
 }
 
 
@@ -120,7 +121,7 @@ def _call(candidate: Candidate, function: str, args: dict) -> dict:
     from . import analytic, simulate
     if function in _ANALYTIC:
         return getattr(analytic, function)(candidate, **args)
-    if function in ("positioning", "sensing_uma"):                   # do not depend on the candidate
+    if function in ("positioning", "sensing_uma", "sensing_factory"):                   # do not depend on the candidate
         return getattr(simulate, function)(**args)
     if function in _SIMULATE:
         return getattr(simulate, function)(candidate=candidate, **args)

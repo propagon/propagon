@@ -118,22 +118,23 @@ def link_budget_table(environment: str = "DU-IC", config: str = "A", candidate: 
                 "b": noise["b"] + snr + implementation_margin_db - harq_gain_db[1]}
         hw = {k: eirp[k] + g_rx + rx_gain - sens[k] for k in "ab"}
         gain = other_gains_db + 10 * math.log10(n_rx)
-        # the margin depends on the slope of the path loss, the slope on the range: two rounds are enough
-        rng, avail = {}, {}
-        sigma, margin = 0.0, 0.0
+        def reach(k, margin):
+            avail = hw[k] - margin - penetration_db + gain - rx_loss
+            lo, hi = 1.0, 20e3
+            for _ in range(60):
+                mid = math.sqrt(lo * hi)
+                lo, hi = (mid, hi) if _pathloss(sc, state, mid, h_ut, h_bs, fc)[0] <= avail else (lo, mid)
+            return avail, lo
+        # the margin depends on the slope of the path loss at the range of the data channel, and that range on it
+        d2 = 100.0
+        for _ in range(4):
+            p1, sigma = _pathloss(sc, state, d2, h_ut, h_bs, fc)
+            p2, _ = _pathloss(sc, state, 1.2 * d2, h_ut, h_bs, fc)
+            margin = shadow_margin(area_reliability, sigma, max(1.0, (p2 - p1) / (10 * math.log10(1.2))))
+            d2 = max(5.0, reach("b", margin)[1])
+        avail, rng = {}, {}
         for k in "ab":
-            d2 = 100.0
-            for _ in range(4):
-                p1, sigma = _pathloss(sc, state, d2, h_ut, h_bs, fc)
-                p2, _ = _pathloss(sc, state, 1.2 * d2, h_ut, h_bs, fc)
-                margin = shadow_margin(area_reliability, sigma, max(1.0, (p2 - p1) / (10 * math.log10(1.2))))
-                avail[k] = hw[k] - margin - penetration_db + gain - rx_loss
-                lo, hi = 1.0, 20e3
-                for _ in range(60):
-                    mid = math.sqrt(lo * hi)
-                    lo, hi = (mid, hi) if _pathloss(sc, state, mid, h_ut, h_bs, fc)[0] <= avail[k] else (lo, mid)
-                d2 = max(5.0, lo)
-            rng[k] = lo
+            avail[k], rng[k] = reach(k, margin)
         lossy[d] = {
             "Carrier frequency (GHz)": fc / 1e9, "BS antenna heights (m)": h_bs, "UE antenna heights (m)": h_ut,
             "Cell area reliability (%)": 100 * area_reliability,
