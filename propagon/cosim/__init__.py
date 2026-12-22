@@ -23,8 +23,10 @@ for all others.
 from .cells import LiveCells, RayTracedCells
 from .channel import FunctionChannel, LiveChannel, RayTracedChannel, StatisticalChannel, response
 from .client import Client, PacketEvent
+from .connectors import write_ns3_module, write_omnetpp_project
 from .server import CoSimulation, CoSimulationResult
 from .wire import ProtocolError
 
 __all__ = ["Client", "CoSimulation", "CoSimulationResult", "FunctionChannel", "LiveCells", "LiveChannel",
-           "PacketEvent", "ProtocolError", "RayTracedCells", "RayTracedChannel", "StatisticalChannel", "response"]
+           "PacketEvent", "ProtocolError", "RayTracedCells", "RayTracedChannel", "StatisticalChannel", "response",
+           "write_ns3_module", "write_omnetpp_project"]
