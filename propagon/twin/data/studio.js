@@ -159,22 +159,20 @@
       $.more = h("div.ps-card.ps-more", { hidden: true });
       $.hint = h("div.ps-hint", { hidden: true });
       const nav = h("div.ps-card.ps-nav", {}, this._button("Closer", "plus", () => v.zoom(0.7), ".ps-icon.ps-plain"), this._button("Further away", "minus", () => v.zoom(1.43), ".ps-icon.ps-plain"),
-        $.north = this._button("Look north", "compass", () => { v.look(v.target, v.dist / 2.75 * this._aspect(), { az: -90 * RAD }); }, ".ps-icon.ps-plain"),
+        $.north = this._button("Look north", "compass", () => { v.look(v.target, v.size(), { az: -90 * RAD }); }, ".ps-icon.ps-plain"),
         this._button("From above (T)", "top", () => this.fromAbove(), ".ps-icon.ps-plain"), this._button("Show everything (F)", "fit", () => this.fit(), ".ps-icon.ps-plain"));
       $.layer = h("select", { "aria-label": "Map", onchange: () => this.setLayer($.layer.value) });
       $.legend = h("div.ps-card.ps-legend", {}, $.layer, $.scale = h("div"));
       viewEl.append(this.ui.tools, $.more, $.hint, $.legend, nav);
       $.view = viewEl;
       $.panel = h("div.ps-panel");
-      for (const k of ["card", "trial", "practice", "numbers", "cells", "users", "events", "live"]) $.panel.append($[k + "Box"] = h("section", { hidden: true }));
+      for (const k of ["card", "practice", "events", "live", "trial", "numbers", "cells", "users"]) $.panel.append($[k + "Box"] = h("section", { hidden: true }));
       el.append(h("div.ps-frame", {}, bar, viewEl, $.panel));
       this._layers();
       this._pointer(v.canvas);
-      el.addEventListener("keydown", e => this._key(e));
+      (this.opts.embedded ? el : document).addEventListener("keydown", e => this._key(e));
       this.setTool("select");
     }
-
-    _aspect() { const c = this.view.canvas; return Math.min(1.25, Math.max(0.55, (c.clientWidth || 1) / (c.clientHeight || 1))); }
 
     say(text, bad) {
       const old = this.ui.view.querySelector(".ps-toast");
@@ -229,7 +227,7 @@
     }
 
     fit(now) { this._size(); const b = this.bounds; this.view.look([b.x, b.y, this.view.lift], b.r * 0.92, { now, tilt: now ? undefined : Math.min(this.view.tilt, 55 * RAD) }); }
-    fromAbove() { const v = this.view; v.look(v.target, v.dist / 2.75 * this._aspect(), v.tilt > 85 * RAD ? { tilt: 48 * RAD } : { tilt: 89.9 * RAD, az: -90 * RAD }); }
+    fromAbove() { const v = this.view; v.look(v.target, v.size(), v.tilt > 85 * RAD ? { tilt: 48 * RAD } : { tilt: 89.9 * RAD, az: -90 * RAD }); }
 
     _thing(s) {
       if (!s) return null;
@@ -346,7 +344,7 @@
     }
 
     async poll() {
-      try { this._state(await this.backend.call("state", { events: this.events.length })); this.lost = false; } catch (e) {
+      try { this._state(await this.backend.call("state", { events: this.events.length, revised: this.now ? this.now.revised : 0 })); this.lost = false; } catch (e) {
         if (!this.lost) this.say("The program behind this page does not answer any more. " + (e.message || ""), true);
         this.lost = true;
       }
@@ -376,7 +374,7 @@
         if (other) this._panel();
       }
       const news = s.new_events || [];
-      if (news.length && (!this.events.length || news[0].i >= this.events.length)) { this.events.push(...news); this._events(); }
+      if (news.length && news[0].i <= this.events.length) { this.events.splice(news[0].i, Infinity, ...news); this._events(); }
       if (this.sel && !this._thing(this.sel)) this.select(null);
       this._animate();
       this._things(); this._bar(); this._live();
@@ -413,10 +411,11 @@
 
     _things() {
       const boxes = [], phones = [], z = this.view.lift, sel = this.sel, run = this.now && this.now.running, preview = this.drag && this.drag.value;
+      const big = Math.min(2.4, Math.max(1, this.view.dist / 260));   // from far away a vehicle would be a speck
       for (const [id, v0] of Object.entries(this._objects())) {
         const t = this.tracks.get("o " + id), v = preview && this.drag.what === "object" && this.drag.id === id ? Object.assign({}, v0, preview) : v0;
         const live = t && run && (t.live || t.vx || t.vy);
-        boxes.push({ id, x: live ? t.sx : v.position[0], y: live ? t.sy : v.position[1], z: v.position[2], heading: v.heading, size: v.size || this.kinds && this.kinds[v.kind] || [4, 2, 2],
+        boxes.push({ id, x: live ? t.sx : v.position[0], y: live ? t.sy : v.position[1], z: v.position[2], heading: v.heading, size: (v.size || this.kinds && this.kinds[v.kind] || [4, 2, 2]).map(x => x * big),
           color: sel && sel.what === "object" && sel.id === id ? ACCENT : CAR });
       }
       for (const [k, t] of this.tracks) if (k[0] === "p") {
@@ -609,9 +608,9 @@
       const s = this.sel, p = this._thing(s);
       if (!s || !p || (s.what !== "place" && s.what !== "phone") || this._looking) return;
       this._looking = true;
-      const at = s.what === "place" ? s.point : [p.x, p.y];
+      const cell = s.cell && this.doc.cell[s.cell] ? s.cell : null;
       try {
-        const r = await this.call("look", { point: at, live: this.learned, cell: s.cell && this.doc.cell[s.cell] ? s.cell : null }, true);
+        const r = await this.call("look", Object.assign({ live: this.learned, cell }, s.what === "place" ? { point: s.point } : { phone: s.id, point: [p.x, p.y] }), true);
         if (this.sel === s) { this.seen = r; this._showPaths(); this._lookPanel(); }
       } catch (e) { if (!this.lost) this.say(e.message, true); }
       this._looking = false; this._lookAt = performance.now();
@@ -1023,7 +1022,7 @@
       if (this.drag && this.drag.value) {                      // the size while pulling
         const g = this.drag, val = g.value, s = this._shape(), at = g.what === "building" ? [...this._middle(s.footprint), s.base + s.height] : s.position, p = P(at);
         const t = val.height ? num(val.height, 1) + " m" : val.azimuth_deg != null ? num(val.azimuth_deg) + "°" : val.heading != null ? num(val.heading) + "°" : g.how === "turn" ? num(g.angle) + "°" : g.how === "height" ? num(val.position[2], 1) + " m" : null;
-        if (p && t) svg("text", { class: "ps-measure", x: p[0], y: p[1] - 22 }, m, t);
+        if (p && t) svg("text", { class: "ps-measure", x: p[0], y: p[1] - (g.what === "cell" ? 52 : 22) }, m, t);
       }
       this._tags(P);
     }
@@ -1112,6 +1111,7 @@
     }
 
     _panel() {
+      this.ui.panel.classList.toggle("ps-live", !!(this.now && this.now.live && !this.sel));
       if (this.el.contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName) && this.ui.cardBox.contains(document.activeElement) && this._cardFor === this._cardKey()) this._fields(this._shape() || this.doc.settings);
       else this._card();
       this._trialPanel(); this._practice(); this._numbers(); this._cellTable(); this._events(); this._live();
@@ -1217,13 +1217,12 @@
       const n = {};
       r.paths.forEach(p => { n[p.kind] = (n[p.kind] || 0) + 1; });
       box.append(h("div.ps-keys", { style: "margin-top:10px" }, Object.keys(PATHS).filter(k => n[k]).map(k => h("span", {}, h("i", { style: `background:rgb(${PATHS[k][1].map(x => Math.round(255 * x))})` }), `${n[k]} ${PATHS[k][0]}`)), r.paths.length ? null : h("span", {}, "No direct path: only a weak background.")));
-      const phone = s.what === "phone" && this.now && this._reported(s.id);
+      const phone = s.what === "phone";
       box.append(h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Cell"), phone ? h("th", {}, "Measured") : null, h("th", {}, "Expected"), h("th", {}, "±"), h("th", {}, "Sees it"))),
         h("tbody", {}, r.levels.slice(0, 8).map(q => h("tr.ps-pick" + (q.cell === r.cell ? ".ps-on" : ""), { onclick: () => { s.cell = q.cell; this._look(); } }, h("td", {}, h("button", { type: "button", title: "Show the paths of this cell" }, q.cell)),
-          phone ? h("td", {}, q.cell === phone.serving ? num(phone.level) : "") : null, h("td", {}, q.level == null ? "off" : num(q.level) + " dBm"), h("td", {}, num(q.sd, 1)), h("td", {}, q.los ? "yes" : "no"))))));
+          phone ? h("td", {}, q.measured == null ? "" : num(q.measured)) : null, h("td", {}, q.level == null ? "off" : num(q.level)), h("td", {}, num(q.sd, 1)), h("td", {}, q.los ? "yes" : "no"))))),
+        h("p.ps-note", { style: "margin:6px 0 0" }, "Levels in dBm (power per subcarrier). ± is how sure the twin is, in dB."));
     }
-
-    _reported(id) { const t = this.tracks.get("p " + id); return t || null; }
 
     _trialPanel() {
       const box = this.ui.trialBox, t = this.trial;
@@ -1235,8 +1234,8 @@
       if (!t.result) return void box.append(h("p.ps-note", { style: "margin:0" }, t.ops.length ? "Working it out…" : "Move, turn, add or remove something."));
       const q = t.result.table, row = (name, k, f) => q[k] ? h("tr", {}, h("td", {}, name), h("td", {}, f(q[k][0])), h("td", {}, f(q[k][1])), h("td", {}, this._delta(q[k], k))) : null;
       box.append(h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, "Before"), h("th", {}, "After"), h("th", {}, "Change"))),
-        h("tbody", {}, row("Covered", "covered", x => num(100 * x) + " %"), row("SINR, median", "sinr_p50", x => num(x, 1) + " dB"), row("SINR, weakest 5 %", "sinr_p5", x => num(x, 1) + " dB"), row("Rate, median", "rate_p50", x => num(x / 1e6) + " Mbit/s"), row("Rate, weakest 5 %", "rate_p5", x => num(x / 1e6) + " Mbit/s"))),
-        h("p.ps-note", { style: "margin:6px 0 0" }, "Over all places in the street. The map shows where the SINR gets better (blue) or worse (red)."));
+        h("tbody", {}, row("Covered", "covered", x => num(100 * x)), row("SINR", "sinr_p50", x => num(x, 1)), row("SINR, weakest", "sinr_p5", x => num(x, 1)), row("Rate", "rate_p50", x => num(x / 1e6)), row("Rate, weakest", "rate_p5", x => num(x / 1e6)))),
+        h("p.ps-note", { style: "margin:6px 0 0" }, "In percent, dB and Mbit/s. Median over all places in the street, and the weakest 5 % of them. The map shows where the SINR gets better (blue) or worse (red)."));
     }
 
     _delta([a, b], k) {

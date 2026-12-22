@@ -175,7 +175,8 @@ class Follower:
         return mean, np.sqrt(var)
 
     # ------------------------------------------------------------------ #
-    def test(self, shifts=None, min_power_db: float = 3.0, evidence: float = 25.0) -> Finding | None:
+    def test(self, shifts=None, min_power_db: float = 3.0, evidence: float = 25.0, likely: str | None = None,
+             likely_evidence: float = 6.0) -> Finding | None:
         """Has the cell changed? Looks at the newest ``window`` measurements,
         given all earlier ones.
 
@@ -184,7 +185,9 @@ class Follower:
         measurements for each value (an antenna turned by 5, 10, ...
         degrees), or a function that returns this dict, called only when the
         measurements do look odd. Returns the best :class:`Finding` whose evidence exceeds
-        ``evidence``, or ``None``."""
+        ``evidence``, or ``None``. ``likely`` names an explanation for which
+        ``likely_evidence`` is enough: a cell that was just found turned has
+        probably not been estimated to the degree."""
         c, n = self.config, len(self)
         W = min(c.window, n // 2)
         if W < 8:
@@ -205,19 +208,20 @@ class Follower:
         best = None
         if callable(shifts):
             # whatever explains a change well also makes the unexplained rest large
-            odd = any(z[a:] @ z[a:] > (W - a) + 0.4 * evidence for a in starts)
+            least = evidence if likely is None else min(evidence, likely_evidence)
+            odd = any(z[a:] @ z[a:] > (W - a) + 0.4 * least for a in starts)
             shifts = shifts() if odd else None
 
         def judge(what, value, gain, k, params):
             nonlocal best
             e = gain - params * np.log(max(k, 2)) * 1.0 - 2 * np.log(len(starts))
-            if e > evidence and (best is None or e > best.evidence):
+            if e > (likely_evidence if what == likely else evidence) and (best is None or e > best.evidence):
                 best = Finding(what, float(value), float(self.t[w[W - k]]), int(k), float(e))
         for a in starts:
             u = inv[:, a:].sum(1)                           # a step of 1 dB from measurement a on
             uu = u @ u
             d = (u @ z) / uu
-            if abs(d) >= min_power_db:
+            if abs(d) >= (1.0 if likely == "power" else min_power_db):
                 judge("power", d, d * d * uu, W - a, 1)
             for what, (values, D) in (shifts or {}).items():
                 D = np.asarray(D, float)[:, a - W:]

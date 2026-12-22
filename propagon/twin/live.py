@@ -42,7 +42,8 @@ class Event:
     ``"azimuth"`` or ``"tilt"``; ``since`` when it began, as far as the
     measurements tell; ``old`` and ``new`` the value in the twin; ``change`` the
     difference (dB or degrees; an azimuth goes from 170 to -170 by +20);
-    ``corrected`` whether the twin took the change over."""
+    ``corrected`` whether the twin took the change over. While more
+    measurements of a change come in, the twin makes its event more precise."""
     time: float
     kind: str
     cell: str
@@ -177,6 +178,8 @@ class LiveTwin:
         self._untested: dict[str, int] = {}
         self._missed: dict[str, deque] = {}
         self._silent: set[str] = set()                      # reported as silent, and not heard since
+        self._fresh: dict[str, list] = {}                   # [event, measurements left] of cells found changed just now
+        self.revised = 0                                    # how often an event was made more precise
         self._tracked: dict[str, float] = {}
         self._rate = None
 
@@ -536,22 +539,29 @@ class LiveTwin:
             def level(c):
                 return 10 * np.log10(np.bincount(at, G * 10 ** (c.antenna_gain_db(D, fc) / 10), W) + floor)
             now = level(cell)
-            az = np.r_[-180:180:10, -5, 5]
+            az = np.r_[-180:180:10, -5, 5, -15, 15]
             az = az[az != 0]
             shifts["azimuth"] = az, np.array([level(replace(cell, azimuth_deg=cell.azimuth_deg + a)) for a in az]) - now
             tl = np.array([v for v in range(-14, 15, 2) if v and -20 <= cell.downtilt_deg + v <= 40])
             shifts["tilt"] = tl, np.array([level(replace(cell, downtilt_deg=cell.downtilt_deg + a)) for a in tl]) - now
             return shifts
-        found = f.test(directions)
+        fresh = self._fresh.get(name)
+        found = f.test(directions, likely=fresh[0].kind if fresh else None)
+        if fresh:
+            fresh[1] -= 8
+            if fresh[1] <= 0:
+                del self._fresh[name]
         if found is None:
             return None
         key, unit, field_ = dict(power=("power_dbm", "dB", "power"), azimuth=("azimuth_deg", "degrees", "antenna direction"),
                                  tilt=("downtilt_deg", "degrees", "downtilt"))[found.what]
         old = self.site.things["cell"][name][key]
         new = old + found.change
-        if found.what == "azimuth":
-            new = (new + 180) % 360 - 180
-        text = f"{name}: {field_} changed by about {found.change:+.0f} {unit}"
+
+        def turn(a):
+            return (a + 180) % 360 - 180 if found.what == "azimuth" else a
+        new = turn(new)
+        text = f"{name}: {field_} changed by about {{:+.0f}} {unit}"
         if self.correct:
             if found.what == "power":
                 change = found.change
@@ -563,7 +573,17 @@ class LiveTwin:
             f.t = f.t[:0]                                   # start over, or the same change is found again and again
             f.xy, f.r, f.s, f.v, f._offset = f.xy[:0], f.r[:0], f.s[:0], f.v[:0], None
             self._recent[name].clear()
-        return self._take(name, found.what, key, old, new, found.since, found.evidence, text, found.change)
+        if fresh and fresh[0].kind == found.what:           # the same change, now better known
+            e = fresh[0]
+            self.site.apply(dict(op="set", what="cell", id=name, value={key: new}), undoable=False)
+            e.new, e.change, e.evidence = new, turn(e.change + found.change), e.evidence + found.evidence
+            e.text = text.format(e.change)
+            self.revised += 1
+            return None
+        e = self._take(name, found.what, key, old, new, found.since, found.evidence, text.format(found.change), found.change)
+        if self.correct:
+            self._fresh[name] = [e, 3 * self.follow.window]
+        return e
 
     def accuracy(self, last: int | None = None) -> dict:
         """How well the twin foresaw the measurements, before it learned from

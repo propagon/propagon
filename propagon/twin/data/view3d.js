@@ -124,7 +124,7 @@
   class View3D {
     constructor(el, opts = {}) {
       this.el = el;
-      this.colors = Object.assign({ back: [0.016, 0.02, 0.027], ground: [0.043, 0.051, 0.063], building: [0.5, 0.535, 0.58], accent: [0.24, 0.48, 1],
+      this.colors = Object.assign({ back: [0.016, 0.02, 0.027], ground: [0.043, 0.051, 0.063], building: [0.53, 0.565, 0.61], accent: [0.24, 0.48, 1],
         edge: [0.62, 0.69, 0.78], surface: [0.039, 0.047, 0.059] }, opts.colors);
       const cv = this.canvas = document.createElement("canvas");
       cv.className = "ps-canvas"; cv.tabIndex = 0;
@@ -319,9 +319,13 @@
       this.draw();
     }
 
+    // how far away a thing of this radius fills the view, and the other way round
+    reach(radius) { return radius * 2.75 / Math.min(1, Math.max(0.4, (this.canvas.clientWidth || 1) / (this.canvas.clientHeight || 1))); }
+    size() { return this.dist / this.reach(1); }
+
     // look at a place of a size, smoothly unless asked not to
     look(center, radius, { az, tilt, now } = {}) {
-      const to = { t: center.slice(), d: Math.max(20, radius * 2.75 / Math.min(1.25, Math.max(0.55, (this.canvas.clientWidth || 1) / (this.canvas.clientHeight || 1)))), az: az == null ? this.az : az, tilt: tilt == null ? this.tilt : tilt };
+      const to = { t: center.slice(), d: Math.max(20, this.reach(radius)), az: az == null ? this.az : az, tilt: tilt == null ? this.tilt : tilt };
       const from = { t: this.target.slice(), d: this.dist, az: this.az, tilt: this.tilt };
       let turn = (to.az - from.az) % (2 * Math.PI);
       if (turn > Math.PI) turn -= 2 * Math.PI;
@@ -457,7 +461,7 @@
       }
       gl.depthMask(false);
       u = this._use("line", cam);
-      gl.uniform4f(u.uC, ...C.edge, Math.min(0.42, Math.max(0.1, 160 / this.dist)));
+      gl.uniform4f(u.uC, ...C.edge, Math.min(0.6, Math.max(0.12, 260 / this.dist)));
       this._show("city-edges", gl.LINES);
       this._show("boxes-edges", gl.LINES);
       gl.uniform4f(u.uC, ...C.edge, 0.7);

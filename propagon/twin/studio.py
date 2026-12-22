@@ -89,8 +89,8 @@ class Studio:
         self.running, self.edits, self.error = False, 0, None
         self._lock, self._waiting = threading.RLock(), 0
         self._thread = self._stop = self._last = None
-        self._progress = None
-        self._server = None
+        self._progress = self._server = None
+        self._asked = _time.perf_counter()                  # when the page last asked for the state
         self._snapshot = self._look_around()
 
     # ------------------------------------------------------------------ plumbing
@@ -132,14 +132,15 @@ class Studio:
         """What there is: shapes, materials and what this studio can do."""
         from .. import __version__
         from ..materials import MATERIALS
-        from ..sceneio import _color
+        from ..sceneio import _PALETTE, _color
         kinds = {}
         for k, make in OBJECT_KINDS.items():
             if k != "box":
                 t = make(k).world_triangles().reshape(-1, 3)
                 kinds[k] = [float(x) for x in t.max(0) - t.min(0)]
         return dict(version=__version__, kinds=kinds, server=self._server is not None,
-                    materials={m: [round(float(x), 3) for x in _color(MATERIALS[m], "building")] for m in MATERIALS})
+                    materials={m: [round(float(x), 3) for x in _PALETTE.get("itu-" + m.removeprefix("itu-"), None)
+                                   or _color(MATERIALS[m], "building")] for m in MATERIALS})
 
     def site(self) -> dict:
         """The whole document."""
@@ -260,6 +261,10 @@ class Studio:
     def _loop(self, stop):
         while not stop.is_set():
             t0 = _time.perf_counter()
+            if self.net is not None and t0 - self._asked > 20:  # a practice network plays for somebody who looks
+                self._last = None
+                stop.wait(0.2)
+                continue
             try:
                 with self._lock:
                     going = self._advance()
@@ -315,21 +320,25 @@ class Studio:
         if a["n"]:
             a["expected_db"] = float(np.sqrt(np.mean([e[3] ** 2 for e in list(t.errors)[-400:]])))
         s = dict(now=now, wall=self._wall_clock(), running=self.running, live=self.live, speed=self.speed, edits=self.edits,
-                 cells=cells, phones=phones, objects=things, accuracy=a, events=len(t.events), stats=dict(t.stats),
+                 cells=cells, phones=phones, objects=things, accuracy=a, events=len(t.events), revised=t.revised, stats=dict(t.stats),
                  error=self.error, watching=not t.correct)
         if self.net is not None:
             s["practice"] = {n: {k: v[k] for k in ("on", "power_dbm", "azimuth_deg", "downtilt_deg")}
                              for n, v in self.net.site.things["cell"].items()}
         return _plain(s)
 
-    def state(self, events: int = 0) -> dict:
-        """The twin now, with everything it noticed after the first ``events`` events."""
+    def state(self, events: int = 0, revised: int = 0) -> dict:
+        """The twin now, with everything it noticed after the first ``events``
+        events (all of them when one was made more precise since ``revised``)."""
+        self._asked = _time.perf_counter()
         if not self.threaded and self.running:
             going = self._advance()
             if not going:
                 self.running = False
                 self._snapshot = self._look_around()
         s, t = self._snapshot, self.twin
+        if s["revised"] != revised:
+            events = 0
         new = [dict(i=i, time=e.time, kind=e.kind, cell=e.cell, text=e.text, since=e.since, old=e.old, new=e.new,
                     change=e.change, corrected=e.corrected) for i, e in enumerate(t.events[:s["events"]]) if i >= events]
         return dict(s, new_events=new, progress=self._progress)
@@ -380,12 +389,19 @@ class Studio:
                     level=_b64(np.where(np.isfinite(level), level, np.nan)), sinr=_b64(np.where(np.isfinite(p.sinr_db), p.sinr_db, np.nan)),
                     rate=_b64(p.rate_bps / 1e6), sd=_b64(np.where(p.indoor, np.nan, sd)), serving=_b64(p.serving, "<i2"))
 
-    def look(self, point: list, cell: str | None = None, live: bool = True) -> dict:
-        """What a phone at ``point`` would get, and by which ways (:meth:`LiveTwin.look`)."""
+    def look(self, point: list | None = None, cell: str | None = None, live: bool = True, phone: str | None = None) -> dict:
+        """What a phone at ``point`` would get, and by which ways
+        (:meth:`LiveTwin.look`). With ``phone``, the place of its last report,
+        and next to every level the one that it measured there."""
         with self._turn():
+            seen = self.twin.last_reports.get(phone) if phone else None
+            if seen is not None and seen.position is not None:
+                point = seen.position
+            if point is None:
+                raise ValueError(f"{phone} has not reported a position" if phone else "which place?")
             r = self.twin.look(point, cell, live)
-        p = r["prediction"]
-        rows = [dict(cell=c, level=p.level[i, 0], model=r["model"][i], sd=p.sd[i, 0], los=p.los[i, 0])
+        p, heard = r["prediction"], seen.levels if seen is not None else {}
+        rows = [dict(cell=c, level=p.level[i, 0], model=r["model"][i], sd=p.sd[i, 0], los=p.los[i, 0], measured=heard.get(c))
                 for i, c in enumerate(p.cells)]
         rows.sort(key=lambda q: -q["level"] if np.isfinite(q["level"]) else 1e9)
         return dict(point=p.points[0], indoor=p.indoor[0], cell=r["cell"], levels=rows, sinr=p.sinr_db[0],
@@ -439,7 +455,7 @@ class Studio:
                                        max_depth=t._tracer_kw["max_depth"])
             self.twin = LiveTwin(t.site, self.net, t.follow, t.correct, t.phone_height, t.phone_sd_db, t.load,
                                  t.noise_figure_db, t.track_time, t.phone_time, t.diffuse_db, **t._tracer_kw)
-            self._last = None
+            self._last, self._asked = None, _time.perf_counter()
         return self.run(True)
 
     def practice_change(self, cell: str, value: dict) -> dict:

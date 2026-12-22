@@ -19,7 +19,7 @@
 .ps-root button[aria-pressed=true]{background:#e4e8ee;border-color:#e4e8ee;color:#000}
 .ps-root button svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .ps-root :focus-visible{outline:2px solid var(--blue);outline-offset:1px}
-.ps-root .ps-canvas:focus-visible{outline-offset:-2px}
+.ps-root .ps-canvas:focus-visible{outline:1px solid rgba(255,255,255,.4);outline-offset:-1px}
 
 .ps-bar{grid-column:1/-1;display:flex;align-items:center;gap:8px;min-height:48px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
 .ps-bar .ps-name{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0 8px 0 4px;max-width:24ch}
@@ -46,7 +46,7 @@
 .ps-handle path{fill:none;stroke:var(--blue);stroke-width:1.6;pointer-events:none}
 .ps-handle:hover path{stroke:#fff}
 .ps-stem{stroke:#fff;stroke-opacity:.55;stroke-width:1.2;fill:none}
-.ps-draft{fill:rgba(61,123,255,.22);stroke:#7ea7ff;stroke-width:2;stroke-linejoin:round}
+.ps-draft{fill:rgba(255,255,255,.3);stroke:#fff;stroke-width:2;stroke-linejoin:round}
 .ps-draft.ps-wrong{fill:rgba(255,107,107,.2);stroke:var(--bad)}
 .ps-corner{fill:#fff;stroke:var(--blue);stroke-width:2}
 .ps-measure{font:500 12px/1 Barlow,system-ui,sans-serif;fill:#fff;paint-order:stroke;stroke:#05070a;stroke-width:3.5px;text-anchor:middle;font-variant-numeric:tabular-nums}
@@ -76,8 +76,9 @@
 .ps-toast.ps-bad{border-color:#7a2f32;background:#2a1214}
 .ps-empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mute);padding:20px}
 
-.ps-panel{border-left:1px solid var(--line);background:var(--panel);overflow-y:auto;overscroll-behavior:contain;min-height:0}
-.ps-panel section{padding:13px 16px 15px;border-bottom:1px solid var(--line)}
+.ps-panel{border-left:1px solid var(--line);background:var(--panel);overflow-y:auto;overscroll-behavior:contain;min-height:0;display:flex;flex-direction:column}
+.ps-panel.ps-live section:first-child{order:1}
+.ps-panel section{flex:none;padding:13px 16px 15px;border-bottom:1px solid var(--line)}
 .ps-panel h3{font:600 15px/1.3 Barlow,system-ui,sans-serif;text-transform:none;letter-spacing:0;margin:0 0 9px;display:flex;align-items:center;gap:8px;min-height:24px}
 .ps-panel h3 span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ps-panel p{margin:0 0 10px}
