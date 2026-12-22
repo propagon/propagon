@@ -58,7 +58,8 @@ print("these files come from:", interop.detect(out / "insite"))
 print(interop.load(out / "insite", fc=fc))
 print("table for a spreadsheet or a map tool:", ds.to_csv(out / "users.csv"))
 
-# 7. The same data and the same noise for two receivers
+# 7. The same data and the same noise for three decoders: they are only a few tenths of a dB apart,
+# but this close to the limit that decides many blocks
 carrier = L.Carrier(n_rb=24, scs_khz=30)
 channel = L.SharedChannel(ports=(0,), rnti=17, n_id=42, dmrs=L.DMRSConfig(additional_position=1, cdm_groups_without_data=2))
 grid = L.slot_grid(carrier, channel, cell_id=42)
@@ -71,11 +72,12 @@ data = rng.integers(0, 2, (240, size), dtype=np.int8)
 coded = sch_encode(data, rate, n_bits, qm, 1)
 n0 = 10 ** (4.9 / 10)
 llr = 4 / n0 * (1 - 2.0 * coded + np.sqrt(n0 / 2) * rng.standard_normal(coded.shape))     # BPSK over noise
-ok = {name: sch_decode(llr, size, rate, qm, 1, max_iter=20, **kw).tb_ok
-      for name, kw in dict(belief=dict(algorithm="bp"), min_sum=dict(algorithm="nms", alpha=0.75)).items()}
-print("block error rates:", {k: round(float(1 - v.mean()), 3) for k, v in ok.items()})
-print("received only by belief propagation:", int(np.sum(ok["belief"] & ~ok["min_sum"])), "- only by min-sum:",
-      int(np.sum(ok["min_sum"] & ~ok["belief"])))
+decoders = dict(layered=dict(algorithm="bp"),                      # Propagon's default
+                flooding=dict(algorithm="bp", schedule="flooding"),     # as in Sionna and MATLAB
+                min_sum=dict(algorithm="nms", alpha=0.75))              # as in NeoRadium
+ok = {name: sch_decode(llr, size, rate, qm, 1, max_iter=20, **kw).tb_ok for name, kw in decoders.items()}
+print("block error rates:", {name: round(float(1 - v.mean()), 3) for name, v in ok.items()})
+print("blocks that only the layered decoder receives:", int(np.sum(ok["layered"] & ~ok["flooding"] & ~ok["min_sum"])), "of", len(data))
 
 # 8. The fingerprint of the coded bits: Sionna and MATLAB give the same one
 print(hashlib.sha256(np.packbits(coded[:4].astype(np.uint8))).hexdigest())
