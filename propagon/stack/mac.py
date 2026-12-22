@@ -10,7 +10,7 @@ not implemented here.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from .tables import bsr_index, bsr_value
 
@@ -47,6 +47,15 @@ class LogicalChannel:
         """Bytes waiting in RLC and PDCP."""
         src = self.rlc.source
         return self.rlc.data_volume(now) + (src.data_volume() if src is not None else 0)
+
+    def demand(self, now: float) -> int:
+        """Bytes of a MAC PDU that would empty the channel: the waiting data
+        with room for their PDCP, RLC and MAC headers."""
+        v = self.rlc.data_volume(now) + 8 * self.rlc.pieces()
+        src = self.rlc.source
+        if src is not None and (src.queue or src.control):
+            v += src.data_volume() + 6 * len(src.control) + (6 + src.overhead) * len(src.queue)
+        return v
 
     def refill(self, now: float):
         """Bring the token bucket Bj up to date (Clause 5.4.3.1.1)."""
@@ -297,35 +306,55 @@ class UeMac:
                                                    present=sorted(groups))
 
 
-@dataclass
 class UplinkView:
     """What the scheduler knows about one UE's uplink buffer: the last
     report minus the grants given since then. ``sr_grant``: bytes granted
-    after a scheduling request."""
-    sr_grant: int = 100
-    bytes: float = 0.0
-    built: list = field(default_factory=list)                         # (order, bytes) of PDUs built, not reported
-    order: int = 0
-    last: int = -1
+    after a scheduling request; ``margin``: share added to a reported size
+    for the headers that a BSR does not count."""
 
-    def request(self):
+    def __init__(self, sr_grant: int = 200, margin: float = 0.03):
+        self.sr_grant, self.margin = sr_grant, margin
+        self.bytes = 0.0
+        self.groups: dict = {}                                        # LCG -> bytes of the last report
+        self.since: float | None = None                               # when data was first reported
+        self._built: list = []                                        # (order, bytes) of PDUs not reported on yet
+        self._order, self._last = 0, -1
+
+    def request(self, now: float = 0.0):
         """A scheduling request arrived."""
-        self.bytes = max(self.bytes, self.sr_grant)
+        self.bytes = max(self.bytes, float(self.sr_grant))
+        if self.since is None:
+            self.since = now
 
     def granted(self, size: int) -> int:
         """A grant of ``size`` bytes was used; returns the PDU's order."""
-        self.order += 1
-        self.built.append((self.order, size))
+        self._order += 1
+        self._built.append((self._order, size))
         self.bytes = max(self.bytes - size, 0.0)
-        return self.order
+        return self._order
 
-    def report(self, order: int, sizes: dict):
+    def report(self, order: int, sizes: dict, now: float = 0.0):
         """The BSR of PDU number ``order``: LCG -> bytes (None: some). PDUs
         built later are taken off; reports older than the last one (HARQ
         reorders PDUs) are ignored."""
-        if order < self.last:
+        if order < self._last:
             return
-        self.last = order
-        self.built = [b for b in self.built if b[0] > order]
-        total = sum(self.sr_grant if v is None else v for v in sizes.values())
-        self.bytes = max(total - sum(b for _, b in self.built), 0.0)
+        self._last = order
+        self._built = [b for b in self._built if b[0] > order]
+        self.groups = {g: v for g, v in sizes.items() if v is None or v > 0}
+        total = sum(self.sr_grant if v is None else v for v in self.groups.values())
+        if total:
+            total += self.margin * total + 16
+            self.since = now if self.since is None else self.since
+        else:
+            self.since = None
+        self.bytes = max(total - sum(b for _, b in self._built), 0.0)
+
+    def full(self, order: int, now: float = 0.0):
+        """PDU number ``order`` came without a BSR, so it had no padding and
+        the UE may have more data. When nothing else is known a small grant
+        follows, so the UE can report: new data that joins waiting data
+        triggers neither a BSR nor a scheduling request, and without this
+        the UE would stay silent until its retxBSR-Timer expires."""
+        if order >= self._order and order > self._last and self.bytes == 0:
+            self.request(now)

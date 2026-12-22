@@ -229,6 +229,10 @@ class _Entity:
         self.queue.append(sdu)
         self.queued += len(sdu)
 
+    def pieces(self) -> int:
+        """PDUs that the waiting data need at least."""
+        return len(self.queue)
+
     def _next_sdu(self, now: float):
         if self.queue:
             s = self.queue.popleft()
@@ -280,6 +284,10 @@ class RlcUM(_Entity):
     def data_volume(self, now: float = 0.0) -> int:
         """Bytes waiting (TS 38.322 Clause 5.5)."""
         return self.queued + (len(self.cur) - self.so if self.cur is not None else 0)
+
+    def pieces(self) -> int:
+        """PDUs that the waiting data need at least."""
+        return len(self.queue) + (self.cur is not None)
 
     def pull(self, size: int, now: float) -> bytes | None:
         """The next UMD PDU of at most ``size`` bytes, or None."""
@@ -435,6 +443,10 @@ class RlcAM(_Entity):
         if self._status_ready(now):
             v += len(self._status(1 << 30, now, dry=True))
         return v
+
+    def pieces(self) -> int:
+        """PDUs that the waiting data need at least, with a STATUS PDU."""
+        return len(self.queue) + len(self.retx) + (self.cur is not None) + self.status_pending
 
     def stalled(self) -> bool:
         """The transmitting window is full."""

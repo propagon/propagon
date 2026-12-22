@@ -67,12 +67,15 @@ class PdcpEntity:
         self.cfg, self.uplink, self.acknowledged = config, uplink, acknowledged
         self.window = 1 << (config.sn_bits - 1)
         self.header = 2 if config.sn_bits == 12 else 3
+        s = config.security
+        self.overhead = self.header + (4 if config.srb or (s is not None and s.integrity) else 0)
         # transmitter
-        self.queue: deque = deque()                                   # (SDU, expiry time)
+        self.queue: deque = deque()                                   # (SDU, arrival time)
         self.queued = 0
         self.control: deque = deque()                                 # control and recovered PDUs go first
         self.tx_next = 0
         self.unacked: dict[int, bytes] = {}                           # COUNT -> PDU
+        self.on_discard = None                                        # called with (SDU, time) for expired SDUs
         # receiver
         self.rx: dict[int, bytes] = {}
         self.rx_next = self.rx_deliv = self.rx_reord = 0
@@ -86,14 +89,21 @@ class PdcpEntity:
         """An SDU from the upper layer; its discardTimer starts."""
         if len(sdu) > MAX_SDU:
             raise ValueError(f"a PDCP SDU has at most {MAX_SDU} bytes")
-        self.queue.append((sdu, now + self.cfg.discard_timer))
+        self.queue.append((sdu, now))
         self.queued += len(sdu)
 
     def _drop_expired(self, now: float):
-        q = self.queue
-        while q and now >= q[0][1] - 1e-9:
-            self.queued -= len(q.popleft()[0])
+        q, wait = self.queue, self.cfg.discard_timer
+        while q and now >= q[0][1] + wait - 1e-9:
+            sdu, _ = q.popleft()
+            self.queued -= len(sdu)
             self.stats["discarded"] += 1
+            if self.on_discard is not None:
+                self.on_discard(sdu, now)
+
+    def head_time(self) -> float | None:
+        """Arrival time of the oldest SDU that waits, or None."""
+        return self.queue[0][1] if self.queue else None
 
     def waiting(self) -> bool:
         """Something waits for the RLC entity and may be sent."""

@@ -280,17 +280,19 @@ def test_periodic_bsr_and_sr_limits():
 
 
 def test_uplink_view():
-    v = UplinkView(sr_grant=100)
+    v = UplinkView(sr_grant=100, margin=0.0)
     v.request()
     assert v.bytes == 100
     a = v.granted(100)
     b = v.granted(500)
     assert v.bytes == 0
     v.report(b, {0: 2000})
-    assert v.bytes == 2000
+    assert v.bytes == 2016                                            # 16 bytes for headers
     v.report(a, {0: 9000})                                            # HARQ delivered the older PDU later
-    assert v.bytes == 2000
+    assert v.bytes == 2016
     v.granted(600)
     c = v.granted(400)
     v.report(c - 1, {0: 1500})
-    assert v.bytes == 1100
+    assert v.bytes == 1116
+    v.report(c, {0: 0})
+    assert v.bytes == 0 and v.since is None
