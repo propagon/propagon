@@ -38,6 +38,7 @@ fast = ["numba>=0.59"]
 test = ["pytest", "matplotlib>=3.6", "scipy"]
 plot = ["matplotlib>=3.6"]
 yaml = ["pyyaml>=6"]
+itu = ["xlrd>=2"]
 dev = ["pytest", "ruff", "build", "twine"]
 
 [project.urls]
