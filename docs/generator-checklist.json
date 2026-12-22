@@ -58,13 +58,13 @@
      ],
      "release": "2.14, 4.0",
      "status": "partial",
-     "note": "No filters yet for ray-tracing settings, such as the number of reflections.",
+     "note": "No filter for ray-tracing settings: every scenario of the library uses the same ones.",
      "links": []
     },
     {
      "feature": "Download on first use",
      "generators": "A missing scenario is downloaded when it is loaded.",
-     "propagon": "The same, with a SHA-256 check of the file.",
+     "propagon": "The same. An interrupted download continues where it stopped, and the file is checked with its SHA-256 sum.",
      "api": [
       "atlas.download",
       "atlas.load"
@@ -73,7 +73,7 @@
       "test_atlas.py::test_library_search_and_download"
      ],
      "release": "2.14",
-     "status": "done",
+     "status": "ahead",
      "links": []
     },
     {
@@ -161,7 +161,28 @@
      ],
      "release": "2.13",
      "status": "ahead",
+     "note": "Some generators also save a satellite picture of the place; Propagon does not.",
      "links": []
+    },
+    {
+     "feature": "Find out which ray tracer made the files",
+     "generators": "Yes.",
+     "propagon": "Yes, one function for all formats.",
+     "api": [
+      "interop.load",
+      "interop.detect"
+     ],
+     "tests": [
+      "test_interop.py::test_load_finds_the_ray_tracer"
+     ],
+     "release": "4.0",
+     "status": "done",
+     "links": [
+      [
+       "Ray-tracer files",
+       "docs/ray-tracer-files/"
+      ]
+     ]
     },
     {
      "feature": "Import from Sionna RT",
@@ -221,7 +242,7 @@
      ],
      "release": "3.2",
      "status": "done",
-     "note": "Checked with files written in its format, not with the tool itself.",
+     "note": "Reads the exported tables, not the tool's database. Checked with files written in its format, not with the tool itself.",
      "links": [
       [
        "Ray-tracer files",
@@ -231,8 +252,8 @@
     },
     {
      "feature": "Import from the MATLAB ray tracer",
-     "generators": "Not offered.",
-     "propagon": "Import and export of its ray objects.",
+     "generators": "A converter for exported rays, without the scene.",
+     "propagon": "Import and export of its ray objects, with the scene when you pass it.",
      "api": [
       "interop.load_matlab",
       "interop.save_matlab"
@@ -241,7 +262,31 @@
       "test_interop.py::test_matlab_round_trip_and_trace_again"
      ],
      "release": "3.2",
-     "status": "ahead",
+     "status": "done",
+     "note": "Checked with files written in its format, not with the tool itself.",
+     "links": [
+      [
+       "Ray-tracer files",
+       "docs/ray-tracer-files/"
+      ]
+     ]
+    },
+    {
+     "feature": "Start other ray tracers from a script",
+     "generators": "Pipelines that run Wireless InSite or Sionna RT.",
+     "propagon": "Propagon has its own ray tracer and writes scenes and paths for the others, but does not start them.",
+     "api": [
+      "save_scene",
+      "interop.save_insite",
+      "RayTracer"
+     ],
+     "tests": [
+      "test_sceneio.py::test_round_trip",
+      "test_interop.py::test_insite_round_trip_and_trace_again"
+     ],
+     "release": "2.9, 3.2",
+     "status": "partial",
+     "note": "You start the other tool yourself.",
      "links": [
       [
        "Ray-tracer files",
@@ -341,6 +386,41 @@
      ]
     },
     {
+     "feature": "Which object a path meets",
+     "generators": "The object at each interaction.",
+     "propagon": "The name of the object, building, terrain or ground at each interaction, and the wall it hits.",
+     "api": [
+      "atlas.Scenario.objects_at",
+      "atlas.Dataset.link_paths"
+     ],
+     "tests": [
+      "test_atlas.py::test_object_velocities_and_names"
+     ],
+     "release": "4.0",
+     "status": "done",
+     "links": []
+    },
+    {
+     "feature": "Ray-tracing settings and source files",
+     "generators": "The settings, and a separate download with the ray tracer's files.",
+     "propagon": "The settings and the exact scene are in the scenario file, which is enough to trace it again.",
+     "api": [
+      "atlas.Scenario.make_tracer",
+      "atlas.Scenario.retrace"
+     ],
+     "tests": [
+      "test_atlas.py::test_round_trip_and_exact_retrace"
+     ],
+     "release": "2.10",
+     "status": "done",
+     "links": [
+      [
+       "Scenario files",
+       "docs/scenario-files/"
+      ]
+     ]
+    },
+    {
      "feature": "Vegetation in scenes",
      "generators": "Trees as objects with a loss per metre.",
      "propagon": "Foliage losses of ITU-R P.833 as a formula, not as objects in the scene.",
@@ -350,9 +430,9 @@
      "tests": [
       "test_tcsl.py::test_foliage"
      ],
-     "release": "0.x",
+     "release": "1.15",
      "status": "partial",
-     "note": "The ray tracer does not trace through trees yet.",
+     "note": "The ray tracer does not trace through trees yet, and an import from Wireless InSite leaves them out.",
      "links": []
     },
     {
@@ -482,15 +562,17 @@
     },
     {
      "feature": "Antenna patterns and arrays",
-     "generators": "Planar arrays, dipole and custom patterns, any orientation.",
-     "propagon": "The same, plus the 3GPP element and the arrays of the antenna toolbox, including measured patterns.",
+     "generators": "Planar arrays of isotropic elements or half-wave dipoles, in any orientation.",
+     "propagon": "The same, plus the 3GPP element, every array of the antenna toolbox, your own array and measured patterns from a file.",
      "api": [
       "AntennaArray",
       "arrayant.generate",
+      "arrayant.read_qdant",
       "atlas.Dataset.with_params"
      ],
      "tests": [
-      "test_atlas.py::test_changed_orientation_is_used"
+      "test_atlas.py::test_changed_orientation_is_used",
+      "test_atlas.py::test_arrays_by_kind_file_and_object"
      ],
      "release": "2.11, 4.0",
      "status": "ahead",
@@ -602,16 +684,31 @@
     },
     {
      "feature": "Merge datasets",
-     "generators": "Users, transmitters or scenes.",
-     "propagon": "Users or transmitters of the same or different scenarios, also for time series.",
+     "generators": "User grids that share one transmitter.",
+     "propagon": "The users of any datasets with the same number of transmitters, also from different scenarios and for time series.",
      "api": [
       "atlas.merge"
      ],
      "tests": [
       "test_atlas.py::test_dataset_tools",
-      "test_atlas.py::test_time_series_select_and_merge"
+      "test_atlas.py::test_time_series_select_and_merge",
+      "test_atlas.py::test_merge_with_other_path_depths_and_places"
      ],
      "release": "2.12, 4.0",
+     "status": "done",
+     "links": []
+    },
+    {
+     "feature": "Details of one user",
+     "generators": "A printed list of its paths.",
+     "propagon": "A table of its paths with type, gain, delay, angles, Doppler shift and points.",
+     "api": [
+      "atlas.Dataset.link_paths"
+     ],
+     "tests": [
+      "test_atlas.py::test_tensors_and_plots"
+     ],
+     "release": "4.0",
      "status": "done",
      "links": []
     },
@@ -633,8 +730,8 @@
     },
     {
      "feature": "Plots",
-     "generators": "Coverage, rays, power per path and 3D scene.",
-     "propagon": "Coverage, rays and power over delay, and an interactive 3D view in the browser.",
+     "generators": "Coverage or any other value as a map, rays, power per path and the 3D scene.",
+     "propagon": "Coverage or any other value as a map, rays and power over delay, and an interactive 3D view in the browser.",
      "api": [
       "atlas.Dataset.plot_coverage",
       "atlas.Dataset.plot_rays",
@@ -645,7 +742,7 @@
       "test_atlas.py::test_tensors_and_plots",
       "test_sceneio.py::test_viewer_page"
      ],
-     "release": "2.9, 2.12",
+     "release": "2.9, 2.12, 4.0",
      "status": "done",
      "links": [
       [
@@ -663,17 +760,19 @@
    "rows": [
     {
      "feature": "Doppler from velocities",
-     "generators": "Yes.",
-     "propagon": "Yes, at both ends and for moving objects.",
+     "generators": "New velocities for users, base stations and objects of a stored scenario.",
+     "propagon": "The same, and objects can turn as well.",
      "api": [
       "atlas.Dataset.with_velocity",
+      "atlas.Scenario.set_object_velocities",
       "atlas.Dataset.doppler"
      ],
      "tests": [
       "test_atlas.py::test_dataset_tools",
+      "test_atlas.py::test_object_velocities_and_names",
       "test_moving.py::test_doppler_equals_retraced_delay_change"
      ],
-     "release": "2.6, 2.12",
+     "release": "2.6, 2.12, 4.0",
      "status": "done",
      "links": []
     },
@@ -781,9 +880,30 @@
      ]
     },
     {
+     "feature": "NeoRadium",
+     "generators": "NeoRadium reads the data itself.",
+     "propagon": "A channel model for NeoRadium from any Propagon channel.",
+     "api": [
+      "interop.neoradium_channel"
+     ],
+     "tests": [
+      "test_interop_links.py::test_neoradium_channel_matrix",
+      "test_interop_links.py::test_neoradium_track_and_interpolation"
+     ],
+     "release": "3.3",
+     "status": "done",
+     "note": "NeoRadium's licence limits its use: check it first.",
+     "links": [
+      [
+       "Link tools",
+       "docs/link-tools/"
+      ]
+     ]
+    },
+    {
      "feature": "Cross-tool check on every release",
      "generators": "Not offered.",
-     "propagon": "One city scenario through Propagon Link, Sionna and the MATLAB 5G Toolbox, compared block by block.",
+     "propagon": "One city scenario through Propagon Link, Sionna, NeoRadium and the MATLAB 5G Toolbox, compared block by block.",
      "api": [],
      "tests": [],
      "release": "4.0",
@@ -813,9 +933,9 @@
      "links": []
     },
     {
-     "feature": "Table of links",
+     "feature": "Table of users",
      "generators": "CSV and web export of powers, delays and angles.",
-     "propagon": "A CSV table with one row per link.",
+     "propagon": "A CSV table with one row per user, with latitude and longitude for places on the map.",
      "api": [
       "atlas.Dataset.to_csv"
      ],

@@ -394,6 +394,35 @@ def test_merge_with_other_path_depths_and_places():
         assert atlas.merge(flat, other).n_rx == 2 * len(ue)
 
 
+def test_object_velocities_and_names(tmp_path):
+    from propagon import objects as O
+    bs, ue = [[-30.0, -8, 10]], [[30.0, 0, 1.5], [-30, 2, 1.5], [0, 6, 1.5], [5, -20, 1.5]]
+
+    def trace(velocity):
+        sc = pg.city_grid(2, 2, seed=1)
+        sc.add_object(O.bus(position=(0, -3, 0), velocity=velocity))
+        sc.add_object(O.car(position=(20, 3, 0), velocity=(-8, 0, 0)))
+        return atlas.trace_scenario("t", sc, {"bs": bs}, {"ue": ue}, 3.5e9, max_depth=2)
+    s, fresh = trace((10, 0, 0)), trace((0, 5, 1))
+    old = s.link_arrays("bs", "ue", 3.5e9)["doppler"].copy()
+    s = atlas.load(s.save(tmp_path / "old.pgs")).set_object_velocities({"bus": (0, 5, 1)})
+    new = s.link_arrays("bs", "ue", 3.5e9)["doppler"]
+    np.testing.assert_allclose(new, fresh.link_arrays("bs", "ue", 3.5e9)["doppler"], atol=1e-3)
+    assert np.abs(new - old).max() > 10                       # Hz
+    again = atlas.load(s.save(tmp_path / "new.pgs"))
+    assert again.scene().objects["bus"].velocity.tolist() == [0, 5, 1]
+    np.testing.assert_array_equal(again.link_arrays("bs", "ue", 3.5e9)["doppler"], new)
+    with pytest.raises(KeyError, match="this scene has: bus, car"):
+        s.set_object_velocities({"tram": (1, 0, 0)})
+    # what each path touches: exactly the paths on the bus changed their Doppler shift
+    f = s.link_arrays("bs", "ue", 3.5e9)
+    touched = [s.objects_at(p[:n]) for p, n in zip(f["points"], f["order"])]
+    np.testing.assert_array_equal(["bus" in t for t in touched], np.abs(new - old) > 1e-3)
+    assert all(all(t) for t in touched)                        # every point lies on something
+    assert {n.split()[0] for t in touched for n in t} == {"bus", "car", "block", "ground"}
+    assert s.objects_at([[0, 0, 200]]) == [""]
+
+
 def test_tensors_and_plots(scen):
     s, _ = scen
     ds = atlas.generate(s, dict(scenario=dict(carrier=3.5e9), ofdm=dict(subcarriers=4))).active()
