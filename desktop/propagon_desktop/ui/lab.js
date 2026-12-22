@@ -94,7 +94,7 @@ function labOut(s) {
 async function runStudy() {
   if (labRun) return sayAt(ws, 'Another study is still running.', true);
   const s = study(), group = ws, sent = JSON.stringify(labValues[s.key]), t0 = Date.now();
-  labRun = group; labT = { key: s.key }; buttons(); $('l-wait').hidden = false; sayAt(group, 'Running');
+  labRun = group; labT = { key: s.key }; buttons(); labOut(s); sayAt(group, 'Running');
   const bar = $('l-wait').querySelector('progress'), line = $('l-wait').querySelector('p'); bar.value = 0; line.textContent = 'Starting';
   const poll = setInterval(async () => {
     try {
