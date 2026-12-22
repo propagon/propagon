@@ -27,11 +27,6 @@ def poisson(rate, duration, n_bytes, direction, name="x", users=1, seed=0, pdb=m
                    np.full(n, pdb), np.zeros(n, int), [name], direction)
 
 
-def named(p, name, direction="DL"):
-    p.names, p.direction, p.flow_dir = [name], direction, [direction]
-    return p
-
-
 # ----------------------------------------------------------------------- latency
 def test_latency_matches_tr_37910():
     err = defaultdict(list)
@@ -130,10 +125,10 @@ def test_contents_survive_the_stack(secure):
 
 def mixed(users, t, files=2.0, seed=0):
     return Packets.concat([
-        named(XRTraffic("VR", rate_mbps=15).arrivals(users, t, seed=seed), "video"),
-        named(PeriodicTraffic.pose_ul().arrivals(users, t, seed=seed + 1), "pose", "UL"),
-        named(FTPModel3(files, 1e6).arrivals(users, t, seed=seed + 2), "file"),
-        named(FTPModel3(files, 5e4).arrivals(users, t, seed=seed + 3), "upload", "UL")])
+        XRTraffic("VR", rate_mbps=15).arrivals(users, t, seed=seed).named("video"),
+        PeriodicTraffic.pose_ul().arrivals(users, t, seed=seed + 1).named("pose"),
+        FTPModel3(files, 1e6).arrivals(users, t, seed=seed + 2).named("file"),
+        FTPModel3(files, 5e4).arrivals(users, t, seed=seed + 3).named("upload", "UL")])
 
 
 FLOWS = dict(video=80, pose=3, file=9, upload=9)
@@ -152,7 +147,7 @@ def test_acknowledged_mode_recovers_what_harq_loses():
 
 
 def test_uplink_needs_a_request_and_reports():
-    pk = named(PeriodicTraffic(20, 200, 50, "UL").arrivals(3, 2.0, seed=1), "x", "UL")
+    pk = PeriodicTraffic(20, 200, 50, "UL").arrivals(3, 2.0, seed=1).named("x")
     asked = ProtocolBench(pk, {"x": 3}, n_users=3, duration=2.0, bler=0.0).run()
     free = ProtocolBench(pk, {"x": 3}, n_users=3, duration=2.0, bler=0.0, stack=dict(grant="configured")).run()
     a, b = asked.flows()["x"], free.flows()["x"]
@@ -165,7 +160,7 @@ def test_uplink_needs_a_request_and_reports():
 
 def test_periodic_uplink_does_not_stall():
     # new data joins waiting data, which triggers no report: the network has to keep asking
-    pk = named(PeriodicTraffic.pose_ul().arrivals(1, 1.0, seed=2), "pose", "UL")
+    pk = PeriodicTraffic.pose_ul().arrivals(1, 1.0, seed=2).named("pose")
     f = ProtocolBench(pk, {"pose": 3}, duration=1.0, bler=0.0).run().flows()["pose"]
     assert f["delivered"] == 1.0 and f["p99_ms"] < 10
 
@@ -216,7 +211,7 @@ def test_stack_over_the_network(indoor, frame):
 
 def test_the_hook_leaves_the_radio_alone(indoor):
     """Without stacks the duplex simulation still fills its own buffers."""
-    pk = named(FTPModel3(20.0, 1e4).arrivals(len(indoor["lb"].ues), 0.03, seed=1), "x")
+    pk = FTPModel3(20.0, 1e4).arrivals(len(indoor["lb"].ues), 0.03, seed=1).named("x")
     r = DuplexSimulation(traffic=pk, n_slots=60, **indoor).run()
     assert np.isfinite(r.dl.packets["done"]).any()
 

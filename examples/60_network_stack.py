@@ -22,13 +22,6 @@ from propagon.system.duplex_sim import FrameConfig, sbfd_scenario
 OUT = {}
 
 
-def flow(model, users, duration, name, direction="DL", seed=0):
-    """Arrivals of a traffic model as one named flow."""
-    p = model.arrivals(users, duration, seed=seed)
-    p.names, p.direction, p.flow_dir = [name], direction, [direction]
-    return p
-
-
 # 1. One packet through the layers: an uplink packet of 300 bytes in two transport blocks
 user = UserStack([bearer_for(9)])
 user.send("UL", 0, ip_packets(300, tag=1, uplink=True)[0], now=0.0)
@@ -94,9 +87,9 @@ for tx in (1, 2, 3, 4):
 OUT["qos"] = []
 U, T = 10, 2.0
 for files in (1.0, 2.0, 3.0, 4.0, 5.0):
-    pk = Packets.concat([flow(XRTraffic("VR", rate_mbps=15), U, T, "video", seed=1),
-                         flow(PeriodicTraffic.pose_ul(), U, T, "pose", "UL", seed=2),
-                         flow(FTPModel3(files, 1e6), U, T, "files", seed=4)])
+    pk = Packets.concat([XRTraffic("VR", rate_mbps=15).arrivals(U, T, seed=1).named("video"),
+                         PeriodicTraffic.pose_ul().arrivals(U, T, seed=2).named("pose"),
+                         FTPModel3(files, 1e6).arrivals(U, T, seed=4).named("files")])
     row = dict(files_per_s=files)
     for sched in ("pf", "qos"):
         r = ProtocolBench(pk, dict(video=80, pose=3, files=9), n_users=U, duration=T, scheduler=sched,
@@ -115,10 +108,10 @@ radio = sbfd_scenario("UMa-FR1", per_cell=3)
 lb = radio.pop("lb")
 U, slots, warmup = len(lb.ues), 1000, 0.2
 T = slots * 5e-4
-pk = Packets.concat([flow(XRTraffic("VR"), U, T - 0.05, "video", seed=1),
-                     flow(PeriodicTraffic.pose_ul(), U, T - 0.05, "pose", "UL", seed=2),
-                     flow(FTPModel3(2.0), U, T - 0.05, "files", seed=3),
-                     flow(FTPModel3(2.0, 5e4), U, T - 0.05, "uploads", "UL", seed=4)])
+pk = Packets.concat([XRTraffic("VR").arrivals(U, T - 0.05, seed=1).named("video"),
+                     PeriodicTraffic.pose_ul().arrivals(U, T - 0.05, seed=2).named("pose"),
+                     FTPModel3(2.0).arrivals(U, T - 0.05, seed=3).named("files"),
+                     FTPModel3(2.0, 5e4).arrivals(U, T - 0.05, seed=4).named("uploads", "UL")])
 flows = dict(video=80, pose=3, files=9, uploads=9)
 OUT["network"] = []
 for name, frame in (("TDD DDDSU", FrameConfig.tdd()), ("SBFD XXXXU", FrameConfig.sbfd(2))):
@@ -138,7 +131,7 @@ for name, frame in (("TDD DDDSU", FrameConfig.tdd()), ("SBFD XXXXU", FrameConfig
                                             for d, x in real.overhead().items()}
 
 # 7. A capture that Wireshark opens
-drv = ProtocolBench(flow(FTPModel3(20.0, 2e4), 1, 0.5, "files"), dict(files=9), duration=0.5,
+drv = ProtocolBench(FTPModel3(20.0, 2e4).arrivals(1, 0.5).named("files"), dict(files=9), duration=0.5,
                     stack=dict(record=True, sdap=False)).run().driver
 print(write_pcap("network_stack.pcap", drv), "MAC PDUs in network_stack.pcap; open it with")
 print("  wireshark network_stack.pcap", " ".join(f"'{o}'" if " " in o else o for o in wireshark_options(drv)))

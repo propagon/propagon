@@ -38,12 +38,6 @@ FIELDS = ["mac-nr.dlsch.lcid", "mac-nr.ulsch.lcid", "mac-nr.subheader.sdu-length
           "rlc-nr.am.ack-sn", "rlc-nr.am.nack-sn", "rlc-nr.am.so-start", "rlc-nr.am.so-end", "rlc-nr.am.nack-range"]
 
 
-def flow(model, users, t, name, direction, seed):
-    p = model.arrivals(users, t, seed=seed)
-    p.names, p.direction, p.flow_dir = [name], direction, [direction]
-    return p
-
-
 def scenario(bler, duration=1.5, users=3):
     """The bench run whose PDUs are compared."""
     def bearer(qi, **rlc):
@@ -53,11 +47,11 @@ def scenario(bler, duration=1.5, users=3):
     flows = dict(voice=bearer(1), video=bearer(2, sn_bits=6), file=bearer(9), upload=bearer(8, sn_bits=12),
                  sensor=bearer(3))
     pk = Packets.concat([
-        flow(PeriodicTraffic(20, 60, 100, "DL"), users, duration, "voice", "DL", 1),
-        flow(PeriodicTraffic(33, 4000, 150, "DL"), users, duration, "video", "DL", 2),
-        flow(FTPModel3(6, 3e4), users, duration, "file", "DL", 3),
-        flow(FTPModel3(6, 2e4), users, duration, "upload", "UL", 4),
-        flow(PeriodicTraffic(10, 90, 50, "UL"), users, duration, "sensor", "UL", 5)])
+        PeriodicTraffic(20, 60, 100, "DL").arrivals(users, duration, seed=1).named("voice"),
+        PeriodicTraffic(33, 4000, 150, "DL").arrivals(users, duration, seed=2).named("video"),
+        FTPModel3(6, 3e4).arrivals(users, duration, seed=3).named("file"),
+        FTPModel3(6, 2e4).arrivals(users, duration, seed=4).named("upload", "UL"),
+        PeriodicTraffic(10, 90, 50, "UL").arrivals(users, duration, seed=5).named("sensor")])
     return ProtocolBench(pk, flows, users, duration, dl_bits=700, ul_bits=1400, bler=bler, retx_gain=1.0,
                          harq_max_tx=2, stack=dict(record=True, sdap=False)).run()
 

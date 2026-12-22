@@ -6,7 +6,7 @@ from propagon.antenna import AntennaArray
 from propagon.system import Network, link_budget
 from propagon.system.calibration import calibrate_full, config1_bs_array
 from propagon.system.fading import NetworkChannel
-from propagon.system.traffic import (FTPModel1, FTPModel2, FTPModel3, FullBuffer, PeriodicTraffic, XRTraffic,
+from propagon.system.traffic import (FTPModel1, FTPModel2, FTPModel3, FullBuffer, Packets, PeriodicTraffic, XRTraffic,
                                      mixed_arrivals)
 
 
@@ -108,6 +108,18 @@ def test_periodic_and_mixed():
     dl, ul = both.only("DL"), both.only("UL")
     assert len(dl) + len(ul) == len(both) and np.all(dl.flow == 0) and np.all(ul.flow == 1)
     assert ul.direction == "UL" and np.all(np.diff(ul.t) >= 0)
+
+
+def test_named_flows():
+    p = Packets.concat([FTPModel3(5.0).arrivals(4, 2.0, seed=1).named("files"),
+                        PeriodicTraffic.pose_ul().arrivals(4, 2.0, seed=2).named("pose"),
+                        FTPModel3(5.0, 1e5).arrivals(4, 2.0, seed=3).named("uploads", "UL")])
+    assert p.names == ["files", "pose", "uploads"] and p.flow_dir == ["DL", "UL", "UL"] and p.direction == "mixed"
+    both = p.only("UL").named("up")                       # several flows become one
+    assert both.names == ["up"] and both.flow_dir == ["UL"] and not both.flow.any()
+    assert len(both) == np.sum(p.flow > 0) and both.bits.sum() == p.bits[p.flow > 0].sum()
+    with pytest.raises(ValueError):
+        p.named("both directions")
 
 
 def test_time_series_and_custom_frequencies():

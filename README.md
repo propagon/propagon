@@ -422,10 +422,9 @@ IP packets in, transport blocks over the channel, IP packets out with the delay 
 
 ```python
 from propagon.stack import ProtocolBench, UserStack, bearer_for, user_plane_latency, write_pcap
-from propagon.system import Packets, FTPModel3
+from propagon.system import FTPModel3
 
-traffic = FTPModel3(5.0, 1e6).arrivals(4, 1.0, seed=1)          # 4 users, 1 s of file downloads
-traffic.names = ["files"]
+traffic = FTPModel3(2.0, 5e5).arrivals(4, 1.0, seed=1).named("files")     # 4 users, 1 s of file downloads
 r = ProtocolBench(traffic, dict(files=9), n_users=4, duration=1.0, stack=dict(record=True, sdap=False)).run()
 r.flows()["files"]                                             # delivered, latency, goodput
 write_pcap("run.pcap", r.driver)                               # open it in Wireshark

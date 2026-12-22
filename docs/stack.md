@@ -25,15 +25,10 @@ from propagon.stack import ProtocolBench, StackSimulation, user_plane_latency, w
 from propagon.system import FTPModel3, Packets, PeriodicTraffic, XRTraffic
 from propagon.system.duplex_sim import FrameConfig, sbfd_scenario
 
-def flow(model, users, duration, name, direction="DL", seed=0):
-    p = model.arrivals(users, duration, seed=seed)
-    p.names, p.direction, p.flow_dir = [name], direction, [direction]
-    return p
-
 # ten headsets with video and head pose, next to file downloads; flow name -> 5QI
-traffic = Packets.concat([flow(XRTraffic("VR", rate_mbps=15), 10, 2.0, "video", seed=1),
-                          flow(PeriodicTraffic.pose_ul(), 10, 2.0, "pose", "UL", seed=2),
-                          flow(FTPModel3(5.0, 1e6), 10, 2.0, "files", seed=4)])
+traffic = Packets.concat([XRTraffic("VR", rate_mbps=15).arrivals(10, 2.0, seed=1).named("video"),
+                          PeriodicTraffic.pose_ul().arrivals(10, 2.0, seed=2).named("pose"),
+                          FTPModel3(5.0, 1e6).arrivals(10, 2.0, seed=4).named("files")])
 flows = dict(video=80, pose=3, files=9)
 
 # one cell with a scripted radio: no channel, runs in seconds, has known answers
@@ -45,8 +40,8 @@ r.overhead(), r.summary()
 # a network with channels, interference, link adaptation, MIMO and HARQ timing
 radio = sbfd_scenario("UMa-FR1", per_cell=3)
 lb = radio.pop("lb")                   # 21 cells, 63 users
-traffic = Packets.concat([flow(XRTraffic("VR"), 63, 0.45, "video", seed=1),
-                          flow(PeriodicTraffic.pose_ul(), 63, 0.45, "pose", "UL", seed=2)])
+traffic = Packets.concat([XRTraffic("VR").arrivals(63, 0.45, seed=1).named("video"),
+                          PeriodicTraffic.pose_ul().arrivals(63, 0.45, seed=2).named("pose")])
 r = StackSimulation(lb, traffic, dict(video=80, pose=3), n_slots=1000, frame=FrameConfig.tdd(), radio=radio).run()
 r.flows(warmup=0.2)
 r.radio                                # the DuplexResult below the stack
