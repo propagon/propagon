@@ -79,7 +79,11 @@ def main(argv=None) -> int:
     dialogs = WindowDialogs()
     api = Api(dialogs, open_path=str(Path(a.setup).resolve()) if a.setup else None)
     server = Server(api).start()
-    window = webview.create_window("Propagon", server.url, width=1360, height=860, min_size=(980, 640),
+    width, height = 1360, 860
+    if webview.screens:                            # not larger than a small laptop's screen
+        width = max(980, min(width, webview.screens[0].width - 40))
+        height = max(640, min(height, webview.screens[0].height - 100))
+    window = webview.create_window("Propagon", server.url, width=width, height=height, min_size=(980, 640),
                                    background_color="#000000", text_select=True)
     dialogs.window = window
 
@@ -92,7 +96,7 @@ def main(argv=None) -> int:
     window.events.closing += closing
     result = {}
     try:
-        webview.start(_self_test if a.self_test else None, (window, result, dialogs) if a.self_test else None,
+        webview.start(_self_test if a.self_test else None, (window, result, api, dialogs) if a.self_test else None,
                       menu=_menus(window), gui="edgechromium" if sys.platform == "win32" else None)
     finally:
         api.shutdown()
@@ -102,7 +106,7 @@ def main(argv=None) -> int:
     return 0
 
 
-def _self_test(window, result, dialogs):
+def _self_test(window, result, api, dialogs):
     """Press Run for every model as a user would and keep what the window shows."""
     def wait(js, seconds):
         end = time.time() + seconds
@@ -137,4 +141,4 @@ def _self_test(window, result, dialogs):
     except Exception as e:
         result["error"] = f"{type(e).__name__}: {e}"
     finally:
-        dialogs.quit()
+        api.quit()

@@ -7,6 +7,10 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+# a new push replaces the build of the earlier one
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   build:
     if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
