@@ -116,8 +116,14 @@ FAST = [(n, m) for n in NAMES for m in bench.baselines(n)
 
 @pytest.mark.parametrize("name,method", FAST)
 def test_reference_methods_give_valid_predictions(name, method):
-    r = bench.score(name, bench.run_baseline(name, method, "test"), "test", 0)
-    assert np.isfinite(r[bench.task(name).primary])
+    s = bench.load(name, "test")
+    p = bench.run_baseline(name, method, s)
+    assert np.isfinite(bench.score(name, p, s, 0)[bench.task(name).primary])
+    # a sample is predicted from its own inputs, whatever else is in the batch
+    half = max(1, len(s) // 2)
+    q = bench.run_baseline(name, method, s.subset(slice(0, half)))
+    for k in p:
+        np.testing.assert_allclose(q[k], p[k][:half], rtol=1e-3, atol=1e-3, err_msg=k)
 
 
 def test_labels_do_not_reach_the_methods():
