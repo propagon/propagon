@@ -44,11 +44,17 @@ function step(from, to) {
   if (!from.length || running) return;
   to.push(snapshot()); [S, stash] = JSON.parse(from.pop()); sel = null; touched(); loadScene();
 }
-function setDirty(d) { if (d !== dirty) api('dirty', { dirty: d }).catch(() => {}); dirty = d; $('file-dirty').hidden = !d; }
+function setDirty(d) { dirty = d; tellDirty(); $('file-dirty').hidden = !d; }
+const edited = { code: false };        // unsaved work in the Code workspace
+let told = false;
+function tellDirty() { const d = dirty || edited.code; if (d !== told) { told = d; api('dirty', { dirty: d }).catch(() => {}); } }
 const base = p => p.split(/[\\/]/).pop();
 function setPath(p) { path = p; $('file-name').textContent = p ? base(p) : 'Untitled setup'; }
-function status(text, bad = false) { $('status').textContent = text; $('status').classList.toggle('bad', bad); $('status').title = text; }
-async function guard(fn) { try { return await fn(); } catch (e) { console.warn(e); status(e.message, true); } }
+let ws = 'channel';                     // the workspace on screen; each keeps its own message
+const messages = {};
+function status(text, bad = false, where = 'channel') { messages[where] = [text, bad]; if (where === ws) showStatus(); }
+function showStatus() { const [text, bad] = messages[ws] || ['', false]; $('status').textContent = text; $('status').classList.toggle('bad', bad); $('status').title = text; }
+async function guard(fn) { const where = ws; try { return await fn(); } catch (e) { console.warn(e); status(e.message, true, where); } }
 
 // ------------------------------------------------------------------ map
 const map = PGMap($('map-canvas'), {
@@ -287,9 +293,11 @@ const actions = {
   async jobgo() { jobShow(await api('job_continue')); },
   async close() {
     if (jobNow && jobNow.running && await ask('Stop making the dataset?', 'Finished parts are kept. You can continue it later from the Dataset tab.', [['cancel', 'Cancel'], ['go', 'Stop and close']]) !== 'go') return;
+    if (labRun && await ask('Stop the running study?', 'Its results are lost.', [['cancel', 'Cancel'], ['go', 'Stop and close']]) !== 'go') return;
+    if (codeNow && codeNow.running && await ask('Stop the running program?', 'What it has printed is lost.', [['cancel', 'Cancel'], ['go', 'Stop and close']]) !== 'go') return;
     return actions.quit();
   },
-  async quit() { if (await leave()) await api('quit'); },
+  async quit() { if (await leave() && await leaveCode()) await api('quit'); },
 };
 async function opened(p) {
   setPath(p); stash = {}; undo.length = redo.length = 0; sel = null; clearResults(); $('empty').textContent = 'Press Run to simulate this setup.';
@@ -378,10 +386,11 @@ $('splitter').addEventListener('pointerdown', ev => {
 addEventListener('keydown', ev => {
   const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
   if (document.querySelector('dialog[open]')) return;
+  if (ws === 'code' && typing && /^[zy]$/i.test(ev.key)) return;
   if ((ev.metaKey || ev.ctrlKey) && !ev.altKey) {
     const k = ev.key.toLowerCase(), a = { n: 'new', o: 'open', s: ev.shiftKey ? 'saveas' : 'save', r: 'run', enter: 'run', '.': 'stop' }[k] || (!typing && { z: ev.shiftKey ? 'redo' : 'undo', y: 'redo' }[k]);
     if (a) { ev.preventDefault(); act(a); }
-  } else if (!typing && sel && (ev.key === 'Delete' || ev.key === 'Backspace')) { ev.preventDefault(); if (sel.type === 'tx' || !S.receivers.grid) remove(sel); }
+  } else if (ws === 'channel' && !typing && sel && (ev.key === 'Delete' || ev.key === 'Backspace')) { ev.preventDefault(); if (sel.type === 'tx' || !S.receivers.grid) remove(sel); }
   else if (ev.key === 'Escape') tool('move');
 });
 addEventListener('contextmenu', ev => { if (!/INPUT|PRE/.test(ev.target.tagName)) ev.preventDefault(); });
@@ -389,5 +398,6 @@ addEventListener('contextmenu', ev => { if (!/INPUT|PRE/.test(ev.target.tagName)
 guard(async () => {
   const h = await api('hello'); CHICAGO = h.sample; $('version').textContent = 'Propagon ' + h.version;
   S = fresh(); await opened(null); window.ready = true;
+  firstStart();
   if (h.open) await act('open', h.open);
 });

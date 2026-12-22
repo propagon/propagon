@@ -17,22 +17,30 @@ def cache_dir() -> Path:
     return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "propagon-desktop"
 
 
-def prepare():
+def prepare(log=True):
     """Call first in every process, before the simulator is imported.
 
     Compiled code goes to the user's cache folder: writing it into the app would
     break the app's signature. A packaged app has no console, so what it prints
-    goes to a log file there."""
+    goes to a log file there, unless ``log`` is false."""
+    _certificates()
     d = cache_dir()
     try:
         d.mkdir(parents=True, exist_ok=True)
         os.environ.setdefault("NUMBA_CACHE_DIR", str(d / "compiled"))
-        if getattr(sys, "frozen", False) and not (sys.stderr and sys.stderr.isatty()):
+        if log and getattr(sys, "frozen", False) and not (sys.stderr and sys.stderr.isatty()):
             log = d / "propagon.log"
             big = log.exists() and log.stat().st_size > 1_000_000
             sys.stdout = sys.stderr = open(log, "w" if big else "a", encoding="utf-8", buffering=1)
     except OSError:
         pass                                       # a read-only home folder must not keep the app from starting
+
+
+def _certificates():
+    """The packaged Python of macOS and Linux does not know where the system keeps its certificates."""
+    if getattr(sys, "frozen", False) and sys.platform != "win32":
+        import certifi
+        os.environ.setdefault("SSL_CERT_FILE", certifi.where())
 
 
 def has_web_view() -> bool:

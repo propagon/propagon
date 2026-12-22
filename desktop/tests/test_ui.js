@@ -6,6 +6,8 @@ const fs = require('fs'), assert = require('assert');
   const errors = []; p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   const outside = []; p.on('request', r => { if (!r.url().startsWith('http://127.0.0.1') && !r.url().startsWith('data:')) outside.push(r.url()); });
   await p.goto(url); await p.waitForFunction(() => window.ready);
+  // the question of the first start; nothing is downloaded here
+  await p.waitForSelector('#d-first[open]'); await p.click('#first-choices label:last-child'); await p.click('#first-go'); await p.waitForFunction(() => !document.querySelector('#d-first').open);
   const S = () => p.evaluate(() => JSON.parse(JSON.stringify(S))), text = s => p.$eval(s, e => e.textContent);
   const run = async () => { await p.click('#b-run'); await p.waitForFunction(() => !running && (last || document.querySelector('#status.bad')), null, { timeout: 60000 }); assert.equal(await text('#status'), 'Finished'); };
   const at = q => p.evaluate(q => { const r = document.getElementById('map-canvas').getBoundingClientRect(), s = map.screen(q); return [r.left + s[0], r.top + s[1]]; }, q);
@@ -39,6 +41,26 @@ const fs = require('fs'), assert = require('assert');
   await p.fill('#d-step', '20'); await p.press('#d-step', 'Tab'); await p.waitForTimeout(600); await p.click('#b-dataset');
   await p.waitForFunction(() => jobNow && jobNow.finished, null, { timeout: 60000 });
   assert.match(await text('#j-text'), /^Finished/);
+  // studies: a form that hides what does not matter, stop, run, results with every chart drawn
+  await p.click('[data-ws=link]'); await p.click('#l-list >> text=Modulation and OFDM');
+  assert.equal(await p.isVisible('#l-form >> text=Delay spread'), false); await p.selectOption('#l-form label:has-text("Channel") select', 'TDL-C'); assert(await p.isVisible('#l-form >> text=Delay spread'));
+  await p.click('#b-run'); await p.waitForFunction(() => labRun === 'link'); await p.click('#b-stop'); await p.waitForFunction(() => !labRun); assert.equal(await text('#status'), 'Stopped');
+  await p.click('#b-l-reset'); await p.fill('#l-form label:has-text("Channel drops") input', '2'); await p.click('#b-run');
+  await p.click('[data-ws=system]'); assert.equal(await text('#status'), ''); await p.click('[data-ws=link]');      // it goes on behind another workspace
+  await p.waitForFunction(() => !labRun, null, { timeout: 60000 }); assert.equal(await text('#status'), 'Finished');
+  assert.equal(await p.$$eval('#l-out .chart', c => c.length), await p.$$eval('#l-out .chart svg[role=img]', c => c.length));
+  await p.click('#b-l-save'); await p.waitForFunction(() => /^Saved \d+ files/.test(document.querySelector('#status').textContent));
+  // cities: search and filters without a download
+  await p.click('[data-ws=library]'); await p.waitForFunction(() => document.querySelectorAll('.city').length === 100);
+  await p.fill('#c-find', 'tunis'); await p.waitForFunction(() => document.querySelectorAll('.city').length === 1); await p.fill('#c-find', '');
+  // code: run, edit, the question before the change is lost, an example, stop
+  await p.click('[data-ws=code]'); await p.waitForFunction(() => shelf && document.querySelector('#x-code').value); await p.click('#b-run');
+  await p.waitForSelector('#x-pics img', { timeout: 60000 }); assert.match(await text('#x-out'), /best -\d/);
+  await p.click('#x-code'); await p.keyboard.press('Tab'); assert(await p.evaluate(() => edited.code)); await p.click('#x-list >> text=Quick start'); await p.click("text=Don't save");
+  await p.waitForFunction(() => /01_/.test(document.querySelector('#x-name').textContent)); assert.equal(await p.evaluate(() => edited.code), false);
+  await p.fill('#x-code', 'import time\nprint("here")\ntime.sleep(60)'); await p.click('#b-run'); await p.waitForFunction(() => /here/.test(document.querySelector('#x-out').textContent), null, { timeout: 30000 });
+  await p.click('#b-stop'); await p.waitForFunction(() => /^Stopped/.test(document.querySelector('#x-state').textContent));
+  await p.click('[data-ws=channel]'); assert(await p.isVisible('#map-canvas'));
   assert.deepEqual(errors, []); assert.deepEqual(outside, [], 'the app must work offline');
   console.log('ok'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

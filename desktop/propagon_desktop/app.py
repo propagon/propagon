@@ -51,7 +51,7 @@ def _menus(window):
     def do(name):
         return lambda: window.run_js(f"act({name!r})")
     return [
-        Menu("File", [MenuAction("New Setup", do("new")), MenuAction("Open Setup…", do("open")), MenuSeparator(),
+        Menu("File", [MenuAction("New", do("new")), MenuAction("Open…", do("open")), MenuSeparator(),
                       MenuAction("Save", do("save")), MenuAction("Save As…", do("saveas")), MenuSeparator(),
                       MenuAction("Open Map File…", do("mapfile")), MenuAction("Download a Place…", do("place")),
                       MenuSeparator(), MenuAction("Save Results…", do("export"))]),
@@ -60,6 +60,8 @@ def _menus(window):
                             MenuSeparator(),
                             MenuAction("Undo Change", do("undo")), MenuAction("Redo Change", do("redo"))]),
         Menu("Map", [MenuAction("2D", do("view2")), MenuAction("3D", do("view3")), MenuAction("Fit", do("fit"))]),
+        Menu("Workspace", [MenuAction(t, lambda k=k: window.run_js(f"act('workspace', {k!r})")) for k, t in
+                           (("channel", "Channel"), ("link", "Link"), ("system", "System"), ("library", "Cities"), ("code", "Code"))]),
         Menu("Help", [MenuAction("Documentation", lambda: webbrowser.open(SITE + "/docs/")),
                       MenuAction("Propagon Website", lambda: webbrowser.open(SITE))]),
     ]
@@ -78,6 +80,7 @@ def main(argv=None) -> int:
 
     dialogs = WindowDialogs()
     api = Api(dialogs, open_path=str(Path(a.setup).resolve()) if a.setup else None)
+    api.library.start()                            # goes on with cities that were still downloading
     server = Server(api).start()
     width, height = 1360, 860
     # on a small laptop's screen, fill the screen instead of hanging over its edge
@@ -105,6 +108,33 @@ def main(argv=None) -> int:
     return 0
 
 
+def _test_workspaces(window, result, wait):
+    """One study of Link and of System, a downloaded city, and a program."""
+    hold = float(os.environ.get("PROPAGON_TEST_HOLD", "0"))
+    result["studies"] = {}
+    for ws, key, values in (("link", "modulation", {"drops": 2}), ("system", "city", {"slots": 60})):
+        window.evaluate_js(f"act('workspace', '{ws}'); 1")
+        wait("!!studies", 60)
+        window.evaluate_js(f"labKey['{ws}'] = '{key}'; openLab('{ws}').then(() => {{ Object.assign(labValues['{key}'], {json.dumps(values)}); return act('run'); }}); 1")
+        wait(f"!labRun && !!labResults['{key}']", 300)
+        result["studies"][key] = json.loads(window.evaluate_js(f"JSON.stringify([labValues['{key}'], labResults['{key}'].kpis, labResults['{key}'].charts[0]])"))
+        time.sleep(hold)
+    window.evaluate_js("act('workspace', 'library'); 1")
+    wait("!!lib && !!document.querySelector('[data-city=rome-centro]')", 60)
+    window.evaluate_js("document.querySelector('[data-city=rome-centro]').click(); 1")
+    wait("lib.error || lib.have.includes('rome-centro')", 240)
+    window.evaluate_js("lib.error || viewCity('rome-centro'); 1")
+    wait("lib.error || (city === 'rome-centro' && !cityBusy)", 120)
+    result["city"] = window.evaluate_js("lib.error || document.querySelector('#c-out .kpis').innerText")
+    if window.evaluate_js("!!lib.error"):
+        raise RuntimeError("the city: " + result["city"])
+    time.sleep(hold)
+    window.evaluate_js("act('workspace', 'code').then(() => act('run')); 1")
+    wait("!!codeNow && !codeNow.running && document.querySelectorAll('#x-pics img').length > 0", 180)
+    result["program"] = window.evaluate_js("codeNow.text")
+    time.sleep(hold)
+
+
 def _self_test(window, result, api, dialogs):
     """Press Run for every model as a user would and keep what the window shows."""
     def wait(js, seconds):
@@ -118,6 +148,11 @@ def _self_test(window, result, api, dialogs):
         wait("window.ready === true", 90)
         result["version"] = propagon.__version__
         result["agent"] = window.evaluate_js("navigator.userAgent")
+        # the question of the first start, unless the Windows installer already asked it
+        wait("window.firstAsked !== undefined", 60)
+        result["asked"] = {"installer": api.library.asked, "window": window.evaluate_js("window.firstAsked")}
+        window.evaluate_js("(() => { const d = document.getElementById('d-first'); if (d.open) { "
+                           "document.querySelector('[name=first][value=none]').checked = true; document.getElementById('first-go').click(); } return 1; })()")
         result["models"] = {}
         for m in ("raytrace", "hybrid", "tcsl", "3gpp", "coverage"):
             window.evaluate_js(f"(() => {{ const e = document.getElementById('model'); e.value = '{m}'; "
@@ -134,6 +169,7 @@ def _self_test(window, result, api, dialogs):
         result["dataset"] = json.loads(window.evaluate_js("JSON.stringify(window.jobError || jobNow)"))
         if not result["dataset"]["finished"]:
             raise RuntimeError("the dataset is not complete")
+        _test_workspaces(window, result, wait)
         result["shown"] = window.evaluate_js("document.getElementById('kpis').innerText")
         time.sleep(float(os.environ.get("PROPAGON_TEST_HOLD", "0")))   # time for a screenshot
         result["ok"] = True

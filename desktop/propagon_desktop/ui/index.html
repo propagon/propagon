@@ -10,8 +10,9 @@
 <body>
 <header>
   <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+  <nav class="group" id="nav" aria-label="Workspace"><button type="button" data-ws="channel" class="on">Channel</button><button type="button" data-ws="link">Link</button><button type="button" data-ws="system">System</button><button type="button" data-ws="library">Cities</button><button type="button" data-ws="code">Code</button></nav>
   <div class="file"><b id="file-name">Untitled setup</b><span id="file-dirty" hidden>Edited</span></div>
-  <div class="group">
+  <div class="group" id="files">
     <button id="b-new" type="button">New</button><button id="b-open" type="button">Open</button><button id="b-save" type="button">Save</button>
   </div>
   <span class="grow"></span>
@@ -19,7 +20,7 @@
   <button id="b-stop" type="button" hidden>Stop</button>
   <button id="b-run" type="button" class="primary">Run</button>
 </header>
-<main>
+<main id="w-channel">
   <aside id="side" aria-label="Setup">
     <section>
       <h2>Simulation</h2>
@@ -124,6 +125,50 @@
     </div>
   </div>
 </main>
+<main id="w-lab" hidden>
+  <aside class="list" id="l-list" aria-label="Studies"></aside>
+  <aside id="l-side" aria-label="Settings">
+    <section><h2 id="l-title"></h2><p id="l-about" class="note"></p><div id="l-form"></div><div class="row"><button id="b-l-reset" type="button">Default settings</button></div></section>
+    <section><label>Processor cores to use<input id="l-cores" type="number" min="1" step="1"></label></section>
+  </aside>
+  <div class="out">
+    <div class="tabs"><span id="l-ran" class="note"></span><span class="grow"></span><button id="b-l-save" type="button" disabled>Save results</button></div>
+    <div id="l-wait" hidden><progress max="1" value="0"></progress><p class="note"></p></div>
+    <div id="l-out" class="scroll"></div>
+  </div>
+</main>
+<main id="w-library" hidden>
+  <aside class="wide" aria-label="Cities">
+    <section class="filters"><input id="c-find" type="search" placeholder="Search a city or country" aria-label="Search a city or country">
+      <div class="two"><select id="c-continent" aria-label="Continent"><option value="">All continents</option></select><select id="c-show" aria-label="Show"><option value="">All cities</option><option value="have">On this computer</option><option value="urban">Urban</option><option value="dense urban">Dense urban</option></select></div></section>
+    <div id="c-list" class="scroll"></div>
+    <section id="c-foot"><p id="c-text" class="note"></p><progress id="c-bar" max="1" value="0" hidden></progress><div class="row"><button id="b-c-all" type="button">Download all shown</button><button id="b-c-stop" type="button" hidden>Stop downloads</button></div></section>
+  </aside>
+  <div class="out">
+    <div class="tabs" id="c-tools" hidden><h2 id="c-title"></h2><select id="c-carrier" aria-label="Carrier"></select><select id="c-site" aria-label="Base station"></select><span class="grow"></span><button id="b-c-channel" type="button">Open in Channel</button><button id="b-c-data" type="button">Make channel dataset</button><button id="b-c-remove" type="button">Remove</button></div>
+    <div id="c-wait" hidden><progress></progress><p class="note"></p></div>
+    <div id="c-out" class="scroll"></div>
+  </div>
+</main>
+<main id="w-code" hidden>
+  <aside class="list" id="x-list" aria-label="Examples"></aside>
+  <div class="out">
+    <div class="tabs"><b id="x-name"></b><span id="x-dirty" class="note" hidden>Edited</span><span class="grow"></span><label class="inline">Options<input id="x-args" type="text" spellcheck="false" autocomplete="off"></label></div>
+    <div class="editor"><pre id="x-lines" aria-hidden="true"></pre><textarea id="x-code" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="Program"></textarea></div>
+    <div id="x-split" class="splitter" role="separator" aria-orientation="horizontal"></div>
+    <div id="x-res"><div class="tabs"><span id="x-state" class="note">Press Run to start this program.</span><span class="grow"></span><button id="b-x-save" type="button" disabled>Save output</button></div><div class="scroll"><pre id="x-out"></pre><div id="x-pics"></div></div></div>
+  </div>
+</main>
+<dialog id="d-first"><h2>Download ray-traced cities?</h2>
+  <p class="note">The Propagon Atlas has 100 cities, traced at 3.5, 7, 15, 28, 60 and 140 GHz. Downloaded cities work offline. You can change this later under Cities.</p>
+  <div class="choices" id="first-choices"></div>
+  <div class="row end"><button id="first-go" type="button" class="primary">Continue</button></div></dialog>
+<dialog id="d-city"><form method="dialog"><h2>Make a channel dataset</h2><p class="note" id="cd-text"></p>
+  <div class="two"><label>Carrier<select id="cd-carrier"></select></label><label>Users<input id="cd-users" type="number" min="1" step="1" required></label></div>
+  <div class="two"><label>Base station array<select id="cd-tx"><option value="1x1">Single antenna</option><option value="4x4">4 by 4</option><option value="4x8" selected>4 by 8</option><option value="8x8">8 by 8</option><option value="8x16">8 by 16</option></select></label><label>User array<select id="cd-rx"><option value="1x1">Single antenna</option><option value="1x2" selected>1 by 2</option><option value="2x2">2 by 2</option></select></label></div>
+  <div class="two"><label>Polarization<select id="cd-pol"><option value="V">Vertical</option><option value="X">Dual</option></select></label><label>Content<select id="cd-output"><option value="ofdm">Channel matrices</option><option value="cir">Impulse responses</option><option value="paths">Paths only</option></select></label></div>
+  <div class="two"><label>Subcarriers<input id="cd-sc" type="number" min="1" max="4096" value="64" required></label><label>Subcarrier spacing<span class="unit" data-u="kHz"><input id="cd-df" type="number" min="1" value="120" step="any" required></span></label></div>
+  <div class="row end"><button type="button" id="cd-cancel">Cancel</button><button type="submit" class="primary">Choose folder and make</button></div></form></dialog>
 <dialog id="d-place"><form method="dialog">
   <h2>Download a place</h2>
   <p class="note">Buildings come from OpenStreetMap. Copy the coordinates from any online map.</p>
@@ -134,6 +179,8 @@
 </form></dialog>
 <dialog id="d-ask"><h2 id="ask-title"></h2><p class="note" id="ask-text"></p><div class="row end" id="ask-buttons"></div></dialog>
 <script src="map.js"></script>
+<script src="charts.js"></script>
 <script src="app.js"></script>
+<script src="lab.js"></script>
 </body>
 </html>

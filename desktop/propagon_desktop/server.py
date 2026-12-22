@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import os
 import secrets
 import shutil
 import socketserver
@@ -18,12 +19,14 @@ from pathlib import Path
 
 import propagon
 
-from . import engine, jobs
+from . import engine, jobs, scripts
+from .library import Library
 from .worker import Runner, Stopped
 
 UI = Path(__file__).resolve().parent / "ui"
 TYPES = {".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".woff2": "font/woff2"}
 SETUP_TYPES = ("Propagon setup (*.toml;*.json;*.zip)",)
+CODE_TYPES = ("Python program (*.py)",)
 MAP_TYPES = ("Maps (*.geojson;*.json;*.osm;*.xml;*.obj;*.ply)",)
 
 
@@ -49,24 +52,32 @@ class Dialogs:
 class Api:
     """The calls of the window: each public method is ``/api/<name>``."""
 
-    def __init__(self, dialogs: Dialogs, open_path: str | None = None, maps_dir=None):
+    def __init__(self, dialogs: Dialogs, open_path: str | None = None, maps_dir=None, state_dir=None):
         self._dialogs, self._open_path = dialogs, open_path
         self._maps = Path(maps_dir or Path.home() / "Documents" / "Propagon" / "Maps")
         self._tmp = Path(tempfile.mkdtemp(prefix="propagon-"))
         self._results = None
         self._runner = Runner()
+        self._lab = Runner(warm=False)             # Link, System and Library
+        self._studies = {}                         # the last result of each study
+        self.library = Library(state_dir)
+        self._script = None
         self.is_dirty = False
         self._job = None
 
     @property
     def is_busy(self) -> bool:
-        """True while a dataset is being made."""
-        return bool(self._job and self._job.running)
+        """True while something runs that takes longer than a look: a dataset, a study or a program."""
+        return bool(self._job and self._job.running) or self._lab.busy or bool(self._script and self._script.running)
 
     def shutdown(self):
-        if self.is_busy:
+        if self._job and self._job.running:
             self._job.stop()
+        if self._script:
+            self._script.stop()
+        self.library.pause()
         self._runner.close()
+        self._lab.close()
         shutil.rmtree(self._tmp, ignore_errors=True)
 
     def hello(self):
@@ -114,7 +125,7 @@ class Api:
     def run(self, setup):
         out = Path(tempfile.mkdtemp(prefix="run-", dir=self._tmp))
         try:
-            r = self._runner.run(setup, out)
+            r = self._runner.run("setup", setup=setup, out_dir=str(out))
         except BaseException as e:
             shutil.rmtree(out, ignore_errors=True)
             if isinstance(e, Stopped):
@@ -128,12 +139,129 @@ class Api:
     def stop(self):
         self._runner.stop()
 
+    # Link and System: studies with a form
+    def studies(self):
+        from .studies import catalog
+        return dict(studies=[s.describe() for s in catalog().values()], cores=os.cpu_count() or 1)
+
+    def study(self, key, values, cores=None, setup=None):
+        try:
+            r = self._lab.run("study", key=key, values=values, cores=cores, setup=setup)
+        except Stopped:
+            return dict(stopped=True)
+        self._studies[key] = r
+        return r
+
+    def study_progress(self):
+        return list(self._lab.progress)
+
+    def study_stop(self):
+        self._lab.stop()
+
+    def study_save(self, key):
+        from .studies import save
+        folder = self._dialogs.choose_folder() if key in self._studies else None
+        if not folder:
+            return None
+        dest = _free(Path(folder) / f"propagon-{key}")
+        return dict(path=str(dest), files=len(save(self._studies[key], dest)))
+
+    # the city library
+    def cities(self):
+        return self.library.cities()
+
+    def city_state(self):
+        return self.library.state()
+
+    def city_choose(self, what):
+        return self.library.choose(what)
+
+    def city_get(self, names):
+        return self.library.get(names)
+
+    def city_cancel(self):
+        return self.library.cancel()
+
+    def city_remove(self, name):
+        return self.library.remove(name)
+
+    def city_view(self, name, carrier=None, site=-1):
+        try:
+            return self._lab.run("city", name=name, carrier=carrier, site=site)
+        except Stopped:
+            return dict(stopped=True)
+
+    def city_dataset(self, name, spec):
+        folder = self._dialogs.choose_folder()
+        if not folder:
+            return None
+        try:
+            return self._lab.run("city-dataset", name=name, folder=str(_free(Path(folder) / f"{name}-channels")), spec=spec)
+        except Stopped:
+            return dict(stopped=True)
+
+    def city_setup(self, name):
+        return self._lab.run("city-setup", name=name, folder=str(self._maps))
+
+    # Code: the examples and the user's programs
+    def examples(self):
+        return scripts.examples()
+
+    def example(self, path):
+        return scripts.example(path)
+
+    def code_open(self):
+        path = self._dialogs.open_file(CODE_TYPES)
+        return dict(path=str(path), name=Path(path).name, code=Path(path).read_text(encoding="utf-8")) if path else None
+
+    def code_save(self, code, path=None, name="program.py"):
+        path = path or self._dialogs.save_file(name, CODE_TYPES)
+        if not path:
+            return None
+        path = Path(path) if Path(path).suffix.lower() == ".py" else Path(str(path) + ".py")
+        path.write_text(code, encoding="utf-8")
+        return dict(path=str(path), name=path.name)
+
+    def code_run(self, name, code, args=""):
+        if self._script and self._script.running:
+            raise ValueError("a program is already running")
+        try:
+            new = scripts.Script(tempfile.mkdtemp(prefix="code-", dir=self._tmp), name, code, args)
+        except SyntaxError as e:
+            raise ValueError(f"line {e.lineno}: {e.msg}") from None
+        if self._script:
+            shutil.rmtree(self._script.folder, ignore_errors=True)
+        self._script = new
+        return new.state()
+
+    def code_state(self):
+        return self._script.state() if self._script else None
+
+    def code_stop(self):
+        if self._script:
+            self._script.stop()
+        return self.code_state()
+
+    def code_picture(self, name):
+        return self._script.picture(name)
+
+    def code_export(self):
+        folder = self._dialogs.choose_folder() if self._script else None
+        if not folder:
+            return None
+        dest = _free(Path(folder) / f"{self._script.file.stem}-results")
+        for f in [self._script.log, self._script.file, *self._script.files()]:
+            to = dest / (f.name if f in (self._script.log, self._script.file) else f.relative_to(self._script.folder))
+            to.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, to)
+        return dict(path=str(dest), files=sum(f.is_file() for f in dest.rglob("*")))
+
     # datasets: folders that are filled part by part and can be continued
     def job_plan(self, spec):
         return jobs.plan(spec)
 
     def job_create(self, spec, name="propagon-dataset"):
-        if self.is_busy:
+        if self._job and self._job.running:
             raise ValueError("a dataset is already being made")
         jobs.plan(spec)                            # say what is wrong before asking for a folder
         folder = self._dialogs.choose_folder()
@@ -143,7 +271,7 @@ class Api:
         return self._job.state()
 
     def job_open(self):
-        if self.is_busy:
+        if self._job and self._job.running:
             raise ValueError("a dataset is already being made")
         folder = self._dialogs.choose_folder()
         if not folder:
@@ -273,7 +401,7 @@ class Handler(BaseHTTPRequestHandler):
             key = args.get("call")
             call = calls.get(key)
         else:
-            fn = None if name.startswith("_") or name in ("shutdown", "is_dirty", "is_busy") else getattr(self.server.api, name, None)
+            fn = None if name.startswith("_") or name in ("shutdown", "is_dirty", "is_busy", "library") else getattr(self.server.api, name, None)
             key, call = secrets.token_hex(8), Call(fn, args) if callable(fn) else None
         if call is None:
             return self._send(404, b'{"error": "unknown call"}')

@@ -18,7 +18,8 @@ VERSION = re.search(r'__version__\s*=\s*"([^"]+)"', (ROOT / "propagon" / "__init
 SHIPPED = ("numpy", "numba", "llvmlite", "pywebview", "bottle", "proxy-tools", "typing-extensions", "pythonnet",
            "clr-loader", "cffi", "pycparser", "pyobjc-core", "pyobjc-framework-Cocoa", "pyobjc-framework-WebKit",
            "pyobjc-framework-Quartz", "pyobjc-framework-Security", "pyobjc-framework-UniformTypeIdentifiers",
-           "pyinstaller")
+           "pyinstaller", "certifi", "matplotlib", "contourpy", "cycler", "fonttools", "kiwisolver", "packaging", "pillow",
+           "pyparsing", "python-dateutil", "six")
 
 
 def run(*cmd):

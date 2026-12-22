@@ -2,10 +2,25 @@
 
 The simulator in a window for macOS and Windows: place transmitters and receivers on a map, run, look at
 paths, delay profiles and coverage in 2D and 3D, and save the results. Simulations run on your computer with
-the same Python code as `propagon run setup.toml`; only "Download a place" uses the internet.
+the same Python code as `propagon run setup.toml`; only "Download a place" and downloading cities use the internet.
 
-It covers the five models of a setup file: ray tracing, coverage maps, ray tracing with 3GPP clusters,
-3GPP TR 38.901, and the measurement-based model. Propagon Link, Propagon System and the city library need Python.
+It has five workspaces:
+
+| Workspace | What it does |
+|---|---|
+| Channel | One scene on a map: ray tracing, coverage maps, ray tracing with 3GPP clusters, 3GPP TR 38.901, the measurement-based model |
+| Link | 19 studies of the physical layer: the coded 5G NR chain, codes, estimation, MIMO, beams, HARQ, hardware, 6G waveforms, sensing, neural receivers, conformance, satellites, surfaces |
+| System | 19 studies of whole networks: coverage, scheduling, XR, massive and cell-free MIMO, handover, duplex, energy, satellites, drones, the IMT-2030 scorecard, 3GPP calibration, ray-traced cities, planning, sidelink |
+| Cities | The Propagon Atlas ([DOI 10.5281/zenodo.25509358](https://doi.org/10.5281/zenodo.25509358)): download any of 100 traced cities, look at them, make channel datasets, open their maps in Channel |
+| Code | Every example of this repository and your own Python programs, run inside the app |
+
+The Windows installer, or the first start on a Mac, asks which cities to download: 9 starter cities (162 MB), all
+100 (4.8 GB) or none. Downloads run in the background and go on after a restart. They come from the GitHub release
+`atlas-1`, which holds the same files as Zenodo, and are kept in `~/.cache/propagon/atlas`, shared with
+`propagon.atlas` in Python. For a silent install on Windows: `Propagon-<version>-windows-setup.exe /VERYSILENT /CITIES=starter`.
+
+The studies start small, so that a first result takes seconds to about two minutes; raise blocks, drops or slots for
+smooth curves. The app has no PyTorch: the seven examples that need it only run in Python.
 
 ## Datasets
 
@@ -50,7 +65,11 @@ python desktop/packaging/build.py             # installer for this system, in di
 - `propagon_desktop/worker.py`: runs simulations in a process of their own, so Stop works at once.
 - `propagon_desktop/jobs.py`: dataset folders, filled part by part.
 - `propagon_desktop/server.py`: serves the page and the calls on 127.0.0.1, protected by a token.
-- `propagon_desktop/app.py`: the native window (pywebview), menus and file dialogs; `--self-test` runs every model.
+- `propagon_desktop/studies/`: the studies of Link and System. A study is a function with a list of form fields; the
+  window builds the form and draws the charts it returns, so a new study needs no JavaScript.
+- `propagon_desktop/library.py`: downloads of the cities, their view and datasets. `scripts.py`: the Code workspace.
+- `propagon_desktop/app.py`: the native window (pywebview), menus and file dialogs; `--self-test` runs every model
+  and each workspace.
 - `propagon_desktop/ui/`: the page, without a build step.
 - `.github/workflows/desktop.yml`: builds, installs and tests the app on macOS and Windows, and attaches the
   installers to a version release.
