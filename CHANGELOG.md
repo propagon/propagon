@@ -1,5 +1,44 @@
 # Changelog
 
+## 4.5.0 - The network stack: two base stations, direct links and servers at the edge
+Release 4.5 of the roadmap, the fifth part of the full network stack.
+
+Two base stations at once (4.5):
+- `DualConnectivity(master, secondary)`: a phone with two radios, any two of `ProtocolBench` and `DriveTest`, also at
+  different frequencies and numerologies. `BearerPath` sends each packet over the faster way (`"split"`), over both
+  (`"duplicate"`) or over one of them, in both directions (TS 38.323).
+- `XnLink`: the link between the base stations, with delay, rate, jitter and loss. What crosses it are GTP-U packets with
+  the frames of TS 38.425: flow control, reports of lost packets, and of a radio link that has failed.
+- With `ControlConfig` the network adds, changes and releases the second base station with the messages of TS 38.331.
+  When the second link breaks, the first one carries on.
+- Checks: Wireshark reads 75,389 values of the link and 828 of the messages without a difference
+  (`tools/check_xn_wireshark.py`). A simulation of TR 36.842 (Figure 8.1.1.11-3), repeated: large files get 13.3 Mbit/s
+  over two links with 10 Mbit/s each, 13.2 there (`tools/check_dual_connectivity.py`).
+
+Direct links between devices (4.5):
+- `Sidelink`: devices that send to each other without a base station. Each one listens, picks free resources and
+  announces them (Mode 2 of TS 38.214), checks again before it sends, gives way to urgent messages and slows down in a
+  full channel. `Messages` for everybody, groups and pairs, repeated or confirmed; `HighwayChannel`, the highway
+  of TR 37.885, or `DeviceChannel` for devices at any places.
+- `Download(user=0, peer=1)`: every application also runs from one device to another, over a connection with the messages
+  of TS 38.331 Clause 5.8.9, or over the Internet connection of the other device. 31 Mbit/s in 20 MHz.
+- Checks: eight company simulations of the study on V2X (TR 38.885), of which Propagon is on average 0.01 (periodic
+  messages) and 0.06 (at random times) below (`tools/check_sidelink_study.py`); 127,000 values in Wireshark without a
+  difference (`tools/check_pc5_wireshark.py`).
+
+Servers at the edge (4.5):
+- `EdgeNetwork`, `EdgeSite`: servers next to the cells. When a phone drives away, its server stays, is looked up again or
+  moves along with what it knows (`follow="stay"`, `"rediscover"`, `"replace"`, TS 23.548), with the messages of
+  TS 24.501. `relocate` moves a server by hand.
+- `Processor`, `Computer`: computers with workers, a queue and tasks of others. `App.compute` uses them.
+- `Offload`: tasks from a phone to a server. `network_splits` has the ways of TR 22.874 to share AlexNet and VGG-16
+  between the two, and `use="auto"` finds the fastest one.
+- Checks: a drone that sends pictures through a measured private 5G network (arXiv 2403.19729): 12.3 and 25.8 ms to a
+  near and a far server, 12.6 and 25.8 measured (`tools/check_edge_testbed.py`); 1.8 million values in Wireshark without
+  a difference (`tools/check_edge_wireshark.py`); waiting times as in queueing theory.
+
+Guides `docs/stack-dual.md`, `docs/stack-sidelink.md` and `docs/stack-edge.md`; examples 67 to 69.
+
 ## 4.4.0 - The network stack: protocols, connections, applications and O-RAN
 Releases 4.1 to 4.4 of the roadmap in one: the first four parts of the full network stack. The new packages
 `propagon.stack` and `propagon.oran` run the protocols of 5G NR over Propagon's radio, message by message.

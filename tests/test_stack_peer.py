@@ -17,7 +17,7 @@ from propagon.stack.pc5 import ResourcePool, TxSettings, decode_sl_pdu, read_bea
 from propagon.stack.pcap import write_ip_pcap, write_rrc_pcap
 from propagon.stack.peer import CSI_REPORT, PeerConfig, _priority
 from propagon.stack.rrc import read_message
-from propagon.stack.sidelink import Messages, Sidelink
+from propagon.stack.sidelink import Messages, Sidelink, _Grant
 from propagon.stack.tables import five_qi, pqi
 from propagon.stack.v2x import DeviceChannel, HighwayChannel, SidelinkRadio
 
@@ -197,6 +197,32 @@ def test_both_directions_at_once():
     slots = [{x.slot for x in r2.log if x.device == u} for u in (0, 1)]
     assert len(slots[0] & slots[1]) > 0.2 * len(slots[0] | slots[1])
     assert not any(x.sci1.period_ms for x in r2.log)
+
+
+def test_one_of_two_leaves_a_slot_in_which_both_send():
+    """Two devices whose repeating slots are the same never hear each other
+    there. One of them has to look for other slots."""
+    sim = Sidelink(steady(80), apps=[Download(user=0, peer=1, size=1e8), Upload(user=0, peer=1, size=1e8)], log=True)
+
+    def force():                                                      # the peer takes the phone's slots
+        theirs, mine = ([g for g in sim._grants[u] if g.step] for u in (0, 1))
+        assert theirs and mine
+        for g in mine:
+            sim._release(g)
+        for old, g in zip(mine, theirs):
+            sim._numbers += 1
+            new = _Grant(sim._numbers, old.flow, [(s + g.step, x) for s, x in g.resources], g.length,
+                         g.last + g.step, g.priority, g.step, g.period_ms, 50, 500)
+            sim._grants[1].append(new)
+            sim._book(new)
+
+    sim.clock.at(0.3, force)
+    r = sim.run(0.5)
+    slots = [{x.slot for x in r.log if x.device == u and x.time > 0.3} for u in (0, 1)]
+    both = sorted(slots[0] & slots[1])
+    assert 1 <= len(both) < 25                                        # of 400
+    assert both[-1] - both[0] < 60 and len(slots[0] | slots[1]) > 360
+    assert r.links[0].state == "connected" and not any(s["lost"] for s in r.links[0].stats.values())
 
 
 def test_repeats_of_a_block():

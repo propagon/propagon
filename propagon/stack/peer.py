@@ -25,7 +25,9 @@ V19.5.0 Clause 5.22.1.7), and the modulation follows it.
 listening. The rules here are Propagon's own: a device leaves out the slots in
 which its partner has announced a transmission, never sends in all slots, and
 with much to send it reserves slots that repeat after a few milliseconds, which
-tells its partner when to answer.
+tells its partner when to answer. When both have chosen the same slots, neither
+hears the other: a device that gets no answer in such a slot looks for another
+one, in half of the cases, so that not both of them leave.
 
 Left out: how the devices find each other, the messages of the PC5-S protocol
 and the keys (TS 24.587, TS 33.536), power control, relays, and resources given
@@ -230,6 +232,7 @@ class _PeerFlow:
         self.silent = 0                                               # answers missing in a row
         self.asked, self._ask = None, 0                               # (slot, sub-channels) of the open question
         self.report = None                                            # (CQI, last slot) that this device has to tell
+        self.at: dict = {}                                            # HARQ process -> slot of its last attempt
         self.taken: set = set()                                       # slots in which the partner will send
         self.heard: deque = deque()                                   # (slot, sub-channels) of the partner
 
@@ -290,6 +293,7 @@ class _PeerFlow:
         """A transmission of block ``b``. Does it ask how good the channel is?
         One question at a time, until its answer or its time limit."""
         self.stats["transmissions"] += 1
+        self.at[b.process] = k
         if not b.sent:
             self.trace.append((t, b.index, b.length, b.size))
         if k < self._ask:
@@ -352,6 +356,15 @@ class _PeerFlow:
             self.silent += 1
             if self.silent >= cfg.lost_after:
                 self.link.fail(self.d, "no answers")
+            elif self.silent <= cfg.lost_after // 4 and self.sim.rng.random() < 0.5:
+                self._leave(self.at[b.process])                       # with more in a row something is in the way
+
+    def _leave(self, k: int):
+        """Give up the resources that repeat and were last used in slot
+        ``k``."""
+        for g in list(self.sim._grants[self.device]):
+            if g.flow is self and g.step and g.block is None and not (g.resources[0][0] - k) % g.step:
+                self.sim._release(g)
 
     # -- the choice of resources ---------------------------------------------------------
     def reported(self, cqi: int):

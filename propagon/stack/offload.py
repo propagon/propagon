@@ -96,7 +96,11 @@ class Offload(App):
     learns the rest from the last answers, in which the server tells when the
     first and the last byte came and how long the task waited and took. While
     it knows nothing, and after ``again`` seconds without news, one task goes
-    the way with the fewest bytes, as a trial.
+    the way with the fewest bytes, as a trial. Small transfers look slower
+    than larger ones, and TCP gets faster with every task: a way with at least
+    twice as many bytes, if it is expected to take at most four times as long
+    as the best one, gets up to three tasks in a row, until one of them takes
+    twice as long as the best way.
 
     ``rows``: one dictionary per task with the way (``split``, None if it was
     skipped) and the times (s) when it was ``made``, ``sent``, had
@@ -133,6 +137,7 @@ class Offload(App):
         self._link, self._held = None, []                             # the way to the server, tasks that wait for it
         self._base = self._heard = self._tried = None
         self._span = self._bytes = self._wait = self._pace = 0.0
+        self._most, self._trial = 0.0, None                           # bytes of the largest trial; [way, tasks, delay]
         if self.use == "auto" or self._ways[self.use].size:
             self.look_up(self._found)
         self._task()
@@ -206,7 +211,9 @@ class Offload(App):
         self._span, self._bytes = old * self._span + span, old * self._bytes + s.size
         if s.server:
             self._pace = (row["computed"] - row["started"]) / s.server
-        self._heard = now
+        self._heard, self._most = now, max(self._most, s.size)
+        if self._trial and self._trial[0] is s:
+            self._trial[2] = now - row["made"]
 
     # -- which way ------------------------------------------------------------------------
     def expected(self, s: Split) -> float:
@@ -224,11 +231,20 @@ class Offload(App):
         least = min(far, key=lambda s: s.size) if far else None
         if far and self._link is not None and (self._tried is None or self.now - max(
                 self._tried, self._heard or 0.0) > self.again):
-            self._tried = self.now
+            self._tried, self._most, self._trial = self.now, 0.0, None
             return least
-        if self._heard is None or self._link is None:
+        if self._heard is None or self._link is None or not self._most:
             return near[0] if near else least
-        return min(self._ways.values(), key=self.expected)
+        best = min(self._ways.values(), key=self.expected)
+        limit, trial = self.expected(best), self._trial
+        if trial and trial[1] < 3 and trial[2] is not None and trial[2] < 2 * limit:
+            trial[1:] = trial[1] + 1, None
+            return trial[0]
+        larger = [s for s in far if s.size >= 2 * self._most and self.expected(s) < 4 * limit]
+        if larger:
+            best = min(larger, key=self.expected)
+            self._most, self._trial = best.size, [best, 1, None]
+        return best
 
     # -- results ------------------------------------------------------------------------------
     def finish(self, t_end):
