@@ -247,18 +247,20 @@ class LiveTracer:
         self.tracer = _TwoLevel.__new__(_TwoLevel)
         self.tracer.object_rays = int(object_rays)
         self.tracer.__init__(scene, max_depth=max_depth, **kw)
-        self._still = {}                         # (transmitter position, carrier) -> kept paths and sequences
+        self._still = {}                         # (transmitter position, carrier, group) -> kept paths and sequences
         self._still_version = scene._static_version
         self.stats = {}
 
     # ------------------------------------------------------------------ #
-    def trace(self, tx, rx, fc: float, tx_velocity=None, rx_velocity=None) -> Paths:
+    def trace(self, tx, rx, fc: float, tx_velocity=None, rx_velocity=None, group: str = "") -> Paths:
         """The paths from ``tx`` (3,) to the receivers ``rx`` (N, 3) now, as
         :meth:`RayTracer.trace` returns them (Doppler shifts included)."""
-        return self.trace_many([tx], rx, fc, tx_velocity, rx_velocity)[0]
+        return self.trace_many([tx], rx, fc, tx_velocity, rx_velocity, group)[0]
 
-    def trace_many(self, txs, rx, fc: float, tx_velocity=None, rx_velocity=None) -> list:
-        """One :class:`~propagon.raytrace.Paths` per transmitter in ``txs`` (M, 3)."""
+    def trace_many(self, txs, rx, fc: float, tx_velocity=None, rx_velocity=None, group: str = "") -> list:
+        """One :class:`~propagon.raytrace.Paths` per transmitter in ``txs`` (M,
+        3). Paths are kept per ``group``: give phones and the points of a map
+        different groups, and neither pushes out the other's."""
         t0 = time.perf_counter()
         rt = self.tracer
         rt.update()
@@ -271,7 +273,7 @@ class LiveTracer:
         self.stats = dict(retraced=0, kept=0, blocked=0, on_objects=0)
         out, used = [], set()
         for tx, v in zip(txs, vt):
-            key = (tx.tobytes(), float(fc))
+            key = (tx.tobytes(), float(fc), group)
             used.add(key)
             still = self._still_paths(key, tx, rx, fc)
             recs = self._unblocked(tx, rx, still) + self._on_objects(tx, rx, fc, still)
@@ -279,7 +281,7 @@ class LiveTracer:
             out.append(self._doppler(rt._assemble(tx, rx, fc, recs, info), v, rx_velocity))
         # a moving transmitter leaves entries behind that nobody will ask for again
         if len(self._still) > 4 * len(used) + 16:
-            self._still = {k: e for k, e in self._still.items() if k in used}
+            self._still = {k: e for k, e in self._still.items() if k in used or k[2] != group}
         self.stats["seconds"] = time.perf_counter() - t0
         return out
 
@@ -313,7 +315,9 @@ class LiveTracer:
         receivers that moved since the last call."""
         e = self._still.get(key)
         if e is None:
-            e = self._still[key] = dict(seqs=self._still_sequences(tx), rx=np.zeros((0, 3)), recs=[])
+            # what the transmitter lights up is the same for every group
+            seqs = next((x["seqs"] for k, x in self._still.items() if k[0] == key[0]), None)
+            e = self._still[key] = dict(seqs=seqs or self._still_sequences(tx), rx=np.zeros((0, 3)), recs=[])
         old = e["rx"]
         n = min(len(old), len(rx))
         same = np.zeros(len(rx), bool)

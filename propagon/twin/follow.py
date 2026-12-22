@@ -182,7 +182,8 @@ class Follower:
         ``shifts``: other explanations, ``{what: (values, D)}`` with ``D (V,
         W)`` the change (dB) of the model's level at the last ``W``
         measurements for each value (an antenna turned by 5, 10, ...
-        degrees). Returns the best :class:`Finding` whose evidence exceeds
+        degrees), or a function that returns this dict, called only when the
+        measurements do look odd. Returns the best :class:`Finding` whose evidence exceeds
         ``evidence``, or ``None``."""
         c, n = self.config, len(self)
         W = min(c.window, n // 2)
@@ -202,6 +203,10 @@ class Follower:
         z = np.clip(rw, -4, 4)                              # one wild value convinces nobody
         starts = [W - k for k in sorted({8, 12, 18, 27, 40, 60, W}) if k <= W]
         best = None
+        if callable(shifts):
+            # whatever explains a change well also makes the unexplained rest large
+            odd = any(z[a:] @ z[a:] > (W - a) + 0.4 * evidence for a in starts)
+            shifts = shifts() if odd else None
 
         def judge(what, value, gain, k, params):
             nonlocal best
@@ -215,8 +220,10 @@ class Follower:
             if abs(d) >= min_power_db:
                 judge("power", d, d * d * uu, W - a, 1)
             for what, (values, D) in (shifts or {}).items():
-                D = np.asarray(D, float)[:, -W:]
-                G = D[:, a:] @ inv[:, a:].T                 # (V, W)
+                D = np.asarray(D, float)[:, a - W:]
+                if D.shape[1] < W - a:                      # directions are not known that far back
+                    continue
+                G = D @ inv[:, a:].T                        # (V, W)
                 gain = 2 * G @ z - np.sum(G * G, 1)
                 j = int(np.argmax(gain))
                 judge(what, np.asarray(values)[j], gain[j], W - a, 1.5)
