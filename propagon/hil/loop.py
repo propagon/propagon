@@ -151,7 +151,7 @@ class EmulatorBox:
         """Emulate for so many ``seconds``."""
         r, fs = self.radio, self.radio.sample_rate
         late = Lateness(0.0)
-        blocks, busy, margin = max(int(round(seconds * fs / self.block)), 1), 0.0, np.inf
+        blocks, busy, margin = max(round(seconds * fs / self.block), 1), 0.0, np.inf
         for e, _, _ in self.links:                                     # the first block must not pay for the start
             e.process(np.zeros((e.n_tx, self.block), np.complex64))
         lost = r.overflows if hasattr(r, "overflows") else 0

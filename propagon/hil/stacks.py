@@ -75,7 +75,7 @@ class _Bridge:
 
     def __init__(self, down, up, tap):
         self.down, self.up, self.tap = down, up, tap
-        self.stats = dict(down=BridgeStats(), up=BridgeStats())
+        self.stats = {"down": BridgeStats(), "up": BridgeStats()}
         self.error: BaseException | None = None
         self.stopped = threading.Event()
         self._threads: list = []
@@ -92,7 +92,7 @@ class _Bridge:
     def _guard(self, f, *args):
         try:
             f(*args)
-        except BaseException as e:                                    # a thread must not die in silence
+        except BaseException as e:  # noqa: BLE001                    # a thread must not die in silence
             if not self.stopped.is_set():
                 self.error = e
         finally:
@@ -239,7 +239,7 @@ class ZmqBridge(_Bridge):
         if len(rates) > 1:
             raise ValueError("both directions need the same sample rate")
         self.sample_rate = rates.pop() if rates else 23.04e6
-        self._ports = dict(down=(gnb_tx, ue_rx), up=(ue_tx, gnb_rx))
+        self._ports = {"down": (gnb_tx, ue_rx), "up": (ue_tx, gnb_rx)}
         self._timeout = timeout
         self._radios: list = []
 

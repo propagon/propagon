@@ -52,7 +52,7 @@ class _Job(ctypes.Structure):
     _fields_ = ([(k, ctypes.c_void_p) for k in ("xr", "xi", "h", "d", "out")]
                 + [(k, ctypes.c_double) for k in ("place", "step")]
                 + [(k, ctypes.c_long) for k in ("stride", "n")]
-                + [(k, ctypes.c_int) for k in ("n_tx", "taps", "exact", "pad")])
+                + [(k, ctypes.c_int) for k in ("n_tx", "taps", "exact", "offset")])
 
 
 __all__ = ["ChannelEmulator", "FadingSource", "PlaybackSource", "StaticSource", "as_source"]
@@ -243,7 +243,7 @@ class ChannelEmulator:
         self.n_rx, self.n_tx = source.n_rx, source.n_tx
         longest = max(self._longest(source), max_delay or 0.0)
         self.max_delay = longest
-        self.length = int(math.ceil(longest * self.sample_rate - 1e-9)) + 2 * self.guard + 1
+        self.length = math.ceil(longest * self.sample_rate - 1e-9) + 2 * self.guard + 1
         update = self._update_asked
         if update is None:
             fd = getattr(source, "max_doppler", None)
@@ -252,7 +252,7 @@ class ChannelEmulator:
                 if getattr(source, "n_snapshots", 1) > 1:             # follow every snapshot
                     fd = 1 / (32 * float(np.diff(source.times).min()))
             update = min(2e-3, 1 / (32 * fd)) if fd > 0 else 2e-3
-        self.block = max(int(update * self.sample_rate), 16)
+        self.block = max(int(update * self.sample_rate) // 32 * 32, 32)       # the C code works on 32 samples at a time
         self._nodes, self._size = {}, 0
         self.engine = self._engine_asked
         if self.engine != "fft":
@@ -382,7 +382,7 @@ class ChannelEmulator:
             for r in range(self.n_rx):
                 jobs.append(_Job(xr.ctypes.data + 4 * a, xi.ctypes.data + 4 * a, h[r].ctypes.data, d[r].ctypes.data,
                                  y.ctypes.data + 8 * (r * n + a), into / self.block, 1 / self.block, xr.shape[1], m,
-                                 self.n_tx, self.length, int(moves), 0))
+                                 self.n_tx, self.length, int(moves), into % 32))
             a += m
         self._fir((_Job * len(jobs))(*jobs), len(jobs), self.workers)
         self.sample += n

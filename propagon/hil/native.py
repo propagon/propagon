@@ -81,7 +81,7 @@ def build(sources, folder=None, flags=()) -> Path:
         fd, tmp = tempfile.mkstemp(suffix=".so", dir=folder)          # two programs may do this at once
         os.close(fd)
         r = subprocess.run([cc, *_FLAGS, *native, *flags, "-o", tmp, *map(str, sources), "-lm"],
-                           capture_output=True, text=True)
+                           capture_output=True, text=True, check=False)
         if r.returncode == 0:
             os.replace(tmp, out)
             return out

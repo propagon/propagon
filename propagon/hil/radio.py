@@ -111,9 +111,8 @@ class LoopbackRadio(Radio):
         return self.emulator.process(x)
 
     def receive(self, n, at=None):
-        if self.delay:                                                # the receiver sees the past
-            if not hasattr(self, "_line"):
-                self._line = np.zeros((self.n_rx, self.delay), np.complex64)
+        if self.delay and not hasattr(self, "_line"):                  # the receiver sees the past
+            self._line = np.zeros((self.n_rx, self.delay), np.complex64)
         if at is not None:
             if at < self._time:
                 raise ValueError(f"too late: sample {at} is over, it is {self._time}")
@@ -391,14 +390,14 @@ class SoapyRadio(Radio):
         if self._out is None:
             self._out = self.device.setupStream(S.SOAPY_SDR_TX, S.SOAPY_SDR_CF32, self._tx)
             self.device.activateStream(self._out)
-        sent = 0
+        sent, most = 0, max(int(self.device.getStreamMTU(self._out)), 1)
         while sent < x.shape[1]:
-            flags = S.SOAPY_SDR_END_BURST if at is not None else 0
-            ns = 0
+            m, flags, ns = min(x.shape[1] - sent, most), 0, 0
             if at is not None and sent == 0:
-                flags |= S.SOAPY_SDR_HAS_TIME
-                ns = self._ns(at)
-            r = self.device.writeStream(self._out, list(x[:, sent:]), x.shape[1] - sent, flags, ns,
+                flags, ns = S.SOAPY_SDR_HAS_TIME, self._ns(at)
+            if at is not None and sent + m == x.shape[1]:             # only the last piece ends the burst
+                flags |= S.SOAPY_SDR_END_BURST
+            r = self.device.writeStream(self._out, list(x[:, sent:sent + m]), m, flags, ns,
                                         timeoutUs=int(self.timeout * 1e6))
             if r.ret == S.SOAPY_SDR_UNDERFLOW:
                 self.underflows += 1

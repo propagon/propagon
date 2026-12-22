@@ -236,8 +236,8 @@ class Listener:
 
     def hear(self, at: int, x, y):
         """Samples ``x`` before and ``y`` after the channel, the first of them
-        with number ``at``. Returns what the stack should get instead of
-        ``y``, or None."""
+        with number ``at``; ``x`` may be None without ``truth``. Returns what
+        the stack should get instead of ``y``, or None."""
         c = self.channel
         n = c.slot_samples
         out = None
@@ -248,7 +248,7 @@ class Listener:
         while a + n <= y.shape[1]:
             number = slot % c.carrier.slots_per_frame
             if c.slots is None or number in c.slots:
-                new = self._slot(x[:, a:a + n], y[:, a:a + n], number)
+                new = self._slot(None if x is None else x[:, a:a + n], y[:, a:a + n], number)
                 if new is not None:
                     out = np.array(y) if out is None else out
                     out[:, a:a + n] = new

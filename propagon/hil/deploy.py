@@ -60,7 +60,7 @@ def _numbers(a) -> str:
     v = np.asarray(a, np.float32).ravel()
     if not np.isfinite(v).all():
         raise ValueError("a weight is not finite")
-    text = [("%.9g" % x) for x in v]
+    text = [f"{x:.9g}" for x in v]
     text = [t + ("f" if any(c in t for c in ".e") else ".0f") for t in text]
     return ",\n    ".join(", ".join(text[i:i + 8]) for i in range(0, len(text), 8))
 
@@ -293,7 +293,7 @@ def export_c(model, folder, name: str = "propagon_rx") -> list[Path]:
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     engine = [native.source("nn.c").read_text()]
-    key = dict(name=name, NAME=name.upper(), guard=name.upper() + "_H")
+    key = {"name": name, "NAME": name.upper(), "guard": name.upper() + "_H"}
     if isinstance(model, NeuralReceiver):
         title = (f"Trained receiver for {model.scheme}, one layer, {model.n_rx} antennas, "
                  f"{model.n_params} weights.")

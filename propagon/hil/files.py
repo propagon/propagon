@@ -198,16 +198,16 @@ def save_taps(path, channel, times=None) -> Path:
     gain = float(getattr(s, "gain_db", 0.0))
     kind = path.suffix.lower()
     if kind == ".csv":
-        T, R, U, P = h.shape
+        _, R, U, P = h.shape
         t, r, u, p = (a.ravel() for a in np.meshgrid(times, range(R), range(U), range(P), indexing="ij"))
         d = np.broadcast_to(tau[:, None, None], h.shape).ravel() * 1e9
         with open(path, "w") as f:
             f.write(f"# Propagon tapped delay line, gain_db={gain:.4f}\n"
                     "time_s,rx,tx,path,delay_ns,real,imag\n")
-            for row in zip(t, r, u, p, d, h.real.ravel(), h.imag.ravel()):
-                f.write("%.9g,%d,%d,%d,%.6f,%.8g,%.8g\n" % row)
+            f.writelines(f"{t:.9g},{r},{u},{p},{d:.6f},{re:.8g},{im:.8g}\n"
+                         for t, r, u, p, d, re, im in zip(t, r, u, p, d, h.real.ravel(), h.imag.ravel()))
         return path
-    out = dict(coeff=h, delays=tau, times=times, gain_db=np.array(gain))
+    out = {"coeff": h, "delays": tau, "times": times, "gain_db": np.array(gain)}
     if kind == ".npz":
         np.savez(path, **out)
     elif kind == ".mat":

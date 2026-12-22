@@ -15,13 +15,15 @@
  * place:  where the first output lies between the two, step: per sample.
  * exact:  0 holds the taps for GROUP samples, 1 changes them at every sample,
  *         in twice the time.
+ * offset: samples of the first group that came before the first output, so
+ *         that the groups do not depend on how the stream is cut.
  * out:    n complex samples (re, im), added to what is there. */
 typedef struct {
     const float *xr, *xi, *h, *d;
     float *out;
     double place, step;
     long stride, n;
-    int n_tx, taps, exact, pad;
+    int n_tx, taps, exact, offset;
 } propagon_job;
 
 static void filter(const float *restrict sr, const float *restrict si, const float *h, const float *d, float f,
@@ -48,10 +50,12 @@ static void filter(const float *restrict sr, const float *restrict si, const flo
 
 static void run(const propagon_job *j)
 {
-    for (long a = 0; a < j->n; a += GROUP) {
+    int before = j->offset, m;
+    for (long a = 0; a < j->n; a += m, before = 0) {
         float yr[GROUP] = {0}, yi[GROUP] = {0}, zr[GROUP] = {0}, zi[GROUP] = {0};
-        const int m = j->n - a < GROUP ? (int)(j->n - a) : GROUP;
-        const float f = (float)(j->place + j->step * (a + 0.5 * (m - 1)));
+        const double middle = 0.5 * (GROUP - 1) - before;
+        const float f = (float)(j->place + j->step * (a + middle));
+        m = j->n - a < GROUP - before ? (int)(j->n - a) : GROUP - before;
         for (int u = 0; u < j->n_tx; u++) {
             const float *sr = j->xr + u * j->stride + a, *si = j->xi + u * j->stride + a;
             const float *h = j->h + 2L * u * j->taps, *d = j->d + 2L * u * j->taps;
@@ -60,7 +64,7 @@ static void run(const propagon_job *j)
                 filter(sr, si, d, d, 0.0f, j->taps, m, zr, zi);
         }
         for (int k = 0; k < m; k++) {
-            const float g = j->exact ? (float)(j->step * (k - 0.5 * (m - 1))) : 0.0f;
+            const float g = j->exact ? (float)(j->step * (k - middle)) : 0.0f;
             j->out[2 * (a + k)] += yr[k] + g * zr[k];
             j->out[2 * (a + k) + 1] += yi[k] + g * zi[k];
         }

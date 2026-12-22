@@ -68,10 +68,13 @@ class Sounding:
         """The impulse response at ``delays`` (s): ``(n_snapshots, n_rx, n_tx,
         n_delays)``. A path of gain 1 has its peak 1. ``window``: weaken the
         side lobes of the paths to -43 dB, which makes them twice as wide."""
-        n = self.response.shape[-1]
+        S, R, _, n = self.response.shape
+        d = np.atleast_1d(delays)
         w = 0.54 - 0.46 * np.cos(2 * np.pi * (np.arange(n) + 0.5) / n) if window else np.ones(n)
-        out = [self.response[:, :, u] @ (np.exp(2j * np.pi * np.outer(f, np.atleast_1d(delays))) * (w / w.sum())[:, None])
-               for u, f in enumerate(self.frequencies)]
+        out = []
+        for u, f in enumerate(self.frequencies):
+            back = np.exp(2j * np.pi * np.outer(f, d)) * (w / w.sum())[:, None]
+            out.append((self.response[:, :, u].reshape(S * R, n) @ back).reshape(S, R, d.size))
         return np.stack(out, axis=2)
 
     def _grid(self, over=1):
