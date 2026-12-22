@@ -734,7 +734,8 @@ class Simulation:
         if state == "LOS" and hasattr(sc, "los_substate"):
             pstate, extra_loss = sc.los_substate(float(d3d[0]), float(h_ut[0]), float(h_bs[0]), rng)
         # above 100 GHz the LSP tables are held at their 100 GHz values
-        params = sc.params(pstate, min(self.fc_ghz, 100.0), float(d2d[0]), float(h_ut[0]), float(h_bs[0]))
+        params = sc.link_params(pstate, min(self.fc_ghz, 100.0), float(d2d[0]), float(h_ut[0]),
+                                float(h_bs[0]), outdoor_los=los)
         params = self._cluster_count(params, state, rng)
         if self.spread_matching is not None:
             params = dataclasses.replace(params, extra=dict(params.extra or {},

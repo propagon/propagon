@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import functools
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -79,6 +79,7 @@ class Scenario:
     d_in_max = 25.0     # O2I indoor distance range [m] (Sec. 7.4.3.1)
     o2i_models = ("low", "high")
     cluster_range: dict = {}  # Table 7.6.15-1 (number-of-clusters variability)
+    o2i_zsd_by_los = False    # O2I links take the ZSD and ZOD offset of their outdoor LOS state
 
     def los_probability(self, d2d_out, h_ut, h_bs=None):
         """LOS probability for outdoor 2D distances ``d2d_out`` (m) and UT heights ``h_ut`` (m)
@@ -97,6 +98,17 @@ class Scenario:
         """The large-scale parameter statistics of one link (TR 38.901 Table 7.5-6) for the state
         ``"LOS"``, ``"NLOS"`` or ``"O2I"`` and the carrier ``fc`` in GHz."""
         raise NotImplementedError
+
+    def link_params(self, state, fc, d2d, h_ut, h_bs, outdoor_los: bool = False) -> LinkParams:
+        """:meth:`params` for a link whose outdoor part is LOS or not. In UMa and UMi, the ZSD
+        and the ZOD offset of O2I links are "the same parameters that are used for outdoor links,
+        depending on the LOS condition of the outdoor link part" (TR 38.901 Table 7.5-6 Note 5)."""
+        p = self.params(state, fc, d2d, h_ut, h_bs)
+        if state != "O2I" or not outdoor_los or not self.o2i_zsd_by_los:
+            return p
+        q = self.params("LOS", fc, d2d, h_ut, h_bs)
+        return replace(p, mu={**p.mu, "ZSD": q.mu["ZSD"]}, sigma={**p.sigma, "ZSD": q.sigma["ZSD"]},
+                       zod_offset=q.zod_offset)
 
     def __repr__(self):
         return f"<Scenario {self.name}>"
@@ -201,6 +213,7 @@ class UMa(Scenario):
     Table 7.5-6 part 1; ``release=18`` the earlier tables."""
 
     name = "UMa"
+    o2i_zsd_by_los = True
     h_bs_default = 25.0
     los_corr_dist = 50.0
     r_min_scatterer = 10.0
@@ -317,6 +330,7 @@ class UMi(Scenario):
     """Urban micro, street canyon. ``release`` as for :class:`UMa`."""
 
     name = "UMi"
+    o2i_zsd_by_los = True
     h_bs_default = 10.0
     los_corr_dist = 50.0
     r_min_scatterer = 5.0
