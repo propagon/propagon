@@ -19,6 +19,24 @@
 - `tools/check_calibration.py` (simulated fits with known answers, an independent sampler, both
   real datasets; results in `docs/learned-calibration.json`), `tools/extract_hall_reflections.py`,
   example 46.
+## 2.21.0 - Every other channel model (Phase 3)
+- **IMT-2020** (`M.2412-InH_A` ... `M.2412-RMa_B`): channel models A and B of Report ITU-R M.2412 with their
+  own tables, for the four test environments.
+- **COST 2100** (`pg.COST2100Model`): clusters with visibility regions, twin clusters, clusters common to
+  several base stations, and the massive-MIMO extension with visibility along the array and a gain
+  function per component. Four published parameter sets.
+- **ITU-R terrain and site-general models** (`propagon.itu`): P.1812, P.452, P.526, P.528, P.1546, P.2108 clutter and
+  P.2109 building entry. ITU's own data files are downloaded from itu.int on first use, not bundled.
+- **Longley-Rice** (`pg.longley_rice`, `pg.longley_rice_area`), adapted from NTIA's public code; equal to NTIA's
+  program within 0.00001 dB on 6,000 links.
+- **Planning formulas** (`propagon.empirical`): Okumura-Hata, COST 231-Hata, extended Hata, Walfisch-Ikegami.
+- **Dominant path** (`pg.DominantPathModel`), **tunnels** (`pg.Tunnel`, rays and modes) and the **high-speed train**
+  profiles of TS 38.101-4 (`propagon.trains`).
+- **Measurement-based model** (`pg.TCSLModel`): `"UMa"`, `"RMa"` (path loss with the base station height) and
+  `"InF"`; `TCSLModel.channel` follows a moving user through correlated shadowing, LOS states and
+  segments; `building=` adds the loss into a building; `los_model="squared"`.
+- Scenarios may define their own indoor distance (`draw_d_in` receives the carrier) and wall loss.
+- Example 47 runs all of them in a few seconds.
 
 ## 2.19.0 - QuaDRiGa complete, calibration gaps closed (Phase 3)
 - **Fixed:** indoor users of UMa and UMi (38.901 and 36.873) now take the zenith departure spread and offset

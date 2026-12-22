@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "propagon"
-version = "2.19.0"
+version = "2.21.0"
 description = "Open-source Python channel model simulator for 6G (3GPP TR 38.901 and beyond). Powered by JuliaSpace LLC."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -38,6 +38,7 @@ fast = ["numba>=0.59"]
 test = ["pytest", "matplotlib>=3.6", "scipy"]
 plot = ["matplotlib>=3.6"]
 yaml = ["pyyaml>=6"]
+itu = ["xlrd>=2"]
 dev = ["pytest", "ruff", "build", "twine"]
 
 [project.urls]
