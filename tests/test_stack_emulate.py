@@ -10,11 +10,12 @@ import threading
 import time
 import urllib.request
 
+import numpy as np
 import pytest
 
 from propagon.realtime import VirtualClock
-from propagon.stack import (ControlConfig, Internet, ProtocolBench, icmp_echo, ip_address, read_packet, tcp_packet,
-                            udp_packet)
+from propagon.stack import (ControlConfig, DriveTest, Internet, NrCell, ProtocolBench, RadioTrace, icmp_echo, ip_address,
+                            read_packet, tcp_packet, udp_packet)
 from propagon.stack.emulate import Emulation, PacketFilter, Port
 from propagon.stack.proxy import Proxy
 from propagon.stack.tunnel import NetworkSpace, UdpPort
@@ -372,3 +373,15 @@ def test_spaces_see_nothing_else():
         out = phone.run([sys.executable, "-c", code], capture_output=True, text=True).stdout
     assert {"'lo'", "'tun0'"} <= {x.strip(" []\n") for x in out.split(",")} and "eth0" not in out
     assert math.isfinite(phone._holder.returncode)
+
+
+def test_tables_are_ready_before_the_clock_starts(monkeypatch):
+    """The first packet of a drive would otherwise wait 0.15 s for a table."""
+    drive = DriveTest([NrCell(pci=1)], duration=0.3, traces=[RadioTrace(np.full((30, 1), -80.0))])
+    phone, got = Port(), []
+    e = Emulation(drive, [phone], Port(got.append), clock=VirtualClock())
+    sizes = [set(ab._thr_cache) for ab in drive._ab.values()]
+    packet = udp_packet(ip_address("10.45.0.2"), 9, ip_address("10.45.0.1"), 9, bytes(1000))
+    e.at(0.1, lambda: phone.send(packet))
+    e.run()
+    assert len(got) == 1 and sizes == [set(ab._thr_cache) for ab in drive._ab.values()] and sizes[0]
