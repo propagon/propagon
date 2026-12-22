@@ -77,7 +77,7 @@ aside footer{padding:14px 16px;color:var(--mute);font-size:12px;display:flex;jus
 #results{height:310px;flex:none;display:flex;flex-direction:column;background:var(--panel)}
 .tabs{display:flex;gap:4px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line)}
 .tabs [data-tab]{border-color:transparent;background:none;color:var(--mute)}
-.tabs [data-tab].on{color:var(--ink);background:var(--field)}
+.tabs [data-tab].on,.tabs [data-tab].on:hover:not(:disabled){color:var(--ink);background:var(--field)}
 #t-res{flex:1;min-height:0;overflow:auto;padding:12px 16px;display:flex;flex-direction:column}
 #t-toml{flex:1;overflow:auto;margin:0;padding:14px 16px;font:12.5px/1.6 ui-monospace,Menlo,Consolas,monospace;-webkit-user-select:text;user-select:text}
 #t-data{flex:1;min-height:0;overflow:auto;padding:12px 16px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:28px}
@@ -85,7 +85,7 @@ aside footer{padding:14px 16px;color:var(--mute);font-size:12px;display:flex;jus
 .wide{max-width:360px}
 .grid .check{height:30px}
 #d-side .row button{flex:none;padding:0 14px}
-#d-job{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+#d-job{overflow-wrap:anywhere;margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
 #j-text{margin-top:6px;font-variant-numeric:tabular-nums}
 #j-name{overflow-wrap:anywhere}
 progress{width:100%;height:8px;appearance:none;-webkit-appearance:none;border:0;border-radius:4px;background:var(--field);overflow:hidden}

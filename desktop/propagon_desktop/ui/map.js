@@ -105,7 +105,7 @@ function PGMap(cv, hooks) {
     st.tx.forEach((t, i) => txMark(X(t.position[0]), Y(t.position[1]), isSel('tx', i)));
     if (st.rx.length <= 60) st.rx.forEach((p, i) => tag(X(p[0]), Y(p[1]), 'RX' + (i + 1), isSel('rx', i)));
     st.tx.forEach((t, i) => tag(X(t.position[0]), Y(t.position[1]), 'TX' + (i + 1), isSel('tx', i)));
-    const w = step * v.s, sx = W - 14 - w, sy = H - 48;     // scale bar
+    const w = step * v.s, sx = W - 14 - w, sy = H - 18 - (document.getElementById('credit').offsetHeight || 0);     // scale bar, above the map credit
     ctx.strokeStyle = '#d5dae1'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(sx, sy - 4); ctx.lineTo(sx, sy); ctx.lineTo(sx + w, sy); ctx.lineTo(sx + w, sy - 4); ctx.stroke();
     ctx.fillStyle = '#d5dae1'; ctx.font = '12px Barlow, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(step >= 1000 ? step / 1000 + ' km' : step + ' m', sx + w / 2, sy - 10); ctx.textAlign = 'left';
   }
