@@ -34,6 +34,11 @@ const fs = require('fs'), assert = require('assert');
   await p.selectOption('#model', 'raytrace'); assert((await S()).receivers.positions.length === 4, 'points come back after a coverage run'); await run();
   await p.click('#b-export'); await p.waitForFunction(() => /^Saved \d+ files/.test(document.querySelector('#status').textContent));
   await p.click('[data-tab=toml]'); await p.waitForFunction(() => /model = "raytrace"/.test(document.querySelector('#t-toml').textContent));
+  // a dataset, from the form to the finished folder
+  await p.click('[data-tab=data]'); await p.waitForFunction(() => /outdoor points/.test(document.querySelector('#d-plan').textContent));
+  await p.fill('#d-step', '20'); await p.press('#d-step', 'Tab'); await p.waitForTimeout(600); await p.click('#b-dataset');
+  await p.waitForFunction(() => jobNow && jobNow.finished, null, { timeout: 60000 });
+  assert.match(await text('#j-text'), /^Finished/);
   assert.deepEqual(errors, []); assert.deepEqual(outside, [], 'the app must work offline');
   console.log('ok'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

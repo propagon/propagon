@@ -177,7 +177,7 @@ function render() {
   $('tools').querySelector('[data-tool=rx]').hidden = m === 'coverage';
   $('layer').hidden = !(last && last.coverage);
   map.set({ tx: S.transmitters, rx: isGrid ? [] : points(), grid: S.receivers.grid || null, sel });
-  legend(); refreshToml();
+  legend(); refreshToml(); planDataset();
 }
 let tomlTimer = 0;
 function refreshToml() {
@@ -277,7 +277,18 @@ const actions = {
   place() { $('pl-err').textContent = ''; $('d-place').showModal(); },
   undo() { step(undo, redo); }, redo() { step(redo, undo); },
   view2() { view('2d'); }, view3() { view('3d'); }, fit() { map.fit(); },
-  async close() { if (await leave()) await api('quit'); },
+  async dataset() {
+    if ($('t-data').hidden) return tab('data');
+    const kind = $('d-kind').value, r = await api('job_create', { spec: datasetSpec(), name: (path ? base(path).replace(/\.\w+$/, '') : 'propagon') + '-' + kind }); if (r) jobShow(r);
+  },
+  async jobopen() { tab('data'); const r = await api('job_open'); if (r) jobShow(r); },
+  async jobstop() { $('b-jobstop').disabled = true; try { jobShow(await api('job_stop')); } finally { $('b-jobstop').disabled = false; } },
+  async jobgo() { jobShow(await api('job_continue')); },
+  async close() {
+    if (jobNow && jobNow.running && await ask('Stop making the dataset?', 'Finished parts are kept. You can continue it later from the Dataset tab.', [['cancel', 'Cancel'], ['go', 'Stop and close']]) !== 'go') return;
+    return actions.quit();
+  },
+  async quit() { if (await leave()) await api('quit'); },
 };
 async function opened(p) {
   setPath(p); stash = {}; undo.length = redo.length = 0; sel = null; clearResults(); $('empty').textContent = 'Press Run to simulate this setup.';
@@ -300,12 +311,12 @@ function ask(title, text, buttons) {
 }
 const act = (name, ...a) => guard(() => actions[name](...a));
 window.act = act;                       // the menu bar calls this
-for (const n of ['new', 'open', 'save', 'run', 'stop', 'export', 'mapfile', 'place', 'fit']) $('b-' + n).onclick = () => act(n);
+for (const n of ['new', 'open', 'save', 'run', 'stop', 'export', 'mapfile', 'place', 'fit', 'dataset', 'jobopen', 'jobstop', 'jobgo']) $('b-' + n).onclick = () => act(n);
 $('b-2d').onclick = () => act('view2'); $('b-3d').onclick = () => act('view3');
 function view(m) { map.view(m); $('b-2d').classList.toggle('on', m === '2d'); $('b-3d').classList.toggle('on', m === '3d'); $('tools').hidden = m === '3d'; }
 function tool(t) { view('2d'); map.set({ tool: t }); document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t)); }
 document.querySelectorAll('[data-tool]').forEach(b => { b.onclick = () => tool(b.dataset.tool); });
-function tab(t) { document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); $('t-res').hidden = t !== 'res'; $('t-toml').hidden = t !== 'toml'; }
+function tab(t) { document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); $('t-res').hidden = t !== 'res'; $('t-toml').hidden = t !== 'toml'; $('t-data').hidden = t !== 'data'; $('b-export').hidden = t !== 'res'; if (t === 'data') { if (!sized) $('results').style.height = ''; planDataset(); } }
 document.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => tab(b.dataset.tab); });
 $('layer').onchange = () => { map.set({ layer: $('layer').value }); legend(); };
 $('pl-cancel').onclick = () => $('d-place').close();
@@ -316,6 +327,48 @@ $('d-place').querySelector('form').addEventListener('submit', async ev => {
   try { const sc = await api('place', { lat: +m[1], lon: +m[2], radius: +$('pl-r').value }); $('d-place').close(); await setScene(sc); }
   catch (e) { $('pl-err').textContent = e.message; } finally { go.disabled = false; go.textContent = 'Download'; }
 });
+// ------------------------------------------------------------------ datasets
+let jobNow = null, planTimer = 0;
+const v_ = id => +$(id).value;
+function datasetSpec() {
+  const kind = $('d-kind').value;
+  if (kind !== 'channels') return { kind, samples: v_('d-n'), seed: v_('d-seed') };
+  const arr = (id, element) => { const [rows, cols] = $(id).value.split('x').map(Number); return { rows, cols, polarization: $('d-pol').value, element }; };
+  return {
+    kind, scene: S.scene, area: area(), spacing: v_('d-step'), height: v_('d-z'), seed: S.simulation.seed, raytrace: S.raytrace || {},
+    transmitters: S.transmitters.map(t => t.position), fc: S.simulation.fc, tx_array: { ...arr('d-tx', '3gpp'), orientation: 'toward_center' }, rx_array: arr('d-rx', 'omni'),
+    subcarriers: v_('d-sc'), subcarrier_spacing: v_('d-df') * 1e3, paths: $('d-paths').checked,
+  };
+}
+const bytes = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? (b / 1e6).toFixed(0) + ' MB' : Math.max(1, b / 1e3).toFixed(0) + ' kB';
+function planDataset() {
+  if ($('t-data').hidden) return;
+  const kind = $('d-kind').value, ch = kind === 'channels';
+  document.querySelector('[data-for=channels]').hidden = !ch; document.querySelector('[data-for=ai]').hidden = ch;
+  clearTimeout(planTimer); planTimer = setTimeout(async () => {
+    const p = $('d-plan'), b = $('b-dataset'); b.disabled = true;
+    if (ch && !usesMap()) { p.textContent = 'Channel matrices need a map. Choose a ray-tracing model on the left.'; return; }
+    try {
+      const r = await api('job_plan', { spec: datasetSpec() }), n = r.samples.toLocaleString('en');
+      p.textContent = ch ? `${n} outdoor points for ${S.transmitters.length === 1 ? 'the transmitter' : S.transmitters.length + ' transmitters'}, up to ${bytes(r.bytes)}, saved in ${r.parts} ${r.parts === 1 ? 'part' : 'parts'}.`
+        : `${n} samples with the 3GPP TR 38.843 settings, saved in ${r.parts} ${r.parts === 1 ? 'part' : 'parts'}. This data does not use the map.`;
+      b.disabled = !!(jobNow && jobNow.running);
+    } catch (e) { p.textContent = e.message; }
+  }, 250);
+}
+$('t-data').addEventListener('change', planDataset);
+const time = s => s < 90 ? Math.round(s) + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h';
+let jobTimer = 0;
+function jobShow(j) {
+  clearTimeout(jobTimer); const was = jobNow && jobNow.running; jobNow = j; if (!j) return;
+  $('d-job').hidden = false; $('j-name').textContent = base(j.folder); $('j-name').title = j.folder; $('j-bar').value = j.done_samples / j.samples;
+  const n = `${j.done_samples.toLocaleString('en')} of ${j.samples.toLocaleString('en')} samples, ${bytes(j.size)}`;
+  $('j-text').textContent = j.error ? `Stopped: ${j.error}. ${n}.` : j.finished ? `Finished. ${n}, in ${j.folder}` : !j.running ? `Stopped. ${n}. Continue goes on from here.` : n + (j.left != null ? `, about ${time(j.left)} left` : '');
+  $('b-jobstop').hidden = !j.running; $('b-jobgo').hidden = j.running || j.finished;
+  if (was !== j.running) planDataset();
+  if (j.running) jobTimer = setTimeout(async () => { try { jobShow(await api('job_state')); } catch { jobTimer = setTimeout(() => jobShow(jobNow), 2000); } }, 700);
+}
+
 $('splitter').addEventListener('pointerdown', ev => {
   const h0 = $('results').offsetHeight, y0 = ev.clientY; $('splitter').setPointerCapture(ev.pointerId);
   $('splitter').onpointermove = e => { sized = true; $('results').style.height = Math.max(120, Math.min(innerHeight - 260, h0 + y0 - e.clientY)) + 'px'; };

@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -55,6 +56,8 @@ def _menus(window):
                       MenuAction("Open Map File…", do("mapfile")), MenuAction("Download a Place…", do("place")),
                       MenuSeparator(), MenuAction("Save Results…", do("export"))]),
         Menu("Simulation", [MenuAction("Run", do("run")), MenuAction("Stop", do("stop")), MenuSeparator(),
+                            MenuAction("Make a Dataset…", do("dataset")), MenuAction("Continue a Dataset…", do("jobopen")),
+                            MenuSeparator(),
                             MenuAction("Undo Change", do("undo")), MenuAction("Redo Change", do("redo"))]),
         Menu("Map", [MenuAction("2D", do("view2")), MenuAction("3D", do("view3")), MenuAction("Fit", do("fit"))]),
         Menu("Help", [MenuAction("Documentation", lambda: webbrowser.open(SITE + "/docs/")),
@@ -81,7 +84,7 @@ def main(argv=None) -> int:
     dialogs.window = window
 
     def closing():
-        if not api.is_dirty:
+        if not (api.is_dirty or api.is_busy):
             return True
         # the page asks, and calls quit when it is fine; asking from here would block the window
         threading.Thread(target=lambda: window.run_js("act('close')"), daemon=True).start()
@@ -89,7 +92,7 @@ def main(argv=None) -> int:
     window.events.closing += closing
     result = {}
     try:
-        webview.start(_self_test if a.self_test else None, (window, result, api.quit) if a.self_test else None,
+        webview.start(_self_test if a.self_test else None, (window, result, dialogs) if a.self_test else None,
                       menu=_menus(window), gui="edgechromium" if sys.platform == "win32" else None)
     finally:
         api.shutdown()
@@ -99,7 +102,7 @@ def main(argv=None) -> int:
     return 0
 
 
-def _self_test(window, result, quit_):
+def _self_test(window, result, dialogs):
     """Press Run for every model as a user would and keep what the window shows."""
     def wait(js, seconds):
         end = time.time() + seconds
@@ -119,10 +122,19 @@ def _self_test(window, result, quit_):
             window.evaluate_js("act('run'); 1")
             wait("!!last && !running", 180)
             result["models"][m] = json.loads(window.evaluate_js("JSON.stringify([S, last.summary])"))
+        # a small dataset through its own processes, without the folder dialog
+        window.evaluate_js("tab('data'); 1")
+        folder = tempfile.mkdtemp(prefix="propagon-test-")
+        dialogs.choose_folder = lambda: folder
+        window.evaluate_js("api('job_create', {spec: {...datasetSpec(), spacing: 20}}).then(jobShow, e => { window.jobError = e.message; }); 1")
+        wait("!!window.jobError || (!!jobNow && !jobNow.running)", 180)
+        result["dataset"] = json.loads(window.evaluate_js("JSON.stringify(window.jobError || jobNow)"))
+        if not result["dataset"]["finished"]:
+            raise RuntimeError("the dataset is not complete")
         result["shown"] = window.evaluate_js("document.getElementById('kpis').innerText")
         time.sleep(float(os.environ.get("PROPAGON_TEST_HOLD", "0")))   # time for a screenshot
         result["ok"] = True
     except Exception as e:
         result["error"] = f"{type(e).__name__}: {e}"
     finally:
-        quit_()
+        dialogs.quit()

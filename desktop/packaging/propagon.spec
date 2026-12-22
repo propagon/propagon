@@ -16,7 +16,7 @@ a = Analysis(
     datas=collect_data_files("propagon") + [
         (str(DESKTOP / app / "ui"), app + "/ui"), (str(DESKTOP / app / "samples"), app + "/samples"),
         (str(DESKTOP.parent / "LICENSE"), "."), ("THIRD_PARTY_LICENSES.txt", ".")],
-    hiddenimports=[app + ".app", app + ".engine", app + ".worker"],
+    hiddenimports=[app + ".app", app + ".engine", app + ".worker", app + ".jobs"],
     excludes=["torch", "matplotlib", "scipy", "tkinter", "PIL", "pytest", "IPython", "cupy", "pandas"],
     # as source files on disk: numba caches compiled code only for functions it finds in a file
     module_collection_mode={"propagon": "py"},

@@ -89,7 +89,7 @@
     </div>
     <div id="splitter" role="separator" aria-orientation="horizontal"></div>
     <div id="results">
-      <div class="tabs"><button type="button" data-tab="res" class="on">Results</button><button type="button" data-tab="toml">Setup file</button><span class="grow"></span><button id="b-export" type="button" disabled>Save results</button></div>
+      <div class="tabs"><button type="button" data-tab="res" class="on">Results</button><button type="button" data-tab="toml">Setup file</button><button type="button" data-tab="data">Dataset</button><span class="grow"></span><button id="b-export" type="button" disabled>Save results</button></div>
       <div id="t-res">
         <p id="empty" class="note">Press Run to simulate this setup.</p>
         <div id="kpis"></div>
@@ -97,6 +97,30 @@
         <ul id="notes" class="note"></ul>
       </div>
       <pre id="t-toml" hidden></pre>
+      <div id="t-data" hidden>
+        <div id="d-form">
+          <label class="wide">Data<select id="d-kind"><option value="channels">Channel matrices on this map</option><option value="csi">CSI compression (TR 38.843)</option><option value="csi-prediction">CSI prediction (TR 38.843)</option><option value="beam">Beam prediction in space (TR 38.843)</option><option value="beam-temporal">Beam prediction in time (TR 38.843)</option><option value="positioning">Indoor positioning (TR 38.843)</option></select></label>
+          <div data-for="channels" class="grid">
+            <label>Point spacing<span class="unit" data-u="m"><input id="d-step" type="number" min="0.1" step="any" value="2"></span></label>
+            <label>Height<span class="unit" data-u="m"><input id="d-z" type="number" min="0.1" step="any" value="1.5"></span></label>
+            <label>Transmit array<select id="d-tx"><option value="1x1">Single antenna</option><option value="4x4">4 by 4</option><option value="4x8" selected>4 by 8</option><option value="8x8">8 by 8</option><option value="8x16">8 by 16</option></select></label>
+            <label>Receive array<select id="d-rx"><option value="1x1">Single antenna</option><option value="1x2" selected>1 by 2</option><option value="2x2">2 by 2</option></select></label>
+            <label>Polarization<select id="d-pol"><option value="V">Vertical</option><option value="X">Dual</option></select></label>
+            <label>Subcarriers<input id="d-sc" type="number" min="1" max="4096" step="1" value="64"></label>
+            <label>Subcarrier spacing<span class="unit" data-u="kHz"><input id="d-df" type="number" min="1" step="any" value="120"></span></label>
+            <label class="check"><input id="d-paths" type="checkbox">Keep the paths too</label>
+          </div>
+          <div data-for="ai" class="grid" hidden>
+            <label>Samples<input id="d-n" type="number" min="1" step="1" value="10000"></label>
+            <label>Random seed<input id="d-seed" type="number" min="0" step="1" value="1"></label>
+          </div>
+        </div>
+        <div id="d-side">
+          <p id="d-plan" class="note"></p>
+          <div class="row"><button id="b-dataset" type="button" class="primary">Make dataset</button><button id="b-jobopen" type="button">Continue one</button></div>
+          <div id="d-job" hidden><h3 id="j-name"></h3><progress id="j-bar" max="1" value="0"></progress><p id="j-text" class="note"></p><div class="row"><button id="b-jobstop" type="button">Stop</button><button id="b-jobgo" type="button">Continue</button></div></div>
+        </div>
+      </div>
     </div>
   </div>
 </main>

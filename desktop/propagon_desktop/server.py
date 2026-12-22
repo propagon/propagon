@@ -9,6 +9,7 @@ import json
 import mimetypes
 import secrets
 import shutil
+import socketserver
 import tempfile
 import threading
 import traceback
@@ -17,7 +18,7 @@ from pathlib import Path
 
 import propagon
 
-from . import engine
+from . import engine, jobs
 from .worker import Runner, Stopped
 
 UI = Path(__file__).resolve().parent / "ui"
@@ -52,8 +53,16 @@ class Api:
         self._results = None
         self._runner = Runner()
         self.is_dirty = False
+        self._job = None
+
+    @property
+    def is_busy(self) -> bool:
+        """True while a dataset is being made."""
+        return bool(self._job and self._job.running)
 
     def shutdown(self):
+        if self.is_busy:
+            self._job.stop()
         self._runner.close()
         shutil.rmtree(self._tmp, ignore_errors=True)
 
@@ -116,18 +125,60 @@ class Api:
     def stop(self):
         self._runner.stop()
 
+    # datasets: folders that are filled part by part and can be continued
+    def job_plan(self, spec):
+        return jobs.plan(spec)
+
+    def job_create(self, spec, name="propagon-dataset"):
+        if self.is_busy:
+            raise ValueError("a dataset is already being made")
+        jobs.plan(spec)                            # say what is wrong before asking for a folder
+        folder = self._dialogs.choose_folder()
+        if not folder:
+            return None
+        self._job = jobs.Job(jobs.create(spec, _free(Path(folder) / Path(name).name)))
+        return self._job.state()
+
+    def job_open(self):
+        if self.is_busy:
+            raise ValueError("a dataset is already being made")
+        folder = self._dialogs.choose_folder()
+        if not folder:
+            return None
+        self._job = jobs.Job(folder)
+        return self._job.state()
+
+    def job_continue(self):
+        if self._job and not self._job.running:
+            self._job = jobs.Job(self._job.folder)
+        return self.job_state()
+
+    def job_stop(self):
+        if self._job:
+            self._job.stop()
+        return self.job_state()
+
+    def job_state(self):
+        return self._job.state() if self._job else None
+
     def export(self, name="propagon-results"):
         if not self._results:
             raise ValueError("there are no results to save yet")
         folder = self._dialogs.choose_folder()
         if not folder:
             return None
-        dest, n = Path(folder) / Path(name).name, 1
-        while dest.exists():                       # never write over earlier results
-            n += 1
-            dest = Path(folder) / f"{Path(name).name}-{n}"
+        dest = _free(Path(folder) / Path(name).name)
         shutil.copytree(self._results, dest)
         return dict(path=str(dest), files=sum(f.is_file() for f in dest.rglob("*")))
+
+
+def _free(path: Path) -> Path:
+    """``path``, or the same with a number: never write over an earlier folder."""
+    n, free = 1, path
+    while free.exists():
+        n += 1
+        free = path.with_name(f"{path.name}-{n}")
+    return free
 
 
 class Server(ThreadingHTTPServer):
@@ -136,6 +187,11 @@ class Server(ThreadingHTTPServer):
     def __init__(self, api: Api, port: int = 0):
         self.api, self.token = api, secrets.token_urlsafe(24)
         super().__init__(("127.0.0.1", port), Handler)
+
+    def server_bind(self):
+        # without HTTPServer's reverse name lookup, which can take half a minute on macOS
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     @property
     def url(self) -> str:
@@ -187,7 +243,7 @@ class Handler(BaseHTTPRequestHandler):
         name = self.path.removeprefix("/api/")
         if not self._own_host() or not secrets.compare_digest(self.headers.get("X-Propagon-Token", ""), self.server.token):
             return self._send(403, b'{"error": "not allowed"}')
-        fn = None if name.startswith("_") or name in ("shutdown", "is_dirty") else getattr(self.server.api, name, None)
+        fn = None if name.startswith("_") or name in ("shutdown", "is_dirty", "is_busy") else getattr(self.server.api, name, None)
         if not callable(fn):
             return self._send(404, b'{"error": "unknown call"}')
         try:
