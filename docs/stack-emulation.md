@@ -166,8 +166,8 @@ From `examples/70_real_time_emulation.py` (half a minute), with programs of Linu
 | | |
 |---|---|
 | a packet of a call next to a download, in the same queue | 16 ms (95 %: 20 ms) |
-| the same with a bearer of its own | 2 ms (95 %: 5 ms) |
-| handover while packets arrive every 10 ms | 48 ms without a connection; half of the packets take 2.4 ms, the slowest 61 ms |
+| the same with a bearer of its own | 3 ms (95 %: 4 ms) |
+| handover while packets arrive every 10 ms | 48 ms without a connection; half of the packets take 2.4 ms, the slowest 57 ms |
 | a web page of 400 kB through the proxy, at 5 and 40 Mbit/s | 0.80 and 0.15 s |
 
 ## Limits
