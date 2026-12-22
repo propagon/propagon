@@ -22,31 +22,30 @@ is copied or bundled.
 
 | Area | Items | ✅ | ◐ | ✗ |
 |---|---|---|---|---|
-| 1. Simulation parameters (`qd_simulation_parameters`) | 11 | 10 | 1 | 0 |
-| 2. Antennas (`qd_arrayant`) | 35 | 32 | 2 | 1 |
+| 1. Simulation parameters (`qd_simulation_parameters`) | 11 | 11 | 0 | 0 |
+| 2. Antennas (`qd_arrayant`) | 35 | 35 | 0 | 0 |
 | 3. Tracks (`qd_track`) | 20 | 20 | 0 | 0 |
-| 4. Layouts (`qd_layout`) | 16 | 11 | 4 | 1 |
-| 5. Meshes and site geometry (`qd_mesh`, `qext`) | 17 | 14 | 0 | 3 |
-| 6. Satellites (`qd_satellite`) | 15 | 14 | 1 | 0 |
-| 7. Channel builder (`qd_builder`) | 35 | 34 | 0 | 1 |
-| 8. Random generators (`qd_sos`) | 11 | 8 | 3 | 0 |
+| 4. Layouts (`qd_layout`) | 16 | 16 | 0 | 0 |
+| 5. Meshes and site geometry (`qd_mesh`, `qext`) | 17 | 16 | 1 | 0 |
+| 6. Satellites (`qd_satellite`) | 15 | 15 | 0 | 0 |
+| 7. Channel builder (`qd_builder`) | 35 | 35 | 0 | 0 |
+| 8. Random generators (`qd_sos`) | 11 | 11 | 0 | 0 |
 | 9. Channel output (`qd_channel`) | 17 | 17 | 0 | 0 |
-| 10. Helper functions (`qf`) | 13 | 11 | 2 | 0 |
+| 10. Helper functions (`qf`) | 13 | 13 | 0 | 0 |
 | 11. Parameter table and path-loss models | 15 | 14 | 1 | 0 |
 | 12. Scenario library | 27 | 22 | 5 | 0 |
 | 13. Model physics (manual chapter 3) | 22 | 22 | 0 | 0 |
-| 14. Data exchange formats | 6 | 3 | 3 | 0 |
-| 15. Tutorials and calibration | 19 | 15 | 3 | 1 |
-| **Total** | **279** | **247 (89%)** | **25 (9%)** | **7 (3%)** |
+| 14. Data exchange formats | 6 | 5 | 1 | 0 |
+| 15. Tutorials and calibration | 19 | 19 | 0 | 0 |
+| **Total** | **279** | **271 (97%)** | **8 (3%)** | **0 (0%)** |
 
 Rows marked "Propagon-only" (features QuaDRiGa does not have) are not counted.
 
-**Status at v2.16.0:** 225 of 279 items present, 42 partial, 12 missing. What is left: scenario
-sets without an open source (MIMOSA, the IEEE UD2D paper, the Berlin UMi tables and 5G-ALLSTAR
-D3.1, each covered by the closest published model), MATLAB-style `visualize` plots, RtOpteriX
-`.par` files and the external ray-tracer importer (v2.19), and the per-scenario builder objects
-(v2.17), whose effect Propagon reaches through `Simulation`/`Layout`. The partial rows are mostly
-narrower variants (see the notes).
+**Status at v2.19.0:** 271 of 279 items present, 8 partial, none missing. The 8 partial rows have
+no public source: five scenario sets (MIMOSA, the IEEE UD2D paper, the Berlin UMi tables, the
+5G-ALLSTAR D3.1 tables and the ground-reflection variant of the UMi LOS table), each covered by the
+closest published model, the `.par` mesh format of the closed RtOpteriX engine (two rows) and
+the undocumented `LOS_scatter_radius` parameter.
 
 **Bottom line at the v1.2.0 audit: Josh is right.** Propagon 1.x is strong on the 3GPP TR 38.901 core (calibrated
 UMa/UMi/RMa/InH/InF/SMa, Rel-19 FR3 tables) and goes well beyond QuaDRiGa in several areas
@@ -85,7 +84,7 @@ biggest gaps:
 
 | QD feature | Status | Propagon today / note |
 |---|---|---|
-| `center_frequency` (scalar or vector for multi-frequency) | ◐ | `Simulation(fc=)` scalar; vector via `run_multifrequency` |
+| `center_frequency` (scalar or vector for multi-frequency) | ✅ | `Simulation(fc=[...])` and `Layout(fc=[...])` give one channel per carrier (v2.19) |
 | `sample_density`, `samples_per_meter` (spatial sampling theorem) | ✅ | `Simulation(sample_density=)`, `samples_per_meter` (v1.3) |
 | `set_speed(speed, update_rate)` to derive sample density | ✅ | `Simulation.set_speed` (v1.3) |
 | `use_3GPP_baseline` switch (plain 3GPP vs enhanced model) | ✅ | `use_3gpp_baseline=True` (v1.3) |
@@ -125,7 +124,7 @@ biggest gaps:
 | parabolic reflector (radius, sidelobe floor, V/H/LHCP/RHCP/dual, multi-beam per 38.821) | ✅ (v1.6 aperture, sidelobe floor, 5 polarizations; v1.9 multi-beam layouts of TR 38.821 with the Bessel aperture pattern, `ntn_calibration`) |
 | xpol (two ideal ±90° elements) | ✅ (v1.6) |
 | lhcp-dipole, rhcp-dipole, lhcp-rhcp-dipole (circular polarization) | ✅ (v1.6) |
-| testarray (sphere-sampling array for angle/XPR estimation) | ◐ (v1.9 `analysis.estimate_angles` works with any array; no dedicated sphere test array) |
+| testarray (sphere-sampling array for angle/XPR estimation) | ✅ (v2.19 `analysis.sphere_test_array`, `estimate_angles`, `estimate_xpr`) |
 | ula2 / ula4 / ula8 | ✅ (v1.6) |
 | vehicular (TR 37.885: bumper/rooftop/truck, <6 / >6 GHz, macro-pattern or simulated) | ✅ (v1.8, `generate("vehicular", option=1|2, location=)`) |
 | handheld UE element (Rel-19 Table 7.3-2) | ✅ (Propagon-only; not in QD) |
@@ -140,11 +139,11 @@ biggest gaps:
 | `set_grid`, `wrap_grid` | ✅ (`set_grid`; wrapping automatic, v1.6) |
 | `normalize_gain`, `calc_gain` (dBi, directivity) | ✅ (`normalize_gain`, `gain_dbi`, `directivity_dbi`, v1.6) |
 | `calc_beamwidth` (az/el HPBW, pointing) | ✅ (`beamwidth`, v1.6) |
-| `calc_phase_diff` | ✗ |
+| `calc_phase_diff` | ✅ (v2.19 `analysis.phase_difference`) |
 | `calc_element_position` (phase-centre estimation from measured patterns) | ✅ (v1.9 `analysis.phase_center`, least squares on neighbouring phase differences) |
 | `import_pattern` (measured fV/fH → array) | ✅ (v1.6) |
 | `xml_read` / `xml_write` (QDANT format) | ✅ (`read_qdant`, `write_qdant`, v1.6) |
-| `visualize`, `beam_explorer` (interactive MRT beam plot) | ◐ (web antenna demo with pattern cuts and beam steering, v1.6) |
+| `visualize`, `beam_explorer` (interactive MRT beam plot) | ✅ (v2.19 `plotting.plot_pattern`, `plotting.beam_explorer`) |
 | `copy`, `single`, `double` | ✅ (`copy`; precision via backend) |
 
 ## 3. Tracks (`qd_track`)
@@ -180,17 +179,17 @@ biggest gaps:
 | Layout object holding many TX/RX, arrays, tracks, names | ✅ | `Layout` (v1.7) |
 | `generate('hexagonal' / 'regular' / 'regular6' / 'indoor' / 'random')` with sectors | ✅ | `Layout.generate` (v1.7) |
 | `randomize_rx_positions` (radius, heights, track length, heading) | ✅ | `Layout.randomize_rx` (v1.7) |
-| `set_scenario` (LOS probability per link, indoor fraction, spatially consistent LOS with SC_lambda_rx/tx, Indoor Mixed/Open office) | ◐ | Propagon draws LOS per link, SC LOS field, `indoor=` per receiver |
+| `set_scenario` (LOS probability per link, indoor fraction, spatially consistent LOS with SC_lambda_rx/tx, Indoor Mixed/Open office) | ✅ | `Layout.set_scenario(indoor_fraction=, los_corr_dist=)`, `Layout.los_states` (v2.19) |
 | `set_pairing('all' / 'power' threshold)` | ✅ | (v1.7) |
-| `power_map` ('quick', 'sf', 'detailed', 'phase'; per-TX maps, TX power) | ◐ | quick / sf / detailed per TX with TX power (v1.7); no 'phase' map |
+| `power_map` ('quick', 'sf', 'detailed', 'phase'; per-TX maps, TX power) | ✅ | `Layout.power_map` incl. `kind="phase"` (v2.19) |
 | `get_channels` (full pipeline, multi-freq, merge, interpolation to sample rate) | ✅ | `Layout.get_channels`, `run_multifrequency`, `Channel.interpolate` (v1.7) |
 | `get_channels_seg` (streaming, cached, per segment/frequency) | ✅ | `Simulation.stream` yields one piece per segment (v2.17) |
 | `init_builder` (builder per scenario × TX, split_tx) | ✅ | `pg.Builder`, `Layout.builders(split_tx=)` (v2.17) |
-| `gen_o2i_loss` ('3GPP 38.901' / 'mmMAGIC', low-loss fraction, SC lambda, max indoor dist, per-BS option) | ◐ | 38.901 O2I incl. Rel-19 low-loss A and car loss; mmMAGIC D2.2 model (v2.16), no spatially consistent low/high-loss choice |
+| `gen_o2i_loss` ('3GPP 38.901' / 'mmMAGIC', low-loss fraction, SC lambda, max indoor dist, per-BS option) | ✅ | `Simulation(o2i_low_loss=, o2i_corr_dist=, o2i_shared=, o2i_max_depth=)` (v2.19); mmMAGIC D2.2 model (v2.16) |
 | `set_satellite_pos` (lat, el, az, height → TX position) | ✅ | `orbit.satellite_from_ue` (globe, orbit through the point) and `ntn.satellite_position` (v1.9) |
-| `kml2layout` / `layout2kml` (Google Earth, segments, embedded antennas) | ◐ | `Layout.from_kml` / `to_kml` with segments (v1.7); antennas not embedded |
+| `kml2layout` / `layout2kml` (Google Earth, segments, embedded antennas) | ✅ | `Layout.from_kml` / `to_kml(antennas=True)`, external QDANT files, pairing (v2.19) |
 | `update_rate`, `ReferenceCoord` (WGS84 origin) | ✅ | `Layout.reference`, `update_rate`, WGS84 ENU conversion (v1.7) |
-| `visualize` | ✗ | |
+| `visualize` | ✅ | `plotting.plot_layout` (v2.19) |
 | `no_links`, `dual_mobility` flags | ✅ | `n_links`; moving TX tracks (v1.7) |
 | `copy` | ✅ | `Layout.copy` (v1.7) |
 
@@ -202,20 +201,20 @@ biggest gaps:
 | Material EM properties (ε', σ, μ) and thickness | ✅ | `Material(thickness=, permeability=)`, `transmission_loss_db` (ITU-R P.2040 slab) (v1.9) |
 | `read_obj` (incl. MTL Kd colour, Ni → permittivity) | ✅ | `from_mesh` / `read_obj` (geometry; no MTL parsing) |
 | `read_stl` (ASCII/binary) | ✅ | `mesh.read_stl`, `from_mesh(*.stl)` (v1.9) |
-| `read_par` / `write_par` (RtOpteriX) | ✗ | low priority |
+| `read_par` / `write_par` (RtOpteriX) | ◐ | meshes with materials move through Mitsuba XML, glTF, OBJ, PLY and STL (v2.9); the `.par` format of the closed RtOpteriX engine has no public description |
 | `write_obj` | ✅ | `Scene.to_obj` |
 | `intersect_mesh` (LOS flag, number of crossings, first/last interaction points, hit index, all hit fractions) | ✅ | `mesh.intersect` (all hits, first/last points, triangles, fractions) (v1.9) |
 | `diff_trans` (diffraction + transmission loss over Fresnel-ellipsoid ray bundle) | ✅ | `mesh.diffraction_loss(transmission=)`: Fresnel-zone ray bundle with Huygens-Fresnel weights, reproduces the P.526 knife edge (v1.9) |
 | `simplify`, `split_objects`, `shift` | ✅ | `mesh.weld`, `split_objects`, `shift` (v1.9) |
 | `obj_att_par` (in-object attenuation) | ✅ | `mesh.penetration_loss` (per crossing with material slabs, or dB per metre inside objects) (v1.9) |
-| `visualize` | ✗ | |
+| `visualize` | ✅ | `plotting.plot_scene` (v2.19), 3-D viewer `propagon.show` (v2.9) |
 | `has_gpu` / GPU ray-mesh intersection | ✅ | backend + chunked NumPy caster |
 | `qext.icosphere` (geodesic ray launching sphere) | ✅ | `mesh.icosphere` (v1.9) |
 | `qext.mesh_subdivide` | ✅ | `mesh.subdivide(max_edge=)` (v1.9) |
 | `qext.mesh_reduce_size` (cull mesh to ray bounding box) | ✅ | `mesh.reduce_to_rays` (v1.9) |
 | `qext.ray_mesh_intersect` (Möller-Trumbore, multi-hit) | ✅ | inside `Scene.cast` |
 | OSM / Overture / GeoJSON import | ✅ | Propagon-only |
-| `qf.RToptix2mat` (import external RT results) | ✗ | |
+| `qf.RToptix2mat` (import external RT results) | ✅ | `read_paths_csv`: path lists of any ray tracer to channels (v2.19) |
 
 ## 6. Satellites (`qd_satellite`)
 
@@ -231,7 +230,7 @@ biggest gaps:
 | `ue_perspective` (local ENU positions, visibility, satellite attitude) | ✅ | `Constellation.ue_perspective` (ENU, elevation, azimuth, range, radial velocity, visibility), `serving` (v1.9) |
 | `init_tracks` (satellite tracks as moving TX for a UE lat/lon) | ✅ | `Constellation.tracks` → `Track` per satellite, Earth-fixed or nadir pointing (v1.9) |
 | `set_satellite_pos` (from lat, el, az, height) | ✅ | `orbit.satellite_from_ue` (v1.9) |
-| `visualize_earth`, `visualize_lonlat` (ground track), `visualize_orbit` | ◐ | `ground_track`, `ecef` give the data; no plotting (v1.9) |
+| `visualize_earth`, `visualize_lonlat` (ground track), `visualize_orbit` | ✅ | `plotting.plot_earth`, `plot_ground_track`, `plot_orbit` (v2.19) |
 | `orbit_period` | ✅ | `orbit.orbit_period`, `Constellation.orbit_period` (v1.9) |
 | Doppler from orbital motion | ✅ | via moving TX (dual mobility) and `satellite_doppler_hz` |
 | multi-beam satellite antenna (38.821) | ✅ | 19-beam UV-plane layouts with wrap-around tiers and reuse 1/3/4 in `ntn_calibration` (v1.9) |
@@ -264,7 +263,7 @@ biggest gaps:
 | `gen_cdl_model` (TDL/CDL generator, delay/angle scaling, spatial filtering) | ✅ | `propagon.cdl.CDL` / `TDL` (v1.8), see section 12b |
 | `supported_scenarios` (incl. short names) | ✅ | `SCENARIOS`, `list_tables()`, `list_families()` (v1.3) |
 | `write_conf_file` | ✅ | `ScenarioParameters.write_conf` (v1.3) |
-| `visualize_clusters` | ✗ | |
+| `visualize_clusters` | ✅ | `plotting.plot_clusters` (v2.19) |
 | LSF properties `ds, kf, sf, asD, asA, esD, esA, xpr` per RX position | ✅ | `Channel.lsp` |
 | `gr_epsilon_r` (spatially consistent ground permittivity) | ✅ | `ground_reflection="random"`: spatially consistent choice of very-dry/medium-dry/wet ground (v1.5) |
 | `absTOA_offset` (ATOA) | ✅ | `Simulation(absolute_toa=True)`, TR 38.901 Table 7.6.9-1, spatially consistent (v1.4) |
@@ -285,13 +284,13 @@ biggest gaps:
 | Sum-of-sinusoids spatially correlated normal variables | ✅ | `GaussianField` (2-D) |
 | 3-D positions (x, y, z) | ✅ | `SoS` in 1, 2 or 3 dimensions, `Simulation(sos_dims=3)` (v1.4) |
 | ACF types: Exponential, Gaussian, Combined (Gauss near 0, exp tail) | ✅ | `SoS(acf="exp" | "gauss" | "comb")` (v1.4) |
-| Optimized SOS coefficients (`generate`, MSE fit, `acf_approx`, `calc_mse`) | ◐ | stratified spectral sampling + least-squares spectrum fit for non-closed-form ACFs; `SoS.acf_approx`; no saved coefficient files |
+| Optimized SOS coefficients (`generate`, MSE fit, `acf_approx`, `calc_mse`) | ✅ | stratified spectral sampling + least-squares spectrum fit; `SoS.acf_approx`, `calc_mse` (v2.19), `save` / `load` |
 | `rand` (uniform), `randi` (integer), `randn` | ✅ | `propagon.sos.rand/randi/randn`, `SoS.uniform/integers` (v1.4) |
 | 6-D D2D mode (TX and RX positions, reciprocity) | ✅ | `propagon.sos.DualSoS` (v1.4) |
 | `remove_bias` | ✅ | `SoS.remove_bias` (v1.9) |
-| `acf_estimate`, `acf_2d`, `acfi` | ◐ | `SoS.acf_estimate`, `target_acf`; no 2-D ACF image |
+| `acf_estimate`, `acf_2d`, `acfi` | ✅ | `SoS.acf_estimate`, `target_acf`, `acf_2d` (v2.19) |
 | `save` / `load` coefficients | ✅ | `SoS.save` / `SoS.load` (.npz) (v1.9) |
-| `map` (evaluate on grid) | ◐ | field callable on arrays |
+| `map` (evaluate on grid) | ✅ | `SoS.map` |
 | `init(use_same)` re-randomize phases | ✅ | `SoS.reinit_phases` (v1.9) |
 
 ## 9. Channel output (`qd_channel`)
@@ -322,9 +321,9 @@ biggest gaps:
 | QD function | Status |
 |---|---|
 | `calc_angles` (estimate path angles + Jones vectors from coefficients with a test array) | ✅ (v1.9 `analysis.estimate_angles`, beam scan + refinement, both polarizations) |
-| `calc_angular_spreads` (wrapped, power-weighted, quantize) | ◐ (`metrics.circular_angle_spread`) |
+| `calc_angular_spreads` (wrapped, power-weighted, quantize) | ✅ (`metrics.circular_angle_spread(quantize_deg=)`, v2.19) |
 | `calc_angular_spreads_sphere` (spherical wrapping, bank angle) | ✅ (v1.9 `analysis.angular_spreads_sphere`) |
-| `calc_delay_spread` (threshold, granularity) | ◐ (`metrics.rms_delay_spread`) |
+| `calc_delay_spread` (threshold, granularity) | ✅ (`metrics.rms_delay_spread(threshold_db=, granularity=)`, v2.19) |
 | `calc_xpr` (linear/circular XPR and CPR from Jones matrix) | ✅ (v1.9 `analysis.calc_xpr`) |
 | `calc_ant_rotation` (polarimetric rotation matrix) | ✅ (internal `rotation_matrix` + field rotation) |
 | `acdf` (CDF with mean/std over repetitions) | ✅ (v1.9 `analysis.acdf`) |
@@ -354,7 +353,7 @@ biggest gaps:
 | PL model `satellite` (with ITU-R P.676 zenith absorption / sin α) | ✅ | 38.811 path loss + P.676 slant absorption |
 | PL model `winner_los`, `winner_nlos`, `winner_pathloss` | ✅ | `propagon.pathloss` (v2.16) |
 | `.conf` read (shortnames, validity check) / write (`write_conf_file`) | ✅ | `read_conf`, `write_conf`, JSON (v1.3) |
-| `LOS_scatter_radius`, `PL_SF` overrides | ◐ | `PL_SF` and per-region `PL_sig*` (v1.3); scatter radius with P2 |
+| `LOS_scatter_radius`, `PL_SF` overrides | ◐ | `PL_SF` and per-region `PL_sig*` (v1.3); the scatter radius is read but not used: the manual does not define it |
 
 ## 12. Scenario library
 
@@ -428,10 +427,10 @@ biggest gaps:
 | Format | Status |
 |---|---|
 | QDANT XML antenna format (read/write, multiple arrays, namespaces) | ✅ (v1.6) |
-| KML layout format (TX placemarks, RX paths, segment placemarks, embedded antennas, ExtendedData) | ◐ (v1.7, antennas not embedded) |
+| KML layout format (TX placemarks, RX paths, segment placemarks, embedded antennas, ExtendedData) | ✅ (v2.19, antennas embedded) |
 | `.conf` scenario parameter files (read/write) | ✅ |
-| MAT channel files (partial load) | ◐ (`.npz` save only) |
-| OBJ/STL/PAR meshes | ◐ (OBJ, PLY) |
+| MAT channel files (partial load) | ✅ (v2.19 `save_channels`, `load_channels` with links, antennas, snapshots or parameters only) |
+| OBJ/STL/PAR meshes | ◐ (OBJ, STL, PLY, glTF, Mitsuba XML; `.par` has no public description) |
 | TLE satellite elements | ✅ (v1.9) |
 
 ## 15. Tutorials and calibration
@@ -440,14 +439,14 @@ biggest gaps:
 |---|---|---|
 | T1 handles | n/a | Python objects |
 | T2 typical drive course (street track, LOS/NLOS segments, merge) | ✅ | `Track.street` + segments with scenario/state (v1.7) |
-| T3 antenna orientation effects | ◐ | |
+| T3 antenna orientation effects | ✅ | `examples/44_drive_plots_matlab.py` |
 | T4 drifting phases and delays | ✅ | example 01 / docs |
 | T5 geometric polarization | ✅ | example 15 (v1.5) |
 | T6 pairing and segments | ✅ | `Layout.set_pairing`, track segments (v1.7) |
-| T7 network setup and parameter generation (LSP maps) | ◐ | `lsp_map` (v1.4); network layouts in v1.7 |
+| T7 network setup and parameter generation (LSP maps) | ✅ | `lsp_map`, `plotting.plot_map`, `examples/44_drive_plots_matlab.py` (v2.19) |
 | T8 time evolution and scenario transitions | ✅ | segments with scenario changes, cross-faded (v1.7) |
 | T9 variable speed (channel interpolation) | ✅ | movement profile + `Channel.interpolate` (v1.7) |
-| T10 resimulating a measured scenario | ✗ | |
+| T10 resimulating a measured scenario | ✅ | `examples/44_drive_plots_matlab.py` (v2.19) |
 | T11 multi-frequency | ✅ | `run_multifrequency` (both 7.6.5 methods, v1.5) |
 | T12 ground reflection | ✅ | example 15 + two-ray demo (v1.5) |
 | T13 spatial consistency (SSF maps) | ✅ | SSF consistency + demo (v1.4) |
@@ -456,7 +455,7 @@ biggest gaps:
 | 36.873 phase-1 calibration | ✅ | `calibration_36873` phase 1 vs R1-143469 (within ~1 dB) (v1.9) |
 | 36.873 phase-2 calibration | ✅ | `calibration_36873` phase 2 (SINR, ZSD/ZSA, eigenvalues, CL); X-pol eigenvalues ~3 dB below the 3GPP median (v1.9) |
 | 38.901 large-scale calibration (7.8.1) | ✅ | `calibration.run_calibration` (coupling loss, geometry) |
-| 38.901 full calibration (7.8.2) | ◐ | spreads ✅; largest/smallest singular-value CDFs missing |
+| 38.901 full calibration (7.8.2) | ✅ | `calibration.run_full_calibration`: spreads and singular values against 15-19 companies (v2.19) |
 | 38.821 NTN calibration | ✅ | `ntn_calibration`: all 30 cases of Table 6.1.1.1-9 vs Table 6.1.1.2-1 (medians within 0.3 dB) (v1.9) |
 
 ## 16. Where Propagon is already ahead of QuaDRiGa (keep, not part of parity)

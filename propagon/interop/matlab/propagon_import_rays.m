@@ -16,6 +16,7 @@ if ~isfield(d, 'format') || ~strcmp(d.format, 'propagon-matlab-rays-1')
 end
 rays = cell(size(d.tx, 2), size(d.rx, 2));
 names = {'Reflection', 'Diffraction'};
+named = false;
 for k = 1:numel(d.delay)
     t = d.path_tx(k);
     r = d.path_rx(k);
@@ -31,8 +32,19 @@ for k = 1:numel(d.delay)
             'ReceiverLocation', d.rx(:, r), 'LineOfSight', true, common{:});
     else
         list = struct('Type', names(types(1:n)), 'Location', num2cell(d.points(:, 1:n, k), 1));
-        ray = comm.Ray('PathSpecification', 'Locations', 'TransmitterLocation', d.tx(:, t), ...
-            'ReceiverLocation', d.rx(:, r), 'LineOfSight', false, 'Interactions', list, common{:});
+        place = {'PathSpecification', 'Locations', 'TransmitterLocation', d.tx(:, t), ...
+            'ReceiverLocation', d.rx(:, r), 'LineOfSight', false};
+        if named                         % newer releases ask for the material's name as well
+            [list.MaterialName] = deal('');
+        end
+        try
+            ray = comm.Ray(place{:}, 'Interactions', list, common{:});
+        catch e
+            if named || isempty(strfind(e.message, 'MaterialName')), rethrow(e); end %#ok<STREMP>
+            named = true;
+            [list.MaterialName] = deal('');
+            ray = comm.Ray(place{:}, 'Interactions', list, common{:});
+        end
     end
     rays{t, r} = [rays{t, r}, ray];
 end

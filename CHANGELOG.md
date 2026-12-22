@@ -70,6 +70,28 @@
 - Fixed: Mitsuba scenes written by `save_scene` could not be opened by Sionna RT when a
   Propagon material had the name of an ITU material (`Found material with name ...`).
 
+## 2.19.0 - QuaDRiGa complete, calibration gaps closed (Phase 3)
+- **Fixed:** indoor users of UMa and UMi (38.901 and 36.873) now take the zenith departure spread and offset
+  of their outdoor LOS state, as Note 5 of Table 7.5-6 says. **Changed:** channels of indoor
+  users with an outdoor LOS state differ from 2.18.
+- Calibration: `run_full_calibration` runs the fast-fading campaign of TR 38.901 with both antenna
+  configurations, incl. the singular values, against the curves of 15 to 19 companies (`full_reference`).
+  `release=14` holds the indoor-office table that campaign used: the arrival spread is now 44 against
+  47 degrees (it was 31).
+- MATLAB: `save_channels` / `load_channels` read and write `.mat` files without MATLAB or SciPy, whole or in
+  part (links, antennas, snapshots, or only the parameters). `matfile.savemat` / `loadmat` do the
+  same for any data.
+- `propagon.plotting` (`pip install "propagon[plot]"`): antenna patterns, a beam explorer that follows the
+  mouse, tracks, layouts, scenes, scatterers, maps, random fields, orbits and ground tracks.
+- Several carriers: `Simulation(fc=[...])` and `Layout(fc=[...])` return one channel per carrier.
+- Buildings: `o2i_low_loss`, `o2i_corr_dist`, `o2i_shared` and `o2i_max_depth` for the penetration loss.
+- Layouts: `set_scenario` with an indoor fraction, `los_states`, `power_map(kind="phase")`, KML files
+  with embedded antennas and pairing.
+- Analysis: `sphere_test_array`, `estimate_xpr`, `phase_difference`; `estimate_angles` is more exact for
+  directional elements; thresholds and bins for the spreads in `metrics`; `SoS.acf_2d`, `SoS.calc_mse`.
+- `read_paths_csv` turns the path list of any ray tracer into channels.
+- Example 44 replays a drive with a hand-made list of LOS and NLOS stretches.
+
 ## 2.18.0 - Neural radio maps (AI part 2)
 - New `propagon.ai.radiomap`: `NeuralRadioMap` predicts the path gain and a no-path flag on a
   4 m grid from the building map in about 0.1 s, against 3-6 s for the ray tracer it learned
