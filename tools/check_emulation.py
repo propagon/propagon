@@ -12,10 +12,11 @@ simulation alone, where time is exact:
 * ``udp``: delay of the packets of a steady stream;
 * ``tcp``: goodput of downloads between two Linux kernels and between two
   simulated ends;
-* ``load``: how punctual the emulation is with more and more to do.
+* ``load``: how punctual the emulation is with more and more to do, three
+  times for each rate.
 
 Needs Linux, network namespaces, ping and iperf3. The results of ``ping`` and
-``load`` depend on the computer.
+``load`` depend on the computer. Takes two minutes; do nothing else meanwhile.
 """
 from __future__ import annotations
 
@@ -119,15 +120,31 @@ def steady(rate: float = 20.0, size: int = 1200, seconds: float = 5.0) -> dict:
                            "p50_ms": float(np.nanpercentile(x, 50)), "p99_ms": float(np.nanpercentile(x, 99))}}
 
 
-def download(down: float, seconds: float = 6.0) -> dict:
-    out, e = emulate(down, down / 5, iperf("-R", seconds=seconds))
+def speed(n: int = 3_000_000) -> float:
+    """Million rounds of an empty loop per second: how fast the computer is
+    at this moment. Virtual machines share theirs with others."""
+    t, x = time.perf_counter(), 0
+    for i in range(n):
+        x += i & 7
+    return 1e-6 * n / (time.perf_counter() - t)
+
+
+def download(down: float, seconds: float = 4.0, runs: int = 3) -> dict:
+    """The same download ``runs`` times: how punctual the packets are
+    depends on what else the computer has to do."""
     b = bench_for(down, down / 5, seconds=seconds)
     b.apps, b.internet = [Download(size=int(1e10))], NET
-    r = b.run()
-    s = e.summary()
-    return {"peak_mbps": down, "linux_mbps": out["sum_received"]["bits_per_second"] / 1e6,
-            "simulated_mbps": r.apps["download"].summary()["goodput_mbps"],
-            "slots": s["slots"], "release": s["release"], "slips": s["slips"], "slipped_s": s["slipped_s"]}
+    rate = b.run().apps["download"].summary()["goodput_mbps"]
+    out = {"peak_mbps": down, "simulated_mbps": rate, "linux_mbps": [], "speed": [], "release": [],
+           "slots": [], "slipped_s": []}
+    for _ in range(runs):
+        out["speed"].append(speed())
+        end, e = emulate(down, down / 5, iperf("-R", "-l", "4K", seconds=seconds))       # iperf3 counts whole blocks
+        s = e.summary()
+        out["linux_mbps"].append(end["sum_received"]["bits_per_second"] / 1e6)
+        for k in ("release", "slots", "slipped_s"):
+            out[k].append(s[k])
+    return out
 
 
 def main():
@@ -142,8 +159,10 @@ def main():
     print(out["udp"])
     out["tcp"] = [download(x) for x in (5.0, 20.0, 50.0, 100.0, 200.0)]
     for row in out["tcp"]:
-        print({k: v for k, v in row.items() if k not in ("slots", "release")},
-              {k: round(v, 2) for k, v in row["release"].items()})
+        print(f"{row['peak_mbps']:.0f} Mbit/s: simulation {row['simulated_mbps']:.2f}, Linux "
+              + ", ".join(f"{m:.2f} (99 % at most {r['p99_ms']:.2f} ms late, {x:.2f} s given up, computer {v:.0f})"
+                          for m, r, x, v in zip(row["linux_mbps"], row["release"], row["slipped_s"], row["speed"])),
+              flush=True)
     if len(sys.argv) > 1:
         Path(sys.argv[1]).write_text(json.dumps(out, indent=1) + "\n")
 
