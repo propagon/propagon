@@ -60,8 +60,8 @@ async function phone(name, opt = {}) {
   await page.click('#run'); await page.waitForSelector('#out .kpis'); await idle();
   check(await page.locator('#out .chip').count() === 4, `${name}: a tap adds a receiver`);
   const where = () => page.evaluate(() => { const m = document.querySelector('#map').cityMap, q = m.pinAt(m.rx[3], 1.5), r = document.querySelector('#map').getBoundingClientRect(); return [r.x + q[0], r.y + q[1], ...m.rx[3]]; });
-  await page.waitForTimeout(700); const from = await where(); await page.mouse.move(from[0], from[1]); await page.mouse.down(); await page.mouse.move(from[0] + 12, from[1] + 6, { steps: 4 }); await page.mouse.up(); const to = await where();
-  check(Math.hypot(to[2] - from[2], to[3] - from[3]) > 1 && Math.abs(to[0] - from[0] - 12) < 3, `${name}: a receiver follows the finger in 3D`, `${from.slice(2)} to ${to.slice(2)}`);
+  await page.waitForTimeout(700); await page.waitForFunction(() => !document.querySelector('#map').cityMap.move); const from = await where(); const under = await page.evaluate(([x, y]) => { const m = document.querySelector('#map').cityMap, r = document.querySelector('#map').getBoundingClientRect(); return `finger on ${document.elementFromPoint(x, y)?.id}, marker ${m.hit(x - r.x, y - r.y)}`; }, from); await page.mouse.move(from[0], from[1]); await page.mouse.down(); await page.mouse.move(from[0] + 12, from[1] + 6, { steps: 4 }); await page.mouse.up(); const to = await where();
+  check(Math.hypot(to[2] - from[2], to[3] - from[3]) > 1 && Math.abs(to[0] - from[0] - 12) < 3, `${name}: a receiver follows the finger in 3D`, `${from} to ${to}, ${under}`);
   await page.click('#tilt'); check(await page.waitForFunction(() => document.querySelector('#map').cityMap.view.tilt === 0, null, { timeout: 8000 }).then(() => true, () => false), `${name}: looks straight down`); await shot('flat'); await page.click('#tilt');
   await page.click('[data-mode=coverage]'); await page.click('#run'); await page.waitForSelector('#out .bar'); await idle(); await page.waitForTimeout(1000); await shot('coverage');
   await tap(...street);
