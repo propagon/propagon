@@ -68,4 +68,4 @@ def test_runs(name):
             tx = pg.Transmitter(position=[0, 0, sc.h_bs_default])
             rx = pg.Receiver(position=[40, 10, 1.5], indoor=indoor)
             ch = pg.Simulation(name, fc=fc, seed=3).run(tx, rx)
-            assert np.isfinite(np.asarray(ch.coeffs)).all()
+            assert np.isfinite(np.asarray(ch.coeff)).all()
