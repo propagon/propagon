@@ -115,23 +115,20 @@ class _Axis:
         return Fn, Fe
 
 
-def _divide(points, index, k0, per_wave, metal_edges=(), grade=2, ratio=0.25):
+def _divide(points, index, k0, per_wave, edges=(), small=np.inf, grade=1, ratio=0.2):
     """Element borders through ``points``: ``index[i]`` is the largest refractive
-    index between points ``i`` and ``i + 1``; intervals that touch an edge of a
-    thin metal sheet are graded towards it."""
+    index between points ``i`` and ``i + 1``. Intervals that touch an edge of
+    metal (``edges``) are split towards it until the last element is no longer
+    than twice ``small``, and ``grade`` times more."""
     out = [points[0]]
     for a, b, n in zip(points[:-1], points[1:], index):
-        cuts = [a, b]
-        L = b - a
-        left, right = a in metal_edges, b in metal_edges
-        if left or right:
-            m = 0.5 * (a + b) if left and right else None
-            s = [ratio ** g for g in range(1, grade + 1)]
-            if left:
-                cuts += [a + (0.5 if m else 1.0) * L * r for r in s]
-            if right:
-                cuts += [b - (0.5 if m else 1.0) * L * r for r in s]
-            cuts += [m] if m else []
+        cuts, L = [a, b], b - a
+        ends = [a in edges, b in edges]
+        if any(ends):
+            half = L / 2 if all(ends) else L
+            levels = grade + max(0, int(np.ceil(np.log(2 * small / half) / np.log(ratio) - 1e-9)) if small < np.inf else 0)
+            steps = [half * ratio ** g for g in range(1, levels + 1)]
+            cuts += [a + r for r in steps] * ends[0] + [b - r for r in steps] * ends[1] + [0.5 * (a + b)] * (all(ends) and levels > 0)
             cuts = sorted(cuts)
         for u, v in zip(cuts[:-1], cuts[1:]):
             c = max(1, int(np.ceil((v - u) * k0 * n / (2 * np.pi) * per_wave - 1e-9)))
@@ -219,43 +216,83 @@ class Cell:
             e = complex(get_material(material).permittivity(fc, warn=False))
         return None if abs(e) > 2000 else e
 
+    def mirrored(self, axis: int) -> bool:
+        """Whether the cell looks the same in a mirror across ``x`` (``axis=0``) or ``y`` (``axis=1``)."""
+        if self.period[axis] is None:
+            return True
+        full, tol = self.period[axis], 1e-9
+
+        def paint(flip):
+            turn = lambda s: (full - s[1], full - s[0]) if flip else s        # noqa: E731
+            boxes = [tuple(turn(v) if d == axis else v for d, v in enumerate(b[:3])) + (b[3],) for b in self.boxes]
+            sheets = [tuple(turn(v) if d == axis else v for d, v in enumerate(q[:2])) + q[2:] for q in self.sheets]
+            pts = [np.unique(np.round([v for b in boxes for v in b[d]] + [v for q in sheets for v in (q[d] if d < 2 else (q[2],))]
+                                      + ([full - v for b in boxes + sheets for v in b[d]] if d == axis else []), 10)) for d in range(3)]
+            mid = [0.5 * (q[1:] + q[:-1]) if len(q) > 1 else np.array([0.5]) for q in pts]
+            grid = np.stack(np.meshgrid(*mid, indexing="ij"), -1).reshape(-1, 3)
+            inside = lambda b, k: np.all([(grid[:, d] > b[d][0] - tol) & (grid[:, d] < b[d][1] + tol) for d in range(k)], axis=0)   # noqa: E731
+            what = np.full(len(grid), -1)
+            for b in boxes:
+                what[inside(b, 3)] = names.setdefault(str(b[3]), len(names))
+            cover = [tuple(inside(q, 2)) + q[2:] for q in sorted(sheets, key=lambda q: q[2:])]
+            return grid, what, [c for c in cover]
+        names = {}
+        a, b = paint(False), paint(True)
+        same = a[0].shape == b[0].shape and np.allclose(a[0], b[0]) and np.array_equal(a[1], b[1])
+        count = lambda q: {k: np.sum([c[:-2] for c in q[2] if c[-2:] == k], axis=0) for k in {c[-2:] for c in q[2]}}       # noqa: E731
+        ca, cb = count(a), count(b)
+        return bool(same and ca.keys() == cb.keys() and all(np.array_equal(ca[k] > 0, cb[k] > 0) for k in ca))
+
     def _grid(self, fc, order, per_wave, grade):
         k0 = 2 * np.pi * fc / SPEED_OF_LIGHT
         solids = [((0.0, self.period[0] or 1.0), (0.0, self.period[1] or 1.0), (0.0, self.thickness), self.material)] + self.boxes
         eps = [self.permittivity(m, fc) for *_, m in solids]
-        full_sheet = tuple((0.0, p or 1.0) for p in self.period)
-        lines = []
+        full = [(0.0, p or 1.0) for p in self.period]
+        key = lambda v: round(v, 12)                                          # noqa: E731
+        solid_pec = [b for b, e in zip(solids, eps) if e is None]
+        patterned = [q for q in self.sheets if (q[0], q[1]) != tuple(full)]
+        points, edges, small = [], [], np.inf                                 # small: the shortest gap or strip next to a sheet edge
         for d in range(3):
-            if d < 2 and self.period[d] is None:
-                lines.append(None)
-                continue
             pts = [v for b in solids for v in b[d]] + [v for q in self.ports for v in q[d]]
             pts += [v for q in self.sheets for v in (q[d] if d < 2 else (q[2],))]
             pts = np.unique(np.round(pts, 12))
-            pts = pts[np.r_[True, np.diff(pts) > 1e-9]]
+            points.append(pts[np.r_[True, np.diff(pts) > 1e-9]])
+            if d == 2:
+                edges.append({key(q[2]) for q in patterned})
+                continue
+            ends = lambda items: {key(v) for q in items if q[d][1] - q[d][0] < full[d][1] - 1e-9 for v in q[d]}      # noqa: B023,E731
+            of_sheets = ends(self.sheets)
+            both = of_sheets | ends(solid_pec)
+            for some in (of_sheets, both):                                    # the two ends of the cell are one place
+                if some & {0.0, key(full[d][1])}:
+                    some |= {0.0, key(full[d][1])}
+            edges.append(both)
+            for a, b in zip(points[d][:-1], points[d][1:]):
+                if {key(a), key(b)} & of_sheets:
+                    small = min(small, b - a)
+        lines = []
+        for d, pts in enumerate(points):
+            if d < 2 and self.period[d] is None:
+                lines.append(None)
+                continue
             mid = 0.5 * (pts[1:] + pts[:-1])
             idx = [max([1.0] + [abs(np.sqrt(e)) for b, e in zip(solids, eps) if e is not None and b[d][0] < m < b[d][1]]) for m in mid]
-            if d < 2:
-                full = self.period[d]
-                spans = [q[d] for q in self.sheets if q[3] == 0] + [b[d] for b, e in zip(solids, eps) if e is None]
-                edges = {round(v, 12) for u in spans if u[1] - u[0] < full - 1e-9 for v in u}
-                if edges & {0.0, round(full, 12)}:                            # the two ends of the cell are one place
-                    edges |= {0.0, round(full, 12)}
-            else:
-                edges = {round(q[2], 12) for q in self.sheets if q[3] == 0 and (q[0], q[1]) != full_sheet}
-            near = {v for v in pts if any(abs(v - e) < 1e-9 for e in edges)}
-            lines.append(_divide(list(pts), idx, k0, per_wave, near, grade))
+            near = {v for v in pts if key(v) in edges[d]}
+            lines.append(_divide(list(pts), idx, k0, per_wave, near, small if edges[d] and self.sheets else np.inf, grade))
         return k0, lines, solids, eps
 
     def solve(self, fc: float, theta: float = 0.0, phi: float = 0.0, order: int = 3, per_wave: float | None = None,
-              grade: int = 1) -> "CellSolution":
+              grade: int | None = None) -> "CellSolution":
         """The field for waves from the direction ``theta`` (from the normal)
         and ``phi`` (degrees), both polarisations, and for the ports.
 
         ``order``: polynomial order of the elements; ``per_wave``: elements per
         wavelength in each material (default by order: 3 for order 3);
-        ``grade``: levels of smaller elements at metal edges.
+        ``grade``: extra levels of smaller elements at metal edges (default 1,
+        or 0 for cells with a pattern along both axes).
         """
+        if grade is None:
+            grade = 0 if None not in self.period else 1
         if per_wave is None:
             per_wave = {1: 20.0, 2: 6.0, 3: 3.0, 4: 2.0}.get(order, 1.4)
         k0, lines, solids, eps = self._grid(fc, order, per_wave, grade)
@@ -266,7 +303,7 @@ class Cell:
         az = _Axis(lines[2], order, 0.0, periodic=False)
         return _System(self, fc, k0, (th, ph), kt, (ax, ay, az), lines, solids, eps, order).solve()
 
-    def element_pattern(self, fc: float, z0: float = 50.0, port: int = 0, res_deg: float = 5.0, order: int = 2,
+    def element_pattern(self, fc: float, z0: float = 50.0, port: int = 0, res_deg: float = 10.0, order: int = 3,
                         name: str = "array element", **kw):
         """Pattern of one element inside a large panel, with every other
         element in place and ended in ``z0`` ohm: a
@@ -274,20 +311,27 @@ class Cell:
         gain, mismatch included. The panel faces ``+x`` of the pattern; the
         ``x`` axis of the cell points to ``+y`` and its ``y`` axis up. The
         panel is infinite, so nothing is radiated behind it. ``res_deg``: step
-        of the pattern (degrees), one solution per direction."""
+        of the pattern (degrees), one solution per direction; directions above
+        and below share one when cell and port are symmetric in ``y``."""
         from ..arrayant import PatternArray
         el = np.deg2rad(np.linspace(-90, 90, int(round(180 / res_deg)) + 1))
         az = np.deg2rad(np.linspace(-180, 180, int(round(360 / res_deg)) + 1))
         (xa, xb), (ya, yb), _ = self.ports[port]
         c = np.array([0.5 * (xa + xb), 0.5 * (ya + yb)])
-        F = np.zeros((2, len(el), len(az)), complex)
+        even = len(self.ports) == 1 and self.period[1] is not None and self.mirrored(1) and abs(c[1] - self.period[1] / 2) < 1e-9
+        F, done = np.zeros((2, len(el), len(az)), complex), {}
         for i, e in enumerate(el):
             for j, a in enumerate(az):
                 r = np.array([np.cos(e) * np.sin(a), np.sin(e), np.cos(e) * np.cos(a)])      # cell axes: x, y, normal
                 if r[2] < 0.02:
                     continue
-                s = self.solve(fc, np.degrees(np.arccos(min(r[2], 1.0))), np.degrees(np.arctan2(r[1], r[0])), order=order, **kw)
-                w = s.element_field(port, z0) * np.exp(-1j * s.k0 * (r[:2] @ c))
+                flip = np.array([1.0, -1.0 if even and r[1] < 0 else 1.0, 1.0])
+                q = r * flip
+                key = tuple(np.round(q, 9))
+                if key not in done:
+                    s = self.solve(fc, np.degrees(np.arccos(min(q[2], 1.0))), np.degrees(np.arctan2(q[1], q[0])), order=order, **kw)
+                    done[key] = s.element_field(port, z0) * np.exp(-1j * s.k0 * (q[:2] @ c))
+                w = done[key] * flip                                        # phases refer to the port, on the mirror line
                 F[0, i, j] = w @ np.array([np.sin(e) * np.sin(a), -np.cos(e), np.sin(e) * np.cos(a)])      # theta points down
                 F[1, i, j] = w @ np.array([np.cos(a), 0.0, -np.sin(a)])
         return PatternArray(F[:1], F[1:], el, az, positions=np.zeros((1, 3)), fc=fc, name=name)
@@ -507,31 +551,41 @@ def _solve(sy, eps, keep, dtn, open_below, rhs):
         for off in ([0, n - pl] if open_below else [n - pl]):
             A = A + sp.csc_matrix((dtn.ravel(), (R + off, C + off)), shape=(n, n))
         A = A[keep][:, keep]
-        return splu(A.tocsc()).solve(rhs[keep])
-    # block elimination: S is what the layers above have left on the current plane
-    x = np.zeros_like(rhs)
+        return splu(A.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options=dict(SymmetricMode=True)).solve(rhs[keep])
+    # Without SciPy: every layer is reduced to its two faces (layers that look the same only once), then the
+    # faces are eliminated one after the other. S is what the layers so far have left on the current face.
+    x, seen, store = np.zeros_like(rhs), {}, []
     S = dtn.copy() if open_below else np.zeros((pl, pl), complex)
     b = rhs[:pl].copy()
-    store = []
+    faces = np.r_[np.arange(pl), np.arange(st, st + pl)]
     for ez in range(nz):
-        r, c, v = sy.layer(ez, eps)
         o, w = ez * st, st + pl
-        L = np.bincount((r - o) * w + (c - o), v.real, w * w) + 1j * np.bincount((r - o) * w + (c - o), v.imag, w * w)
-        L = L.reshape(w, w)
-        L[:pl, :pl] += S
-        g = np.concatenate([b, rhs[o + pl:o + st]])
-        k1 = np.nonzero(keep[o:o + st])[0]
-        X = np.linalg.solve(L[np.ix_(k1, k1)], np.concatenate([L[k1, st:], g[k1]], 1))
-        store.append((o + k1, X))
-        S = L[st:, st:] - L[st:][:, k1] @ X[:, :pl]
-        b = rhs[o + st:o + st + pl] - L[st:][:, k1] @ X[:, pl:]
+        live, load = keep[o:o + w], rhs[o + pl:o + st]
+        key = None if load.any() else (eps[:, :, ez].tobytes(), round(float(sy.axes[2].Mn[ez][0, 0].real), 15), live.tobytes(),
+                                       tuple((q.tobytes(), side) for q, side in sy._resistive(ez)))
+        if key is None or key not in seen:
+            r, c, v = sy.layer(ez, eps)
+            at = (r - o) * w + (c - o)
+            L = (np.bincount(at, v.real, w * w) + 1j * np.bincount(at, v.imag, w * w)).reshape(w, w)
+            k1 = pl + np.nonzero(live[pl:st])[0]
+            X = np.linalg.solve(L[np.ix_(k1, k1)], np.concatenate([L[np.ix_(k1, faces)], load[k1 - pl]], 1))
+            C = np.concatenate([L[np.ix_(faces, faces)], np.zeros((2 * pl, rhs.shape[1]))], 1) - L[np.ix_(faces, k1)] @ X
+            seen[key] = (k1, X, C)
+        k1, X, C = seen[key]
+        k = np.nonzero(keep[o:o + pl])[0]
+        Y = np.linalg.solve((S + C[:pl, :pl])[np.ix_(k, k)], np.concatenate([C[k, pl:2 * pl], b[k] + C[k, 2 * pl:]], 1))
+        store.append((k, Y, k1, X))
+        S = C[pl:, pl:2 * pl] - C[pl:, k] @ Y[:, :pl]
+        b = rhs[o + st:o + st + pl] + C[pl:, 2 * pl:] - C[pl:, k] @ Y[:, pl:]
     S += dtn
-    k = keep[-pl:]
-    x[np.nonzero(k)[0] + n - pl] = np.linalg.solve(S[np.ix_(k, k)], b[k])
+    k = np.nonzero(keep[-pl:])[0]
+    x[k + n - pl] = np.linalg.solve(S[np.ix_(k, k)], b[k])
     for ez in range(nz - 1, -1, -1):
-        rows, X = store[ez]
-        up = (ez + 1) * st
-        x[rows] = X[:, pl:] - X[:, :pl] @ x[up:up + pl]
+        k, Y, k1, X = store[ez]
+        o = ez * st
+        low = x[o + st:o + st + pl]
+        x[o + k] = Y[:, pl:] - Y[:, :pl] @ low
+        x[o + k1] = X[:, 2 * pl:] - X[:, :pl] @ x[o:o + pl] - X[:, pl:2 * pl] @ low
     return x[keep]
 
 

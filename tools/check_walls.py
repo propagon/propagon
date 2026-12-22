@@ -5,6 +5,7 @@
     python tools/check_walls.py metal      # exact: Babinet's principle; thin-wire grids
     python tools/check_walls.py array      # a finite array solved by the method of moments
     python tools/check_walls.py blindness  # exact: the surface wave that blinds an array
+    python tools/check_walls.py scene      # the ray tracer against one solution of a whole metal fence
 
 Each prints a table and, with ``--json FILE``, updates its entry in the file.
 """
@@ -237,12 +238,51 @@ def blindness(args):
     return out
 
 
+def scene(args):
+    """A fence of metal strips between two antennas and beside them: the ray
+    tracer with the solved period, against the method of moments on the whole
+    (finite) fence."""
+    fc, P, w, n, high = 3e9, 0.12, 0.05, 11, 0.8
+    lam = pg.wavelength(fc)
+    tx = np.array([0.1, -0.6, 0.0])
+    x = np.linspace(-0.3, 0.3, 41)
+    rx = np.r_[np.c_[x, np.full(41, -0.45), np.zeros(41)], np.c_[x, np.full(41, 0.55), np.zeros(41)]]
+    empty = pg.Scene()
+    empty.ground_plane = False
+    rt0 = pg.RayTracer(empty, max_depth=1)
+    turn = np.array([[1.0, 0, 0], [0, 0, 1], [0, -1, 0]])                    # plates of the x-y plane stood up in the x-z plane
+    strips = [fw.plate(w, high, lam / 8, center=((k - n // 2) * P, 0)).moved(rotation=turn) for k in range(n)]
+    body = fw.FullWaveObject(fw.Model(strips), fc, reference=(0, 0, 0))
+    exact = fw.trace_with_objects(rt0, tx, rx, body, fc)
+    fence = pg.Scene()
+    fence.ground_plane = False
+    L, H = n * P / 2, high / 2
+    cell = fw.Cell((P, None), 0.0004).sheet((0, w), None, 0.0002)
+    m = fw.wall_material("fence", cell, base="itu-metal", register=False, per_wave=4, grade=2)
+    x0 = -(n // 2) * P - w / 2                                               # the wall starts at the first strip
+    fence.add_mesh(np.array([[x0, 0, -H], [x0 + 2 * L, 0, -H], [x0 + 2 * L, 0, H], [x0, 0, H]]), np.array([[0, 1, 2], [0, 2, 3]]), material=m)
+    rt = pg.RayTracer(fence, wall_model="slab", refraction=True, max_transmissions=1, max_depth=1, diffraction=False)
+    rays = rt.trace(tx, rx, fc)
+    total = lambda p, keep: np.sum(np.where((p.valid & keep(p))[..., None, None], p.a * np.exp(-2j * np.pi * fc * p.delay)[..., None, None], 0), 1)   # noqa: E731
+    a = total(exact, lambda p: p.valid)
+    b, c = total(rays, lambda p: p.valid), total(rays, lambda p: p.kind != 8)
+    free = lam / (4 * np.pi) / np.linalg.norm(rx - tx, axis=1)
+    rms = lambda d, s: round(float(100 * np.sqrt(np.mean(np.abs(d[s][:, [0, 1], [0, 1]]) ** 2 / free[s, None] ** 2))), 1)      # noqa: E731
+    out = []
+    for name, s in (("same side", slice(0, 41)), ("behind", slice(41, 82))):
+        out.append(dict(receivers=name, unknowns=body.model.n_unknowns, error_percent=rms(a - b, s), without_extra_directions_percent=rms(a - c, s)))
+        print(out[-1])
+    np.savez("/tmp/w/fence.npz", a=a, b=b, c=c, free=free) if args.dump else None
+    return out
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=("slabs", "bricks", "metal", "array", "blindness"))
+    ap.add_argument("what", choices=("slabs", "bricks", "metal", "array", "blindness", "scene"))
     ap.add_argument("--grade", type=int, default=2, help="levels of smaller elements at metal edges")
     ap.add_argument("--order", type=int, default=2, help="element order for array")
     ap.add_argument("--elements", type=int, default=5, help="elements per side of the finite array")
+    ap.add_argument("--dump", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--json")
     a = ap.parse_args()
     res = globals()[a.what](a)
