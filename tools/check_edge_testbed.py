@@ -127,7 +127,8 @@ def main(out: str | None = None) -> int:
         runs = {k: pool.submit(follow, d, takes[k]) for k, d in (("near", extra), ("far", extra + way))}
         res = {k: {n: numbers(x) for n, x in runs[k].result().items()} for k in runs}
         res["near"]["ping"] = numbers(plain.result())
-    print(f"{1e3 * extra:.2f} ms each way beyond 3GPP's processing times (not in the pings), {1e3 * way:.2f} ms to Paris")
+    print(f"{1e3 * extra:.2f} ms each way beyond 3GPP's processing times (not in the pings), "
+          f"{1e3 * way:.2f} ms to Paris")
     print(f"{'':24}{'mean':>8}{'median':>8}{'min':>8}{'max':>8}{'p10':>8}{'p90':>8}{'std':>8}")
     for k, rows in res.items():
         for name, mine in rows.items():
