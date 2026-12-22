@@ -142,9 +142,10 @@ success and Propagon 98 %. That cell works at the edge of collapse. In Propagon 
 carries random access responses; without it the success falls to 73 %. The report does not say what it
 assumed.
 
-An NR cell (`RachLoad.nr()`, one occasion with 56 preambles every 5 ms) serves 10,000 devices in 10 s
-without a loss and 61 % of 30,000. Barring with factor 0.1 and 4 s brings all 30,000 through, at the price
-of a mean wait of 36 s.
+An NR cell (`RachLoad.nr()`, one occasion with 64 preambles every 5 ms) serves 10,000 devices in 10 s
+without a loss and 61 % of 30,000. Access barring that sends half of the devices away for 4 s, again and
+again, brings all 30,000 through, at the price of a mean wait of 4 s. When nine of ten have to wait, the
+mean wait grows to 36 s, and the delay after the first preamble falls from 42 to 22 ms.
 
 **Battery.** The calibration of TR 38.840 V16.0.0 Clause 8.2: share of the time in which a phone with sleep
 cycles only watches the control channel, and in which it is in deep sleep. All 20 values of the table

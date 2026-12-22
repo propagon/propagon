@@ -59,10 +59,10 @@ for r in OUT["tr37868"]:
         print(f"{when:16s} {r['devices']:6d} devices  {r['measure']:27s} 3GPP {r['tr']:6.2f}  "
               f"Propagon {r['propagon']:6.2f}")
 OUT["nr_load"] = []
-for devices, barring in ((10_000, None), (30_000, None), (30_000, (0.1, 4.0))):
+for devices, barring in ((10_000, None), (30_000, None), (30_000, (0.5, 4.0)), (30_000, (0.1, 4.0))):
     r = RachLoad.nr(barring=barring).run(beta_arrivals(devices, 10.0, 1), 1)
     x = r.summary()
-    OUT["nr_load"].append(dict(devices=devices, barring=barring is not None, success=round(x["success"], 4),
+    OUT["nr_load"].append(dict(devices=devices, barring=barring, success=round(x["success"], 4),
                                delay_ms=round(x["delay_ms"]["mean"], 1), barred_s=round(float(np.mean(r.barred_s)), 1)))
     print(OUT["nr_load"][-1])
 

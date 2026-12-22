@@ -849,21 +849,34 @@
  "nr_load": [
   {
    "devices": 10000,
-   "barring": false,
+   "barring": null,
    "success": 1.0,
    "delay_ms": 34.6,
    "barred_s": 0.0
   },
   {
    "devices": 30000,
-   "barring": false,
+   "barring": null,
    "success": 0.6099,
    "delay_ms": 165.9,
    "barred_s": 0.0
   },
   {
    "devices": 30000,
-   "barring": true,
+   "barring": [
+    0.5,
+    4.0
+   ],
+   "success": 1.0,
+   "delay_ms": 41.8,
+   "barred_s": 4.0
+  },
+  {
+   "devices": 30000,
+   "barring": [
+    0.1,
+    4.0
+   ],
    "success": 1.0,
    "delay_ms": 22.4,
    "barred_s": 36.2

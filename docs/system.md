@@ -111,6 +111,7 @@ element (like RSRP, which is defined per receiver branch).
 | `FTPModel3(rate, file_bytes=0.5e6)` | TR 36.872 / TR 36.889 | Poisson file arrivals per user |
 | `XRTraffic("VR" | "AR" | "CG", rate_mbps, fps, pdb_ms)` | TR 38.838 V17.0.0 Clause 5.1.1, Tables 5.3.1-1, 5.4.1-1 | one packet per video frame: truncated-Gaussian size (mean R/F/8 bytes, 10.5 %, 50-150 %) and jitter (2 ms in [-4, 4] ms), per-user offset, dual-eye option, PDB 10 / 15 ms |
 | `PeriodicTraffic.pose_ul()`, `.audio(rate)` | Tables 5.2-1, 5.1.2.2-1 | XR UL pose/control (100 bytes every 4 ms) and audio/data streams |
+| `VoIPTraffic()` | R1-070674, used by TR 38.840 | speech with the AMR codec at 12.2 kbit/s: 40 bytes every 20 ms in a talk spurt, 15 bytes every 160 ms in a pause, 2 s of each on average, delay budget 100 ms |
 
 `mixed_arrivals(models, n_ues, duration, groups=...)` merges several models (optionally on different user groups) into one time-ordered `Packets` list; every flow keeps its name and link direction, and `packets.only("DL")` / `only("UL")` split them again.
 
