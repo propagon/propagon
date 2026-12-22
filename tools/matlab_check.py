@@ -143,6 +143,11 @@ def check(out):
             got = interop.load_matlab(file if file.exists() else out / f"rays_{name}_raw.mat", scene=city()[0])
             mine = trace(**kw)
             pick = lambda s: [s.paths(s.links[0]["tx_set"], s.links[0]["rx_set"], FC, j) for j in range(2)]  # noqa: E731
+            for j, (a, b) in enumerate(zip(pick(got), pick(mine))):
+                for i, q in zip(*np.nonzero(b.valid)):
+                    if np.abs(a.delay[i, a.valid[i]] - b.delay[i, q]).min(initial=1) > 1e-10:
+                        print(f"{name}: only Propagon, tx {j}, rx {b.rx[i].round(2)}, {20 * np.log10(abs(b.a[i, q, 0, 0])):.1f} dB, "
+                              f"kinds {b.interactions[i, q]}, points {b.points[i, q].round(3).tolist()}")
             return dict(compare(interop.compare_paths(pick(got), pick(mine))), rays=int(r["count"].sum()),
                         seconds=round(float(r["seconds"][0, 0]), 1), phase=got.meta["import_report"]["phase"])
         return f
@@ -168,7 +173,7 @@ def check(out):
         d["info"] = str(r["info"][0]) if "info" in r else ""
         return d
 
-    for name, f in (("waveform", waveform), ("scenario", scenario), ("profiles", profiles), ("custom_profile", custom),
+    for name, f in (("names", lambda r: str(r["accepted"])), ("waveform", waveform), ("scenario", scenario), ("profiles", profiles), ("custom_profile", custom),
                     ("trace_image", traced("image")), ("trace_sbr", traced("sbr")),
                     ("trace_diffraction", traced("diffraction", max_depth=1, reflection=False, diffraction=True)),
                     ("rays_in", rays_in), ("ray_channel", ray_channel)):

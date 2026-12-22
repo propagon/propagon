@@ -5,7 +5,7 @@ here = fileparts(mfilename('fullpath'));
 addpath(fullfile(here, '..', 'propagon', 'interop', 'matlab'));
 c = load(fullfile(folder, 'case.mat'));
 out = struct('release', ['R' version('-release')]);
-parts = {@waveform, @scenario, @profiles, @custom_profile, @trace_image, @trace_sbr, @trace_diffraction, @rays_in, @ray_channel};
+parts = {@names, @waveform, @scenario, @profiles, @custom_profile, @trace_image, @trace_sbr, @trace_diffraction, @rays_in, @ray_channel};
 for k = 1:numel(parts)
     name = func2str(parts{k});
     try
@@ -17,6 +17,21 @@ for k = 1:numel(parts)
     end
 end
 save(fullfile(folder, 'result.mat'), '-struct', 'out', '-v7');
+end
+
+function r = names(~, ~)
+% which material names comm.Ray takes
+r.accepted = '';
+for name = {'', "", 'unknown', 'custom', 'concrete'}
+    try
+        list = struct('Type', 'Reflection', 'Location', [1; 1; 0], 'MaterialName', name{1});
+        comm.Ray('PathSpecification', 'Locations', 'TransmitterLocation', [0; 0; 1], 'ReceiverLocation', [2; 2; 1], ...
+            'LineOfSight', false, 'Interactions', list);
+        r.accepted = [r.accepted class(name{1}) ':' char(name{1}) ' '];
+    catch e
+        fprintf('MaterialName "%s" (%s): %s\n', char(name{1}), class(name{1}), e.message);
+    end
+end
 end
 
 function r = waveform(folder, c)
@@ -69,7 +84,7 @@ end
 end
 
 function r = trace_image(folder, c)
-r = trace(folder, c, 'image', {'Method', 'image', 'MaxNumReflections', 2}, true);
+r = trace(folder, c, 'image', {'Method', 'image', 'MaxNumReflections', 2, 'MaxRelativePathLoss', Inf}, true);
 end
 
 function r = trace_sbr(folder, c)
@@ -79,7 +94,7 @@ end
 
 function r = trace_diffraction(folder, c)
 r = trace(folder, c, 'diffraction', {'Method', 'sbr', 'MaxNumReflections', 0, 'MaxNumDiffractions', 1, ...
-    'AngularSeparation', 'low', 'MaxRelativePathLoss', Inf}, false);
+    'AngularSeparation', 'low', 'MaxRelativePathLoss', Inf}, true);
 end
 
 function r = trace(folder, c, name, options, vertical)
@@ -92,6 +107,11 @@ rays = raytrace(tx, rx, pm, 'Map', map);
 r.seconds = toc(started);
 r.count = cellfun(@numel, rays);
 propagon_export_rays(fullfile(folder, ['rays_' name '_raw.mat']), rays, tx, rx);
+if strcmp(name, 'diffraction')
+    one = [rays{:}];
+    one = one(~[one.LineOfSight]);
+    disp(one(1)), disp(one(1).Interactions(1))
+end
 if vertical
     propagon_export_rays(fullfile(folder, ['rays_' name '.mat']), rays, tx, rx, [c.permittivity; c.conductivity]);
 end
