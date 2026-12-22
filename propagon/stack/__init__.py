@@ -53,6 +53,7 @@ from .control import Connection, ConnectionDriver, Link, Move, RadioCell, Signal
 from .drive import DriveResult, DriveTest, RadioTrace
 from .driver import QosScheduler, SlotClock, StackDriver, StackResult, flow_statistics
 from .drx import Drx, DrxConfig, PowerModel, PowerResult, SleepResult, compare_tr38840, idle_study, sleep_study
+from .dual import BearerPath, DualConnectivity, DualResult, Splitter, XnLink, write_xn_pcap
 from .internet import EventClock, Gateway, Host, Internet, Wire
 from .ip import (IpPacket, icmp_echo, ip_address, ip_text, ipv4_packet, mark_congestion, read_packet, tcp_packet,
                  udp_packet)
@@ -62,6 +63,7 @@ from .mac import (LCID, LogicalChannel, UeMac, UeMacConfig, UplinkView, decode_b
                   encode_mac_pdu, prioritize)
 from .meter import Measurement, Meter, measurements, sinr_index
 from .network import StackSimulation
+from .nru import Assistance, DeliveryStatus, UserData, decode_nru, encode_nru, gtp_packet, read_gtp
 from .pcap import wireshark_options, write_ip_pcap, write_pcap, write_rrc_pcap
 from .pdcp import PdcpConfig, PdcpEntity, Security
 from .quality import CODECS, Codec, JitterBuffer, burst_ratio, call_quality, gaming_quality, web_quality
@@ -77,25 +79,26 @@ from .slices import RrmPolicyRatio, Slice, SliceShares
 from .tables import FiveQI, bsr_index, bsr_value, five_qi, l2_tables, l3_tables
 from .tcp import TcpConfig, TcpEndpoint
 
-__all__ = ["AckSample", "App", "Asn1", "Bbr", "BearerConfig", "BearerQueue", "CODECS", "Call", "Codec",
-           "CongestionControl", "Connection", "ConnectionDriver", "ControlConfig", "Cubic", "Download", "DriveResult",
-           "DriveTest", "Drx", "DrxConfig", "EventClock", "FiveQI", "Game", "Gateway", "Host", "Internet", "IpPacket",
-           "JitterBuffer", "KeyChain", "LCID", "Link", "LogicalChannel", "Measurement", "Meter", "Move", "Nack",
-           "NetworkRrc", "NrCell", "PagingConfig", "PdcpConfig", "PdcpEntity", "PhoneRrc", "Ping", "PowerModel",
-           "PowerResult", "PrachConfig", "PrachOccasions", "ProtocolBench", "QosScheduler", "QueueConfig", "RaConfig",
-           "RachLoad", "RachLoadResult", "RadioBearer", "RadioCell", "RadioTrace", "RandomAccess", "Rar", "RarGrant",
-           "Reno", "RlcAM", "RlcConfig", "RlcTM", "RlcUM", "RlfTimers", "RrmPolicyRatio", "Scalable", "SdapEntity",
-           "Security", "Signal", "SleepResult", "Slice", "SliceShares", "SlotClock", "StackDriver", "StackResult",
+__all__ = ["AckSample", "App", "Asn1", "Assistance", "Bbr", "BearerConfig", "BearerPath", "BearerQueue", "CODECS",
+           "Call", "Codec", "CongestionControl", "Connection", "ConnectionDriver", "ControlConfig", "Cubic",
+           "DeliveryStatus", "Download", "DriveResult", "DriveTest", "Drx", "DrxConfig", "DualConnectivity",
+           "DualResult", "EventClock", "FiveQI", "Game", "Gateway", "Host", "Internet", "IpPacket", "JitterBuffer",
+           "KeyChain", "LCID", "Link", "LogicalChannel", "Measurement", "Meter", "Move", "Nack", "NetworkRrc", "NrCell",
+           "PagingConfig", "PdcpConfig", "PdcpEntity", "PhoneRrc", "Ping", "PowerModel", "PowerResult", "PrachConfig",
+           "PrachOccasions", "ProtocolBench", "QosScheduler", "QueueConfig", "RaConfig", "RachLoad", "RachLoadResult",
+           "RadioBearer", "RadioCell", "RadioTrace", "RandomAccess", "Rar", "RarGrant", "Reno", "RlcAM", "RlcConfig",
+           "RlcTM", "RlcUM", "RlfTimers", "RrmPolicyRatio", "Scalable", "SdapEntity", "Security", "Signal",
+           "SleepResult", "Slice", "SliceShares", "SlotClock", "Splitter", "StackDriver", "StackResult",
            "StackSimulation", "TcpConfig", "TcpEndpoint", "TlsSession", "UeMac", "UeMacConfig", "UplinkView", "Upload",
-           "UserStack", "Video", "WebPage", "Wire", "bearer_config", "bearer_for", "beta_arrivals", "bsr_index",
-           "bsr_value", "burst_ratio", "call_quality", "cell_group", "compare_tr37868", "compare_tr37910",
-           "compare_tr37910_control", "compare_tr38840", "compile_asn1", "control_plane_latency", "decode_bsr",
-           "decode_header", "decode_mac_pdu", "decode_rar", "decode_status", "encode_bsr", "encode_mac_pdu",
-           "encode_rar", "encode_status", "five_qi", "flow_statistics", "gaming_quality", "icmp_echo", "idle_study",
-           "ip_address", "ip_packets", "ip_tag", "ip_text", "ipv4_packet", "l2_tables", "l3_tables", "latency_samples",
-           "make_congestion", "make_rlc", "mark_congestion", "measurement_config", "measurements", "nea2", "nia2",
-           "prach_for", "prioritize", "processing_symbols", "radio_bearers", "read_bearers", "read_cell_group",
-           "read_message", "read_packet", "rrc_asn1", "rrc_decode", "rrc_describe", "rrc_encode", "rrc_message",
-           "service_request", "signalling_bearer", "sinr_index", "sleep_study", "tcp_packet", "tdd_masks", "udp_packet",
-           "user_plane_latency", "web_page", "web_quality", "wireshark_options", "write_ip_pcap", "write_pcap",
-           "write_rrc_pcap"]
+           "UserData", "UserStack", "Video", "WebPage", "Wire", "XnLink", "bearer_config", "bearer_for",
+           "beta_arrivals", "bsr_index", "bsr_value", "burst_ratio", "call_quality", "cell_group", "compare_tr37868",
+           "compare_tr37910", "compare_tr37910_control", "compare_tr38840", "compile_asn1", "control_plane_latency",
+           "decode_bsr", "decode_header", "decode_mac_pdu", "decode_nru", "decode_rar", "decode_status", "encode_bsr",
+           "encode_mac_pdu", "encode_nru", "encode_rar", "encode_status", "five_qi", "flow_statistics",
+           "gaming_quality", "gtp_packet", "icmp_echo", "idle_study", "ip_address", "ip_packets", "ip_tag", "ip_text",
+           "ipv4_packet", "l2_tables", "l3_tables", "latency_samples", "make_congestion", "make_rlc", "mark_congestion",
+           "measurement_config", "measurements", "nea2", "nia2", "prach_for", "prioritize", "processing_symbols",
+           "radio_bearers", "read_bearers", "read_cell_group", "read_gtp", "read_message", "read_packet", "rrc_asn1",
+           "rrc_decode", "rrc_describe", "rrc_encode", "rrc_message", "service_request", "signalling_bearer",
+           "sinr_index", "sleep_study", "tcp_packet", "tdd_masks", "udp_packet", "user_plane_latency", "web_page",
+           "web_quality", "wireshark_options", "write_ip_pcap", "write_pcap", "write_rrc_pcap", "write_xn_pcap"]

@@ -210,6 +210,22 @@ class SlotRadio:
 
     def _loop(self, drv, n_cells: int = 1) -> dict:
         """All slots; returns the share of the groups used by direction."""
+        for _ in self._slots(drv, n_cells):
+            pass
+        return self._finish(drv)
+
+    def _finish(self, drv) -> dict:
+        """After the last slot; returns the share of the groups used by
+        direction."""
+        t = round(self.duration / self.slot_s) * self.slot_s
+        drv.finish(t)
+        if self.meter is not None:
+            self.meter.finish(t)
+        return {d: float(self.used[d].sum() / max(self.avail[d].sum(), 1)) for d in self.used}
+
+    def _slots(self, drv, n_cells: int = 1):
+        """A generator that simulates one slot after the other; before every
+        slot it gives the time at which the slot starts (s)."""
         self.clock = self._clock(n_cells)
         self.sched = QosScheduler() if self.scheduler == "qos" else make_scheduler(self.scheduler)
         self._driver, U, P, sym = drv, drv.n_users, len(self.pat), self.slot_s / 14
@@ -231,11 +247,12 @@ class SlotRadio:
             drv.at(when, lambda what=what: what(self))
         avg = {d: np.ones(U) for d in buf}
         last = {d: np.full(U, -1) for d in buf}
-        waiting: dict = {"DL": [], "UL": []}
+        self.waiting = waiting = {"DL": [], "UL": []}                 # blocks to send again
         beta = 1.0 / getattr(self.sched, "window", 100.0)
         ways = [[d for d, on in (("DL", "DSF"), ("UL", "UF")) if kind in on] for kind in self.pat]
         n, N = 0, int(round(self.duration / self.slot_s))
         while n < N:
+            yield n * self.slot_s
             t, kind = n * self.slot_s, self.pat[n % P]
             buf["DL"].arrive(t)
             buf["UL"].arrive(t)
@@ -302,10 +319,6 @@ class SlotRadio:
                         avg[d] *= 1 - beta
                         self.turns[d] += 1
                     n += 1
-        drv.finish(N * self.slot_s)
-        if meter is not None:
-            meter.finish(N * self.slot_s)
-        return {d: float(used[d].sum() / max(avail[d].sum(), 1)) for d in used}
 
 
 @dataclass
@@ -387,14 +400,20 @@ class ProtocolBench(SlotRadio):
     def _decoded(self, d, block, n):
         return self._rng.random() >= self.bler / self.retx_gain ** (block.tx - 1)
 
-    def run(self) -> StackResult:
-        """Simulate ``duration`` seconds."""
+    def _stacks(self, make=StackDriver) -> StackDriver:
+        """The protocol stacks for a run. ``make``: takes the traffic, the
+        flows, the number of users and further arguments."""
         self._rng = np.random.default_rng(self.seed)
         U = self.n_users
         self._rate = {"DL": np.broadcast_to(np.asarray(self.dl_bits, float), (U,)),
                       "UL": np.broadcast_to(np.asarray(self.ul_bits, float), (U,))}
         kw = {**self._delays(), "apps": self.apps, "internet": self.internet, **self.stack}
-        drv = (StackDriver(self.traffic, self.flows, U, **kw) if self.control is None
-               else ConnectionDriver(self.traffic, self.flows, U, self.control, self.seed, **kw))
+        if self.control is not None:
+            return ConnectionDriver(self.traffic, self.flows, U, self.control, self.seed, **kw)
+        return make(self.traffic, self.flows, U, **kw)
+
+    def run(self) -> StackResult:
+        """Simulate ``duration`` seconds."""
+        drv = self._stacks()
         use = self._loop(drv)
         return StackResult(drv, round(self.duration / self.slot_s) * self.slot_s, use)

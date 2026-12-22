@@ -205,18 +205,20 @@ class UserStack:
                     self.configure(d, b)
 
     # -- bearers ------------------------------------------------------------
-    def configure(self, end: str, b: RadioBearer, security: Security | None = None, on_failure=None):
+    def configure(self, end: str, b: RadioBearer, security: Security | None = None, on_failure=None, upper=None):
         """Set up a bearer at one ``end``. ``on_failure``: called when an
-        SDU reached the largest number of RLC retransmissions."""
+        SDU reached the largest number of RLC retransmissions; ``upper``:
+        takes the place of the PDCP entity, for a bearer whose PDCP entity is
+        in another base station."""
         if b.lcid in self.rlc[end]:
             raise ValueError(f"logical channel {b.lcid} is in use")
         am = b.rlc.mode == "AM"
         cfg = replace(b.pdcp, sdap_header=int(b.sdap and b.kind == "DRB"), security=security or b.pdcp.security)
-        p = PdcpEntity(cfg, uplink=end == "UL", acknowledged=am)
+        p = upper or PdcpEntity(cfg, uplink=end == "UL", acknowledged=am)
         r = make_rlc(b.rlc, p, **(dict(on_ack=p.acknowledge, on_failure=on_failure) if am else {}))
         self.pdcp[end][b.lcid], self.rlc[end][b.lcid] = p, r
         self.channels[end].append(LogicalChannel(b.lcid, r, b.group, b.priority, b.pbr, b.bsd))
-        if b.kind == "DRB":
+        if b.kind == "DRB" and upper is None:
             head = int(b.sdap)
             p.on_discard = lambda sdu, now: self._discarded(sdu[head:], now)
             s = self.sdap[end]
@@ -426,9 +428,8 @@ class UserStack:
         if self.elements:
             return False
         for d in ("DL", "UL"):
-            for p in self.pdcp[d].values():
-                if p.queue or p.control or p.t_reordering < inf:
-                    return False
+            if any(p.busy() for p in self.pdcp[d].values()):
+                return False
             for r in self.rlc[d].values():
                 if r.pieces() or getattr(r, "t_reassembly", inf) < inf or getattr(r, "t_poll", inf) < inf:
                     return False
