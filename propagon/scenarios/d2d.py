@@ -89,7 +89,7 @@ class D2DUrban(M2135UMi):
         pl = np.maximum(free, winner_plus_b1(d, fc, los) + np.where(los, 0.0, -5.0))
         return pl, np.full(np.shape(pl), 7.0)
 
-    def o2i_loss_db(self, fc, d2d_in, rng, rx=None, los=True):
+    def o2i_loss_db(self, fc, d2d_in, rng, rx=None, los=True, elevation_deg=0.0):
         return 20.0 + 0.5 * float(d2d_in) - (0.0 if los else 0.8 * H_DEVICE)
 
 

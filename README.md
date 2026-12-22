@@ -180,6 +180,16 @@ sim = pg.Simulation("V2X-Highway", fc=5.9e9)   # also "3D-UMa", "3D-UMi", "V2X-U
 car = aa.generate("vehicular", option=2, location="front-rooftop", fc=5.9e9)
 ```
 
+v2.16 adds the last scenario families:
+
+```python
+sim = pg.Simulation("WINNER-C2", fc=2.6e9)     # also WINNER-A1/B1/B3/B4/C1/C4/D1, "M.2135-UMa", ...,
+                                               # "mmMAGIC-UMi", "mmMAGIC-Indoor", "Berlin-UMa",
+                                               # "Dresden-UMa", "D2D-Urban", "Jaeckel2020_NTN_Urban"
+lms = pg.LandMobileSatellite("suburban", elevation_deg=40, fc=2.2e9)   # ITU-R P.681 fading
+drive = lms.simulate(5000.0, seed=1)
+```
+
 v1.9 completes the QuaDRiGa-parity track with satellites, meshes and calibrations:
 
 ```python

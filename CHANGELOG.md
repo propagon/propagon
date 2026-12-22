@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.16.0 - The last scenario families (Phase 3)
+- WINNER II (D1.1.2 V1.2): `WINNER-A1`, `B1`, `B3`, `B4`, `C1`, `C2`, `C4`, `D1` with their
+  own path loss (street grid, walls and floors, outdoor to indoor), LOS probability and
+  Tables 4-5/4-6; the generic path-loss models `winner_pathloss`, `winner_los` and
+  `winner_nlos` for parameter tables.
+- ITU-R M.2135-1 (IMT-Advanced): `M.2135-InH`, `UMi` (hexagonal or Manhattan, O2I), `UMa`,
+  `SMa`, `RMa`.
+- mmMAGIC D2.2 (final model, 2-100 GHz): `mmMAGIC-UMi` and `mmMAGIC-Indoor`, its building
+  penetration loss, and `subpath_method="mmmagic"` for every scenario. Paths are generated so
+  that the delay and angular spreads of each link equal the drawn values where the path
+  powers allow it.
+- Measured cities (Jaeckel, Ph.D. thesis, 2017): `Dresden-UMa` (2.53 GHz) and `Berlin-UMa`
+  (2.68 GHz), with the weak direct path that NLOS links keep in the measurements.
+- Device-to-device (3GPP TR 36.843): `D2D-Urban`, outdoor and outdoor to indoor.
+- Satellites: `Jaeckel2020_NTN_DenseUrban`, `Urban`, `Suburban`, `Rural` (arXiv:2010.01002)
+  and `LandMobileSatellite`, the two-state fading model of ITU-R P.681-11 (54 tables, 1.5-5
+  and 10-20 GHz) as a series, a `Channel` or a predicted distribution.
+- Scenario hooks: `pathloss_xy` (laws that need both street legs), `always_o2i`; the
+  scenario's `o2i_loss_db` now also receives `los` and `elevation_deg`.
+- Checked: table values against the reports, the WINNER II Table 4-8 output spreads, P.681
+  series against its predicted distribution, delay and angular spreads against the tables.
+- Not included: MIMOSA (its report is not public; ITU-R P.681 covers land-mobile satellite),
+  the Berlin UMi campus and square tables and the 5G-ALLSTAR D3.1 set.
+
 ## 2.13.1 - The last Sionna RT gaps
 - Perfect absorber: new material `"absorber"` (`Material.absorber=True`). Every path that
   reflects on, diffracts on, scatters from or passes through an absorbing surface is dropped.

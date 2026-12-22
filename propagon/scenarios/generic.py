@@ -175,7 +175,7 @@ def link_params(tab: ScenarioParameters, state: str, fc: float, d2d: float, h_ut
                    xpr_corr=tab.correlation(tuple(LSPS))[:, -1].tolist(),
                    xpr_lambda=tab.decorrelation("XPR"), sc_lambda=float(tab.get("SC_lambda")),
                    subpath_method=tab.get("SubpathMethod"),
-                   match_delay_spread=tab.get("PL_model") == "satellite"),
+                   matched=tab.get("PL_model") == "satellite"),
     )
 
 

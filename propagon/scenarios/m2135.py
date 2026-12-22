@@ -155,7 +155,7 @@ class M2135UMi(M2135):
     def draw_d_in(self, rng, dmax=25.0):
         return float(rng.uniform(0.0, dmax))
 
-    def o2i_loss_db(self, fc, d2d_in, rng, rx=None, los=True):
+    def o2i_loss_db(self, fc, d2d_in, rng, rx=None, los=True, elevation_deg=0.0):
         """PL_tw + PL_in of Table A1-2."""
         a = self.wall_angle_deg
         wall = 20.0 if a is None else 14.0 + 15.0 * (1 - np.cos(np.deg2rad(float(a)))) ** 2
