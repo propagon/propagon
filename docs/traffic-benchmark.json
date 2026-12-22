@@ -1,0 +1,17 @@
+{
+ "sumo": "1.29.0",
+ "platoon": {
+  "cars": 10,
+  "seconds": 60.0,
+  "distance_first_m": 683.0540779446292,
+  "max_abs_position_difference_m": 9.101799568611568e-05,
+  "final_speed_propagon": 11.831289860947894,
+  "final_speed_sumo": 11.8285
+ },
+ "streets": {
+  "vehicles": 80,
+  "samples": 3780,
+  "on_street_share": 0.9978835978835979,
+  "worst_overlap_m": 0.701006897313988
+ }
+}

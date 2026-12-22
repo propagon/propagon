@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased (3.1) - Every scenario, every modality
+- New package `propagon.multimodal`: traffic, camera, depth, LiDAR and ray-traced channels of
+  the same moments, in the same 3D scene.
+- Streets (`grid_streets`, `streets_from_osm`, `fetch_streets`): lanes, directions, speeds,
+  sidewalks and crosswalks, generated or from OpenStreetMap; `StreetNetwork.to_sumo` writes them
+  for SUMO.
+- Traffic (`simulate_traffic`): cars, vans, buses and trucks with the intelligent driver model
+  (Treiber et al. 2000, Table I), pedestrians with the social force model (Helbing and Molnar
+  1995), signals and crosswalks. Against SUMO 1.29 (`tools/compare_sumo.py`,
+  `docs/traffic-benchmark.json`): ten cars starting from a queue stay within 0.1 mm of SUMO's
+  own IDM over 60 s. `read_sumo_fcd` reads SUMO floating-car data.
+- People have a radio material now: `"skin"`, the Cole-Cole model of dry skin (Gabriel et al.
+  1996), within 0.06 of the published permittivities at 28, 60 and 73 GHz. Clothing is not modelled.
+- Sensors: `CameraSensor` (RGB, depth, semantic and instance labels, 2D and 3D boxes) and
+  `Lidar` (rings, range noise, fog, a sweep that moves with its vehicle), fixed or on a road user.
+  LiDAR reflectivities are assumed values that you can replace.
+- `record` plays the traffic and stores everything in one `Sequence` (`.pgq` file): paths with
+  Doppler from any transmitter to any road user, what blocks each link, beam labels
+  (`beam_powers`) and a PyTorch dataset. `city_sequence` does it in any scenario file or library city.
+- `scenario_catalog` and `make_dataset`: one dataset for every scenario of every channel model;
+  new scenario families join the catalog by themselves. `docs/scenario-coverage.md` lists them.
+- `pg.render` takes `object_colors` and `ground_colors`.
+- Example `examples/42_multimodal.py`.
+
 ## 2.13.1 - The last Sionna RT gaps
 - Perfect absorber: new material `"absorber"` (`Material.absorber=True`). Every path that
   reflects on, diffracts on, scatters from or passes through an absorbing surface is dropped.
