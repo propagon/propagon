@@ -31,7 +31,7 @@ __all__ = ["Outside"]
 class _FromOutside:
     """Joined to a driver: tells packets of the outside from its own, and
     whose they are."""
-    outside: "Outside"
+    outside: Outside
 
     def _make_stack(self, u, mac, sdap):
         s = super()._make_stack(u, mac, sdap)
@@ -91,7 +91,7 @@ class Outside:
     has happened."""
 
     def __init__(self, radio, flows: dict | None = None, on_packet=None, on_drop=None):
-        ignore = lambda *_: None                                      # noqa: E731
+        ignore = lambda *_: None
         self.on_packet, self.on_drop = on_packet or ignore, on_drop or ignore
         self.radio = radio
         mine = {"outside": 9} if flows is None else dict(flows)
@@ -125,6 +125,11 @@ class Outside:
         the last slot."""
         air = self.driver._air
         return min(self._next, air[0][0]) if air else self._next
+
+    @property
+    def next_slot(self) -> float:
+        """When the next slot begins (s); inf after the last one."""
+        return self._next
 
     # -- packets --------------------------------------------------------------------
     @staticmethod
