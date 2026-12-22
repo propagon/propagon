@@ -796,8 +796,9 @@ def rsrp_dbm(index: int) -> float:
 # ------------------------------------------------------------------------ messages
 def rrc_message(channel: str, name: str, value: dict | None = None, transaction: int | None = None) -> bytes:
     """A complete message: ``channel`` is ``"BCCH-BCH"``, ``"PCCH"``,
-    ``"DL-CCCH"``, ``"UL-CCCH"``, ``"UL-CCCH1"``, ``"DL-DCCH"`` or
-    ``"UL-DCCH"``; ``name`` the field of the message there, for example
+    ``"DL-CCCH"``, ``"UL-CCCH"``, ``"UL-CCCH1"``, ``"DL-DCCH"``,
+    ``"UL-DCCH"`` or, from device to device, ``"SCCH"``; ``name`` the field
+    of the message there, for example
     ``"rrcSetupRequest"``; ``value`` its information elements;
     ``transaction``: the transaction identifier (0 to 3) of messages that have
     one."""
@@ -810,7 +811,7 @@ def rrc_message(channel: str, name: str, value: dict | None = None, transaction:
         value = value or {}
         value = {"criticalExtensions": {inner[0][0]: {name: value} if inner[0][0] == "c1" else value}}
         if transaction is not None:
-            value["rrc-TransactionIdentifier"] = transaction
+            value[fields[0]] = transaction
     elif len(fields) == 1 and name != "paging":
         value = {fields[0]: value or {}}
     return rrc_encode(channel + "-Message", {"message": {"c1": {name: value or {}}}})
@@ -820,7 +821,7 @@ def read_message(channel: str, data: bytes) -> tuple[str, dict, int | None]:
     """(name, information elements, transaction identifier or None) of a
     message; the inverse of :func:`rrc_message`."""
     (name, v), = rrc_decode(channel + "-Message", data)["message"]["c1"].items()
-    transaction = v.get("rrc-TransactionIdentifier")
+    transaction = v.get("rrc-TransactionIdentifier", v.get("rrc-TransactionIdentifier-r16"))
     if "criticalExtensions" in v:
         (kind, v), = v["criticalExtensions"].items()
         v = v[name] if kind == "c1" else v
