@@ -13,7 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from propagon import config  # noqa: E402
-from propagon_desktop import engine  # noqa: E402
+from propagon_desktop import engine, server  # noqa: E402
 from propagon_desktop.server import Api, Dialogs, Server  # noqa: E402
 
 GRID = {"city_grid": {"n_x": 2, "n_y": 2, "block": 60, "street": 20}}
@@ -129,7 +129,7 @@ def test_run_save_and_stop(api, tmp_path):
     assert api.run(setup())["links"]               # the next run works, and the old results are replaced
 
 
-def test_server_refuses_strangers(api):
+def test_server_refuses_strangers(api, monkeypatch):
     s = Server(api).start()
     root = s.url.split("?")[0]
 
@@ -147,6 +147,14 @@ def test_server_refuses_strangers(api):
     assert call(root + "../server.py")[0] == 404
     assert call(root + "api/_runner", b"{}", **token)[0] == 404
     assert json.loads(call(root + "api/hello", b"{}", **token)[1])["result"]["version"]
+    monkeypatch.setattr(server, "ANSWER_WITHIN", 0.2)        # a long call answers "pending" until it is done
+    api.slow = lambda x: time.sleep(0.7) or x
+    out, asked = json.loads(call(root + "api/slow", b'{"x": 5}', **token)[1]), 0
+    while "pending" in out:
+        asked += 1
+        out = json.loads(call(root + "api/wait", json.dumps({"call": out["pending"]}).encode(), **token)[1])
+    assert out == {"result": 5} and asked >= 2 and not s.calls
+    monkeypatch.undo()
     bad = json.loads(call(root + "api/toml", json.dumps({"setup": {}}).encode(), **token)[1])
     assert "transmitters" in bad["error"]
     s.shutdown()

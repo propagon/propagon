@@ -5,6 +5,7 @@ const TOKEN = document.querySelector('meta[name=token]').content;
 async function api(name, args = {}) {
   const r = await fetch('/api/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Propagon-Token': TOKEN }, body: JSON.stringify(args) });
   const o = await r.json();
+  if (o.pending) return api('wait', { call: o.pending });      // not done yet: ask again
   if (o.error) throw new Error(o.error);
   return o.result;
 }

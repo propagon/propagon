@@ -27,6 +27,9 @@ SETUP_TYPES = ("Propagon setup (*.toml;*.json;*.zip)",)
 MAP_TYPES = ("Maps (*.geojson;*.json;*.osm;*.xml;*.obj;*.ply)",)
 
 
+ANSWER_WITHIN = 20      # seconds; the web view of macOS gives up on a request after 60
+
+
 class Dialogs:
     """File dialogs of the window; the app replaces these with the system's."""
 
@@ -181,11 +184,33 @@ def _free(path: Path) -> Path:
     return free
 
 
+class Call:
+    """One call of the window, in a thread of its own. Runs, downloads and open file
+    dialogs can take longer than a request may, so the page asks again until it is done."""
+
+    def __init__(self, fn, args):
+        self._fn, self._args, self.answer = fn, args, None
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def _run(self):
+        try:
+            self.answer = dict(result=self._fn(**self._args))
+        except Exception as e:
+            traceback.print_exc()
+            text = str(e) or type(e).__name__
+            self.answer = dict(error=text[0].upper() + text[1:] + ("" if text.endswith((".", "!", "?")) else "."))
+
+    def wait(self, seconds):
+        self._thread.join(seconds)
+        return self.answer
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, api: Api, port: int = 0):
-        self.api, self.token = api, secrets.token_urlsafe(24)
+        self.api, self.token, self.calls = api, secrets.token_urlsafe(24), {}
         super().__init__(("127.0.0.1", port), Handler)
 
     def server_bind(self):
@@ -243,13 +268,19 @@ class Handler(BaseHTTPRequestHandler):
         name = self.path.removeprefix("/api/")
         if not self._own_host() or not secrets.compare_digest(self.headers.get("X-Propagon-Token", ""), self.server.token):
             return self._send(403, b'{"error": "not allowed"}')
-        fn = None if name.startswith("_") or name in ("shutdown", "is_dirty", "is_busy") else getattr(self.server.api, name, None)
-        if not callable(fn):
+        args, calls = json.loads(body or b"{}"), self.server.calls
+        if name == "wait":
+            key = args.get("call")
+            call = calls.get(key)
+        else:
+            fn = None if name.startswith("_") or name in ("shutdown", "is_dirty", "is_busy") else getattr(self.server.api, name, None)
+            key, call = secrets.token_hex(8), Call(fn, args) if callable(fn) else None
+        if call is None:
             return self._send(404, b'{"error": "unknown call"}')
-        try:
-            out = dict(result=fn(**json.loads(body or b"{}")))
-        except Exception as e:
-            traceback.print_exc()
-            text = str(e) or type(e).__name__
-            out = dict(error=text[0].upper() + text[1:] + ("" if text.endswith((".", "!", "?")) else "."))
+        out = call.wait(ANSWER_WITHIN)
+        if out is None:
+            calls[key] = call
+            out = dict(pending=key)
+        else:
+            calls.pop(key, None)
         self._send(200, json.dumps(out, allow_nan=False).encode())

@@ -120,14 +120,14 @@ def _self_test(window, result, dialogs):
             window.evaluate_js(f"(() => {{ const e = document.getElementById('model'); e.value = '{m}'; "
                                "e.dispatchEvent(new Event('change')); return 1; })()")
             window.evaluate_js("act('run'); 1")
-            wait("!!last && !running", 180)
+            wait("!!last && !running", 300)
             result["models"][m] = json.loads(window.evaluate_js("JSON.stringify([S, last.summary])"))
         # a small dataset through its own processes, without the folder dialog
         window.evaluate_js("tab('data'); 1")
         folder = tempfile.mkdtemp(prefix="propagon-test-")
         dialogs.choose_folder = lambda: folder
         window.evaluate_js("api('job_create', {spec: {...datasetSpec(), spacing: 20}}).then(jobShow, e => { window.jobError = e.message; }); 1")
-        wait("!!window.jobError || (!!jobNow && !jobNow.running)", 180)
+        wait("!!window.jobError || (!!jobNow && !jobNow.running)", 300)
         result["dataset"] = json.loads(window.evaluate_js("JSON.stringify(window.jobError || jobNow)"))
         if not result["dataset"]["finished"]:
             raise RuntimeError("the dataset is not complete")
