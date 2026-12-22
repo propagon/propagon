@@ -287,3 +287,15 @@ def test_load_finds_the_ray_tracer(city, tmp_path):
             interop.load(unknown)
     with pytest.raises(FileNotFoundError):
         interop.load(tmp_path / "missing")
+
+
+def test_matlab_rays_carry_the_wall_materials(tmp_path):
+    sio = pytest.importorskip("scipy.io")
+    scene = pg.city_grid(3, 3, seed=2, material="itu-glass")
+    sc = atlas.trace_scenario("glass", scene, {"bs": np.array([[-42, -42, 10.0]])}, {"ue": np.array([[40, -40, 1.5]])}, 3.5e9,
+                              max_depth=1, diffraction=False)
+    d = sio.loadmat(interop.save_matlab(sc, tmp_path / "r.mat"))
+    names = [str(np.ravel(n)[0]) for n in d["material_names"].ravel()]
+    ground = np.abs(d["points"][2, 0]) < 1e-9
+    assert {names[int(k) - 1] for k in d["materials"][0, ground]} == {"loam"}
+    assert {names[int(k) - 1] for k in d["materials"][0, ~ground & (d["types"][0] == 1)]} == {"glass"}

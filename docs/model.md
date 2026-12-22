@@ -1131,3 +1131,202 @@ The small-scale paths of two users are independent even when they stand close to
 **METIS.** The tables of METIS deliverable D1.4 are not included: the project's web site no longer exists, and CORDIS, the EU's
 archive, does not hold this report. The map-based part of METIS has a counterpart here in the ray tracer and the map-based
 hybrid model of TR 38.901 Clause 8 (`propagon.hybrid`).
+## CSI compression and prediction (`propagon.ai.csi`, v2.24)
+
+Reference tasks for the two CSI use cases of TR 38.843 Sec. 6.2, on `csi_dataset` channels
+(Table 6.2.1-1: UMa, 2 GHz, 32 ports, 4 UE antennas, 10 MHz, 14 subbands of 4 PRBs). The score is
+the SGCS of the layer-1 eigenvector, averaged over subbands and users.
+
+**Compression benchmark.** `etype2` is the Rel-16 enhanced Type II codebook of TS 38.214 V19.5.0
+Sec. 5.2.2.2.5, rank 1: `paramCombination-r16` 1-8 from Table 5.2.2.2.5-1, the reference amplitudes
+of Table 5.2.2.2.5-2, the differential amplitudes of Table 5.2.2.2.5-3 and 16-PSK phases. The
+payload is counted from the index ranges of that clause (N3 <= 19, R = 1). How the UE picks beams,
+delay bases and coefficients is not specified; Propagon picks the most power, and leaves a
+coefficient out of the bitmap when zero is closer than the smallest level.
+
+**Compression model.** `CSICompressor` keeps the codebook's strongest L beams and M delay bases, sorted by power
+(the basis bits say which were chosen and their order, which the decoder needs) and compresses the 2LM coefficients with an encoder / decoder network (two hidden layers of
+256 GELU units, sigmoid latent, 2-bit scalar quantization trained with the straight-through
+estimator). Fewer bases pay off at small payloads (found by the AI benchmarks): bundled model X
+uses L = 2, M = 3 (22 basis bits) and 29 latents (80 bits), Y L = 4, M = 5 (37 bits) and 46 latents
+(129 bits), Z L = 4, M = 7 (44 bits) and 95 latents (234 bits). Trained on 56,000 users, tested on
+2,000 others.
+
+**Prediction.** `prediction_windows` cuts `purpose="prediction"` datasets (CSI every 5 ms) into 4
+observed snapshots and the one 5 ms later. Benchmark 1 is the nearest historical CSI, benchmark 2
+a Wiener predictor (one complex 4-tap filter fitted by least squares at each speed). `CSIPredictor`
+works in the beam-delay domain: a network of two hidden layers of 64 units, shared by all taps,
+maps a tap's last values (relative to the newest) and its relative power to the next value. It was
+trained on 10, 30 and 60 km/h together.
+
+Results on unseen users, next to the company results of the TR 38.843 V19.0.0 workbooks (Table 1
+compression rank-1 sheets, 24 entries; Table 6 prediction, 36 entries; `compare_38843`):
+
+| | Propagon | companies (median) |
+|---|---|---|
+| codebook, X (<= 80 bits) | 0.757 (65 bits) | 0.705 |
+| AI gain at the same payload, X | +0.055 (80 bits) | +0.062 |
+| AI gain, Y (100-140 bits) | +0.016 (129 bits) | +0.037 |
+| AI gain, Z (>= 230 bits) | -0.013 (234 vs 228 bits) | +0.047 |
+| nearest CSI, 30 km/h | 0.757 | 0.759 |
+| Wiener, 30 km/h | 0.879 | 0.944 |
+| AI gain over nearest CSI, 30 km/h | +0.170 | +0.172 |
+| AI gain over nearest CSI, 60 km/h | +0.068 | +0.098 |
+
+Limits: the AI compressors are small dense networks (about 0.2 M weights; company models are often
+transformers with millions), gain much less than the company median and do not beat the codebook at the highest payload. Rank 1 only; no
+UPT (system-level) results; the bundled models are for this one configuration.
+
+## Benchmarks (`propagon.benchmarks`)
+
+Edition v1: 32 frozen `.npz` files (eight tasks; train, val, test, shift), built by
+`tools/build_benchmarks.py`, listed with SHA-256 checksums in `data/index_v1.json` and downloaded on
+first use. A published edition never changes.
+
+| Task | Source | Test | Shift | Main score |
+|---|---|---|---|---|
+| radio-map | scenario library atlas-1, 3.5 GHz, 5 m grid | 16 other cities | Africa and Oceania | RMSE of the excess loss on reached cells |
+| csi-compression | TR 38.843 Table 6.2.1-1, UMa, 32 ports, 14 subbands, layer 1 | other deployments | UMi, 10 m mast | SGCS, mean of 64, 128 and 256 bits |
+| csi-prediction | TR 38.843, UMa, 30 km/h, 16 ports, observation noise -20 dB | other deployments | 60 km/h | NMSE over 5 to 20 ms |
+| beam-spatial | TR 38.843 Table 6.3.1-1, 8 of 32 beams | other deployments | UMi | top-1 |
+| beam-temporal | the same, five looks 80 ms apart, 30 km/h | other deployments | 90 km/h | top-1 over the next four |
+| positioning | TR 38.843 Table 6.4.1-1, InF-DH {60 %, 6 m, 2 m}, thermal noise | same hall | another hall, {40 %, 2 m, 2 m} | 90th percentile error |
+| materials | generated scenes, `RayTracer(max_depth=2, diffraction=True)`, 1 dB noise | other scenes | 28 GHz | median error of the permittivity |
+| measured-rss | POWDER RSS (CC BY 4.0), the dataset's own 'grid' split | blocks never measured | November | RMSE above noise floor + 3 dB |
+
+Choices of the benchmark, not of a specification: the split sizes, the payload budgets, the noise
+levels, the shift conditions and the choice of the main score. Deployments are separate simulation seeds (125
+devices each), so train and test share no large-scale parameter field; in `positioning` train and test
+share the hall on purpose (fingerprinting needs a survey), but small-scale clusters are drawn per link.
+Validation data of `measured-rss` is whole 150 m tiles of the training blocks. RSS of receivers without
+training data is left out, and receivers without a transmitter-off recording take their weakest 1 % of
+training links as noise floor.
+
+`score` recomputes everything from the predictions. The 95 % interval is a bootstrap over groups: cities
+in `radio-map`, transmitter positions in `measured-rss`, samples elsewhere. It covers the finite test
+set, not the randomness of training. `evaluate_codec` counts a payload from the bits a decoder really gets.
+
+Reference methods (`reference.py`) are deliberately plain. `materials / ray-tracer-fit` is a
+regularised Gauss-Newton inversion of the tracer that made the data, so it shows what the noise
+allows rather than what a real street would. `radio-map / network-real` is the network of
+`propagon.ai.radiomap` trained on the 60 training cities. `csi-prediction / network` sees one series
+at a time (one beam, delay tap and receive antenna) and learns from the 30 km/h training split;
+`network-any-speed` adds as many random series, each the sum of one to four clusters of ten waves at a
+speed drawn between 0 and 66 km/h. At 30 km/h both reach -5.1 dB. At 60 km/h the first fails (9.6 dB)
+and the second holds (-3.5 dB). `csi-compression / network` is a `propagon.ai.CSICompressor` per
+budget, trained on the training split and seven symmetric copies of it (another phase between the
+polarisations, polarisations swapped, directions and delays mirrored). Its report is written out as
+bits: 4 for the beam group, 4 for each beam and each delay after the first, both in the order of their
+power, and 2 per latent value. It uses 2 beams and 3 delays at 64 bits, 4 and 5 at 128, 4 and 7 at 256
+(best on the validation split). It beats the enhanced Type II codebook at 64 bits (SGCS 0.789 against
+0.776) but not at 128 (0.833, 0.846) or 256 (0.861, 0.897).
+
+and the second holds (-3.5 dB).
+
+## Learned calibration (`propagon.ai.calibration`, `propagon.ai.bayes`, v2.23)
+
+A fit returns samples of the posterior `p(parameters | measurements)`, proportional to the
+likelihood times the prior.
+
+**Inference (`bayes`).** Every parameter is a function of an unbounded variable `u`: `a + b u` (normal
+prior), `shift + exp(a + b u)` (log-normal) or a logistic curve (uniform). `method="gradient"`
+climbs the log posterior with BFGS and uses the inverse Hessian as the covariance (Laplace
+approximation, in `u`). `method="hmc"` runs Hamiltonian Monte Carlo (Neal 2011) in coordinates whitened by
+the covariance, which is re-learned twice during warm-up; trajectory length uniform in
+0.4-1.4 times pi/2, step size by dual averaging (Hoffman and Gelman 2014, target acceptance
+0.9). Split R-hat, effective sample size and divergences are checked and a warning is raised.
+
+**Materials (`infer_materials`).** The tracer finds the paths once; materials do not move them. The
+`half-space` engine recomputes line of sight and reflections in NumPy with the analytic derivative
+of the Fresnel coefficients (they are analytic functions of the complex permittivity), and keeps the
+traced power of other paths. The `full` engine differentiates every path kind with
+`propagon.difftrace`. Observations are the total path gain of a link, or single components paired
+one to one by absolute delay; there the `half-space` engine uses only line of sight and
+reflections, because the traced power of the other paths belongs to the library materials. Residuals in dB are Gaussian (or Student-t with 4 degrees of
+freedom) with a fitted standard deviation, which holds the measurement and the model error. Default
+priors: `eps_r - 1` log-normal around the library value (factor 1.6), conductivity log-normal
+(factor 3). Several carriers share one parameter through the library's frequency law.
+
+**Path loss (`infer_pathloss`).** `loss = B_s + 10 n_s log10(d / d0) + sum(w_k x_k) + shadow`, with
+`B_s ~ N(B, tau_B)` and `n_s ~ N(n, tau_n)` per site. Links below the noise floor contribute
+`log Phi((mean - limit) / sigma)`. With positions, the shadowing covariance is
+`sigma^2 ((1 - q) exp(-distance / D) + q I)`. Sites with 8 or more values above the floor are sampled by
+their own level, others by their deviation in units of the spread.
+
+**Tables (`infer_table`).** For each large-scale parameter a shift of the mean and a factor on the
+standard deviation of the base table; trends and correlations are kept.
+
+**Checks** (`tools/check_calibration.py`, numbers in `docs/learned-calibration.json`).
+
+* Simulated fits with parameters drawn from the prior (100 per row), and how often the true value of a
+  parameter lies in the interval:
+
+| case | 50 % interval | 90 % interval | runs with a convergence warning |
+|---|---|---|---|
+| materials from link gains | 50 % | 89 % | 0 |
+| materials from path powers | 49 % | 89 % | 14 |
+| path loss, 6 sites, 20 % of the links below the floor | 54 % | 92 % | 0 |
+| path loss, correlated shadowing | 52 % | 92 % | 0 |
+| scenario table | 52 % | 92 % | 0 |
+
+  The warnings come from short chains (600 draws) on very precise path powers, where reflections near the
+  Brewster angle make the posterior sharply folded. More draws help in most cases, not in all.
+* The sampler against `emcee` on one material posterior: medians within 0.5 % for the permittivities.
+* Glass wall of a university hall (Lafir et al., Zenodo 10.5281/zenodo.22924163, CC BY 4.0). The data
+  has components without identified reflectors; those off the glass wall were found from their
+  departure and arrival angles, and the wall distance computed from each component alone agrees
+  within 0.6 m. Permittivity 5.6 (90 % interval 4.5-7.2), ITU-R P.2040-4: 6.58 at 234 GHz, 5.79 at
+  318 GHz. The conductivity stays at its prior: reflections at these frequencies do not depend
+  on it. Assumed: vertical polarization, one thick pane.
+* POWDER campus (Zenodo 10.5281/zenodo.10962857, CC BY 4.0; 462.7 MHz, 25 fixed receivers, about 40 % of
+  the links below the noise floor), test split of the dataset, mean of 5 training draws:
+
+| training links per receiver | RMS error | least squares | in the 90 % interval |
+|---|---|---|---|
+| 3 | 7.4 dB | 10.9 dB | 95 % |
+| 5 | 7.0 dB | 9.9 dB | 94 % |
+| 10 | 6.5 dB | 8.3 dB | 94 % |
+| 20 | 6.4 dB | 7.0 dB | 93 % |
+| 50 | 6.3 dB | 6.8 dB | 94 % |
+
+  A receiver with no measurement of its own, predicted from the other 24: 7.3 dB, 95 % in the interval. Errors
+  are of the reported power, which never falls below the noise floor. On the links above the floor
+  alone, least squares is better from 20 links on (7.5 against 7.7 dB; 7.2 against 7.6 dB with 50),
+  because it is fitted to exactly those links.
+
+Limits: material fits need the geometry and positions to be right first
+(`propagon.measurement.calibrate_location`). One path gain per link hardly constrains a
+permittivity; the powers of single paths do. Material fits have been checked on simulated scenes and
+on one real wall, not on a full measured scene.
+
+## Model hub (`propagon.ai.hub`, v3.0)
+
+`propagon/data/model_cards.json` holds one card per trained model, written by
+`tools/build_model_cards.py`, which runs the full evaluation of the models it can evaluate in
+minutes (the two generative models, at the carriers left out of their training) and reads the
+results the training tools stored for the others (radio map, CSI and receivers, measured on unseen
+data when they were trained). A card has the task, inputs and outputs, training data, valid range,
+metrics with their reference method, limits, intended uses, the number of weights, file size and
+SHA-256.
+
+**Checks.** Each card stores a check: a small evaluation with fixed seeds (one unseen city for the
+radio map, 150 unseen users for each compressor, 8 slots for each receiver, 400 users or links for
+the generative models). `verify(id)` checks the file hash and reruns the check; the result is
+deterministic, so it matches the card exactly on the same NumPy, and the tolerance (0.002 for
+rates and SGCS, 0.02 for KS distances, 0.05 dB for the radio map) allows for other BLAS libraries.
+All ten checks take about 20 s.
+
+**Files.** `save_model(path, card, payload)` writes `{"format": "propagon-model", "card", "payload"}`,
+where the payload is the model's `to_dict()` with a `kind` naming a Propagon class; the card's
+SHA-256 is the hash of the payload, so `load_file` refuses a changed file. `register(folder)` adds
+such files to the hub. `fetch(id)` reads `/models/index.json` on the website (`index()` writes it),
+downloads the file into `~/.cache/propagon/models`, checks its SHA-256 and loads it.
+
+| Model | Task | Headline result on unseen data | Reference |
+|---|---|---|---|
+| channel-statistics-diffusion | network statistics | median KS 0.040 to the generator; coupling loss 1.2 dB from the 3GPP curves | generator 0.7 dB |
+| channel-link-diffusion | link statistics | median KS 0.041 | |
+| neural-radio-map | coverage map | LOS RMSE 1.1 dB, NLOS 10.6 dB, 0.07 s | ray tracer 4 s |
+| csi-compressor-80 / 129 / 234 | CSI feedback | SGCS 0.812 / 0.847 / 0.882 | eType II 0.757 / 0.831 / 0.895 |
+| csi-predictor | CSI prediction, 30 km/h | gain +0.170 over the last report | companies +0.172 |
+| neural-receiver-qpsk / 16qam / 64qam | PDSCH receiver, 120 km/h, 1 DM-RS | BMD rate 0.897 / 0.831 / 0.764 | LMMSE 0.827 / 0.544 / 0.461 |

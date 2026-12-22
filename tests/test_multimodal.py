@@ -1,0 +1,415 @@
+"""Traffic, sensors, sequences and the scenario catalog (3.1)."""
+import math
+
+import numpy as np
+import pytest
+
+import propagon as pg
+from propagon import multimodal as mm
+from propagon.multimodal.sensors import LABELS
+
+C = 299_792_458.0
+
+OSM = """<osm version="0.6">
+<node id="1" lat="41.0000" lon="-87.0000"/><node id="2" lat="41.0000" lon="-86.9980"/><node id="3" lat="41.0000" lon="-86.9960"/>
+<node id="4" lat="41.0015" lon="-86.9980"/><node id="5" lat="40.9985" lon="-86.9980"/><node id="6" lat="41.0010" lon="-86.9970"/>
+<way id="10"><nd ref="1"/><nd ref="2"/><nd ref="3"/><tag k="highway" v="secondary"/><tag k="lanes" v="4"/><tag k="maxspeed" v="30 mph"/><tag k="name" v="Main St"/></way>
+<way id="11"><nd ref="4"/><nd ref="2"/><nd ref="5"/><tag k="highway" v="residential"/><tag k="oneway" v="yes"/></way>
+<way id="12"><nd ref="4"/><nd ref="6"/><tag k="highway" v="footway"/></way>
+</osm>"""
+
+
+# ----------------------------------------------------------------- streets
+def test_grid_streets_match_city_grid():
+    net = mm.grid_streets(4, 3)
+    scene = pg.city_grid(4, 3)
+    assert sorted(np.bincount(net.degree)[[1, 4]]) == [6, 10]
+    for s in net.streets:
+        edge = s.line + 0.0
+        d = np.diff(edge, axis=0)[0] / s.length
+        n = np.array([d[1], -d[0]])
+        for off in (-1, 1):                                          # the sidewalks end before the walls
+            p = edge.mean(0) + off * (s.half_width + s.sidewalk) * n
+            assert scene.inside(np.r_[p, 1.0][None])[0] < 0
+
+
+def test_streets_from_osm():
+    net = mm.streets_from_osm(OSM, origin=(41.0, -86.998))
+    assert len(net.streets) == 4 and sorted(net.degree) == [1, 1, 1, 1, 4]
+    main = [s for s in net.streets if s.name == "Main St"]
+    assert len(main) == 2 and all(s.lanes_ab == s.lanes_ba == 2 and abs(s.speed - 13.41) < 0.01 for s in main)
+    assert all(s.lanes_ab + s.lanes_ba == 1 for s in net.streets if s not in main)
+    assert abs(main[0].length - 168.2) < 1.0
+    cut = net.clip((-50, 50), (-60, 60))
+    assert np.all(np.abs(cut.nodes) <= [50.01, 60.01]) and len(cut.streets) == 4
+    again = mm.StreetNetwork.from_record(net.record())
+    assert [s.length for s in again.streets] == pytest.approx([s.length for s in net.streets], abs=0.01)
+    with pytest.raises(ValueError, match="no streets"):
+        mm.streets_from_osm("<osm></osm>")
+
+
+def test_ground_labels():
+    net = mm.grid_streets(4, 4)
+    lab = net.ground_labels([[0, 40], [0, 5], [5, 40], [30, 30], [0, 7.5]])
+    assert lab.tolist() == [2, 2, 3, 1, 4]
+
+
+# ----------------------------------------------------------------- traffic
+def test_idm_published_behaviour():
+    m = mm.IDM()
+    # Treiber et al. 2000: 0 to 100 km/h within 45 s with Table I
+    v, t = 0.0, 0.0
+    while v < 100 / 3.6:
+        v += float(m.acceleration(v, 120 / 3.6)) * 0.01
+        t += 0.01
+    assert 42 < t <= 45
+    for v in (3.0, 10.0, 12.0):
+        assert abs(float(m.acceleration(v, 13.9, m.equilibrium_gap(v, 13.9), v))) < 1e-9
+
+
+@pytest.mark.parametrize("kw,seed", [({}, 1), (dict(lanes=2, lane_width=3.0), 2), (dict(drive_on="left"), 3)])
+def test_traffic_is_safe_and_repeatable(kw, seed):
+    net = mm.grid_streets(3, 3, **kw)
+    tr = mm.simulate_traffic(net, 30, 20, duration=30, dt=0.5, seed=seed)
+    assert min(tr.min_clearance(i) for i in range(len(tr))) > 0.2
+    v = tr.select("vehicle")
+    assert np.nanmax(v.speed) < 13.9 * 1.1 + 0.1 and np.nanmean(v.speed) > 1.0
+    step = np.linalg.norm(np.diff(v.position, axis=0), axis=-1)
+    assert np.nanmax(step) < 13.9 * 1.1 * 0.5 + 1.0                  # nobody jumps
+    p = tr.select([n for n, k in zip(tr.names, tr.kinds) if k in ("pedestrian", "child")])
+    assert len(p.names) == 20 and 0.6 < np.nanmean(p.speed) < 1.6
+    assert np.nanmax(p.speed) < 1.3 * 2.2 + 1e-6
+    # people are on sidewalks or crosswalks, vehicles on the road
+    lab = net.ground_labels(p.position[p.present][:, :2])
+    assert np.mean((lab == 3) | (lab == 4) | (lab == 2)) > 0.99
+    again = mm.simulate_traffic(net, 30, 20, duration=30, dt=0.5, seed=seed)
+    np.testing.assert_array_equal(tr.position, again.position)
+
+
+def test_vehicles_keep_to_their_side():
+    for side, sign in (("right", -1), ("left", 1)):
+        tr = mm.simulate_traffic(mm.grid_streets(3, 3, drive_on=side), 15, duration=20, dt=1.0, seed=0)
+        h = np.radians(tr.heading)
+        # eastbound on the street y = +-40, away from the junctions
+        east = tr.present & (np.abs(np.sin(h)) < 1e-3) & (np.cos(h) > 0) & (np.abs(np.abs(tr.position[..., 1]) - 40) < 3)
+        off = np.abs(tr.position[..., 1][east])
+        y = tr.position[..., 1][east]
+        assert east.any() and np.allclose(y - np.sign(y) * 40, sign * 1.625, atol=0.05), off
+
+
+def test_trajectories_resample_and_sumo_round_trip(tmp_path):
+    tr = mm.simulate_traffic(mm.grid_streets(3, 3), 12, 6, duration=4, dt=0.5, seed=4)
+    r = tr.resample([0.25, 1.0, 4.0])
+    np.testing.assert_allclose(r.position[1], tr.position[2])
+    np.testing.assert_allclose(r.position[0], 0.5 * (tr.position[0] + tr.position[1]))
+    f = tr.to_sumo_fcd(tmp_path / "f.xml")
+    q = mm.read_sumo_fcd(f)
+    q = q.select(tr.names)
+    np.testing.assert_allclose(q.position, tr.position, atol=2e-3)
+    np.testing.assert_allclose(np.cos(np.radians(q.heading - tr.heading)), np.where(tr.present, 1.0, np.nan), atol=1e-6)
+    assert q.kinds == tr.kinds
+    with pytest.raises(ValueError):
+        tr.resample([5.0])
+
+
+# ----------------------------------------------------------------- bodies
+def test_skin_against_published_values():
+    # Gabriel model values in Table I of Wu, Rappaport and Collins, arXiv:1503.05944
+    for f, e in ((28e9, 16.6 - 16.6j), (60e9, 8.0 - 10.9j), (73e9, 6.8 - 9.3j)):
+        got = mm.skin_permittivity(f)
+        assert abs(got.real - e.real) < 0.06 and abs(got.imag - e.imag) < 0.06
+        fit = pg.get_material("skin").permittivity(f)
+        assert abs(fit - got) / abs(got) < 0.03
+
+
+def test_bodies_are_closed_and_have_their_size():
+    for k in ("car", "van", "bus", "truck"):
+        o = mm.road_user(k)
+        T = o.world_triangles()
+        L, W, H = mm.DIMENSIONS[k]
+        assert np.allclose(np.ptp(T.reshape(-1, 3), axis=0)[:2], [L, W]) and T[..., 2].max() == pytest.approx(H)
+        n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+        assert np.allclose(n.sum(0), 0, atol=1e-9)                   # closed surface
+        vol = np.einsum("ij,ij->", T[:, 0], np.cross(T[:, 1], T[:, 2])) / 6
+        assert 0.4 * L * W * H < vol < L * W * H
+    with pytest.raises(ValueError):
+        mm.road_user("tram")
+
+
+# ----------------------------------------------------------------- sensors
+@pytest.fixture(scope="module")
+def wall_view():
+    s = pg.Scene()
+    s.add_building([[20, -30], [30, -30], [30, 30], [20, 30]], height=20)
+    s.add_object(mm.road_user("car", "car 0", position=(12, 0, 0), orientation=(90, 0, 0), velocity=(0, 5, 0)))
+    s.add_object(mm.road_user("pedestrian", "pedestrian 0", position=(8, 4, 0)))
+    return mm.View(s)
+
+
+def test_camera_geometry(wall_view):
+    cam = mm.CameraSensor(position=(0, 0, 1.5), width=160, height=90, fov_deg=60)
+    d = cam.capture(wall_view, rgb=False)
+    # straight ahead: the side of the car (z between 0.17 H and H), its flank 0.9 m closer than its centre
+    assert d["depth"][46, 80] == pytest.approx(12 - 0.9, abs=0.02)
+    sky = d["labels"] == LABELS["sky"]
+    assert np.isinf(d["depth"][sky]).all() and np.isfinite(d["depth"][~sky]).all()
+    wall = d["labels"] == LABELS["building"]
+    np.testing.assert_allclose(d["depth"][wall], 20.0, atol=1e-4)      # depth, not distance, is constant on it
+    P = mm.depth_to_points(d["depth"], d["intrinsics"], d["extrinsics"])
+    lab = d["labels"][np.isfinite(d["depth"])]
+    np.testing.assert_allclose(P[lab == LABELS["building"], 0], 20.0, atol=1e-3)
+    np.testing.assert_allclose(P[lab == LABELS["ground"], 2], 0.0, atol=1e-3)
+    names = {b["name"]: b for b in d["boxes"]}
+    assert set(names) == {"car 0", "pedestrian 0"}
+    # the projected 3D box encloses the visible pixels
+    b = names["pedestrian 0"]
+    uv, _ = cam.camera(wall_view).project(mm.box_corners(b), 160, 90)
+    assert uv[:, 0].min() - 1 <= b["bbox"][0] and uv[:, 0].max() + 1 >= b["bbox"][2]
+    assert b["size"] == pytest.approx([0.5, 0.5, 1.75]) and b["center"] == pytest.approx([8, 4, 0.875])
+    assert names["car 0"]["size"] == pytest.approx([4.5, 1.8, 1.5]) and names["car 0"]["yaw"] == pytest.approx(90)
+
+
+def test_camera_image_paints_objects_and_streets():
+    s = pg.Scene()
+    net = mm.grid_streets(2, 2)
+    s.add_object(mm.road_user("car", "car 0", position=(0, 20, 0)))
+    cam = mm.CameraSensor(position=(0, 20, 30), pitch=89.99, width=60, height=60, fov_deg=60, samples=1, ambient_occlusion=0)
+    a = cam.capture(mm.View(s, net))
+    assert a["rgb"].shape == (60, 60, 3) and a["rgb"].dtype == np.uint8
+    b = cam.capture(mm.View(s))
+    road = a["labels"] == LABELS["road"]
+    assert road.any() and np.abs(a["rgb"][road].astype(int) - b["rgb"][road]).mean() > 15
+    c = pg.render(s, cam.camera(mm.View(s)), width=60, height=60, samples=1, object_colors={"car 0": (1, 0, 0)})
+    px = c[a["labels"] == LABELS["car"]].astype(int)
+    assert np.median(px[:, 0] - px[:, 2]) > 60
+
+
+def test_lidar(wall_view):
+    lid = mm.Lidar(position=(0, 0, 1.8), noise=0.0, range_10=500.0)
+    s = lid.scan(wall_view)
+    np.testing.assert_allclose(np.linalg.norm(s["points"], axis=1), s["range"], rtol=1e-5)
+    np.testing.assert_allclose(s["points"] @ s["rotation"].T + s["position"], s["world"], atol=1e-4)
+    w = s["labels"] == LABELS["building"]
+    front = w & (np.abs(s["world"][:, 1]) < 29.9) & (s["world"][:, 2] < 19.9)
+    np.testing.assert_allclose(s["world"][front, 0], 20.0, atol=1e-3)
+    # intensity on the wall is reflectivity times the cosine of incidence
+    np.testing.assert_allclose(s["intensity"][front], 0.4 * 20.0 / s["range"][front], rtol=1e-4)
+    assert {LABELS["car"], LABELS["pedestrian"], LABELS["ground"]} <= set(s["labels"].tolist())
+    # range at which a 10 % target is still seen, and fog
+    ten = {k: 0.1 for k in LABELS}
+    hit = mm.Lidar(position=(0, 0, 1.8), noise=0, range_10=20.001, reflectivity=ten, fov_deg=(0, 1), channels=2).scan(wall_view)
+    far = hit["labels"] == LABELS["building"]
+    assert far.any() and hit["range"][far].max() < 20.05
+    fog = mm.Lidar(position=(0, 0, 1.8), noise=0, range_10=20.001, reflectivity=ten, extinction=0.01).scan(wall_view)
+    assert not np.any(fog["labels"] == LABELS["building"])
+    half = mm.Lidar(position=(0, 0, 1.8), dropout=0.5, range_10=500.0).scan(wall_view, seed=1)
+    assert abs(len(half["range"]) / len(s["range"]) - 0.5) < 0.03
+
+
+def test_lidar_on_a_moving_host(wall_view):
+    kw = dict(host="car 0", position=(0, 0, 1.8), noise=0.0, fov_deg=(0, 1), channels=2)
+    a = mm.Lidar(**kw).scan(wall_view)
+    b = mm.Lidar(motion=True, **kw).scan(wall_view)
+    assert a["position"] == pytest.approx([12, 0, 1.8])
+    # sensor x is the heading of the car (+y); the wall is to its right
+    wall = a["labels"] == LABELS["building"]
+    assert np.all(a["points"][wall, 1] < 0)
+    # during the sweep the car drives 0.5 m along the wall: true points stay on it
+    np.testing.assert_allclose(b["world"][b["labels"] == LABELS["building"], 0], 20, atol=1e-3)
+    i = np.argmax(b["time"])
+    origin = b["world"][i] - b["points"][i] @ b["rotation"].T
+    assert origin == pytest.approx([12, 5 * b["time"][i], 1.8], abs=1e-3)
+
+
+# ----------------------------------------------------------------- sequences
+@pytest.fixture(scope="module")
+def sequence():
+    scene, net = pg.city_grid(4, 4, seed=1), mm.grid_streets(4, 4)
+    tr = mm.simulate_traffic(net, 16, 8, duration=1.0, dt=0.1, seed=3)
+    ego = next(n for i, (n, k) in enumerate(zip(tr.names, tr.kinds)) if k == "car" and tr.present[:, i].all())
+    s = mm.record(scene, tr, {"rsu": (-9, -9, 6), "v2v": ego}, "all", (28e9, 3.5e9),
+                  [mm.CameraSensor("cam", (-9, -9, 6), yaw=45, pitch=18, width=96, height=54, samples=1)],
+                  [mm.Lidar("lidar", host=ego, channels=8, azimuth_step=2.0)], net, times=[0, 0.1, 0.5], max_depth=1)
+    assert not scene.objects
+    return s
+
+
+def test_sequence_links_agree_with_the_scene(sequence):
+    s = sequence
+    for tx in s.transmitters:
+        t = s.link_table(tx, 28e9)
+        ok = t["present"].copy()
+        if tx == "v2v":
+            ok &= t["blocker"] != -3                                  # not to itself
+        # ray-traced line of sight and what a straight look finds are the same thing
+        np.testing.assert_array_equal(t["los"][ok], (t["blocker"] == -1)[ok])
+        assert t["los"][ok].any() and not t["los"][ok].all()
+        for i in range(len(s)):
+            p = s.paths(i, tx, 28e9)
+            for r in np.nonzero(t["los"][i])[0]:
+                k = np.nonzero(p.valid[r] & (p.kind[r] == 0))[0][0]
+                assert p.delay[r, k] == pytest.approx(t["distance"][i, r] / C, rel=1e-6)
+
+
+def test_sequence_doppler_is_the_range_rate(sequence):
+    s = sequence
+    d = [s.link_table("rsu", 28e9)["distance"][i] for i in (0, 1)]
+    a, b = s.paths(0, "rsu", 28e9), s.paths(1, "rsu", 28e9)
+    n = 0
+    for r in np.nonzero(a.los() & b.los())[0]:
+        f = 0.5 * (a.doppler[r][a.valid[r] & (a.kind[r] == 0)][0] + b.doppler[r][b.valid[r] & (b.kind[r] == 0)][0])
+        want = -(d[1][r] - d[0][r]) / 0.1 * 28e9 / C
+        assert f == pytest.approx(want, abs=max(0.05 * abs(want), 25.0))
+        n += 1
+    assert n > 3
+
+
+def test_sequence_file_round_trip(sequence, tmp_path):
+    f = sequence.save(tmp_path / "s")
+    assert f.endswith(".pgq")
+    q = mm.load_sequence(f)
+    assert q.receivers == sequence.receivers and q.traffic.names == sequence.traffic.names
+    for tx in q.transmitters:
+        for fc in q.carriers:
+            a, b = sequence.link_table(tx, fc), q.link_table(tx, fc)
+            for k in a:
+                np.testing.assert_array_equal(a[k], b[k])
+    for sensor in q.sensors:
+        a, b = sequence.data(sensor, 1), q.data(sensor, 1)
+        assert a.keys() == b.keys() and a.get("boxes") == b.get("boxes")
+        for k in a:
+            if k != "boxes":
+                np.testing.assert_array_equal(a[k], b[k])
+    # the stored scene and traffic give the same picture again
+    d = q.sensors["cam"].capture(q.view(1), rgb=False)
+    np.testing.assert_array_equal(d["labels"], q.data("cam", 1)["labels"])
+    q.save(f)                                                         # over itself
+    assert q.data("cam", 2)["rgb"].shape == (54, 96, 3)
+    q.close()
+
+
+def test_beams_point_at_the_user(sequence):
+    P = sequence.beam_powers("rsu", 28e9, n_beams=16, orientation=(45, 0, 0))
+    t = sequence.link_table("rsu", 28e9)
+    az = np.linspace(-60, 60, 16)
+    n = 0
+    for i, r in zip(*np.nonzero(t["los"])):
+        d = sequence.rx_positions[i, r] - sequence.tx_positions[i, 0]
+        a = (np.degrees(np.arctan2(d[1], d[0])) - 45 + 180) % 360 - 180
+        if abs(a) < 55:
+            assert abs(az[P[i, r].argmax()] - a) < 9.0
+            n += 1
+    assert n > 3
+
+
+def test_a_person_blocks_the_link():
+    s = pg.Scene()
+    P = np.array([[[10.0, 0, 0]], [[10.0, 3, 0]]])
+    tr = mm.Trajectories([0.0, 1.0], ["pedestrian 0"], ["pedestrian"], [mm.DIMENSIONS["pedestrian"]], P, np.full((2, 1), 90.0), np.full((2, 1), 3.0))
+    q = mm.record(s, tr, {"bs": (0, 0, 1.5)}, {"phone": (20.0, 0, 1.2)}, 28e9)
+    t = q.link_table()
+    assert t["los"][:, 0].tolist() == [False, True] and t["blocker"][:, 0].tolist() == [0, -1]
+    assert t["gain_db"][0, 0] < t["gain_db"][1, 0] - 3
+
+
+def test_city_sequence_on_a_real_map_format(tmp_path, monkeypatch):
+    from propagon import atlas
+    scene = pg.Scene(origin=(41.0, -86.998))
+    for x in (-60, 25):
+        for y in (-60, 25):
+            scene.add_building([[x, y], [x + 35, y], [x + 35, y + 35], [x, y + 35]], height=15)
+    sc = atlas.trace_scenario("corner", scene, {"bs": [[-24, -24, 18]]}, {"ue": [[0, 0, 1.5]]}, 3.5e9, max_depth=1)
+    path = sc.save(tmp_path / "corner")
+    asked = []
+
+    class Reply:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def read(self):
+            return OSM.encode()
+
+    def fake(req, timeout=0):
+        asked.append(req)
+        return Reply()
+    monkeypatch.setattr("urllib.request.urlopen", fake)
+    s = mm.city_sequence(path, vehicles=4, pedestrians=3, frames=2, cameras=lambda tr: [mm.CameraSensor("c", (0, 0, 2), host=tr.names[0], width=32, height=18)])
+    assert len(asked) == 1 and s.carriers == [3.5e9] and s.transmitters == ["bs 0"] and s.meta["scenario"] == "corner"
+    assert any("OpenStreetMap" in a for a in s.meta["attribution"])
+    assert s.link_table()["los"].any()
+
+
+def test_streets_are_painted_on_terrain():
+    x = np.linspace(-60, 60, 13)
+    ter = pg.Terrain(x, x, np.outer(np.ones(13), x) * 0.05 + 5)
+    s = pg.Scene()
+    ter.add_to(s)
+    net = mm.grid_streets(2, 2)
+    cam = mm.CameraSensor(position=(0, 0, 60), pitch=89.99, width=40, height=40, samples=1, ambient_occlusion=0)
+    d = cam.capture(mm.View(s, net))
+    road, green = d["labels"] == LABELS["road"], d["labels"] == LABELS["ground"]
+    assert road.any() and green.any() and not np.any(d["labels"] == LABELS["structure"])
+    assert np.ptp(d["rgb"][road].astype(int).mean(0)) < 15 < np.ptp(d["rgb"][green].astype(int).mean(0))
+    tr = mm.simulate_traffic(net, 3, duration=0, dt=1, warmup=2)
+    for o in tr.place(s, 0):
+        assert o.position[2] == pytest.approx(5 + 0.05 * o.position[0], abs=1e-6)
+
+
+def test_sequence_torch(sequence):
+    torch = pytest.importorskip("torch")
+    d = sequence.to_torch("cam", "rsu", 28e9, n_beams=16)
+    x, pos, y = d[0]
+    assert x.shape == (3, 54, 96) and pos.shape == (3,) and 0 <= int(y) < 16 and len(d) > 10
+    xb, _, _ = next(iter(torch.utils.data.DataLoader(d, batch_size=4)))
+    assert xb.shape == (4, 3, 54, 96)
+    pts, _, blocked = sequence.to_torch("lidar", "rsu", 28e9, target="blocked")[0]
+    assert pts.shape[1] == 4 and int(blocked) in (0, 1)
+
+
+def test_record_checks_its_input():
+    s, net = pg.city_grid(3, 3), mm.grid_streets(3, 3)
+    tr = mm.simulate_traffic(net, 3, duration=0.1, dt=0.1, warmup=1)
+    with pytest.raises(ValueError, match="own name"):
+        mm.record(s, tr, cameras=[mm.CameraSensor("a"), mm.CameraSensor("a")])
+    with pytest.raises(ValueError, match="no road user"):
+        mm.record(s, tr, {"b": (0, 0, 5)}, ["nobody"])
+    with pytest.raises(ValueError, match="not in the traffic"):
+        mm.record(s, tr, lidars=[mm.Lidar(host="nobody")])
+    with pytest.raises(ValueError, match="another scene"):
+        mm.record(s, tr, {"b": (0, 0, 5)}, "all", tracer=pg.RayTracer(pg.city_grid(2, 2)))
+
+
+# ----------------------------------------------------------------- catalog
+FAST = [e.id for e in mm.scenario_catalog() if e.kind != "ray-traced"]
+
+
+def test_catalog_covers_every_scenario():
+    ids = [e.id for e in mm.scenario_catalog()]
+    assert len(ids) == len(set(ids)) and len(ids) >= 60
+    tails = {i.split("/", 1)[1] for i in ids}
+    for name in pg.SCENARIOS:
+        alias = {"InF": "InF-SL", "InH": "InH-Office-Mixed", "InH-Office": "InH-Office-Mixed", "UMi-StreetCanyon": "UMi"}.get(name, name)
+        assert alias.removeprefix("NTN-") in tails or name.replace("-", "/", 1) in ids, name
+    assert not [i for i in ids if i.startswith("more/")], "give the new scenario a title, a source and a layout in the catalog"
+    assert mm.catalog_table().count("\n") == len(ids) + 1
+    with pytest.raises(KeyError):
+        mm.catalog_entry("nope")
+
+
+@pytest.mark.parametrize("id", FAST)
+def test_every_scenario_makes_a_dataset(id):
+    d = mm.make_dataset(id, n=3, seed=2, subcarriers=8)
+    assert len(d) == 3 and d["H"].shape[1] == 8 and np.isfinite(d["H"]).all() and np.abs(d["H"]).max() > 0
+    assert d.meta["references"]
+    np.testing.assert_array_equal(d["H"], mm.make_dataset(id, n=3, seed=2, subcarriers=8)["H"])
+
+
+def test_multimodal_preset():
+    s = mm.multimodal_preset("drive", seed=1, frames=2, width=64, height=36, vehicles=8, pedestrians=4, rgb=False)
+    assert len(s) == 2 and len(s.receivers) == 1 and "labels" in s.data("camera", 0) and len(s.data("lidar", 1)["range"]) > 1000
+    assert math.isfinite(s.link_table("rsu 1")["distance"][0, 0])
+    with pytest.raises(ValueError):
+        mm.multimodal_preset("nope")

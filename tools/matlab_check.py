@@ -33,8 +33,8 @@ LINK = 2                                                  # user of the channel 
 
 
 def city():
-    scene = pg.city_grid(3, 3, seed=2, material="concrete")
-    scene.ground_material = pg.materials.get_material("concrete")
+    scene = pg.city_grid(3, 3, seed=2, material="itu-concrete")    # the same values as MATLAB's "concrete"
+    scene.ground_material = pg.materials.get_material("itu-concrete")
     rng = np.random.default_rng(3)
     rx = np.c_[rng.uniform(-100, 100, (24, 2)), np.full(24, 1.5)]
     return scene, np.array([[-42.0, -42.0, 10.0], [40.0, 42.0, 12.0]]), rx[scene.inside(rx) < 0]
@@ -72,7 +72,7 @@ def prepare(out):
     ground = np.array([[[-1e3, -1e3, 0], [1e3, -1e3, 0], [1e3, 1e3, 0]], [[-1e3, -1e3, 0], [1e3, 1e3, 0], [-1e3, 1e3, 0]]], float)
     v, faces = np.unique(np.concatenate([walls, ground]).reshape(-1, 3), axis=0, return_inverse=True)
     mat = scene.ground_material
-    sio.savemat(out / "case.mat", dict(fc=FC, fs=FS, tx=tx.T, rx=rx.T, x=signal(), tones=TONES, vertices=v,
+    sio.savemat(out / "case.mat", dict(fc=FC, fs=FS, tx=tx.T, rx=rx.T, x=signal(), tones=TONES, link=LINK + 1.0, vertices=v,
                                        faces=faces.reshape(-1, 3) + 1.0, permittivity=float(np.real(np.ravel(mat.permittivity(FC))[0])),
                                        conductivity=float(np.ravel(mat.conductivity(FC))[0])))
 
@@ -127,7 +127,7 @@ def check(out):
             same = a["path_gains"].shape == b["path_gains"].shape
             d[k] = dict(taps=[a["delays"].size, b["delays"].size],
                         delay_error_s=float(np.abs(a["delays"] - b["delays"]).max()) if same else None,
-                        gain_error_db=float(np.abs(a["gains"] - b["gains"]).max()) if same else None,
+                        gain_error_db=float(np.ptp(a["gains"] - b["gains"])) if same else None,
                         same_seed_path_gain_error=rel(a["path_gains"], b["path_gains"]) if same else None)
         return d
 
@@ -145,10 +145,13 @@ def check(out):
             pick = lambda s: [s.paths(s.links[0]["tx_set"], s.links[0]["rx_set"], FC, j) for j in range(2)]  # noqa: E731
             for j, (a, b) in enumerate(zip(pick(got), pick(mine))):
                 for i, q in zip(*np.nonzero(b.valid)):
-                    if np.abs(a.delay[i, a.valid[i]] - b.delay[i, q]).min(initial=1) > 1e-10:
+                    if name != "image" and np.abs(a.delay[i, a.valid[i]] - b.delay[i, q]).min(initial=1) > 1e-10:
                         print(f"{name}: only Propagon, tx {j}, rx {b.rx[i].round(2)}, {20 * np.log10(abs(b.a[i, q, 0, 0])):.1f} dB, "
                               f"kinds {b.interactions[i, q]}, points {b.points[i, q].round(3).tolist()}")
-            return dict(compare(interop.compare_paths(pick(got), pick(mine))), rays=int(r["count"].sum()),
+            q = compare(interop.compare_paths(pick(got), pick(mine)))
+            if not file.exists():                            # gains of unpolarized antennas: only the geometry compares
+                q = {k: q[k] for k in ("matched", "only_a", "only_b", "max_delay_diff_s")}
+            return dict(q, rays=int(r["count"].sum()),
                         seconds=round(float(r["seconds"][0, 0]), 1), phase=got.meta["import_report"]["phase"])
         return f
 
@@ -161,23 +164,39 @@ def check(out):
                     raypl_max_db=float(np.abs(20 * np.log10(np.abs(a / b))).max()), raypl_field_error=rel(a, b))
 
     def ray_channel(r):
-        p = sc.paths("tx", "rx", FC, 0)
-        v = p.valid[0] & (np.abs(p.a[0, :, 0, 0]) > 0)
-        a, tau = p.a[0, v, 0, 0], p.delay[0, v]
-        h = np.mean(r["y"] / r["x"], 0)
-        d = dict(steady=float(np.abs(r["y"] / r["x"] - h).max() / np.abs(h).max()), response_db=20 * np.log10(np.abs(h)))
-        for name, g in (("carrier_minus", a * np.exp(-2j * np.pi * FC * tau)), ("carrier_plus", (a * np.exp(-2j * np.pi * FC * tau)).conj())):
-            ref = np.exp(-2j * np.pi * TONES[:, None] * tau) @ g
-            slope = np.abs(ref)                              # the filter delay changes only the phase
-            d[name + "_max_db"] = float(np.abs(20 * np.log10(np.abs(h) / slope)).max())
-        d["info"] = str(r["info"][0]) if "info" in r else ""
+        # MATLAB's gain is 10^(-PathLoss/20) exp(+j PhaseShift), the conjugate of Propagon's, but its delays
+        # act as exp(-j 2 pi f tau) like Propagon's: its response at f is Propagon's conjugate one at -f
+        loss, phase, tau = (np.ravel(r[k]) for k in ("loss", "phase", "delay"))
+        g = 10 ** (-loss / 20) * np.exp(1j * phase)
+        ref = np.exp(-2j * np.pi * TONES[:, None] * tau) @ g      # the filter delay changes only the phase
+        d = {}
+        for kind in ("isotropic", "vertical"):
+            q = fields(r[kind])
+            one, link = np.ravel(q["ray"]), np.ravel(q["link"])
+            d[kind] = dict(ray_gain_max_db=float(np.abs(20 * np.log10(np.abs(one / g))).max()),
+                           ray_phase_max_rad=float(np.abs(np.angle(one / g)).max()),
+                           response_max_db=float(np.abs(20 * np.log10(np.abs(link) / np.abs(ref))).max()))
         return d
 
-    for name, f in (("names", lambda r: str(r["accepted"])), ("waveform", waveform), ("scenario", scenario), ("profiles", profiles), ("custom_profile", custom),
+    for name, f in (("names", lambda r: dict(refused="".join(np.ravel(r["refused"])).split())), ("waveform", waveform), ("scenario", scenario), ("profiles", profiles), ("custom_profile", custom),
                     ("trace_image", traced("image")), ("trace_sbr", traced("sbr")),
                     ("trace_diffraction", traced("diffraction", max_depth=1, reflection=False, diffraction=True)),
                     ("rays_in", rays_in), ("ray_channel", ray_channel)):
         run(name, f)
+    if not errors:                                           # keep it that way
+        t, v = res["trace_sbr"], res["ray_channel"]["vertical"]
+        limits = {
+            "names": not res["names"]["refused"],
+            "waveform": max(res["waveform"].values()) < 1e-9,
+            "scenario": max(res["scenario"].values()) < 1e-9,
+            "profiles": all(q["same_seed_path_gain_error"] < 1e-9 and q["delay_error_s"] < 1e-15 for q in res["profiles"].values()),
+            "custom_profile": all(q["delay_error_s"] < 1e-15 for q in res["custom_profile"].values()),
+            "trace_sbr": t["only_a"] == 0 and t["only_b"] <= 2 and t["path_gain_diff_db"]["max"] < 1e-3,
+            "trace_image": res["trace_image"]["only_a"] == 0 and res["trace_image"]["path_gain_diff_db"]["max"] < 1e-3,
+            "trace_diffraction": res["trace_diffraction"]["only_a"] == 0,
+            "rays_in": res["rays_in"]["raypl_max_db"] < 1e-2 and res["rays_in"]["round_trip"]["only_b"] == 0,
+            "ray_channel": v["ray_gain_max_db"] < 1e-3 and v["response_max_db"] < 0.5}
+        errors = {k: "outside its limit" for k, ok in limits.items() if not ok}
     text = json.dumps(res, indent=1, default=lambda x: np.asarray(x).tolist())
     (out / "matlab-benchmark.json").write_text(text + "\n")
     print(text)

@@ -19,17 +19,19 @@ end
 save(fullfile(folder, 'result.mat'), '-struct', 'out', '-v7');
 end
 
-function r = names(~, ~)
-% which material names comm.Ray takes
-r.accepted = '';
-for name = {'', "", 'unknown', 'custom', 'concrete'}
+function r = names(folder, ~)
+% the material names in Propagon's files, tried in raypl
+d = load(fullfile(folder, 'from_propagon.mat'));
+r.refused = '';
+for k = 1:numel(d.material_names)
+    list = struct('Type', 'Reflection', 'Location', [1; 1; 0], 'MaterialName', d.material_names{k});
+    ray = comm.Ray('PathSpecification', 'Locations', 'TransmitterLocation', [0; 0; 1], 'ReceiverLocation', [2; 2; 1], ...
+        'LineOfSight', false, 'Interactions', list, 'Frequency', 3.5e9);
     try
-        list = struct('Type', 'Reflection', 'Location', [1; 1; 0], 'MaterialName', name{1});
-        comm.Ray('PathSpecification', 'Locations', 'TransmitterLocation', [0; 0; 1], 'ReceiverLocation', [2; 2; 1], ...
-            'LineOfSight', false, 'Interactions', list);
-        r.accepted = [r.accepted class(name{1}) ':' char(name{1}) ' '];
+        raypl(ray, 'ReflectionMaterials', d.material_names{k});
     catch e
-        fprintf('MaterialName "%s" (%s): %s\n', char(name{1}), class(name{1}), e.message);
+        r.refused = [r.refused d.material_names{k} ' '];
+        disp(e.message)
     end
 end
 end
@@ -94,7 +96,7 @@ end
 
 function r = trace_diffraction(folder, c)
 r = trace(folder, c, 'diffraction', {'Method', 'sbr', 'MaxNumReflections', 0, 'MaxNumDiffractions', 1, ...
-    'AngularSeparation', 'low', 'MaxRelativePathLoss', Inf}, true);
+    'AngularSeparation', 'low', 'MaxRelativePathLoss', Inf}, false);
 end
 
 function r = trace(folder, c, name, options, vertical)
@@ -107,11 +109,6 @@ rays = raytrace(tx, rx, pm, 'Map', map);
 r.seconds = toc(started);
 r.count = cellfun(@numel, rays);
 propagon_export_rays(fullfile(folder, ['rays_' name '_raw.mat']), rays, tx, rx);
-if strcmp(name, 'diffraction')
-    one = [rays{:}];
-    one = one(~[one.LineOfSight]);
-    disp(one(1)), disp(one(1).Interactions(1))
-end
 if vertical
     propagon_export_rays(fullfile(folder, ['rays_' name '.mat']), rays, tx, rx, [c.permittivity; c.conductivity]);
 end
@@ -139,20 +136,38 @@ propagon_export_rays(fullfile(folder, 'back.mat'), rays, c.tx, c.rx);
 end
 
 function r = ray_channel(folder, c)
-% tones through comm.RayTracingChannel: its frequency response for one link
+% tones through comm.RayTracingChannel: frequency response of one link, and each ray alone
 rays = propagon_import_rays(fullfile(folder, 'from_propagon.mat'));
+rays = rays{1, c.link};
 [tx, rx] = sites(c);
-fs = 100e6;
-n = (0:4095).';
-for k = 1:numel(c.tones)
-    ch = comm.RayTracingChannel(rays{1, 1}, tx(1), rx(1));
-    ch.SampleRate = fs;
-    ch.NormalizeImpulseResponses = false;
-    ch.NormalizeChannelOutputs = false;
-    if k == 1, r.info = evalc('disp(info(ch))'); end
-    x = exp(2j * pi * c.tones(k) / fs * n);
-    y = ch(x);
-    r.y(:, k) = y(2001:2100, 1);
-    r.x(:, k) = x(2001:2100);
+az = -180:5:180;  el = -90:5:90;                         % vertically polarized, the same in all directions
+flat = zeros(numel(el), numel(az));
+vertical = phased.CustomAntennaElement('FrequencyVector', [0 1e11], 'AzimuthAngles', az, 'ElevationAngles', el, ...
+    'SpecifyPolarizationPattern', true, 'VerticalMagnitudePattern', flat, 'VerticalPhasePattern', flat, ...
+    'HorizontalMagnitudePattern', flat - 400, 'HorizontalPhasePattern', flat);
+r.loss = [rays.PathLoss];
+r.phase = [rays.PhaseShift];
+r.delay = [rays.PropagationDelay];
+for kind = {'isotropic', 'vertical'}
+    if strcmp(kind{1}, 'vertical'), tx(1).Antenna = vertical; rx(c.link).Antenna = vertical; end
+    q = struct();
+    for k = 1:numel(c.tones)
+        q.link(k) = tone(rays, tx(1), rx(c.link), c.tones(k));
+    end
+    for k = 1:numel(rays)
+        q.ray(k) = tone(rays(k), tx(1), rx(c.link), 0);
+    end
+    r.(kind{1}) = q;
 end
+end
+
+function g = tone(rays, tx, rx, f)
+fs = 100e6;
+ch = comm.RayTracingChannel(rays, tx, rx);
+ch.SampleRate = fs;
+ch.NormalizeImpulseResponses = false;
+ch.NormalizeChannelOutputs = false;
+x = exp(2j * pi * f / fs * (0:4095).');
+y = ch(x);
+g = mean(y(2001:2100, 1) ./ x(2001:2100));
 end
