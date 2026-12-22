@@ -48,6 +48,64 @@
   path reader also read a real result file, and the MATLAB functions ran in GNU Octave.
 - Fixed: Mitsuba scenes written by `save_scene` could not be opened by Sionna RT when a
   Propagon material had the name of an ITU material (`Found material with name ...`).
+## 2.19.0 - QuaDRiGa complete, calibration gaps closed (Phase 3)
+- **Fixed:** indoor users of UMa and UMi (38.901 and 36.873) now take the zenith departure spread and offset
+  of their outdoor LOS state, as Note 5 of Table 7.5-6 says. **Changed:** channels of indoor
+  users with an outdoor LOS state differ from 2.18.
+- Calibration: `run_full_calibration` runs the fast-fading campaign of TR 38.901 with both antenna
+  configurations, incl. the singular values, against the curves of 15 to 19 companies (`full_reference`).
+  `release=14` holds the indoor-office table that campaign used: the arrival spread is now 44 against
+  47 degrees (it was 31).
+- MATLAB: `save_channels` / `load_channels` read and write `.mat` files without MATLAB or SciPy, whole or in
+  part (links, antennas, snapshots, or only the parameters). `matfile.savemat` / `loadmat` do the
+  same for any data.
+- `propagon.plotting` (`pip install "propagon[plot]"`): antenna patterns, a beam explorer that follows the
+  mouse, tracks, layouts, scenes, scatterers, maps, random fields, orbits and ground tracks.
+- Several carriers: `Simulation(fc=[...])` and `Layout(fc=[...])` return one channel per carrier.
+- Buildings: `o2i_low_loss`, `o2i_corr_dist`, `o2i_shared` and `o2i_max_depth` for the penetration loss.
+- Layouts: `set_scenario` with an indoor fraction, `los_states`, `power_map(kind="phase")`, KML files
+  with embedded antennas and pairing.
+- Analysis: `sphere_test_array`, `estimate_xpr`, `phase_difference`; `estimate_angles` is more exact for
+  directional elements; thresholds and bins for the spreads in `metrics`; `SoS.acf_2d`, `SoS.calc_mse`.
+- `read_paths_csv` turns the path list of any ray tracer into channels.
+- Example 44 replays a drive with a hand-made list of LOS and NLOS stretches.
+
+## 2.18.0 - Neural radio maps (AI part 2)
+- New `propagon.ai.radiomap`: `NeuralRadioMap` predicts the path gain and a no-path flag on a
+  4 m grid from the building map in about 0.1 s, against 3-6 s for the ray tracer it learned
+  from. NumPy inference (`propagon.link.nn` layers), so it runs in the browser.
+- Bundled model `data/neural_radiomap.json` (3.5 GHz, 1.5 m receiver), trained on 1,240
+  ray-traced generated cities. On 10 unseen cities: LOS RMSE 1.1 dB, NLOS RMSE 10.6 dB
+  (median 4.3 dB); 6.9 dB on a Manhattan grid it was not trained on.
+- `random_city`, `map_features`, `radio_map_training_data`, `train_network` (PyTorch on the
+  CPU), `evaluate_radio_map`; `tools/train_radiomap.py` rebuilds the model; example 45.
+
+## 2.17.0 - Editable builders and spatial consistency at both ends (Phase 3)
+- `pg.Builder`: the parameters of every link in stages (large-scale parameters, clusters,
+  scatterer positions, channels). Read, change or reuse a stage before generating the next;
+  an unedited builder gives the same channels as `Simulation.run`. `copy`, `split`,
+  `with_arrays`, `set_values`; `Layout.builders()` makes one per scenario.
+- `Builder.add_paths(scenario)` combines the paths of two scenarios on one link, with rules for
+  the direct path and the ground reflection. `Builder.add_clusters(...)` places clusters relative
+  to the map, a terminal, its heading or the direct line, with power relative to free
+  space, the transmit power or the path loss.
+- `Simulation(link_consistency="both")`: LOS state, large-scale parameters and (with
+  `ssf_consistency`) clusters are functions of both positions, so nearby transmitters see
+  similar links. **Changed:** this is now the default when the transmitter moves, so
+  dual-mobility channels with the same seed differ from 2.16; `link_consistency="rx"` restores
+  them.
+- Long tracks: `run(transition="paired")` replaces clusters one at a time with a partner of
+  similar power; `merge_segments` does the same for separate channels; `Simulation.stream`
+  yields the track piece by piece with two segments in memory.
+- `Simulation(k_profile=True)` follows the K-factor along the track; `sf_profile` returns shadow
+  fading, K-factor and loss at every snapshot.
+- `Simulation(element_delays=True)`: a delay per antenna pair (`Channel.element_delays`), used by
+  `frequency_response` and `impulse_response` (beam squint of large arrays).
+- `Simulation(spread_matching=True)`: every link meets its drawn delay and angular spreads, for any
+  scenario. XPR correlations of parameter tables now take effect (per-link XPR).
+- `Track.street(street_length="berlin")`: way from crossing to crossing measured on 7,475 streets of
+  the Overture Maps road network (`tools/measure_street_lengths.py`).
+
 ## 2.16.0 - The last scenario families (Phase 3)
 - WINNER II (D1.1.2 V1.2): `WINNER-A1`, `B1`, `B3`, `B4`, `C1`, `C2`, `C4`, `D1` with their
   own path loss (street grid, walls and floors, outdoor to indoor), LOS probability and

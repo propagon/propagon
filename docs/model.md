@@ -155,19 +155,33 @@ V19 Clause 7.8, extracted by `tools/extract_r19_calibration.py`. Results with 15
 
 | Case | Coupling loss median (Propagon / 3GPP) | Geometry median | DS median | ASA median |
 |---|---|---|---|---|
-| UMa 7 GHz | -122.4 / -122.4 dB | 7.3 / 7.9 dB | 185 / 214 ns | 59.8 / 60.2 deg |
-| UMi 7 GHz | -112.6 / -113.3 dB | 7.0 / 6.6 dB | 145 / 181 ns | 55.6 / 57.7 deg |
+| UMa 7 GHz | -121.9 / -122.4 dB | 8.0 / 7.9 dB | 189 / 214 ns | 60.6 / 60.2 deg |
+| UMi 7 GHz | -113.6 / -113.3 dB | 6.6 / 6.6 dB | 153 / 181 ns | 56.5 / 57.7 deg |
 | SMa 7 GHz, ISD 1299 m | -103.6 / -104.3 dB | 5.9 / 5.9 dB | 49 / 59 ns | 38.3 / 38.3 deg |
 | SMa 7 GHz, ISD 1732 m | -108.8 / -111.3 dB | 6.2 / 6.6 dB | 53 / 58 ns | 40.2 / 39.1 deg |
 
-ZSA, ZSD and ASA agree within about 5 %. Delay spreads are 10-20 % low, as in the original
-campaign, and UMa ZSD is about 0.6 deg high (a known difference since v0.1). Propagon gives
-O2I users the NLOS ZSD parameters, as QuaDRiGa does. TR 38.900 V14.0.0, which the 2016
-campaign used, headed Table 7.5-7 "LOS / LOS O-to-I | NLOS / NLOS O-to-I", so O2I users took
-the ZSD of their outdoor LOS state; that reading closes the UMi gap but only part of the UMa
-one (median 2.4 against 1.9 deg). In the 2016 InH case the azimuth spreads stay 20-45 % below
-the 3GPP curves: serving links are mostly LOS with a high K-factor, and the InH angle
-parameters changed between TR 38.900 and TR 38.901 (QuaDRiGa's calibration notes say the same).
+ZSA and ASA agree within about 5 %; UMa ZSD is 2.4 deg against 2.0 deg. Delay spreads are 10-20 % low, as in the original
+campaign (see below).
+
+**Zenith spread of indoor users.** Note 5 of Table 7.5-6 and the heading of Table 7.5-7 give an O2I link the ZSD and
+the ZOD offset of its outdoor LOS state (TR 36.873 Note 2 says the same). Since 2.19 Propagon
+does so; before, every O2I link used the NLOS values, which made the UMa ZSD 40-50 % too large. The median
+is now 2.3 against 1.9 deg in the large-scale campaign and 1.8 against 1.8 deg in the fast-fading one.
+
+**Release 14 tables.** The 2016 campaign ran on TR 38.900 V14.0.0, whose indoor-office
+table differs from every version of TR 38.901. `get_scenario("InH", release=14)` holds it
+(`tools/extract_38900_tables.py`). With it the InH arrival azimuth spread is 44 deg against 47 deg
+of the companies; with the later table it was 31 deg. The indoor delay spread is 12 against 16 ns.
+
+**Fast-fading calibration.** `calibration.run_full_calibration` follows Table 7.8-2 for both antenna
+configurations, and `full_reference` returns the company curves of R1-165975 (median, 10 and 90 % of 15
+to 19 companies, `tools/extract_38901_full_calibration.py`). Medians at 6 GHz, configuration 2:
+
+| Case | Largest singular value (Propagon / 3GPP) | Smallest | Ratio |
+|---|---|---|---|
+| UMa | 10.5 / 10.5 dB | -4.3 / -5.4 dB | 14.8 / 15.8 dB |
+| UMi | 10.6 / 10.6 dB | -5.6 / -6.4 dB | 16.1 / 16.9 dB |
+| InH | 10.5 / 10.4 dB | -16.3 / -19.1 dB | 26.3 / 29.5 dB |
 
 Angle spreads in the calibration use the TR 25.996 Annex A definition that Table 7.8-2
 (metric 3) asks for, `metrics.angle_spread_25996` (since 2.1.1; before, the Annex A.1
@@ -177,11 +191,11 @@ drawing the shadow fading that selects the serving cell and the spreads of that 
 one correlated LSP vector: with DS-SF correlation -0.4 to -0.7, the serving links have the
 lower delay spreads. Drawing the serving link's spreads independently of the selection
 brings the outdoor medians within about 3 % of the 3GPP averages. The direction of this bias
-depends on the sign of SF, which Clause 7.5 leaves open (Step 12 only says "apply pathloss and
-shadowing"). Propagon applies SF as a power gain, as QuaDRiGa does; applied as a loss, the way
-the 38.901 sensing equations write it (7.9.4-14), the serving-link medians come out 2-11 %
-above the 3GPP averages, where the gain convention puts them 11-21 % below (UMa, UMi and SMa
-at 6-7 GHz, 2000 UEs, seed 1). The 3GPP curves sit between the two conventions.
+depends on the sign of SF. Note 2 of Table 7.5-6 defines it: a positive SF means more received power
+than the path loss predicts, which is what Propagon does. With the opposite sign the serving-link
+medians come out 2-11 % above the 3GPP averages, where the specified one puts them 11-21 % below (UMa,
+UMi and SMa at 6-7 GHz, 2000 UEs, seed 1). The company averages lie between the two, so the
+campaign most likely mixed both. `run_full_calibration(shadowing=)` shows each choice.
 
 ## Non-terrestrial networks, TR 38.811 (v0.8)
 
@@ -347,10 +361,8 @@ Results (medians):
   indoor UEs is not modelled.
 
 Known differences:
-- In InF-SH, the full-calibration coupling loss of TRP-target links is 20-25 dB below the
-  3GPP curves. The spec's LOS probability makes these links almost always NLOS, and one-by-one
-  coupling of about 500 NLOS rays keeps only about 1/500 of the power. The companies' curves
-  sit near the large-scale values, which points to a different reading of that step.
+- In InF-SH, the full-calibration coupling loss of the target channel is 2-7 dB above the 3GPP curves.
+  Up to 2.13.0 it was 20-25 dB below them; the LOS probability of InF-SH was wrong.
 - In some TRP-UE sheets the companies' ASD and ASA look swapped relative to ours (STX = TRP).
 
 **Not modelled.**
@@ -632,6 +644,44 @@ angular spread, and then gets the closest one.
 of lognormal length, a Loo distribution within each event, and linear transitions in dB. The
 predicted distribution of the statistical method agrees with synthesised series within 0.05.
 
+## Builders and spatial consistency at both ends (v2.17)
+
+**Stages.** `Simulation.run` calls four steps per segment: `large_scale` (state, loss, spreads, K),
+clusters (TR 38.901 Steps 5-10), scatterers (Sec. "Drifting") and coefficients. A `Builder` stores
+the result of each step, and the state of the random generator before it, per link. A later
+stage always reads the stored earlier ones, so edits carry through.
+
+**Combining paths.** Received powers are conserved. A link with loss `L` and K-factor `K` has direct
+power `K / (K + 1) / L` and scattered power `1 / (K + 1) / L`. Added clusters append their powers to
+the scattered part; the loss, the K-factor and the normalised cluster powers follow. Along the
+track, added clusters share the path-loss and shadowing trend of the link. Clusters with fewer rays
+are padded with rays of zero power (group -1).
+
+**Both ends.** With `link_consistency="both"` a parameter of the link between `a` and `b` is
+`f(a, b) = sum [cos(k_n a + q_n b + phi_n) + cos(k_n b + q_n a + phi_n)]`, scaled to unit variance: the
+link is reciprocal, and moving one end by `r` decorrelates it like the ACF at `r`. TR 38.901 gives
+one decorrelation distance per parameter; it is used at both ends.
+
+**Paired transitions.** The overlap is cut into as many intervals as the two segments have scattered
+paths in common. Paths are paired by power rank. In the interval of a pair the old path falls as
+`cos^2` and the new one rises as `sin^2`; the order of the pairs is random. Paths without a partner
+(the weakest of the richer segment) share the intervals.
+
+**K-factor along the track.** The direct and scattered amplitudes are rescaled at each snapshot
+so that their mean power ratio is `K(x)` and their sum stays constant.
+
+**Delays per antenna pair.** Each path stores the mean change of its length across the receive and
+transmit arrays. A port gets the average over its elements, weighted with the squared port
+weights. The two array offsets are added, which leaves out their product term (relevant only
+when both arrays are in each other's near field).
+
+**XPR.** When a parameter table correlates XPR with other parameters, the link draws an XPR from
+the conditional distribution given the other seven, and the rays scatter around it.
+
+**Streets of Berlin.** `tools/measure_street_lengths.py --box 52.47 13.30 52.56 13.47` on Overture
+release 2026-12-16.0: 7,475 ways between crossings (junctions closer than 35 m merged), median 126 m,
+mean 150 m, 5 % below 46 m, 5 % above 321 m; a lognormal with log-standard deviation 0.586.
+
 ## Satellites, meshes, analysis and calibrations (v1.9)
 
 `propagon.orbit` propagates Keplerian elements with Kepler's equation (Newton iteration) and
@@ -660,8 +710,10 @@ average (company spread) than the beam roll-off alone gives.
 scenarios of v1.8. In phase 2 the channel of the strongest four sites is computed ray by ray
 (TR 38.901 eq. 7.5-22 form) for 50 PRBs at t = 0; the other sectors enter the SINR with their
 LOS-direction coupling loss. Eigenvalues are those of H H^H with path loss and shadowing
-removed. Known gap: with the K=M=10 cross-polarized arrays the eigenvalues and coupling loss
-are about 3 dB below the 3GPP median while the co-polarized 2 x 2 case matches.
+removed. The co-polarized 2 x 2 case matches. With the K=M=10 cross-polarized arrays the
+eigenvalues and coupling loss are about 3 dB below the 3GPP median. Two of the 21 companies
+report our values, and the later 38.901 campaign with cross-polarized ports matches Propagon in absolute
+coupling loss, so the 3 dB look like a port-power convention of the 2014 campaign.
 
 `propagon.mesh.diffraction_loss` approximates the Fresnel-Kirchhoff integral over the
 obstructed Fresnel zone: rays run along curves of constant Fresnel parameter (nu_x, nu_y)
@@ -958,3 +1010,64 @@ data from the release-18 TR 38.901 tables):
 `fit` takes any arrays, so the same model learns from measured statistics conditioned on
 whatever the measurement records.
 
+## Neural radio maps (`propagon.ai.radiomap`, v2.18)
+
+`NeuralRadioMap` predicts the path gain on a 4 m ground grid (receiver at 1.5 m, 3.5 GHz) around
+one transmitter from the building map alone, in about 0.05-0.1 s per 256 x 256 m map in NumPy,
+instead of 3-6 s for the ray tracer it learned from (`RayTracer(max_depth=2, diffraction=True)`).
+
+* Inputs per cell (`FEATURES`): building height, inside a building, map line of sight
+  (`Scene.is_los`), log10 3-D distance, transmitter height, a Gaussian blob at the transmitter,
+  the length of the direct ray inside buildings and the largest knife-edge parameter along it.
+* Network: a fully convolutional dilated residual network (3 x 3 convolutions, dilations
+  1-32, 32 channels, receptive field about 500 m) built from `propagon.link.nn`, so inference
+  needs only NumPy and runs in the browser. Two outputs per cell: the excess loss over free space
+  (`gain = -(FSPL + excess)`) and the probability that a traced path arrives at all.
+* Training (`tools/train_radiomap.py`, `train_network`): PyTorch twin of the network on the CPU,
+  loss = MSE of the excess loss on cells a path reaches + 0.5 x cross-entropy of the path / no-path
+  output, rotation and flip augmentation, one-cycle learning rate. The bundled model saw 1,240
+  generated cities (`random_city`: random rectangular and rotated blocks, 15-45 % built-up,
+  6-45 m tall) with rooftop or street transmitters; 60 passes took 21 minutes on 4 CPU cores.
+
+Accuracy against the ray tracer on 10 generated cities it never saw (`evaluate_radio_map`), on the
+cells the tracer reaches:
+
+| | RMSE | median abs. error |
+|---|---|---|
+| all cells | 9.8 dB | 3.3 dB |
+| line of sight | 1.1 dB | |
+| non line of sight | 10.6 dB | 4.3 dB |
+
+On a 3 x 3 Manhattan grid (`scene.city_grid`, a layout unlike the training cities) the RMSE is
+6.9 dB (LOS 1.0, NLOS 7.9). The no-path output flags 69 % of the cells where the tracer finds no
+path and wrongly flags 3.5 % of the cells it reaches.
+
+Limits: most of the NLOS error is in the labels themselves. With two bounces and one diffraction the
+ray-traced map jumps between neighbouring cells (the RMS difference of NLOS neighbours is 8.9 dB),
+and a network can only learn the local average. A constant per-state guess gives NLOS RMSE
+15.7 dB and a linear fit on the same features 12.8 dB. The model is trained for one carrier,
+grid and receiver height; other settings need retraining.
+
+## Building loss, probe antenna and channel files (v2.19)
+
+**Building loss.** `Simulation(o2i_low_loss=p)` chooses the low-loss wall model of TR 38.901 Table 7.4.3-2 with
+probability `p`, otherwise the high-loss one. The choice comes from one random field over the
+receiver position with `o2i_corr_dist` (50 m) as decorrelation distance, so neighbours share a
+kind of building. `o2i_shared=True` seeds the wall loss, its random part and the indoor distance
+from the receiver only, so every site sees the same building.
+
+**Probe antenna.** `analysis.sphere_test_array` puts 28 vertical and 28 horizontal elements at one point, each
+with the power pattern ((1 + cos psi)/2)^4 around one of 28 nearly equidistant directions.
+Without spacing between the elements their amplitudes alone identify the direction, at any carrier.
+`estimate_angles` finds it by least squares over both polarizations and `estimate_xpr` solves for the two
+field components. A cluster of many rays gives its power-weighted mean direction.
+
+**Beam explorer.** `plotting.mrt_pattern` uses the weights w = conj(j_v F_theta + j_h F_phi) of the elements at the target
+direction, scaled to unit norm, and evaluates |F w|^2 everywhere.
+
+**MAT-files.** `matfile` writes the MAT-file Level 5 format from its public description, in NumPy only. Dimensions
+are `[rx, tx, path, snapshot]` with snapshots last, so in uncompressed files a block of
+snapshots is contiguous on disk and partial reads touch only that block. One variable can hold up to 4 GB.
+
+**External ray tracers.** `read_paths_csv` turns rows of delay, gain and optional phase and angles into channels:
+h = sqrt(g) exp(j (phase - 2 pi fc tau)).

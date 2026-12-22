@@ -79,7 +79,8 @@ def test_moving_tx_los_doppler():
                             n_snapshots=n)
     rx_tr = pg.Track.linear([200, 0, 1.5], heading=90, distance=0.0, speed=v,
                             n_snapshots=n)
-    sim = pg.Simulation("UMi", fc=fc, seed=3)  # seed 3 gives a LOS link
+    sim = pg.Simulation("UMi", fc=fc, seed=3)
+    rx_tr.add_segment(0, state="LOS")
     tx = pg.Transmitter(array=pg.AntennaArray(1, 1, "V", "omni"), track=tx_tr)
     rx = pg.Receiver(rx_tr, pg.AntennaArray(1, 1, "V", "omni"))
     ch = sim.run(tx, rx)

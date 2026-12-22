@@ -1,0 +1,38 @@
+# Propagon's MATLAB functions in real MATLAB with the 5G Toolbox and MATLAB's ray tracer.
+# MATLAB needs no licence here while this repository is public.
+name: matlab
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "propagon/interop/matlab/**"
+      - "propagon/interop/matlab_*.py"
+      - "propagon/interop/mat73.py"
+      - "tools/matlab_check*"
+      - ".github/workflows/matlab.yml"
+concurrency:
+  group: matlab-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  matlab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[interop]"
+      - run: python tools/matlab_check.py prepare out
+      - uses: matlab-actions/setup-matlab@v3
+        with:
+          products: 5G_Toolbox Communications_Toolbox DSP_System_Toolbox Signal_Processing_Toolbox
+          cache: true
+      - uses: matlab-actions/run-command@v3
+        with:
+          command: addpath tools; matlab_check('out')
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: matlab-check
+          path: out/
+      - run: python tools/matlab_check.py check out

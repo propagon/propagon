@@ -87,12 +87,11 @@ ISAC: the large-scale coupling loss of TRP monostatic and TRP-TRP sensing is wit
 the 3GPP campaign (R1-2509126) for UMa and UMi, and the monostatic background within 2 dB.
 Rel-19 (7 GHz): median coupling loss within about 1 dB for UMa/UMi and 3 dB for SMa, ASA and
 ZSA within about 6 %.
-Median coupling loss is within 2 dB and geometry within 0.6 dB of the 3GPP average for
-UMa, UMi and InH at 6, 30 and 70 GHz. ASD, ASA and ZSA are within about 10 % for UMa and UMi
-and the InH delay spread within 1 ns. Known differences: InH azimuth spreads stay below the
-3GPP averages (serving links have high shadowing and therefore high K-factor, and the InH
-angle parameters changed after the 2016 campaign), UMa ZSD is about 50 % high, and outdoor
-delay spreads are 14 to 25 % low (they depend on the sign convention of shadow fading). See
+Median coupling loss is within 1 dB and geometry within 1.2 dB of the 3GPP average for
+UMa, UMi and InH at 6, 30 and 70 GHz, and ASD, ASA and ZSA are mostly within about 10 %. In the
+fast-fading campaign the largest singular value is within 0.1 dB at the median, and the smallest within 1.1 dB
+outdoors and 3 dB indoors. Known differences: delay spreads are 14 to 23 % low (they depend on how
+the companies applied shadow fading) and UMa ZSD is 2.3 against 1.9 deg in the large-scale campaign. See
 the docs for details.
 
 ```bash
@@ -179,6 +178,17 @@ sim = pg.Simulation("V2X-Highway", fc=5.9e9)   # also "3D-UMa", "3D-UMi", "V2X-U
                                                # "Jaeckel2019_Industrial"
 car = aa.generate("vehicular", option=2, location="front-rooftop", fc=5.9e9)
 ```
+
+v2.17 adds editable builders. `pg.Builder(sim, tx, rx)` holds the large-scale parameters, clusters
+and scatterer positions of every link, so you can change them, add clusters at chosen places or
+combine two scenarios before the channels are made (`examples/43_builders.py`). Links can be
+spatially consistent at both ends, and long tracks can be streamed segment by segment.
+
+v2.19 completes the QuaDRiGa checklist: MATLAB channel files (`pg.save_channels`), plots
+(`pip install "propagon[plot]"`, `pg.plotting`), several carriers in one simulation, antennas inside KML
+files, building-loss options and the import of any ray tracer's path list
+(`examples/44_drive_plots_matlab.py`). The fast-fading calibration of TR 38.901, with its singular
+values, runs with `calibration.run_full_calibration`.
 
 v2.16 adds the last scenario families:
 
@@ -387,6 +397,22 @@ ai.validate_statistics(sm, "UMa", 30.0)             # KS vs the generator, perce
 lm = ai.link_model()                                # path loss + spreads of one link
 lm.sample("UMi", 28.0, d2d=[50, 200], h_ut=1.5, state="NLOS")
 m = ai.ConditionalDiffusion(x_dim, c_dim); m.fit(X, C); m.sample(C_new); m.save("model.json")
+```
+
+## Neural radio maps (v2.18, AI part 2)
+
+A convolutional network that predicts a 256 x 256 m path-gain map from the building map in about
+0.1 s (NumPy, also in the browser), trained on Propagon's ray tracer. On cities it never saw it is
+within 1.1 dB of the tracer in line of sight and 4.3 dB (median) out of it:
+
+```python
+from propagon import ai
+from propagon.ai import radiomap
+m = ai.neural_radio_map()                           # bundled model, 3.5 GHz, 4 m grid, rx 1.5 m
+city = radiomap.random_city(seed=7)                 # or any Scene (OSM, Overture, OBJ ...)
+p = m.predict(city, tx=[0.0, 0.0, 30.0])            # gain_db, excess_db, p_path, no_path, x, y
+ai.evaluate_radio_map(m, n_maps=10)                 # RMSE vs the ray tracer on unseen cities
+F, E, T = ai.radio_map_training_data(1000, workers=4); net, _ = ai.train_network(F, E)
 ```
 
 ## Setup files, command line and ns-3 export (2.0, module 8)
