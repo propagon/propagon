@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 import struct
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 
 from .mac import LCID, LogicalChannel, UeMac, UeMacConfig, decode_bsr, decode_mac_pdu, encode_mac_pdu, prioritize
 from .pdcp import PdcpConfig, PdcpEntity
@@ -50,9 +50,9 @@ def bearer_for(qi: int | FiveQI, harq_s: float = 0.010, **rlc_kw) -> BearerConfi
     longest time HARQ needs for one transport block; t-Reassembly must
     outlast it, and the other timers follow: t-Reassembly 2x, t-StatusProhibit
     1x, t-PollRetransmit 4x, t-Reordering 2x (UM) or 30x (AM: a packet
-    that RLC still repeats when it expires would be thrown away). GBR flows get an infinite
-    prioritised bit rate, the others 8 kbyte/s. ``rlc_kw`` replaces RLC
-    parameters."""
+    that RLC still repeats when it expires would be thrown away). GBR flows
+    get an infinite prioritised bit rate, the others 8 kbyte/s. ``rlc_kw``
+    replaces RLC parameters."""
     q = qi if isinstance(qi, FiveQI) else five_qi(qi)
     if q.per <= 1.01e-6 and q.pdb_s >= 0.05:
         rlc = RlcConfig("AM", 18, t_reassembly=2 * harq_s, t_poll_retransmit=4 * harq_s, t_status_prohibit=harq_s,
@@ -106,9 +106,9 @@ class UserStack:
     ``bearers``: list of :class:`BearerConfig`; flow i has the QoS flow
     identifier i + 1 and by default its own bearer i; ``flow_bearer`` maps
     several flows to one bearer. ``sdap``: bearers carry the one-byte SDAP
-    header. ``deliver``: called with (direction,
-    packet, time) for every IP packet that leaves the stack at the other
-    end. Directions are ``"DL"`` and ``"UL"``."""
+    header. ``deliver``: called with (direction, packet, time) for every IP
+    packet that leaves the stack at the other end. Directions are ``"DL"``
+    and ``"UL"``."""
 
     def __init__(self, bearers, flow_bearer=None, mac: UeMacConfig | None = None, deliver=None, sdap: bool = True):
         self.bearers = list(bearers)

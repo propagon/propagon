@@ -279,6 +279,25 @@ def test_periodic_bsr_and_sr_limits():
     assert ue.stats["bsr_periodic"] == 1
 
 
+def test_demand_counts_only_what_can_be_sent():
+    """A STATUS PDU held back by t-StatusProhibit and new data behind a full
+    window must not attract grants."""
+    pdcp = PdcpEntity(PdcpConfig(12), acknowledged=True)
+    rlc = RlcAM(RlcConfig("AM", 12, t_status_prohibit=0.01, t_reassembly=0.02), pdcp)
+    ch = LogicalChannel(4, rlc)
+    poll = bytes([0xC0, 0]) + bytes(20)
+    rlc.receive(poll, 0.0)
+    assert ch.demand(0.0) == 3 + 8 and rlc.pull(100, 0.0) is not None
+    rlc.receive(bytes([0xC0, 1]) + bytes(20), 0.001)
+    assert ch.demand(0.001) == 0 and rlc.pieces() == 1               # it still waits
+    assert ch.demand(0.010) == 3 + 8
+    for i in range(rlc.window + 1):
+        pdcp.submit(bytes(10), 0.0)
+        rlc.pull(100, 0.02)
+    rlc.pull(100, 0.02)
+    assert rlc.stalled() and pdcp.queued > 0 and ch.demand(0.02) == 0
+
+
 def test_uplink_view():
     v = UplinkView(sr_grant=100, margin=0.0)
     v.request()

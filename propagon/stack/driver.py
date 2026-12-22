@@ -92,8 +92,9 @@ class StackDriver:
     occasions of a user; ``grant``: ``"dynamic"`` (scheduling requests and
     buffer status reports) or ``"configured"`` (uplink resources without
     asking, as with configured grants). ``harq_s``: longest time HARQ takes,
-    for :func:`bearer_for`; ``sdap``: bearers carry SDAP headers. ``record``: users whose MAC PDUs
-    are kept in ``log`` for :func:`propagon.stack.write_pcap` (True: all)."""
+    for :func:`bearer_for`; ``sdap``: bearers carry SDAP headers;
+    ``record``: users whose MAC PDUs are kept in ``log`` for
+    :func:`propagon.stack.write_pcap` (True: all)."""
 
     def __init__(self, traffic, flows: dict, n_users: int, mtu: int = 1500, tx_delay: float = 0.0,
                  rx_delay: float = 0.0, sched_delay: float = 0.0, k2: int = 1, sr_period: int = 10,

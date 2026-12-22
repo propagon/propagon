@@ -85,6 +85,14 @@ def lcids(rows):
     return out
 
 
+def service_name(cell):
+    """The example services of a 5QI without references and notes, cut at a
+    word near 90 characters."""
+    t = " ".join(re.sub(r"\((?:see|NOTE)[^)]*\)", "", cell).split())
+    t = re.sub(r"(?: ?,)+", ",", re.sub(r" ([.;])", r"\1", t)).strip(" ,;")
+    return t if len(t) <= 90 else t[:90].rsplit(" ", 1)[0].rstrip(" ,;-") + " ..."
+
+
 def five_qi(rows):
     out, kind, prev = {}, None, None
     for r in rows[1:]:
@@ -100,7 +108,7 @@ def five_qi(rows):
         row = dict(type=kind, priority=int(r[2]), pdb_ms=float(pdb.group(1)) if pdb else prev["pdb_ms"],
                    per=float(f"1e-{per.group(1)}") if per else prev["per"],
                    max_burst_bytes=int(burst.group(1)) if burst else None,
-                   service=" ".join(re.sub(r"\(see[^)]*\)|\(NOTE[^)]*\)", "", r[7]).split())[:90])
+                   service=service_name(r[7]))
         if not pdb:                                                  # cells merged with the row above
             row["service"] = prev["service"]
         out[m.group(0)] = prev = row

@@ -49,11 +49,12 @@ class LogicalChannel:
         return self.rlc.data_volume(now) + (src.data_volume() if src is not None else 0)
 
     def demand(self, now: float) -> int:
-        """Bytes of a MAC PDU that would empty the channel: the waiting data
-        with room for their PDCP, RLC and MAC headers."""
-        v = self.rlc.data_volume(now) + 8 * self.rlc.pieces()
+        """Bytes of a MAC PDU that would take everything that may be sent
+        now: the waiting data with room for their PDCP, RLC and MAC
+        headers."""
+        v = self.rlc.data_volume(now) + 8 * self.rlc.pieces(now)
         src = self.rlc.source
-        if src is not None and (src.queue or src.control):
+        if src is not None and src.waiting() and not self.rlc.stalled():
             v += src.data_volume() + 6 * len(src.control) + (6 + src.overhead) * len(src.queue)
         return v
 

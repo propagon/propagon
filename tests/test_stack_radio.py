@@ -72,6 +72,22 @@ def test_simulated_latency_equals_the_analysis(pattern, direction):
         assert f["mean_ms"] == pytest.approx(1e3 * user_plane_latency(direction, pattern, 30, p=bler), rel=0.03)
 
 
+def test_scheduling_request_by_hand():
+    """One uplink packet on DDDSU at 30 kHz (N1 = 10, N2 = 12 symbols), counted
+    in symbols from the start of slot 0. The packet arrives at 2.8 and is
+    ready after N2/2, so the UE finds it in slot 1. The request goes out in
+    symbol 12 of slot 3 (54), is received at 55 + N1/2 = 60 and known to the
+    scheduler at 65: after the start of slot 3, the grant slot of the PUSCH
+    in slot 4. The PUSCH follows in slot 9 (126 to 140) and is decoded at
+    145. With a configured grant slot 4 (56 to 70) is used: 75."""
+    sym = 0.5e-3 / 14
+    pk = Packets(np.zeros(1, int), np.array([0.1e-3]), np.array([800.0]), np.array([math.inf]), np.zeros(1, int), ["x"],
+                 "UL")
+    for grant, end in (("dynamic", 145), ("configured", 75)):
+        r = ProtocolBench(pk, {"x": 85}, duration=0.05, bler=0.0, stack=dict(grant=grant, sr_period=1)).run()
+        assert r.packets("UL")["done"][0] == pytest.approx(end * sym, abs=1e-9)
+
+
 # ---------------------------------------------------------------------- packets
 def test_ip_packets():
     p = ip_packets(3003, 77, user=5, flow=2)
