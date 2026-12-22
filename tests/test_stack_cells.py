@@ -115,6 +115,27 @@ def test_offsets_move_the_border():
     assert r.driver.links[0].phone.measurements["objects"][1]["offsets"] == {2: 0}
 
 
+def test_an_earlier_answer_does_not_complete_a_handover():
+    """New measurements, and a handover right behind them: the answer to the first message arrives while the handover
+    is being prepared or carried out."""
+    for preparation in (0.001, 0.010, 0.050):
+        t = drive([NrCell(pci=1), NrCell(pci=2, identity=0x20)], [np.full((300, 2), -80.0)],
+                  control=dict(preparation=preparation, offset_db=10.0))       # it does not come back by itself
+
+        def order(test):
+            network = test.drv.links[0].network
+            here = network.cell.pci
+            test.drv.offsets[here] = {3 - here: 1}
+            network.measure_anew()
+            assert network.prepare(test.cells[2 - here])
+        t.actions = [(1.0, order)]
+        r = t.run()
+        (when, old, new, done), = r.driver.links[0].network.handovers
+        m, = r.moves()
+        assert (m.source, m.target, m.kind) == (old, new, "handover") and done > m.arrived > when and not r.failures()
+        assert np.isfinite(r.packets()["done"]).all()
+
+
 # --------------------------------------------------------------------------- the radio
 def test_two_carriers():
     """Each carrier has the channel that it has alone, and cells of one place are one base station."""

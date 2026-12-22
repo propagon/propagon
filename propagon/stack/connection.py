@@ -650,6 +650,7 @@ class NetworkRrc(_End):
         self._number = 0
         self._before: dict | None = None                              # cell, identity and keys before a move
         self._target: tuple | None = None                             # cell, identity, measConfig, key of the next one
+        self._ordered: int | None = None                              # transaction of the last handover command
         self._told: dict | None = None                                # the measConfig that the phone has
         self._why: tuple | None = None                                # what the present setup is for, see _count
         self._leaving: tuple | None = None                            # cells of a handover until the path is switched
@@ -771,9 +772,12 @@ class NetworkRrc(_End):
             if new:
                 self._send("rrcReconfiguration", new, self._transaction())
 
-    def _reconfigured(self, v, _):
+    def _reconfigured(self, v, transaction):
         """RRCReconfigurationComplete: of the setup, of a handover or after
-        a re-establishment."""
+        a re-establishment. While a handover is on its way, the answer to an
+        earlier message can still arrive; it changes nothing."""
+        if self.procedure == "handover" and transaction != self._ordered:
+            return
         self.link.stack.resume("DL")
         if self.procedure == "reestablishment":
             self.procedure = None
@@ -940,7 +944,7 @@ class NetworkRrc(_End):
         if (self.state != "connected" or self.procedure or target.pci == self.cell.pci
                 or not self.link.admits(target)):
             return False
-        self.procedure, self.target = "handover", target
+        self.procedure, self.target, self._ordered = "handover", target, None
         if self.cell.station != target.station:
             self._count("MM.HoPrepInterReq")
             self._count("MM.HoResAlloInterReq", target)
@@ -972,11 +976,12 @@ class NetworkRrc(_End):
         self._moved("Req")
         self.link.detour = True                                       # the source cell passes on what arrives
         self.link.stack.pause("DL", keep=(1,))
+        self._ordered = self._transaction()
         self._send("rrcReconfiguration", {
             "radioBearerConfig": _renewal(self.bearers.values()), "nonCriticalExtension": {
                 "masterCellGroup": group,
                 "masterKeyUpdate": {"keySetChangeIndicator": False, "nextHopChainingCount": ncc}}, **new},
-            self._transaction())
+            self._ordered)
         self.start("lost", self.cfg.t304 + self.cfg.rlf.t311 + target.timers["t301"], self._lost)
 
     def arrives(self):
