@@ -20,7 +20,8 @@ import numpy as np
 
 from ..system.abstraction import LinkAbstraction, MIESMAbstraction, rbg_size
 from ..system.budget import thermal_noise_dbm
-from ..system.mobility import DT, Handover, MobilitySimulation, RadioLinkMonitoring, TapFading, _l3, _Slot
+from ..system.mobility import (DT, Handover, Hotspot, MobilitySimulation, RadioLinkMonitoring, TapFading, WrapAround,
+                               _l3, _Slot)
 from ..system.scheduler import OuterLoop
 from .bench import SlotRadio
 from .connection import ControlConfig
@@ -97,8 +98,9 @@ class DriveTest(SlotRadio):
     ``net``: a :class:`propagon.system.Network`; ``traffic``:
     :class:`propagon.system.Packets`; ``flows``: flow name -> 5QI or
     :class:`BearerConfig`; ``mobility``: a :class:`propagon.system.Path`,
-    :class:`propagon.system.Hotspot` or :class:`propagon.system.WrapAround`
-    (default) with ``speed_kmh``; ``control``: :class:`ControlConfig`, which
+    :class:`propagon.system.WrapAround` (default in a network with
+    wrap-around) or :class:`propagon.system.Hotspot` (default elsewhere, a
+    circle around the sites) with ``speed_kmh``; ``control``: :class:`ControlConfig`, which
     sets event A3 and all timers; ``cell``: an :class:`NrCell` with what the
     cells of the network have in common (duplex pattern, numerology, random
     access, paging, timers; default: FDD at 15 kHz below 3 GHz, DDDSU at
@@ -184,6 +186,10 @@ class DriveTest(SlotRadio):
         if isinstance(radio["fading"], str):                          # SS/PBCH block and the whole band
             radio["fading"] = TapFading(radio["fading"], radio.get("n_rx", 2), scs,
                                         (127, 12 * self.rbg_prbs * self.rbgs))
+        if self.mobility is None:
+            xy = self.net.positions[:, :2]
+            far = float(np.linalg.norm(xy - xy.mean(0), axis=1).max())
+            self.mobility = WrapAround(self.net) if self.net.wrap is not None else Hotspot(xy.mean(0), max(far, 100.0))
         sim = MobilitySimulation(self.net, self.measurement, self.mobility, speed_kmh=self.speed_kmh,
                                  duration=self.duration, n_ues=self.n_users, rlm=self.rlm, seed=self.seed, **radio)
         self.ways = [_Way(sim, u, self.measurement, self.load) for u in range(self.n_users)]

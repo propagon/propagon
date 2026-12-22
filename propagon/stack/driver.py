@@ -507,6 +507,40 @@ class StackResult:
                 out[d] = dict(headers=float((total - pad) / user - 1), padding=float(pad / user))
         return out
 
+    # -- connection control
+    def _control(self):
+        if not hasattr(self.driver, "links"):
+            raise ValueError("in this run all users were connected from the start; give control=ControlConfig(...)")
+        return self.driver
+
+    def messages(self, user: int | None = None) -> list:
+        """The RRC messages (:class:`propagon.stack.Signal`) of one phone or
+        of all."""
+        return self._control().signals(user)
+
+    def connections(self, user: int | None = None) -> list:
+        """All attempts to connect (:class:`propagon.stack.Connection`)."""
+        return self._control().connections(user)
+
+    def moves(self, user: int | None = None) -> list:
+        """All handovers and re-establishments
+        (:class:`propagon.stack.Move`)."""
+        return self._control().moves(user)
+
+    def failures(self, user: int | None = None) -> list:
+        """(time, user, cause) of expired timers and other failures."""
+        return self._control().failures(user)
+
+    def states(self, user: int = 0) -> list:
+        """(time, state) whenever a phone changed between ``"idle"``,
+        ``"inactive"`` and ``"connected"``."""
+        return list(self._control().links[user].states)
+
+    def power(self, user: int = 0, model=None):
+        """Relative power (:class:`propagon.stack.PowerResult`) of a phone
+        over the run with a :class:`propagon.stack.PowerModel`."""
+        return self._control().power(user, model)
+
     def summary(self) -> dict:
         t = self.driver.totals()
         keep = {k: t[k] for k in ("rlc_dl", "rlc_ul", "pdcp_dl", "pdcp_ul", "mac", "lost_blocks")}

@@ -275,6 +275,8 @@ class PhoneRrc(_End):
             return
         self.stop()
         again = bool(self.bearers)
+        if again:
+            self.link.begins_anew()
 
         def done():
             if again:

@@ -32,7 +32,7 @@ from .random_access import PrachOccasions, RandomAccess, Rar, RarGrant, encode_r
 from .rrc import NrCell, read_message, rrc_message
 from .tables import l3_tables
 
-__all__ = ["ConnectionDriver", "Link", "Move", "RadioCell", "Signal"]
+__all__ = ["Connection", "ConnectionDriver", "Link", "Move", "RadioCell", "Signal"]
 
 _FRAME = 0.010
 _FIRST_RNTI, _LAST_RNTI = 0x4601, 0xFFEF
@@ -51,6 +51,23 @@ class Signal:
     data: bytes = field(repr=False)
     sent: float
     received: float | None = None
+
+
+@dataclass
+class Connection:
+    """One attempt of a phone to get a connection, and what became of it;
+    times in seconds, None: did not happen. ``user``; ``kind``: ``"setup"``
+    or ``"resume"``; ``asked``: when the phone started its random access;
+    ``preambles``: how many it sent; ``connected``: when it was in connected
+    mode; ``first``: the first user packet at one of the two ends;
+    ``ended``: when the phone left connected mode or gave up."""
+    user: int
+    kind: str
+    asked: float
+    preambles: int = 0
+    connected: float | None = None
+    first: float | None = None
+    ended: float | None = None
 
 
 @dataclass
@@ -242,6 +259,7 @@ class Link:
         self.drx: Drx | None = None
         self.last_data = self.last_seen = 0.0                         # user data; any block at the phone
         self.last_got: float | None = None                            # a user packet that arrived
+        self.connections: list = []                                   # Connection objects
         self.moves: list = []                                         # handovers and re-establishments
         self.detour = False                                           # downlink packets still go to the source cell
         self._way = 0.0                                               # when the last of them is in the target cell
@@ -367,11 +385,24 @@ class Link:
     def entered(self, side: str, state: str):
         """One end has changed its state."""
         if side == "UL":
-            self.states.append((self.now, state))
+            if state != self.states[-1][1]:
+                self.states.append((self.now, state))
             if state == "connected":
                 self._camping = None
+                self.connections[-1].connected = self.now
             else:
                 self._camp()
+                if self.connections:
+                    self.connections[-1].ended = self.now
+
+    def begins_anew(self):
+        """The network sets up a new connection because it does not know the
+        one that the phone wanted to go on with."""
+        if self.phone.procedure == "resume":
+            self.connections[-1].kind = "setup"
+        else:
+            self.connections[-1].ended = self.now
+            self.connections.append(Connection(self.u, "setup", self.now))
 
     # -- packets -----------------------------------------------------------------------------
     def enters(self, d: str, flow: int, packet: bytes, arrival: float):
@@ -463,6 +494,8 @@ class Link:
     def access(self, name: str, message: bytes):
         """Random access with a message for the common control channel."""
         self.signals.append(Signal(self.u, "UL", "CCCH", name, message, self.now))
+        if name != "rrcReestablishmentRequest":
+            self.connections.append(Connection(self.u, self.phone.procedure, self.now))
         self._camping = None
         self.ue_id = self.driver.new_id(self.u)
         self.rekeyed()
@@ -496,6 +529,8 @@ class Link:
         ra, cell = self.ra, self._access
         beam = self.driver.beam(self.u, cell)
         o, _ = ra.transmit(cell.occasions.next(max(ra.ready, self.now), beam), beam)
+        if self.phone.procedure in ("setup", "resume"):
+            self.connections[-1].preambles += 1
         cell.preamble(self, ra, o)
         self._watch()
 
@@ -548,6 +583,8 @@ class Link:
     def got(self, now: float):
         """A user packet has arrived at one of the two ends."""
         self.last_data = self.last_got = now
+        if self.connections[-1].first is None:
+            self.connections[-1].first = now
         if self.moves and self.moves[-1].arrived is not None and self.moves[-1].first is None:
             self.moves[-1].first = now
 
@@ -956,11 +993,30 @@ class ConnectionDriver(StackDriver):
         self.activity = self.activity[:, :n]
 
     # -- results --------------------------------------------------------------------------------
+    def _of(self, name: str, u: int | None) -> list:
+        return [x for link in (self.links if u is None else [self.links[u]]) for x in getattr(link, name)]
+
     def power(self, u: int, model: PowerModel | None = None) -> PowerResult:
         """Relative power of phone ``u`` over the run."""
         return (model or PowerModel()).evaluate(self.activity[u], self.clock.slot_s)
 
     def signals(self, u: int | None = None) -> list[Signal]:
         """The RRC messages of one user or of all, in the order of sending."""
+        return sorted(self._of("signals", u), key=lambda s: s.sent)
+
+    def connections(self, u: int | None = None) -> list[Connection]:
+        """All attempts to connect."""
+        return sorted(self._of("connections", u), key=lambda c: c.asked)
+
+    def moves(self, u: int | None = None) -> list[Move]:
+        """All handovers and re-establishments."""
+        return sorted(self._of("moves", u), key=lambda m: m.left)
+
+    def failures(self, u: int | None = None) -> list[tuple]:
+        """(time, user, cause) of everything that went wrong in the phones:
+        an expired timer (``"T300"``, ``"T301"``, ``"T310"``, ``"T311"``,
+        ``"T319"``), ``"handoverFailure"`` (T304), ``"RLC"`` (no
+        acknowledgement), ``"random access"``, ``"integrity"`` or
+        ``"no data"``."""
         links = self.links if u is None else [self.links[u]]
-        return sorted((s for x in links for s in x.signals), key=lambda s: s.sent)
+        return sorted((t, x.u, why) for x in links for t, why in x.phone.failures)
