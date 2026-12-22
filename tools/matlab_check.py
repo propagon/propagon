@@ -164,18 +164,18 @@ def check(out):
                     raypl_max_db=float(np.abs(20 * np.log10(np.abs(a / b))).max()), raypl_field_error=rel(a, b))
 
     def ray_channel(r):
+        # MATLAB's gain is 10^(-PathLoss/20) exp(+j PhaseShift), the conjugate of Propagon's, but its delays
+        # act as exp(-j 2 pi f tau) like Propagon's: its response at f is Propagon's conjugate one at -f
         loss, phase, tau = (np.ravel(r[k]) for k in ("loss", "phase", "delay"))
-        amp = 10 ** (-loss / 20)
+        g = 10 ** (-loss / 20) * np.exp(1j * phase)
+        ref = np.exp(-2j * np.pi * TONES[:, None] * tau) @ g      # the filter delay changes only the phase
         d = {}
         for kind in ("isotropic", "vertical"):
             q = fields(r[kind])
             one, link = np.ravel(q["ray"]), np.ravel(q["link"])
-            d[kind] = dict(ray_gain_db=np.round(20 * np.log10(np.abs(one) / amp), 4),
-                           ray_phase_plus=np.round(np.angle(one * np.exp(-1j * phase)), 4),
-                           ray_phase_minus=np.round(np.angle(one * np.exp(1j * phase)), 4))
-            for name, g in (("plus", amp * np.exp(1j * phase)), ("minus", amp * np.exp(-1j * phase))):
-                ref = np.exp(-2j * np.pi * TONES[:, None] * tau) @ g          # the filter delay changes only the phase
-                d[kind][f"response_{name}_max_db"] = float(np.abs(20 * np.log10(np.abs(link) / np.abs(ref))).max())
+            d[kind] = dict(ray_gain_max_db=float(np.abs(20 * np.log10(np.abs(one / g))).max()),
+                           ray_phase_max_rad=float(np.abs(np.angle(one / g)).max()),
+                           response_max_db=float(np.abs(20 * np.log10(np.abs(link) / np.abs(ref))).max()))
         return d
 
     for name, f in (("names", lambda r: dict(refused="".join(np.ravel(r["refused"])).split())), ("waveform", waveform), ("scenario", scenario), ("profiles", profiles), ("custom_profile", custom),
@@ -183,6 +183,20 @@ def check(out):
                     ("trace_diffraction", traced("diffraction", max_depth=1, reflection=False, diffraction=True)),
                     ("rays_in", rays_in), ("ray_channel", ray_channel)):
         run(name, f)
+    if not errors:                                           # keep it that way
+        t, v = res["trace_sbr"], res["ray_channel"]["vertical"]
+        limits = {
+            "names": not res["names"]["refused"],
+            "waveform": max(res["waveform"].values()) < 1e-9,
+            "scenario": max(res["scenario"].values()) < 1e-9,
+            "profiles": all(q["same_seed_path_gain_error"] < 1e-9 and q["delay_error_s"] < 1e-15 for q in res["profiles"].values()),
+            "custom_profile": all(q["delay_error_s"] < 1e-15 for q in res["custom_profile"].values()),
+            "trace_sbr": t["only_a"] == 0 and t["only_b"] <= 2 and t["path_gain_diff_db"]["max"] < 1e-3,
+            "trace_image": res["trace_image"]["only_a"] == 0 and res["trace_image"]["path_gain_diff_db"]["max"] < 1e-3,
+            "trace_diffraction": res["trace_diffraction"]["only_a"] == 0,
+            "rays_in": res["rays_in"]["raypl_max_db"] < 1e-2 and res["rays_in"]["round_trip"]["only_b"] == 0,
+            "ray_channel": v["ray_gain_max_db"] < 1e-3 and v["response_max_db"] < 0.5}
+        errors = {k: "outside its limit" for k, ok in limits.items() if not ok}
     text = json.dumps(res, indent=1, default=lambda x: np.asarray(x).tolist())
     (out / "matlab-benchmark.json").write_text(text + "\n")
     print(text)

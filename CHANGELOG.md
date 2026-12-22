@@ -22,8 +22,12 @@ Propagon channels in other link simulators (3.3):
 - Checked with live Sionna 2.2.1 (`tools/compare_link_tools.py`,
   `docs/link-tools-benchmark.json`): Sionna's OFDM channel equals Propagon's to rounding
   error. In NeoRadium 0.5.3 the channel matrix agrees within 0.5 % with its default channel
-  filter and 0.009 % with a 64-tap one. The MATLAB functions ran in GNU Octave and match Propagon's time and frequency
-  responses; the 5G Toolbox objects themselves were not run.
+  filter and 0.009 % with a 64-tap one.
+- Checked in MATLAB R2026b with the 5G Toolbox on every change (`tools/matlab_check.py`,
+  `.github/workflows/matlab.yml`, `docs/matlab-benchmark.json`): with the same seed, CDL-A,
+  CDL-D, TDL-A and TDL-D from Propagon as custom profiles give the same path gains as the
+  toolbox's own; a filtered waveform, the channel grid and the scenario reader match Propagon
+  (all to 1e-15).
 
 Import and export of ray-tracing results (3.2):
 - New package `propagon.interop` (`pip install propagon[interop]` for SciPy, PyArrow and
@@ -46,9 +50,17 @@ Import and export of ray-tracing results (3.2):
   all 318 line-of-sight and reflected paths of a city and of Sionna's street canyon found
   again, at most 0.023 dB apart per path. Diffracted paths pair up (2,839 of 2,840) but their
   strengths differ by 3.5 dB (median), as before: the tools use different formulas for lossy
-  edges. InSite, AODT and MATLAB were checked by round trips of files written by Propagon
-  (1,815 of 1,815 paths) and their documentation, not with the tools themselves; the InSite
-  path reader also read a real result file, and the MATLAB functions ran in GNU Octave.
+  edges.
+- Checked with MATLAB R2026b's own ray tracer in a Propagon city: 95 of 96 line-of-sight and
+  reflected paths the same with its SBR method, less than 1e-6 dB apart; the missing one meets
+  a wall 3 cm above the ground. Its image method returned 58, none of them with a ground
+  reflection. 231 of 247 diffracted and direct paths the same (positions and delays compared).
+  In the other direction `comm.Ray` objects made from Propagon's paths keep all 96 paths, and
+  MATLAB's `raypl` computes the same loss (0.0001 dB). `save_matlab` stores the material of
+  each reflecting surface, which current MATLAB releases require.
+- InSite and AODT were checked by round trips of files written by Propagon (1,815 of 1,815
+  paths) and their documentation, not with the tools themselves; the InSite path reader also
+  read a real result file.
 - Fixed: Mitsuba scenes written by `save_scene` could not be opened by Sionna RT when a
   Propagon material had the name of an ITU material (`Found material with name ...`).
 ## 3.1.0 - Every scenario, every modality

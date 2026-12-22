@@ -7,6 +7,10 @@ function [rays, d] = propagon_import_rays(filename)
 %   phase shift are the vertical to vertical ones of Propagon. With polarized
 %   antennas comm.RayTracingChannel computes the loss of reflections again from
 %   the MaterialName of each interaction, MATLAB's closest one to the surface.
+%   Give the sites vertically polarized antennas for Propagon's gains: MATLAB's
+%   "isotropic" antennas are unpolarized, which changes every reflection. The
+%   object's frequency response is Propagon's with the frequency axis mirrored
+%   (MATLAB's phases run the other way); propagon_apply_channel keeps the axis.
 %
 %   [RAYS, D] = PROPAGON_IMPORT_RAYS(FILENAME) also returns the file's content.
 %   D.field (2-by-2-by-paths) holds the full complex field matrix of every path
