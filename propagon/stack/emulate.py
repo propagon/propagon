@@ -289,6 +289,8 @@ class Emulation:
         self._ran = True
         net, pace, clock = self.net, self.pace, self.pace.clock
         ports = list(dict.fromkeys([*self.phones.values(), *(p for *_, p in self._servers)]))
+        if isinstance(self.radio.ric, Port):                          # a controller in another program
+            ports.append(self.radio.ric)
         end = self.radio.duration if seconds is None else min(seconds, self.radio.duration)
         prune = 10.0
         gc.collect()
