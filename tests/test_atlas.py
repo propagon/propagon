@@ -224,3 +224,16 @@ def test_special_scenes_and_variants():
     assert {"route", "grid"} <= set(s.rx_sets) and "sat" in s.tx_sets
     p = s.paths("bs", "route", 28e9)
     assert np.abs(p.doppler[p.valid]).max() > 100        # 50 km/h at 28 GHz: up to 1.3 kHz
+
+
+def test_bundled_library_1_index():
+    from propagon.atlas import library
+    hits = atlas.search(library="atlas-1")
+    assert len(hits) == 100
+    conts = {h["continent"] for h in hits}
+    assert len(conts) == 6
+    for h in hits:
+        assert len(h["sha256"]) == 64 and h["bytes"] > 0
+        assert h["carriers_ghz"] == [3.5, 7.0, 15.0, 28.0, 60.0, 140.0]
+    assert library.scenario_url("chicago-loop").endswith("/atlas-1/chicago-loop.pgs")
+    assert len(atlas.search(city="Chicago", carrier=28e9)) == 2
