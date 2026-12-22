@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.18.0 - Neural radio maps (AI part 2)
+- New `propagon.ai.radiomap`: `NeuralRadioMap` predicts the path gain and a no-path flag on a
+  4 m grid from the building map in about 0.1 s, against 3-6 s for the ray tracer it learned
+  from. NumPy inference (`propagon.link.nn` layers), so it runs in the browser.
+- Bundled model `data/neural_radiomap.json` (3.5 GHz, 1.5 m receiver), trained on 1,240
+  ray-traced generated cities. On 10 unseen cities: LOS RMSE 1.1 dB, NLOS RMSE 10.6 dB
+  (median 4.3 dB); 6.9 dB on a Manhattan grid it was not trained on.
+- `random_city`, `map_features`, `radio_map_training_data`, `train_network` (PyTorch on the
+  CPU), `evaluate_radio_map`; `tools/train_radiomap.py` rebuilds the model; example 45.
+
 ## 2.16.0 - The last scenario families (Phase 3)
 - WINNER II (D1.1.2 V1.2): `WINNER-A1`, `B1`, `B3`, `B4`, `C1`, `C2`, `C4`, `D1` with their
   own path loss (street grid, walls and floors, outdoor to indoor), LOS probability and
