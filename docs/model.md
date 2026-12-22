@@ -1127,3 +1127,7 @@ arrival angle at every position. The departure angle follows from the user's mot
 u(p) = L d + R (p - p0), with R the rotation (even number of reflections) or mirroring (odd) that maps -a to d.
 Clusters of neighbouring segments are exchanged one at a time, the weakest first, and the total follows the path loss.
 The small-scale paths of two users are independent even when they stand close together.
+
+**METIS.** The tables of METIS deliverable D1.4 are not included: the project's web site no longer exists, and CORDIS, the EU's
+archive, does not hold this report. The map-based part of METIS has a counterpart here in the ray tracer and the map-based
+hybrid model of TR 38.901 Clause 8 (`propagon.hybrid`).
