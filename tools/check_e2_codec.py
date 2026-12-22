@@ -5,10 +5,12 @@ asn1tools, two independent ASN.1 compilers.
     python3 tools/check_e2_codec.py <104039.pdf> <104040.pdf> <104300.pdf> [result.json]
 
 Both read the ASN.1 of the ETSI specifications (see
-``tools/extract_e2_asn1.py``) themselves. Random values of every type of
-E2AP, of the E2SM common elements and of E2SM-KPM, with extensions and values
-outside of extensible constraints, are encoded in the aligned packed encoding
-rules, and Propagon has to decode them to the value it began with. The bytes
+``tools/extract_e2_asn1.py``) and of Propagon's own control model
+(``propagon/oran/data/propagon_control.asn``) themselves. Random values of
+every type of E2AP, of the E2SM common elements, of E2SM-KPM and of the
+control model, with extensions and values outside of extensible constraints,
+are encoded in the aligned packed encoding rules, and Propagon has to decode
+them to the value it began with. The bytes
 have to be the same as pycrate's. Where pycrate adds an octet of padding that
 X.691 does not have (before extension additions and after empty strings), it
 has to read the value from Propagon's bytes, or asn1tools has to give the same
@@ -31,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_rrc_codec import draw, same, translate  # noqa: E402
 from extract_e2_asn1 import asn1_text  # noqa: E402
 
+from propagon.oran.control import control_asn1  # noqa: E402
 from propagon.oran.messages import e2ap_asn1, e2sm_asn1  # noqa: E402
 
 REPEATS = 40
@@ -93,13 +96,15 @@ def reads(there, data: bytes, value) -> bool:
 def main(e2ap, common, kpm, out=None, seed=1):
     t0, rnd = time.time(), random.Random(seed)
     texts = [asn1_text(Path(p)) for p in (e2ap, common, kpm)]
+    texts.append((Path(__file__).resolve().parents[1] / "propagon/oran/data/propagon_control.asn").read_text())
     res, wrong = {}, []
     with tempfile.TemporaryDirectory() as folder:
-        for part, codec, sources in (("e2ap", e2ap_asn1(), texts[:1]), ("e2sm", e2sm_asn1(), texts[1:])):
+        for part, codec, sources in (("e2ap", e2ap_asn1(), texts[:1]), ("e2sm", e2sm_asn1(), texts[1:3]),
+                                     ("control", control_asn1(), texts[1:2] + texts[3:])):
             ref = compiled(f"{part}_reference", sources, folder)
             shipped = __import__("pycrate_asn1dir.E2AP", fromlist=["E2AP"]) if part == "e2ap" else None
             second = None
-            if part == "e2sm":                                        # asn1tools knows no table constraints (E2AP)
+            if part != "e2ap":                                        # asn1tools knows no table constraints (E2AP)
                 import asn1tools
                 second = asn1tools.compile_string("\n".join(sources), "per")
             n = dict(types=len(codec.types), values=0, bytes=0, same_as_pycrate=0, read_by_pycrate=0,

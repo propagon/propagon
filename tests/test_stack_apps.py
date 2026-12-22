@@ -41,6 +41,14 @@ def test_files_arrive_complete():
     assert r.summary()["apps"]["upload"]["retransmissions"] == 0
 
 
+def test_a_speed_test_of_fixed_length():
+    apps = [Download(until=1.0), Upload(user=1, start=0.2, until=0.8), Download(user=2, size=1000, until=1.0)]
+    a, b, c = bench(apps, n_users=3).apps.values()
+    for x, end in ((a, 1.0), (b, 0.8)):
+        assert end < x.finished < end + 0.3 and x.received == x.sender.stream.end > 1e6
+    assert c.finished < 0.3 and c.received == 1000
+
+
 def test_the_radio_limits_the_download():
     for mbps in (10, 40):
         d = bench([Download()], duration=3.0, mbps=mbps, internet=NEAR).apps["download"]

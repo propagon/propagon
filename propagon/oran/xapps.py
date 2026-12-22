@@ -108,7 +108,7 @@ class SliceAssurance(XApp):
     maximum and a priority (its inverse is the weight). ``rule``: what to do
     when the resources are not enough, see :func:`share_out`; ``every``:
     length of a control period (s); ``margin``: resources on top of the
-    estimate; ``memory``: periods over which the estimate is averaged. A
+    estimate; ``memory``: how many periods it takes the estimate to follow. A
     slice in several cells gets its target in all of them together, divided
     by the number of its active phones."""
     policy_types = ("ORAN_SliceSLATarget_3.0.0",)
@@ -164,9 +164,11 @@ class SliceAssurance(XApp):
             volume, used = r.get("DRB.MacSduTransmittedVolumeDL", slice=s) or 0.0, r.get("RRU.PrbUsedDl", slice=s) or 0
             self._active[cell, s] = 0.1 * (r.get("DRB.MeanActiveUeDl", slice=s) or 0)
             self._got[cell, s] = 1e3 * volume / self.period
-            if used:                                                  # a mean number, rounded down
-                new, old = 1e3 * volume / self.period / (used + 0.5), self._rate.get((cell, s))
-                self._rate[cell, s] = new if old is None else old + (new - old) / self.memory
+            if volume:                                                # the number of blocks is rounded: +-0.5
+                x, old = self._got[cell, s], self._rate.get((cell, s))
+                low, high = x / (used + 0.5), x / (used - 0.5) if used else np.inf
+                self._rate[cell, s] = x / max(used, 0.5) if old is None else (
+                    old + (min(max(old, low), high) - old) / self.memory)
         rates = {s: self._rate.get((cell, s)) for s in goals}
         known = [x for x in rates.values() if x]
         if not known:
