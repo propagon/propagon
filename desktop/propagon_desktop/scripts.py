@@ -26,6 +26,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = Path(getattr(sys, "_MEIPASS", HERE.parents[1]))
 EXAMPLES = ROOT / "examples"
 DATA = ROOT / "tests" / "data"                      # small files that some examples read
+RESULTS = ROOT / "docs"
+EARLIER = ("system-mimo.json", "system-sensing.json", "system-energy.json")   # system/15 reads what 07, 09 and 11 wrote
 ME = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, str(HERE.parent / "launch.py")]
 GROUPS = {"": "Channels", "link": "Link level", "system": "System level"}
 SHOWN = 200_000                                    # characters of output in the window
@@ -140,6 +142,9 @@ class Script(_Program):
             if DATA.is_dir():
                 shutil.copytree(DATA, self.folder / "tests" / "data")
             (self.folder / "docs").mkdir()         # where the shipped examples write their results
+            for n in EARLIER:
+                if n in code and (RESULTS / n).exists():
+                    shutil.copy2(RESULTS / n, self.folder / "docs" / n)
             self.file.write_text(code, encoding="utf-8")
             cwd = self.folder
         self._cwd = cwd
@@ -150,7 +155,7 @@ class Script(_Program):
         """What the program wrote: name in the window and place on disk."""
         out = {f.name: f for f in sorted(self.box.glob("figure_*.png"), key=lambda f: (len(f.name), f.name))}
         if self._own:
-            out |= {f.relative_to(self.folder).as_posix(): f for f in sorted(self.folder.rglob("*")) if f.is_file() and f != self.file and "__pycache__" not in f.parts and self.folder / "tests" not in f.parents}
+            out |= {f.relative_to(self.folder).as_posix(): f for f in sorted(self.folder.rglob("*")) if f.is_file() and f != self.file and f.stat().st_mtime >= self._t0 - 1 and "__pycache__" not in f.parts and self.folder / "tests" not in f.parents}
         else:                                      # pictures beside the user's file that are new
             out |= {f.name: f for f in sorted(self._cwd.glob("*.png")) if f.stat().st_mtime >= self._t0 - 1}
         return out

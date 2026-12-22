@@ -135,7 +135,8 @@ def test_suggestions(api):
     ask = api.code_ask
     code = "import propagon as pg\nr = pg.RayT"
     r = ask("complete", code=code, line=2, col=11)
-    assert r["items"][0][0] == "RayTracer" and "max_depth" in ask("about", id=r["id"], k=0)["title"]
+    about = ask("about", id=r["id"], k=0)
+    assert r["items"][0][0] == "RayTracer" and "max_depth" in about["title"] and "``" not in about["text"] and ":class:" not in about["text"]
     code = "import propagon as pg\nr = pg.RayTracer(s, "
     sig = ask("signature", code=code, line=2, col=20)["signatures"][0]
     assert [t for t, on in sig if on] == ["max_depth: int=2"]
@@ -196,6 +197,14 @@ def test_environment_from_creation_to_removal(api, tmp_path):
     assert other.add(path)["selected"] == "my lab" and other.remove("my lab")["selected"] == envs.BUILT_IN
     assert Path(path).exists()
     assert api.env_remove("my lab")["selected"] == envs.BUILT_IN and not Path(path).exists()
+
+
+def test_example_that_reads_earlier_results(api):
+    code = api.example("system/15_imt2030.py")
+    assert all(n in code for n in scripts.EARLIER)
+    api.code_run("examples/system/15_imt2030.py", "import json, pathlib\n" + "\n".join(f"print(len(json.load(open('docs/{n}'))))" for n in scripts.EARLIER) + "\nopen('docs/new.json', 'w').write('1')", "")
+    s = wait(api)
+    assert not s["failed"] and s["files"] == ["docs/new.json"], s
 
 
 def test_built_in_environment_is_fixed(api):

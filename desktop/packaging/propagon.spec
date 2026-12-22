@@ -10,6 +10,7 @@ sys.path[:0] = [str(DESKTOP.parent), str(DESKTOP)]
 import propagon  # noqa: E402
 from propagon_desktop.ide.brain import tool  # noqa: E402
 from propagon_desktop.ide.envs import INSIDE  # noqa: E402
+from propagon_desktop.scripts import EARLIER  # noqa: E402
 
 app = "propagon_desktop"
 # the Code workspace runs any program with Propagon and NumPy: take all of both and of Python's own library
@@ -39,6 +40,7 @@ a = Analysis(
         (str(DESKTOP / app / "ide" / "runner.py"), app + "/ide"),
         (str(DESKTOP / app / "ui"), app + "/ui"), (str(DESKTOP / app / "samples"), app + "/samples"),
         (str(DESKTOP.parent / "examples"), "examples"), (str(DESKTOP.parent / "tests" / "data"), "tests/data"),
+        *[(str(DESKTOP.parent / "docs" / n), "docs") for n in EARLIER],
         (str(DESKTOP.parent / "LICENSE"), "."), ("THIRD_PARTY_LICENSES.txt", ".")],
     hiddenimports=OWN + ALL + STDLIB + NUMPY + collect_submodules("jedi") + collect_submodules("parso") + ["certifi", "matplotlib.pyplot", "mpl_toolkits.mplot3d"],
     hooksconfig={"matplotlib": {"backends": ["Agg", "SVG", "PDF"]}},

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import multiprocessing as mp
+import re
 import subprocess
 import sys
 import threading
@@ -118,7 +119,7 @@ def _ruff(args, code, path):
 
 
 def _first(text, most=900):
-    text = (text or "").strip()
+    text = re.sub(r":\w+(?::\w+)*:`~?([^`]*)`", r"\1", text or "").replace("``", "").strip()   # plain words, no markup
     return text if len(text) <= most else text[:most].rsplit("\n", 1)[0] + "\n…"
 
 
