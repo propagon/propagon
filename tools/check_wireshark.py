@@ -21,6 +21,11 @@ bytes. In the radio blocks of the same run Wireshark computes the integrity
 code of every message with the keys of the run, once with all data in the
 clear and once ciphered; there it also has to decipher the messages and the
 IP packets.
+
+Applications: a web page, a download, a call, a game and a ping share a cell
+and a lossy path to their servers. The headers and options of every IP packet
+at the phones and at the servers are compared, the checksums verified, and
+Wireshark puts the TLS records together from the TCP segments.
 """
 from __future__ import annotations
 
@@ -40,10 +45,13 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from propagon.stack import (ControlConfig, DriveTest, DrxConfig, NrCell, ProtocolBench, RadioTrace, bearer_for,  # noqa: E402
-                            decode_bsr, decode_mac_pdu, rrc_asn1, wireshark_options, write_pcap, write_rrc_pcap)
+from propagon.stack import (Call, ControlConfig, Download, DriveTest, DrxConfig, Game, Internet, NrCell,  # noqa: E402
+                            Ping, ProtocolBench, QueueConfig, RadioTrace, TcpConfig, WebPage, bearer_for, decode_bsr,
+                            decode_mac_pdu, ip_text, read_packet, rrc_asn1, wireshark_options, write_ip_pcap,
+                            write_pcap, write_rrc_pcap)
 from propagon.stack.asn1 import _flat  # noqa: E402
 from propagon.stack.mac import LCID  # noqa: E402
+from propagon.stack.payloads import tls_records  # noqa: E402
 from propagon.stack.rlc import decode_header, decode_status  # noqa: E402
 from propagon.system.traffic import FTPModel3, Packets, PeriodicTraffic  # noqa: E402
 
@@ -274,6 +282,102 @@ def connections(tmp) -> dict:
     return res
 
 
+# ----------------------------------------------------------------- applications
+IP_FIELDS = ["ip.src", "ip.dst", "ip.len", "ip.dsfield.ecn", "ip.proto", "tcp.srcport", "tcp.dstport", "tcp.seq_raw",
+             "tcp.ack_raw", "tcp.flags", "tcp.window_size_value", "tcp.len", "tcp.options.mss_val",
+             "tcp.options.wscale.shift", "tcp.options.timestamp.tsval", "tcp.options.timestamp.tsecr",
+             "tcp.options.sack_le", "tcp.options.sack_re", "udp.srcport", "udp.dstport", "udp.length", "rtp.p_type",
+             "rtp.marker", "rtp.seq", "rtp.timestamp", "rtp.ssrc", "icmp.type", "icmp.ident", "icmp.seq",
+             "dns.qry.name", "dns.a"]
+MORE = ["_ws.malformed", "ip.checksum.status", "tcp.checksum.status", "udp.checksum.status", "icmp.checksum.status",
+        "tls.record.content_type", "tls.record.opaque_type", "tls.record.length",
+        "tls.handshake.extensions_server_name"]
+
+
+def ip_values(packet: bytes, names: dict) -> dict:
+    """The fields of an IP packet, by Wireshark field name."""
+    p, out = read_packet(packet), {f: [] for f in IP_FIELDS}
+    out.update({"ip.src": [ip_text(p.src)], "ip.dst": [ip_text(p.dst)], "ip.len": [len(packet)],
+                "ip.dsfield.ecn": [p.ecn], "ip.proto": [p.protocol]})
+    if p.protocol == 6:
+        out.update({"tcp.srcport": [p.sport], "tcp.dstport": [p.dport], "tcp.seq_raw": [p.seq], "tcp.ack_raw": [p.ack],
+                    "tcp.flags": [p.flags], "tcp.window_size_value": [p.window], "tcp.len": [len(p.payload)],
+                    "tcp.options.sack_le": [a for a, _ in p.sack], "tcp.options.sack_re": [b for _, b in p.sack]})
+        for f, v in (("mss_val", p.mss), ("wscale.shift", p.scale), ("timestamp.tsval", p.stamps and p.stamps[0]),
+                     ("timestamp.tsecr", p.stamps and p.stamps[1])):
+            out["tcp.options." + f] = [] if v is None else [v]
+    elif p.protocol == 17:
+        out.update({"udp.srcport": [p.sport], "udp.dstport": [p.dport], "udp.length": [8 + len(p.payload)]})
+        x = p.payload
+        if 53 in (p.sport, p.dport):
+            app = names[p.src if p.dport == 53 else p.dst]
+            out["dns.qry.name"] = [app.host]
+            out["dns.a"] = [ip_text(app.server.address)] if p.sport == 53 else []
+        else:
+            out.update({"rtp.p_type": [x[1] & 127], "rtp.marker": [x[1] >> 7], "rtp.seq": [x[2] << 8 | x[3]],
+                        "rtp.timestamp": [int.from_bytes(x[4:8], "big")],
+                        "rtp.ssrc": [int.from_bytes(x[8:12], "big")]})
+    else:
+        out.update({"icmp.type": [p.sport >> 8], "icmp.ident": [p.dport], "icmp.seq": [p.seq]})
+    return out
+
+
+def applications(tmp) -> dict:
+    """The IP packets of the apps, at both ends."""
+    q = bearer_for(9, queue=QueueConfig(limit=150_000))
+    page = WebPage(qos=q, main=30_000, objects=[2_000, 40_000, 700, 12_000])
+    apps = [page, Download(user=1, size=4e6, qos=q, tcp=TcpConfig("cubic", ecn=True)), Call(user=2, length=2.0),
+            Ping(user=2, count=8), Game(user=3, rate=4e6, length=1.0)]
+    drv = ProtocolBench(apps=apps, n_users=4, duration=4.0, dl_bits=1500, stack=dict(capture=True),
+                        internet=Internet(loss=0.004, jitter=0.0005, rate=12e6, queue=100_000, mark=0.01)).run().driver
+    names = {a.phone.address: a for a in drv.gateway.apps.values() if a.kind == "web"}
+    opt = ["-o", "ip.check_checksum:TRUE", "-o", "tcp.check_checksum:TRUE", "-o", "udp.check_checksum:TRUE", "-o",
+           "tcp.relative_sequence_numbers:FALSE", "-d", "udp.port==5004,rtp", "-d", "udp.port==5006,rtp"]
+    res = dict(packets=0, values_compared=0, sack_blocks=0, marked=0, mismatches=[], malformed_frames=0,
+               wrong_checksums=0)
+    web, load = drv.gateway.apps["web"], drv.gateway.apps["download"]
+    for place in ("phone", "server"):
+        cap = tmp / f"{place}.pcap"
+        n = write_ip_pcap(cap, drv, place)
+        rows = tshark(cap, opt, IP_FIELDS + MORE)
+        sent = [p for _, at, p in drv.gateway.log if at == place]
+        assert len(rows) == n == len(sent)
+        res["packets"] += n
+        records = {(way, kind): [] for way in ("DL", "UL") for kind in (20, 22, 23)}
+        for i, (row, packet) in enumerate(zip(rows, sent)):
+            row = row + [""] * (len(IP_FIELDS + MORE) - len(row))
+            more, values = dict(zip(MORE, row[len(IP_FIELDS):])), ip_values(packet, names)
+            res["sack_blocks"] += len(values["tcp.options.sack_le"])
+            res["marked"] += values["ip.dsfield.ecn"] == [3]
+            for f, text in zip(IP_FIELDS, row):
+                got = [x if f in ("ip.src", "ip.dst", "dns.a", "dns.qry.name") else number(x)
+                       for x in text.split(",")] if text else []
+                want = values[f]
+                res["values_compared"] += len(want)
+                if got != want:
+                    res["mismatches"].append(dict(place=place, frame=i + 1, field=f, wireshark=got, propagon=want))
+            res["malformed_frames"] += bool(more["_ws.malformed"])
+            res["wrong_checksums"] += "0" in [more[k] for k in MORE if k.endswith("status")]
+            way = "DL" if packet[12] == 198 else "UL"
+            kinds = [x for f in ("content_type", "opaque_type") for x in more["tls.record." + f].split(",") if x]
+            for kind, size in zip(kinds, more["tls.record.length"].split(",")):       # clear ones first, then encrypted
+                records[way, int(kind)].append(int(size))
+            if more["tls.handshake.extensions_server_name"] not in ("", web.host):
+                res["mismatches"].append(dict(place=place, frame=i + 1, field="server name"))
+        # what the browser and the server have written into the TLS session
+        down = [3000] + [x["size"] for x in web.rows]
+        want = {("UL", 22): [512], ("DL", 22): [122], ("UL", 20): [1], ("DL", 20): [],
+                ("UL", 23): [x for n in [36] + [page.request] * len(web.rows) for x in list(tls_records(n))[1::2]],
+                ("DL", 23): [x for n in down for x in list(tls_records(n))[1::2]]}
+        res[f"tls_records_{place}"] = sum(map(len, want.values()))
+        if records != want:
+            res["mismatches"].append(dict(place=place, field="tls", wireshark=records, propagon=want))
+    s = [a.sender.stats if a is load else a.server.tcp[next(iter(a.server.tcp))].stats for a in (load, web)]
+    res.update(retransmissions=sum(x["retransmissions"] for x in s), dropped_by_the_queue=load.counts["DL"]["dropped"],
+               kinds=dict(Counter({6: "TCP", 17: "UDP", 1: "ICMP"}[p[9]] for *_, p in drv.gateway.log)))
+    return res
+
+
 def main(out=None):
     drv, clean = scenario(0.35).driver, scenario(0.0).driver
     with tempfile.TemporaryDirectory() as tmp:
@@ -313,6 +417,7 @@ def main(out=None):
                tshark=subprocess.run(["tshark", "--version"], capture_output=True, text=True).stdout.split("\n")[0])
     with tempfile.TemporaryDirectory() as tmp:
         res["connections"] = connections(Path(tmp))
+        res["applications"] = a = applications(Path(tmp))
     print(json.dumps(res, indent=1))
     for w in wrong[:10]:
         print(w)
@@ -322,7 +427,8 @@ def main(out=None):
            or c["messages_received"] != c["read_in_the_radio_blocks"]
            or c["wrong_integrity_codes"] != c["sent_before_security"]
            or c["ip_packets_delivered"] != c["ip_packets_seen_by_wireshark"]]
-    return int(bool(wrong or malformed or bad_sum or complete - seen or bad))
+    return int(bool(wrong or malformed or bad_sum or complete - seen or bad or a["mismatches"] or a["wrong_checksums"]
+                    or a["malformed_frames"]))
 
 
 if __name__ == "__main__":
