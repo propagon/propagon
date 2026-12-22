@@ -15,7 +15,7 @@ Sources (all from https://www.3gpp.org/ftp/Specs/archive/):
 * TS 38.101-1 V20.1.0 (38101-1-k10_s06-06.docx): limits for the error vector
   magnitude, Table 6.4.2.1-1, and for in-band emissions, Table 6.4.2.3-1;
 * TR 37.885 V15.3.0 (37885-f30.docx): traffic models of vehicles, Clause
-  6.1.5;
+  6.1.5; delay spread and Rice factor of links between them, Table 6.2.3-1;
 * TR 38.885 V16.0.0 (38885-g00.docx, converted from .doc): packet reception
   ratios that companies simulated, Tables 11.3.1-1 to -3 and 11.3.2-1 to -3.
 
@@ -85,6 +85,30 @@ def traffic(paras):
     return out
 
 
+def fading(rows):
+    """Table 6.2.3-1 by scenario and state: ``lg_ds``: [a, b] of the mean
+    a lg(1 + fc / GHz) + b of lg(delay spread / s) and ``lg_ds_std``;
+    ``k_db`` and ``k_std``: Rice factor, None without a line of sight."""
+    names = [f"{'urban' if i < 3 else 'highway'} {c}" for i, c in enumerate(rows[1][1:])]
+    i = next(k for k, r in enumerate(rows) if r[0].startswith("Delay spread"))
+    j = next(k for k, r in enumerate(rows) if r[0].startswith("K-factor"))
+
+    def mean(c):
+        m = re.fullmatch(r"(?:(-?[\d.]+) ?log10\(1\+ fc\) ?[–-] ?([\d.]+))|(-?[\d.]+)", c)
+        return [0, float(m.group(3))] if m.group(3) else [float(m.group(1)), -float(m.group(2))]
+
+    def number(c):
+        return None if c == "N/A" else float(c)
+
+    out = {}
+    for n, name in enumerate(names):
+        out[name] = dict(lg_ds=mean(rows[i][2 + n]), lg_ds_std=float(rows[i + 1][2 + n]),
+                         k_db=number(rows[j][2 + n]), k_std=number(rows[j + 1][2 + n]))
+    if list(out) != ["urban LOS", "urban NLOS", "urban NLOSv", "highway LOS", "highway NLOSv"]:
+        raise ValueError("fading parameters")
+    return out
+
+
 def study(tables):
     """Rows of the packet reception ratios: [mode, cast, source, note,
     subcarrier spacing in kHz, highway periodic, highway aperiodic, urban
@@ -110,7 +134,7 @@ def main():
     t321, _ = blocks(find("38321"), text)
     t101, _ = blocks(find("38101-1"), text)
     t885, _ = blocks(find("38885"), text)
-    _, p885 = blocks(find("37885"), text)
+    t37, p37 = blocks(find("37885"), text)
     shifts = table(t213, "Table 16.3-1:")[2:]
     limits = table(t101, "Table 6.4.2.3-1:")
     data = dict(
@@ -121,7 +145,7 @@ def main():
                      lcid="TS 38.321 V19.5.0 Table 6.2.4-1",
                      evm_percent="TS 38.101-1 V20.1.0 Table 6.4.2.1-1",
                      image_db="TS 38.101-1 V20.1.0 Table 6.4.2.3-1, output power above 10 dBm",
-                     traffic="TR 37.885 V15.3.0 Clause 6.1.5",
+                     traffic="TR 37.885 V15.3.0 Clause 6.1.5", fading="TR 37.885 V15.3.0 Table 6.2.3-1",
                      study="TR 38.885 V16.0.0 Tables 11.3.1-1 to -3 and 11.3.2-1 to -3"),
         pqi=five_qi(table(t287, "Table 5.4.4-1:")),
         beta_offset=column(table(t213, "Table 9.3-2:")),
@@ -132,7 +156,7 @@ def main():
         lcid=lcids(table(t321, "Table 6.2.4-1:")),
         evm_percent={r[0].replace(" ", ""): value(r[2]) for r in table(t101, "Table 6.4.2.1-1:")[1:]},
         image_db=value(next(r for r in limits if r[0] == "IQ Image")[2]),
-        traffic=traffic(p885),
+        traffic=traffic(p37), fading=fading(table(t37, "Table 6.2.3-1:")),
         study_columns=["mode", "cast", "source", "note", "scs_khz", "highway periodic", "highway aperiodic",
                        "urban periodic", "urban aperiodic"],
         study=study(t885))
