@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased - Propagon channels in other link simulators (3.3)
+- Sionna PHY: `interop.CIRSource` gives channels of any origin (`Simulation`, ray-traced,
+  stored or imported scenarios) as `(a, tau)` impulse responses with Sionna's antenna and time
+  axes, for one or several base stations and users; `.dataset(batch_size)` is a Sionna
+  `CIRDataset`. `interop.cir_arrays` returns the same as plain NumPy arrays for any other
+  Python link simulator.
+- NeoRadium: `interop.neoradium_channel` gives an object of NeoRadium's own `ChannelModel`
+  class with the gains and delays of a Propagon channel, or of a list of channels along a
+  trajectory. NeoRadium is an InterDigital product with its own licence; Propagon does not
+  contain or install it.
+- MATLAB 5G Toolbox: `interop.save_matlab_channel` writes path gains, delays and sample times
+  to a version 7.3 MAT-file (`interop.save_mat73`); `interop.cdl_profile` and `tdl_profile`
+  give custom delay profiles for `nrCDLChannel` and `nrTDLChannel` from traced paths, simulated
+  channels or TR 38.901 profiles. New MATLAB functions from `interop.matlab_tools`:
+  `propagon_nr_channel`, `propagon_apply_channel`, `propagon_channel_grid` and
+  `propagon_read_scenario` (reads `.pgs` scenario files).
+- Checked with live Sionna 2.2.1 (`tools/compare_link_tools.py`,
+  `docs/link-tools-benchmark.json`): Sionna's OFDM channel equals Propagon's to rounding
+  error. In NeoRadium 0.5.3 the channel matrix agrees within 0.5 % with its default channel
+  filter and 0.009 % with a 64-tap one. The MATLAB functions ran in GNU Octave and match Propagon's time and frequency
+  responses; the 5G Toolbox objects themselves were not run.
+
 ## Unreleased - Import and export of ray-tracing results (3.2)
 - New package `propagon.interop` (`pip install propagon[interop]` for SciPy, PyArrow and
   OpenUSD): scenes, devices and paths of other ray tracers as a `propagon.atlas.Scenario`,

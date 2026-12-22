@@ -251,7 +251,7 @@ def test_matlab_functions_run_in_octave(city, tmp_path):
     pytest.importorskip("scipy")
     s, sc, old = city
     interop.save_matlab(s, tmp_path / "a.mat")
-    assert len(interop.matlab_tools(tmp_path)) == 2
+    assert len(interop.matlab_tools(tmp_path)) == 6
     (tmp_path / "+comm").mkdir()
     (tmp_path / "+comm" / "Ray.m").write_text(FAKE_RAY)
     (tmp_path / "go.m").write_text("[r, d] = propagon_import_rays('a.mat');\npropagon_export_rays('b.mat', r, d.tx, d.rx);\n")

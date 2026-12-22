@@ -37,7 +37,7 @@ cupy = ["cupy-cuda12x>=13"]
 fast = ["numba>=0.59"]
 test = ["pytest"]
 yaml = ["pyyaml>=6"]
-interop = ["scipy>=1.10", "pyarrow>=12", "usd-core>=23.11"]
+interop = ["scipy>=1.10", "h5py>=3.8", "pyarrow>=12", "usd-core>=23.11"]
 dev = ["pytest", "ruff", "build", "twine"]
 
 [project.urls]
