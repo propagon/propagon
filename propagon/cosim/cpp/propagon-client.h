@@ -16,6 +16,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cmath>
 #include <complex>
@@ -36,6 +37,7 @@ namespace propagon
 {
 
 constexpr double SPEED_OF_LIGHT = 299792458.0; // m/s
+constexpr double TWO_PI = 6.283185307179586;
 
 /// A position or a direction.
 struct Vec
@@ -110,6 +112,52 @@ struct State
     double rsrp;   ///< dBm
     double sinr;   ///< dB
 };
+
+/// An IPv4 packet with a UDP datagram of `size` zeros, for simulators whose
+/// packets have no bytes. `number` tells the packets of a node apart; `tos`:
+/// class of service and mark for congestion. Propagon only looks at the
+/// header, and at the length.
+inline std::vector<uint8_t> udpPacket(uint32_t source,
+                                      uint16_t sourcePort,
+                                      uint32_t destination,
+                                      uint16_t destinationPort,
+                                      uint16_t size,
+                                      uint16_t number,
+                                      uint8_t tos = 0)
+{
+    std::vector<uint8_t> p(28 + size, 0);
+    const auto put = [&p](size_t at, uint32_t x, size_t bytes) {
+        for (size_t i = 0; i < bytes; ++i)
+        {
+            p[at + i] = x >> 8 * (bytes - 1 - i) & 255;
+        }
+    };
+    const auto check = [&p](size_t from, size_t to, uint32_t sum) {
+        for (size_t i = from; i < to; ++i)
+        {
+            sum += uint32_t{p[i]} << (i % 2 ? 0 : 8);
+        }
+        while (sum >> 16)
+        {
+            sum = (sum & 65535) + (sum >> 16);
+        }
+        return ~sum & 65535;
+    };
+    put(0, 0x4500u | tos, 2);
+    put(2, 28u + size, 2);
+    put(4, number, 2);
+    put(6, 0x4000, 2); // not to be fragmented
+    put(8, 64 << 8 | 17, 2);
+    put(12, source, 4);
+    put(16, destination, 4);
+    put(10, check(0, 20, 0), 2);
+    put(20, sourcePort, 2);
+    put(22, destinationPort, 2);
+    put(24, 8u + size, 2);
+    const uint32_t sum = check(12, 28, 17u + 8u + size);
+    put(26, sum ? sum : 65535, 2);
+    return p;
+}
 
 /// A connection to Propagon. All methods throw std::runtime_error when
 /// something goes wrong on either side.
@@ -242,7 +290,7 @@ class Client
     double advance(double time, std::vector<Event>& events)
     {
         Out o;
-        o.add(time).add<uint32_t>(m_places.size());
+        o.add(time).add(static_cast<uint32_t>(m_places.size()));
         for (const auto& [user, at] : m_places)
         {
             o.add(user).add(at.x).add(at.y).add(at.z);
@@ -324,8 +372,9 @@ class Client
 
         Out& text(const std::string& s)
         {
-            add<uint16_t>(s.size());
-            bytes += s;
+            const auto n = static_cast<uint16_t>(std::min<size_t>(s.size(), 65535));
+            add(n);
+            bytes.append(s, 0, n);
             return *this;
         }
     };
@@ -377,7 +426,7 @@ class Client
     static std::string linkBody(const std::vector<Link>& links, double time, double frequency)
     {
         Out o;
-        o.add(time).add(frequency).add<uint32_t>(links.size());
+        o.add(time).add(frequency).add(static_cast<uint32_t>(links.size()));
         for (const auto& l : links)
         {
             o.add(l.a).add(l.b);
@@ -436,7 +485,7 @@ class Client
             {
                 throw std::runtime_error("Propagon has hung up");
             }
-            n += k > 0 ? k : 0;
+            n += k > 0 ? static_cast<size_t>(k) : 0;
         }
     }
 
@@ -450,7 +499,7 @@ class Client
             {
                 throw std::runtime_error("Propagon has hung up");
             }
-            n += k > 0 ? k : 0;
+            n += k > 0 ? static_cast<size_t>(k) : 0;
         }
         return out;
     }
@@ -462,11 +511,15 @@ class Client
             throw std::runtime_error("the co-simulation has ended");
         }
         Out o;
-        o.add<uint32_t>(body.size() + 1).add<uint8_t>(kind);
+        o.add(static_cast<uint32_t>(body.size() + 1)).add<uint8_t>(kind);
         write(o.bytes + body);
         In head(read(5));
         const auto n = head.get<uint32_t>();
         const auto got = head.get<uint8_t>();
+        if (n == 0)
+        {
+            throw std::runtime_error("this is not an answer of Propagon");
+        }
         std::string answer = read(n - 1);
         if (got == ERROR)
         {
@@ -553,7 +606,7 @@ class Memory
         for (auto& r : out)
         {
             const double later = -(r.dod * da + r.doa * db) / SPEED_OF_LIGHT;
-            const auto turn = std::polar(1.0, 2 * M_PI * (r.doppler * (time - entry.time) - f * later));
+            const auto turn = std::polar(1.0, TWO_PI * (r.doppler * (time - entry.time) - f * later));
             r.delay += later;
             for (auto& row : r.a)
             {

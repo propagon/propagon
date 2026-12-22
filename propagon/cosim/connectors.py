@@ -8,7 +8,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-__all__ = ["write_ns3_module", "write_omnetpp_project"]
+__all__ = ["write_cpp_client", "write_ns3_module", "write_omnetpp_project"]
 
 _HERE = Path(__file__).parent
 
@@ -22,6 +22,15 @@ def _copy(source: Path, to: Path) -> list:
             shutil.copyfile(f, at)
             out.append(at)
     return out
+
+
+def write_cpp_client(folder) -> Path:
+    """Write ``propagon-client.h`` into ``folder``, the client for simulators
+    of your own in C++17, with a small simulator that uses it
+    (``example.cc``). It needs POSIX sockets."""
+    to = Path(folder) / "propagon"
+    _copy(_HERE / "cpp", to)
+    return to
 
 
 def write_ns3_module(ns3) -> Path:

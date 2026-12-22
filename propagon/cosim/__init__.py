@@ -16,17 +16,18 @@ the same time and share one clock. The other simulator can ask Propagon for
     result = cosim.run(["./ns3", "run", "my-simulation"], cwd="ns-3.49")
 
 :func:`write_ns3_module` and :func:`write_omnetpp_project` write the part
-that goes into the other simulator. :class:`Client` is the same for
-simulators in Python, and :mod:`propagon.cosim.wire` describes the messages
-for all others.
+that goes into the other simulator, :func:`write_cpp_client` the one for a
+simulator of your own in C++. :class:`Client` is the same in Python, and
+:mod:`propagon.cosim.wire` describes the messages for all others. On the
+command line, ``propagon cosim`` does the same.
 """
 from .cells import LiveCells, RayTracedCells
 from .channel import FunctionChannel, LiveChannel, RayTracedChannel, StatisticalChannel, response
 from .client import Client, PacketEvent
-from .connectors import write_ns3_module, write_omnetpp_project
+from .connectors import write_cpp_client, write_ns3_module, write_omnetpp_project
 from .server import CoSimulation, CoSimulationResult
 from .wire import ProtocolError
 
 __all__ = ["Client", "CoSimulation", "CoSimulationResult", "FunctionChannel", "LiveCells", "LiveChannel",
            "PacketEvent", "ProtocolError", "RayTracedCells", "RayTracedChannel", "StatisticalChannel", "response",
-           "write_ns3_module", "write_omnetpp_project"]
+           "write_cpp_client", "write_ns3_module", "write_omnetpp_project"]

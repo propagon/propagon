@@ -15,15 +15,16 @@ have run. Checks:
 from __future__ import annotations
 
 import argparse
-import json
+import os
 import re
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 import numpy as np
 
-from check_ns3 import cells, lossy, replay, street, walk
+from check_ns3 import cells, lossy, replay, street, together, walk
 from propagon import AntennaArray, RayTracer
 from propagon.cosim import CoSimulation, RayTracedChannel, StatisticalChannel, response, wire
 from propagon.stack import Download, Internet, ProtocolBench
@@ -121,13 +122,12 @@ def main():
     a.add_argument("--json", type=Path, help="write the results to this file")
     a.add_argument("--only", choices=("wifi", "network", "speeds"))
     a = a.parse_args()
-    out = {}
-    for f in (wifi, network, speeds):
-        if a.only in (None, f.__name__):
-            out[f.__name__] = f(a.project.expanduser().resolve())
-            print(f.__name__, json.dumps(out[f.__name__], indent=1, default=str))
-    if a.json:
-        a.json.write_text(json.dumps(out, indent=1) + "\n")
+    version = subprocess.run(["opp_run", "-v"], capture_output=True, text=True).stdout
+    together((wifi, network, speeds), a.project.expanduser().resolve(), a.only, a.json,
+             omnetpp=re.search(r"Version: ([\d.]+)", version).group(1),
+             inet=".".join(str(int(x, 16)) for x in re.search(
+                 r"INET_VERSION\s+0x(..)(..)",
+                 Path(os.environ["INET_ROOT"], "src/inet/common/INETDefs.h").read_text()).groups()))
 
 
 if __name__ == "__main__":

@@ -18,8 +18,10 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 import tempfile
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -209,19 +211,28 @@ def lena(ns3: Path) -> dict:
     return out
 
 
+def together(checks, folder: Path, only, path, **about):
+    """Run the checks at the same time, print and write what comes out."""
+    out = dict(about)
+    with ProcessPoolExecutor() as pool:
+        for name, job in {f.__name__: pool.submit(f, folder) for f in checks if only in (None, f.__name__)}.items():
+            out[name] = job.result()
+            print(name, json.dumps(out[name], indent=1, default=str), flush=True)
+    if path:
+        path.write_text(json.dumps(out, indent=1, default=str) + "\n")
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("ns3", type=Path, help="the folder of ns-3")
     a.add_argument("--json", type=Path, help="write the results to this file")
     a.add_argument("--only", choices=("channels", "network", "speeds", "lena"))
     a = a.parse_args()
-    out = {}
-    for f in (channels, network, speeds, lena):
-        if a.only in (None, f.__name__):
-            out[f.__name__] = f(a.ns3.expanduser())
-            print(f.__name__, json.dumps(out[f.__name__], indent=1, default=str))
-    if a.json:
-        a.json.write_text(json.dumps(out, indent=1) + "\n")
+    ns3 = a.ns3.expanduser().resolve()
+    lena_is = ns3 / "contrib" / "nr" / "RELEASE_NOTES.md"
+    found = re.search(r"Release NR-v([\d.]+)", lena_is.read_text()) if lena_is.exists() else None
+    together((channels, network, speeds, lena) if found else (channels, network, speeds), ns3, a.only, a.json,
+             ns3=(ns3 / "VERSION").read_text().strip(), **({"nr": found.group(1)} if found else {}))
 
 
 if __name__ == "__main__":
