@@ -1169,3 +1169,79 @@ at a time (one beam, delay tap and receive antenna) and learns from the 30 km/h 
 `network-any-speed` adds as many random series, each the sum of one to four clusters of ten waves at a
 speed drawn between 0 and 66 km/h. At 30 km/h both reach -5.1 dB. At 60 km/h the first fails (9.6 dB)
 and the second holds (-3.5 dB).
+
+## Learned calibration (`propagon.ai.calibration`, `propagon.ai.bayes`, v2.23)
+
+A fit returns samples of the posterior `p(parameters | measurements)`, proportional to the
+likelihood times the prior.
+
+**Inference (`bayes`).** Every parameter is a function of an unbounded variable `u`: `a + b u` (normal
+prior), `shift + exp(a + b u)` (log-normal) or a logistic curve (uniform). `method="gradient"`
+climbs the log posterior with BFGS and uses the inverse Hessian as the covariance (Laplace
+approximation, in `u`). `method="hmc"` runs Hamiltonian Monte Carlo (Neal 2011) in coordinates whitened by
+the covariance, which is re-learned twice during warm-up; trajectory length uniform in
+0.4-1.4 times pi/2, step size by dual averaging (Hoffman and Gelman 2014, target acceptance
+0.9). Split R-hat, effective sample size and divergences are checked and a warning is raised.
+
+**Materials (`infer_materials`).** The tracer finds the paths once; materials do not move them. The
+`half-space` engine recomputes line of sight and reflections in NumPy with the analytic derivative
+of the Fresnel coefficients (they are analytic functions of the complex permittivity), and keeps the
+traced power of other paths. The `full` engine differentiates every path kind with
+`propagon.difftrace`. Observations are the total path gain of a link, or single components paired
+one to one by absolute delay; there the `half-space` engine uses only line of sight and
+reflections, because the traced power of the other paths belongs to the library materials. Residuals in dB are Gaussian (or Student-t with 4 degrees of
+freedom) with a fitted standard deviation, which holds the measurement and the model error. Default
+priors: `eps_r - 1` log-normal around the library value (factor 1.6), conductivity log-normal
+(factor 3). Several carriers share one parameter through the library's frequency law.
+
+**Path loss (`infer_pathloss`).** `loss = B_s + 10 n_s log10(d / d0) + sum(w_k x_k) + shadow`, with
+`B_s ~ N(B, tau_B)` and `n_s ~ N(n, tau_n)` per site. Links below the noise floor contribute
+`log Phi((mean - limit) / sigma)`. With positions, the shadowing covariance is
+`sigma^2 ((1 - q) exp(-distance / D) + q I)`. Sites with 8 or more values above the floor are sampled by
+their own level, others by their deviation in units of the spread.
+
+**Tables (`infer_table`).** For each large-scale parameter a shift of the mean and a factor on the
+standard deviation of the base table; trends and correlations are kept.
+
+**Checks** (`tools/check_calibration.py`, numbers in `docs/learned-calibration.json`).
+
+* Simulated fits with parameters drawn from the prior (100 per row), and how often the true value of a
+  parameter lies in the interval:
+
+| case | 50 % interval | 90 % interval | runs with a convergence warning |
+|---|---|---|---|
+| materials from link gains | 50 % | 89 % | 0 |
+| materials from path powers | 49 % | 89 % | 14 |
+| path loss, 6 sites, 20 % of the links below the floor | 54 % | 92 % | 0 |
+| path loss, correlated shadowing | 52 % | 92 % | 0 |
+| scenario table | 52 % | 92 % | 0 |
+
+  The warnings come from short chains (600 draws) on very precise path powers, where reflections near the
+  Brewster angle make the posterior sharply folded. More draws help in most cases, not in all.
+* The sampler against `emcee` on one material posterior: medians within 0.5 % for the permittivities.
+* Glass wall of a university hall (Lafir et al., Zenodo 10.5281/zenodo.22924163, CC BY 4.0). The data
+  has components without identified reflectors; those off the glass wall were found from their
+  departure and arrival angles, and the wall distance computed from each component alone agrees
+  within 0.6 m. Permittivity 5.6 (90 % interval 4.5-7.2), ITU-R P.2040-4: 6.58 at 234 GHz, 5.79 at
+  318 GHz. The conductivity stays at its prior: reflections at these frequencies do not depend
+  on it. Assumed: vertical polarization, one thick pane.
+* POWDER campus (Zenodo 10.5281/zenodo.10962857, CC BY 4.0; 462.7 MHz, 25 fixed receivers, about 40 % of
+  the links below the noise floor), test split of the dataset, mean of 5 training draws:
+
+| training links per receiver | RMS error | least squares | in the 90 % interval |
+|---|---|---|---|
+| 3 | 7.4 dB | 10.9 dB | 95 % |
+| 5 | 7.0 dB | 9.9 dB | 94 % |
+| 10 | 6.5 dB | 8.3 dB | 94 % |
+| 20 | 6.4 dB | 7.0 dB | 93 % |
+| 50 | 6.3 dB | 6.8 dB | 94 % |
+
+  A receiver with no measurement of its own, predicted from the other 24: 7.3 dB, 95 % in the interval. Errors
+  are of the reported power, which never falls below the noise floor. On the links above the floor
+  alone, least squares is better from 20 links on (7.5 against 7.7 dB; 7.2 against 7.6 dB with 50),
+  because it is fitted to exactly those links.
+
+Limits: material fits need the geometry and positions to be right first
+(`propagon.measurement.calibrate_location`). One path gain per link hardly constrains a
+permittivity; the powers of single paths do. Material fits have been checked on simulated scenes and
+on one real wall, not on a full measured scene.
