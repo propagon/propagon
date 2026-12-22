@@ -22,6 +22,8 @@
 - Link 3.5.1: `ldpc_decode` and `sch_decode` take `schedule="flooding"`, the decoder of Sionna and
   the MATLAB 5G Toolbox, also without PyTorch.
 - Example `62_inside_datasets_and_links.py`.
+- The README and the list of scenarios say that the METIS channel model is missing: its parameter
+  tables are no longer published.
 
 ## 3.3.0 - Other ray tracers and link simulators
 Releases 3.2 and 3.3 of the roadmap in one.

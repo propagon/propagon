@@ -207,6 +207,9 @@ pg.longley_rice(hill, 900e6, h_tx=30, h_rx=1.5).loss
 walk = pg.TCSLModel("UMa", seed=1).channel(tx, rx, 28e9)             # measured statistics, moving user
 ```
 
+The METIS channel model is missing: its parameter tables (deliverable D1.4) are no longer published.
+[docs/scenario-coverage.md](docs/scenario-coverage.md) lists all scenarios.
+
 v2.16 adds the last scenario families:
 
 ```python
