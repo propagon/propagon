@@ -19,6 +19,7 @@ from ..system.scheduler import make_scheduler
 from .connection import ControlConfig
 from .control import ConnectionDriver
 from .driver import QosScheduler, SlotClock, StackDriver, StackResult
+from .internet import Internet
 from .latency import _PATTERNS, processing_symbols, tdd_masks
 from .rrc import NrCell
 
@@ -197,13 +198,15 @@ class ProtocolBench(SlotRadio):
     retransmission; ``capability``: UE processing capability, which sets all
     processing times as in :mod:`propagon.stack.latency`; ``scheduler``:
     ``"pf"``, ``"rr"``, ``"max-rate"``, ``"qos"`` or a scheduler;
+    ``apps``: applications on the phones (:mod:`propagon.stack.apps`), which
+    can replace the traffic; ``internet``: the way to their servers;
     ``stack``: further arguments of :class:`StackDriver`.
 
     With ``control`` (:class:`ControlConfig`) the users are phones that start
     without a connection (:class:`ConnectionDriver`); ``cell``: the
     :class:`NrCell` they find, by default one with this pattern."""
-    traffic: object
-    flows: dict
+    traffic: object = None
+    flows: dict | None = None
     n_users: int = 1
     duration: float = 1.0
     pattern: str = "DDDSU"
@@ -221,6 +224,8 @@ class ProtocolBench(SlotRadio):
     stack: dict = field(default_factory=dict)
     control: ControlConfig | None = None
     cell: NrCell | None = None
+    apps: list = field(default_factory=list)
+    internet: Internet | None = None
 
     def __post_init__(self):
         self._timing()
@@ -250,7 +255,7 @@ class ProtocolBench(SlotRadio):
         U = self.n_users
         self._rate = {"DL": np.broadcast_to(np.asarray(self.dl_bits, float), (U,)),
                       "UL": np.broadcast_to(np.asarray(self.ul_bits, float), (U,))}
-        kw = {**self._delays(), **self.stack}
+        kw = {**self._delays(), "apps": self.apps, "internet": self.internet, **self.stack}
         drv = (StackDriver(self.traffic, self.flows, U, **kw) if self.control is None
                else ConnectionDriver(self.traffic, self.flows, U, self.control, self.seed, **kw))
         use = self._loop(drv)

@@ -28,6 +28,7 @@ from .bench import SlotRadio
 from .connection import ControlConfig
 from .control import ConnectionDriver
 from .driver import StackResult
+from .internet import Internet
 from .rrc import NrCell
 from .tables import l3_tables
 
@@ -181,13 +182,13 @@ class DriveTest(SlotRadio):
     :class:`RadioTrace` for every user) ``net`` is the list of the
     :class:`NrCell` in them, and nothing else is simulated.
 
-    ``scheduler``, ``harq_max_tx``, ``capability`` and ``stack`` as in
-    :class:`ProtocolBench`. Not modelled: beams, errors of the uplink control
+    ``scheduler``, ``harq_max_tx``, ``capability``, ``apps``, ``internet`` and
+    ``stack`` as in :class:`ProtocolBench`. Not modelled: beams, errors of the uplink control
     channel (scheduling requests, HARQ feedback), and the load that the
     simulated phones add in other cells."""
     net: object
-    traffic: object
-    flows: dict
+    traffic: object = None
+    flows: dict | None = None
     n_users: int = 1
     duration: float = 30.0
     mobility: object = None
@@ -211,6 +212,8 @@ class DriveTest(SlotRadio):
     stack: dict = field(default_factory=dict)
     radio: dict = field(default_factory=dict)
     traces: list | None = None
+    apps: list = field(default_factory=list)
+    internet: Internet | None = None
 
     def __post_init__(self):
         if self.traces is not None:
@@ -418,7 +421,8 @@ class DriveTest(SlotRadio):
         self.trace = np.full((self.n_users, self.frames), -1, np.int16)
         self.serving = np.array([w.cells[int(np.argmax(w.level[0]))] for w in self.ways])
         self.drv = drv = ConnectionDriver(self.traffic, self.flows, self.n_users, self.control, self.seed,
-                                          **{**self._delays(), **self.stack})
+                                          **{**self._delays(), "apps": self.apps, "internet": self.internet,
+                                             **self.stack})
         drv.at(0.0, lambda: self._measure(0))
         use = self._loop(drv, len(self.cells))
         return DriveResult(drv, round(self.duration / self.slot_s) * self.slot_s, use, None, self)
