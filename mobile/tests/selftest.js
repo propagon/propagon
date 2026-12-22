@@ -2,6 +2,7 @@
 // Every line starts with SELFTEST so that tests/watch.mjs can read it from the phone's log.
 import * as engine from './engine.js';
 import * as host from './host.js';
+import { download } from './overpass.js';
 import { far } from './far.js';
 
 const say = (...a) => console.log(['SELFTEST', ...a].join(' ')), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -28,8 +29,8 @@ addEventListener('error', e => { bad++; say('FAIL page', e.message); });
   // the public map server can be busy, so this one is reported but never fails the run
   try {
     const { query } = await engine.call('overpass_query', { lat: 41.8685, lon: -87.6244, radius_m: 100 });
-    const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: new URLSearchParams({ data: query }) });
-    const m = await engine.call('load_osm', { text: await r.text(), lat: 41.8685, lon: -87.6244 }); say('note live map download works,', m.buildings.length, 'buildings');
-  } catch (e) { say('note live map download:', e.message); }
+    const r = await download(query);
+    const m = await engine.call('load_osm', { text: r.text, lat: 41.8685, lon: -87.6244 }); say('note live map download works,', m.buildings.length, 'buildings from', r.server, JSON.stringify(r.tried));
+  } catch (e) { say('note live map download:', e.message, JSON.stringify(e.tried || '')); }
   say('done', bad);
 })();

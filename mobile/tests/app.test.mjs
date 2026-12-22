@@ -90,6 +90,16 @@ async function phone(name, opt = {}) {
     for (const [k, v] of Object.entries(ref.runs)) { const [d, at] = far(v.result, got.runs[k]); check(d <= 0.11, `same numbers as Python: ${k}`, `largest difference ${d.toFixed(3)} ${d ? at : ''}`); }
     for (const [k, v] of Object.entries(ref.labs)) { const [d, at] = far(v, got.labs[k]); check(d <= 0.11, `same numbers as Python: ${k}`, `largest difference ${d.toFixed(3)} ${d ? at : ''}`); }
   }
+  if (opt.small) {                                // map servers that are busy, broken or away
+    const said = await page.evaluate(async () => {
+      const { download, SERVERS } = await import('./overpass.js'), real = window.fetch, out = {};
+      const play = async list => { let i = 0; window.fetch = async () => { const a = list[i++]; if (!a) throw new TypeError('Failed to fetch'); return new Response(a[1], { status: a[0] }); }; try { const r = await download('q'); return [r.text, SERVERS.findIndex(u => new URL(u).host === r.server)]; } catch (e) { return e.message; } };
+      out.busy = await play([[504, 'busy'], [200, '{"elements":[]}']]); out.page = await play([[200, '<html>rate limited</html>'], null, [200, '{"elements":[]}']]);
+      out.none = await play([null, null, null]); out.all = await play([[429, ''], null, [504, '']]); window.fetch = real; return out;
+    });
+    check(said.busy[1] === 1 && said.page[1] === 2, `${name}: a busy map server is replaced by the next`, JSON.stringify(said));
+    check(/did not answer/.test(said.none) && /busy/.test(said.all), `${name}: says why there is no map`);
+  }
   await ctx.close();
 }
 const runs = [['iPhone 15'], ['Galaxy S9+'], ['iPhone SE', { small: true }]].map(a => phone(...a).catch(e => check(false, `${a[0]}: ${e.message}`)));
