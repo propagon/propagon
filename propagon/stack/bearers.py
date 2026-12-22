@@ -49,15 +49,15 @@ def bearer_for(qi: int | FiveQI, harq_s: float = 0.010, **rlc_kw) -> BearerConfi
     mode, whose packets are discarded at the delay budget. ``harq_s``:
     longest time HARQ needs for one transport block; t-Reassembly must
     outlast it, and the other timers follow: t-Reassembly 2x, t-StatusProhibit
-    1x, t-PollRetransmit 4x, t-Reordering 2x (UM) or 10x (AM, where
-    it has to wait for RLC retransmissions). GBR flows get an infinite
+    1x, t-PollRetransmit 4x, t-Reordering 2x (UM) or 30x (AM: a packet
+    that RLC still repeats when it expires would be thrown away). GBR flows get an infinite
     prioritised bit rate, the others 8 kbyte/s. ``rlc_kw`` replaces RLC
     parameters."""
     q = qi if isinstance(qi, FiveQI) else five_qi(qi)
     if q.per <= 1.01e-6 and q.pdb_s >= 0.05:
         rlc = RlcConfig("AM", 18, t_reassembly=2 * harq_s, t_poll_retransmit=4 * harq_s, t_status_prohibit=harq_s,
                         poll_pdu=64, poll_byte=125_000)
-        pdcp = PdcpConfig(18, t_reordering=10 * harq_s)
+        pdcp = PdcpConfig(18, t_reordering=30 * harq_s)
     else:
         rlc = RlcConfig("UM", 12, t_reassembly=2 * harq_s)
         pdcp = PdcpConfig(12, discard_timer=q.pdb_s, t_reordering=2 * harq_s)
@@ -105,15 +105,17 @@ class UserStack:
 
     ``bearers``: list of :class:`BearerConfig`; flow i has the QoS flow
     identifier i + 1 and by default its own bearer i; ``flow_bearer`` maps
-    several flows to one bearer. ``deliver``: called with (direction,
+    several flows to one bearer. ``sdap``: bearers carry the one-byte SDAP
+    header. ``deliver``: called with (direction,
     packet, time) for every IP packet that leaves the stack at the other
     end. Directions are ``"DL"`` and ``"UL"``."""
 
-    def __init__(self, bearers, flow_bearer=None, mac: UeMacConfig | None = None, deliver=None):
+    def __init__(self, bearers, flow_bearer=None, mac: UeMacConfig | None = None, deliver=None, sdap: bool = True):
         self.bearers = list(bearers)
         fb = list(range(len(self.bearers))) if flow_bearer is None else list(flow_bearer)
         mapping = {f + 1: 4 + b for f, b in enumerate(fb)}
-        self.sdap = {"DL": SdapEntity(mapping), "UL": SdapEntity(mapping, uplink=True)}       # by transmitting end
+        self.sdap = {"DL": SdapEntity(mapping, headers=sdap),                              # by transmitting end
+                     "UL": SdapEntity(mapping, headers=sdap, uplink=True)}
         self.pdcp: dict = {"DL": {}, "UL": {}}
         self.rlc: dict = {"DL": {}, "UL": {}}
         self.channels: dict = {"DL": [], "UL": []}
@@ -122,7 +124,7 @@ class UserStack:
             lcid = 4 + i
             prio = b.priority if b.priority is not None else min(4 + order.index(b.qos.priority), 16)
             group = b.group if b.group is not None else min(1 + order.index(b.qos.priority), 7)
-            cfg = replace(b.pdcp, sdap_header=1)
+            cfg = replace(b.pdcp, sdap_header=int(sdap))
             for d in ("DL", "UL"):
                 p = PdcpEntity(cfg, uplink=d == "UL", acknowledged=b.mode == "AM")
                 kw = dict(on_ack=p.acknowledge) if b.mode == "AM" else {}

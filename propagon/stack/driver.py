@@ -91,13 +91,14 @@ class StackDriver:
     grant-to-PUSCH distance in slots. ``sr_period``: slots between the SR
     occasions of a user; ``grant``: ``"dynamic"`` (scheduling requests and
     buffer status reports) or ``"configured"`` (uplink resources without
-    asking, as with configured grants). ``record``: users whose MAC PDUs
+    asking, as with configured grants). ``harq_s``: longest time HARQ takes,
+    for :func:`bearer_for`; ``sdap``: bearers carry SDAP headers. ``record``: users whose MAC PDUs
     are kept in ``log`` for :func:`propagon.stack.write_pcap` (True: all)."""
 
     def __init__(self, traffic, flows: dict, n_users: int, mtu: int = 1500, tx_delay: float = 0.0,
                  rx_delay: float = 0.0, sched_delay: float = 0.0, k2: int = 1, sr_period: int = 10,
                  mac: UeMacConfig | None = None, grant: str = "dynamic", sr_grant: int = 200, harq_s: float = 0.010,
-                 record=()):
+                 sdap: bool = True, record=()):
         if grant not in ("dynamic", "configured"):
             raise ValueError("grant is 'dynamic' or 'configured'")
         missing = [n for n in traffic.names if n not in flows]
@@ -117,7 +118,8 @@ class StackDriver:
                 keys.append(k)
                 self.bearers.append(v if isinstance(v, BearerConfig) else bearer_for(v, harq_s))
             self.flow_bearer.append(keys.index(k))
-        self.stacks = [UserStack(self.bearers, self.flow_bearer, mac, self._deliver) for _ in range(self.n_users)]
+        self.stacks = [UserStack(self.bearers, self.flow_bearer, mac, self._deliver, sdap)
+                       for _ in range(self.n_users)]
         for s in self.stacks:
             for d in ("DL", "UL"):
                 for p in s.pdcp[d].values():
