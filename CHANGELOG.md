@@ -4,7 +4,8 @@
 - One ray-traced city scenario runs end to end in Propagon Link, Sionna, NeoRadium and the MATLAB
   5G Toolbox, with the same transport blocks and noise samples (`tools/cross_tool_validation.py`,
   `tools/cross_tool_matlab.m`, results in `docs/cross-tool.json`). It compares coded bits,
-  resource grids, waveforms, channels and block errors, and runs on GitHub on every release.
+  resource grids, waveforms, channels and block errors, and runs on GitHub on every release;
+  `tests/test_cross_tool.py` repeats a part of it.
 - `docs/generator-checklist.json`: every feature of today's dataset generators with its Propagon
   equivalent. A test checks that each function and test it names exists.
 - `interop.load` finds out by itself whether files come from Sionna, Wireless InSite, AODT or the
