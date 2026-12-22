@@ -22,7 +22,7 @@ import ipaddress
 import threading
 from dataclasses import dataclass, field
 
-from ..realtime import Lateness, Pacer
+from ..realtime import Lateness, Pacer, WallClock
 from .internet import Internet
 from .ip import ICMP, TCP, UDP, ip_address, ip_text
 from .outside import Outside
@@ -150,7 +150,10 @@ class Emulation:
     bring their own Internet along.
 
     ``clock``, ``tolerance`` and ``limit`` as for
-    :class:`propagon.realtime.Pacer`, whose steps are the slots of the radio:
+    :class:`propagon.realtime.Pacer`, whose steps are the slots of the radio
+    (by default a wall clock that spends the last 0.3 ms of every wait in a
+    busy loop: a program that sleeps until a slot begins often misses it by
+    0.1 ms, and a packet that misses its slot has to wait for the next one):
     ``pace.late`` tells how late they were, ``pace.slips`` when the computer was
     too slow and the simulated time stood still. ``release`` counts how long
     after the right time packets came out. ``capture``: keep the packets for
@@ -180,7 +183,7 @@ class Emulation:
         self.up = [self.internet.wire(drv, self._at_core, [0, u, 0]) for u in range(radio.n_users)]
         self.down = [self.internet.wire(drv, lambda p, u=u: self._enter(u, "DL", p), [0, u, 1])
                      for u in range(radio.n_users)]
-        self.pace = Pacer(clock, tolerance, limit)
+        self.pace = Pacer(WallClock(spin=3e-4) if clock is None else clock, tolerance, limit)
         self.release = Lateness(tolerance)
         self.counts = {(u, d): FlowCount() for u in range(radio.n_users) for d in ("DL", "UL")}
         self.strange = 0                                              # packets that are not IPv4 or have no target
