@@ -12,8 +12,8 @@ Two base stations at once (4.5):
 - With `ControlConfig` the network adds, changes and releases the second base station with the messages of TS 38.331.
   When the second link breaks, the first one carries on.
 - Checks: Wireshark reads 75,389 values of the link and 828 of the messages without a difference
-  (`tools/check_xn_wireshark.py`); the study that 3GPP decided on, repeated: 13.3 Mbit/s for large files over two
-  links with 10 Mbit/s each, 13.2 there (`tools/check_dual_connectivity.py`).
+  (`tools/check_xn_wireshark.py`). A simulation of TR 36.842 (Figure 8.1.1.11-3), repeated: large files get 13.3 Mbit/s
+  over two links with 10 Mbit/s each, 13.2 there (`tools/check_dual_connectivity.py`).
 
 Direct links between devices (4.5):
 - `Sidelink`: devices that send to each other without a base station. Each one listens, picks free resources and
