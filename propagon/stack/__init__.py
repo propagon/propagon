@@ -81,6 +81,7 @@ from .nas import change_answer, change_command, read_service_request, read_sessi
 from .network import StackSimulation
 from .nru import Assistance, DeliveryStatus, UserData, decode_nru, encode_nru, gtp_packet, read_gtp
 from .offload import Offload, Split, network_splits
+from .outside import Outside
 from .pc5 import (Feedback, ResourcePool, Sci1, Sci2, TxSettings, bearer_message, decode_sl_pdu, encode_sl_pdu,
                   read_bearer_message, read_sidelink, sidelink_config, zone_distance, zone_id)
 from .pcap import wireshark_options, write_ip_pcap, write_pcap, write_rrc_pcap
@@ -108,7 +109,7 @@ __all__ = ["AckSample", "App", "Asn1", "Assistance", "Bbr", "BearerConfig", "Bea
            "DrxConfig", "DualConnectivity", "DualResult", "EdgeNetwork", "EdgePath", "EdgeSite", "EventClock",
            "Feedback", "FiveQI", "Game", "Gateway", "Heard", "HighwayChannel", "Host", "Internet", "IpPacket",
            "JitterBuffer", "KeyChain", "LCID", "Link", "LoadMeter", "LogicalChannel", "Measurement", "Messages",
-           "Meter", "Move", "Nack", "NetworkRrc", "NrCell", "Offload", "PagingConfig", "PdcpConfig", "PdcpEntity",
+           "Meter", "Move", "Nack", "NetworkRrc", "NrCell", "Offload", "Outside", "PagingConfig", "PdcpConfig", "PdcpEntity",
            "PeerConfig", "PeerLink", "PhoneRrc", "Ping", "PowerModel", "PowerResult", "PrachConfig", "PrachOccasions",
            "Processor", "ProtocolBench", "QosScheduler", "QueueConfig", "RaConfig", "RachLoad", "RachLoadResult",
            "RadioBearer", "RadioCell", "RadioTrace", "RandomAccess", "Rar", "RarGrant", "Reno", "ResourcePool",
