@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (3.1) - Every scenario, every modality
+## 3.1.0 - Every scenario, every modality
 - New package `propagon.multimodal`: traffic, camera, depth, LiDAR and ray-traced channels of
   the same moments, in the same 3D scene.
 - Streets (`grid_streets`, `streets_from_osm`, `fetch_streets`): lanes, directions, speeds,
@@ -20,9 +20,160 @@
   Doppler from any transmitter to any road user, what blocks each link, beam labels
   (`beam_powers`) and a PyTorch dataset. `city_sequence` does it in any scenario file or library city.
 - `scenario_catalog` and `make_dataset`: one dataset for every scenario of every channel model;
-  new scenario families join the catalog by themselves (82 scenarios now). `docs/scenario-coverage.md` lists them.
+  new scenario families join the catalog by themselves (97 scenarios). `docs/scenario-coverage.md` lists them.
 - `pg.render` takes `object_colors` and `ground_colors`.
-- Example `examples/43_multimodal.py`.
+- Example `examples/50_multimodal.py`.
+
+## 3.0.0 - Model hub (AI-native complete)
+- New `propagon.ai.hub`: every trained model in Propagon (two generative channel models, the
+  neural radio map, three CSI compressors, the CSI predictor and three neural receivers) with a
+  model card: training data, valid range, accuracy on unseen data next to the classical method or
+  the 3GPP companies, limits, size and SHA-256. `models`, `card`, `load` (checks the hash),
+  `table`, `ModelCard.markdown`.
+- `verify(id)` reruns a short check with fixed seeds and compares it with the card, so anyone can
+  confirm a card's value; all ten take about 20 s.
+- Your own models: `save_model` packs a model with its card, `load_file` refuses a changed file,
+  `register` adds a folder to the hub, `fetch` downloads from an index (by default
+  https://propagon.github.io/models/index.json) and checks the SHA-256.
+- `tools/build_model_cards.py` writes `propagon/data/model_cards.json`. Example 49.
+
+## 2.24.0 - CSI compression and prediction (AI part 2)
+- New `propagon.ai.csi` for the CSI use cases of TR 38.843 Sec. 6.2. `etype2`: the Rel-16
+  enhanced Type II codebook (TS 38.214 Sec. 5.2.2.2.5, rank 1, paramCombination 1-8, the
+  amplitude tables and 16-PSK, payload from the index ranges). `CSICompressor`: a two-sided
+  network that compresses the codebook's coefficients (the bits for its bases include their
+  order); bundled models for 80, 129 and 234 bits (2, 4 and 4 beams; 3, 5 and 7 delay bases)
+  beat the codebook by 0.055 and 0.016 SGCS at the first two and are 0.013 below it at the third.
+- CSI prediction: `prediction_windows`, nearest historical CSI, `fit_wiener` / `predict_wiener`
+  and `CSIPredictor` (beam-delay domain, one small network for all taps). 5 ms ahead at 30 km/h:
+  SGCS 0.757, 0.879 and 0.927.
+- `compare_38843` puts the results next to the company results of the TR 38.843 V19.0.0
+  workbooks (`data/ai_csi_38843.json`, `tools/extract_38843_csi.py`); bundled models in
+  `data/csi_models.json` (`tools/train_csi.py`, 15 min on 4 cores); example 46.
+- Benchmarks: the `csi-compression / network` reference method (`NetworkCodec`, the report as
+  real bits) on the leaderboard, trained at the benchmark's 64, 128 and 256 bits (made by the AI
+  benchmarks work).
+
+## 2.23.0 - Learned calibration (AI part 2)
+- New `propagon.ai.calibration`: model parameters fitted to measurements with their uncertainty.
+  `infer_materials` (permittivity, conductivity, thickness, roughness and scattering of a
+  ray-traced scene, from path gains or single multipath powers), `infer_reflections` (from
+  reflection losses at known angles), `infer_pathloss` (many sites that share what they have in
+  common, links below the noise floor, extra predictors, shadowing correlated along the route),
+  `infer_table` (delay-spread, angular-spread, K-factor and XPR distributions, starting from a
+  3GPP table). Results go back into the scene, a prediction with intervals, or a scenario table.
+- New `propagon.ai.bayes`: priors, gradient descent with a Gaussian approximation, and Hamiltonian
+  Monte Carlo with convergence checks, in NumPy, for any log-likelihood with a gradient.
+- Real glass wall at 234 and 318 GHz (22 reflections from published hall measurements, bundled as
+  `data/hall_reflections.json`): permittivity 5.6 with a 90 % interval of 4.5 to 7.2; ITU-R P.2040
+  gives 6.6 at 234 GHz and 5.8 at 318 GHz.
+- Real campus with 25 receivers (POWDER dataset): from 3 measurements per receiver, 7.4 dB RMS on
+  the dataset's test links against 10.9 dB for least squares; with 50, 6.3 against 6.8 dB. 93 to 95 % of
+  the test links fall in the 90 % interval.
+- `tools/check_calibration.py` (simulated fits with known answers, an independent sampler, both
+  real datasets; results in `docs/learned-calibration.json`), `tools/extract_hall_reflections.py`,
+  example 46.
+
+## 2.22.0 - Benchmarks for AI channel models (AI part 2)
+- New `propagon.benchmarks`: eight tasks with frozen data, fixed train, val, test and shift splits, one
+  scoring function and a leaderboard each. Radio maps of 100 real cities, CSI compression and
+  prediction, beam prediction in space and time, indoor positioning, material calibration, and
+  signal strength measured on a campus. The shift split scores a method under other conditions.
+- `bench.load` downloads a split once (63 MB for all 32 files) and checks its SHA-256 checksum.
+  `bench.score` computes every metric and a 95 % interval of the main one. `bench.evaluate_codec`
+  counts the bits a CSI decoder really gets.
+- 31 reference methods (`bench.run_baseline`), from simple rules and 3GPP codebooks to small networks.
+- Leaderboards that can be checked: `bench.entry` writes the scores with a checksum of the predictions,
+  `bench.verify` recomputes them, `bench.format_table` prints the ranking.
+- Command line: `propagon benchmark list | leaderboard | download | run | score | entry | verify`.
+- `tools/build_benchmarks.py` makes the data, `tools/run_benchmarks.py` the reference scores; example 48.
+
+## 2.21.0 - Every other channel model (Phase 3)
+- **IMT-2020** (`M.2412-InH_A` ... `M.2412-RMa_B`): channel models A and B of Report ITU-R M.2412 with their
+  own tables, for the four test environments.
+- **COST 2100** (`pg.COST2100Model`): clusters with visibility regions, twin clusters, clusters common to
+  several base stations, and the massive-MIMO extension with visibility along the array and a gain
+  function per component. Four published parameter sets.
+- **ITU-R terrain and site-general models** (`propagon.itu`): P.1812, P.452, P.526, P.528, P.1546, P.2108 clutter and
+  P.2109 building entry. ITU's own data files are downloaded from itu.int on first use, not bundled.
+- **Longley-Rice** (`pg.longley_rice`, `pg.longley_rice_area`), adapted from NTIA's public code; equal to NTIA's
+  program within 0.00001 dB on 6,000 links.
+- **Planning formulas** (`propagon.empirical`): Okumura-Hata, COST 231-Hata, extended Hata, Walfisch-Ikegami.
+- **Dominant path** (`pg.DominantPathModel`), **tunnels** (`pg.Tunnel`, rays and modes) and the **high-speed train**
+  profiles of TS 38.101-4 (`propagon.trains`).
+- **Measurement-based model** (`pg.TCSLModel`): `"UMa"`, `"RMa"` (path loss with the base station height) and
+  `"InF"`; `TCSLModel.channel` follows a moving user through correlated shadowing, LOS states and
+  segments; `building=` adds the loss into a building; `los_model="squared"`.
+- Scenarios may define their own indoor distance (`draw_d_in` receives the carrier) and wall loss.
+- Example 47 runs all of them in a few seconds.
+- **Fixed in the dataset tools (`propagon.atlas`):**
+  - `Dataset.with_params` ignored a changed array `orientation` and kept the old one, without an error.
+    **Channels made this way with earlier versions are wrong; generate them again.** Datasets whose
+    orientation was given to `atlas.generate` are not affected.
+  - Time series: `select` and `merge` took the instants for transmitters, `with_velocity` kept the old
+    channels, and `with_params` and `filter_paths` returned channels without the time axis.
+  - TOML and YAML parameter files were rejected.
+  - An array given by its `kind` also received the default rows and columns.
+  - `merge` failed when the datasets had different numbers of interactions per path.
+
+
+## 2.19.0 - QuaDRiGa complete, calibration gaps closed (Phase 3)
+- **Fixed:** indoor users of UMa and UMi (38.901 and 36.873) now take the zenith departure spread and offset
+  of their outdoor LOS state, as Note 5 of Table 7.5-6 says. **Changed:** channels of indoor
+  users with an outdoor LOS state differ from 2.18.
+- Calibration: `run_full_calibration` runs the fast-fading campaign of TR 38.901 with both antenna
+  configurations, incl. the singular values, against the curves of 15 to 19 companies (`full_reference`).
+  `release=14` holds the indoor-office table that campaign used: the arrival spread is now 44 against
+  47 degrees (it was 31).
+- MATLAB: `save_channels` / `load_channels` read and write `.mat` files without MATLAB or SciPy, whole or in
+  part (links, antennas, snapshots, or only the parameters). `matfile.savemat` / `loadmat` do the
+  same for any data.
+- `propagon.plotting` (`pip install "propagon[plot]"`): antenna patterns, a beam explorer that follows the
+  mouse, tracks, layouts, scenes, scatterers, maps, random fields, orbits and ground tracks.
+- Several carriers: `Simulation(fc=[...])` and `Layout(fc=[...])` return one channel per carrier.
+- Buildings: `o2i_low_loss`, `o2i_corr_dist`, `o2i_shared` and `o2i_max_depth` for the penetration loss.
+- Layouts: `set_scenario` with an indoor fraction, `los_states`, `power_map(kind="phase")`, KML files
+  with embedded antennas and pairing.
+- Analysis: `sphere_test_array`, `estimate_xpr`, `phase_difference`; `estimate_angles` is more exact for
+  directional elements; thresholds and bins for the spreads in `metrics`; `SoS.acf_2d`, `SoS.calc_mse`.
+- `read_paths_csv` turns the path list of any ray tracer into channels.
+- Example 44 replays a drive with a hand-made list of LOS and NLOS stretches.
+
+## 2.18.0 - Neural radio maps (AI part 2)
+- New `propagon.ai.radiomap`: `NeuralRadioMap` predicts the path gain and a no-path flag on a
+  4 m grid from the building map in about 0.1 s, against 3-6 s for the ray tracer it learned
+  from. NumPy inference (`propagon.link.nn` layers), so it runs in the browser.
+- Bundled model `data/neural_radiomap.json` (3.5 GHz, 1.5 m receiver), trained on 1,240
+  ray-traced generated cities. On 10 unseen cities: LOS RMSE 1.1 dB, NLOS RMSE 10.6 dB
+  (median 4.3 dB); 6.9 dB on a Manhattan grid it was not trained on.
+- `random_city`, `map_features`, `radio_map_training_data`, `train_network` (PyTorch on the
+  CPU), `evaluate_radio_map`; `tools/train_radiomap.py` rebuilds the model; example 45.
+
+## 2.17.0 - Editable builders and spatial consistency at both ends (Phase 3)
+- `pg.Builder`: the parameters of every link in stages (large-scale parameters, clusters,
+  scatterer positions, channels). Read, change or reuse a stage before generating the next;
+  an unedited builder gives the same channels as `Simulation.run`. `copy`, `split`,
+  `with_arrays`, `set_values`; `Layout.builders()` makes one per scenario.
+- `Builder.add_paths(scenario)` combines the paths of two scenarios on one link, with rules for
+  the direct path and the ground reflection. `Builder.add_clusters(...)` places clusters relative
+  to the map, a terminal, its heading or the direct line, with power relative to free
+  space, the transmit power or the path loss.
+- `Simulation(link_consistency="both")`: LOS state, large-scale parameters and (with
+  `ssf_consistency`) clusters are functions of both positions, so nearby transmitters see
+  similar links. **Changed:** this is now the default when the transmitter moves, so
+  dual-mobility channels with the same seed differ from 2.16; `link_consistency="rx"` restores
+  them.
+- Long tracks: `run(transition="paired")` replaces clusters one at a time with a partner of
+  similar power; `merge_segments` does the same for separate channels; `Simulation.stream`
+  yields the track piece by piece with two segments in memory.
+- `Simulation(k_profile=True)` follows the K-factor along the track; `sf_profile` returns shadow
+  fading, K-factor and loss at every snapshot.
+- `Simulation(element_delays=True)`: a delay per antenna pair (`Channel.element_delays`), used by
+  `frequency_response` and `impulse_response` (beam squint of large arrays).
+- `Simulation(spread_matching=True)`: every link meets its drawn delay and angular spreads, for any
+  scenario. XPR correlations of parameter tables now take effect (per-link XPR).
+- `Track.street(street_length="berlin")`: way from crossing to crossing measured on 7,475 streets of
+  the Overture Maps road network (`tools/measure_street_lengths.py`).
 
 ## 2.16.0 - The last scenario families (Phase 3)
 - WINNER II (D1.1.2 V1.2): `WINNER-A1`, `B1`, `B3`, `B4`, `C1`, `C2`, `C4`, `D1` with their

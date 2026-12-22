@@ -87,12 +87,11 @@ ISAC: the large-scale coupling loss of TRP monostatic and TRP-TRP sensing is wit
 the 3GPP campaign (R1-2509126) for UMa and UMi, and the monostatic background within 2 dB.
 Rel-19 (7 GHz): median coupling loss within about 1 dB for UMa/UMi and 3 dB for SMa, ASA and
 ZSA within about 6 %.
-Median coupling loss is within 2 dB and geometry within 0.6 dB of the 3GPP average for
-UMa, UMi and InH at 6, 30 and 70 GHz. ASD, ASA and ZSA are within about 10 % for UMa and UMi
-and the InH delay spread within 1 ns. Known differences: InH azimuth spreads stay below the
-3GPP averages (serving links have high shadowing and therefore high K-factor, and the InH
-angle parameters changed after the 2016 campaign), UMa ZSD is about 50 % high, and outdoor
-delay spreads are 14 to 25 % low (they depend on the sign convention of shadow fading). See
+Median coupling loss is within 1 dB and geometry within 1.2 dB of the 3GPP average for
+UMa, UMi and InH at 6, 30 and 70 GHz, and ASD, ASA and ZSA are mostly within about 10 %. In the
+fast-fading campaign the largest singular value is within 0.1 dB at the median, and the smallest within 1.1 dB
+outdoors and 3 dB indoors. Known differences: delay spreads are 14 to 23 % low (they depend on how
+the companies applied shadow fading) and UMa ZSD is 2.3 against 1.9 deg in the large-scale campaign. See
 the docs for details.
 
 ```bash
@@ -178,6 +177,28 @@ eva = pg.TDL.from_3gpp("EVA").channel(max_doppler=70, n_rx=2, n_tx=2,
 sim = pg.Simulation("V2X-Highway", fc=5.9e9)   # also "3D-UMa", "3D-UMi", "V2X-Urban",
                                                # "Jaeckel2019_Industrial"
 car = aa.generate("vehicular", option=2, location="front-rooftop", fc=5.9e9)
+```
+
+v2.17 adds editable builders. `pg.Builder(sim, tx, rx)` holds the large-scale parameters, clusters
+and scatterer positions of every link, so you can change them, add clusters at chosen places or
+combine two scenarios before the channels are made (`examples/43_builders.py`). Links can be
+spatially consistent at both ends, and long tracks can be streamed segment by segment.
+
+v2.19 completes the QuaDRiGa checklist: MATLAB channel files (`pg.save_channels`), plots
+(`pip install "propagon[plot]"`, `pg.plotting`), several carriers in one simulation, antennas inside KML
+files, building-loss options and the import of any ray tracer's path list
+(`examples/44_drive_plots_matlab.py`). The fast-fading calibration of TR 38.901, with its singular
+values, runs with `calibration.run_full_calibration`.
+
+v2.21 adds every other widely used channel model (`examples/47_every_channel_model.py`):
+
+```python
+sim = pg.Simulation("M.2412-UMa_A", fc=4e9)                          # IMT-2020 models A and B
+cost = pg.COST2100Model("outdoor-nlos", bs=[[0, 0, 10], [80, 0, 10]], bs_common=0.3)
+hill = pg.PathProfile(km, metres)                                    # or .from_terrain(terrain, a, b)
+pg.itu.p1812(hill, 900e6, h_tx=30, h_rx=1.5).loss                    # also p452, p528, p1546, ...
+pg.longley_rice(hill, 900e6, h_tx=30, h_rx=1.5).loss
+walk = pg.TCSLModel("UMa", seed=1).channel(tx, rx, 28e9)             # measured statistics, moving user
 ```
 
 v2.16 adds the last scenario families:
@@ -388,6 +409,121 @@ lm = ai.link_model()                                # path loss + spreads of one
 lm.sample("UMi", 28.0, d2d=[50, 200], h_ut=1.5, state="NLOS")
 m = ai.ConditionalDiffusion(x_dim, c_dim); m.fit(X, C); m.sample(C_new); m.save("model.json")
 ```
+
+## Neural radio maps (v2.18, AI part 2)
+
+A convolutional network that predicts a 256 x 256 m path-gain map from the building map in about
+0.1 s (NumPy, also in the browser), trained on Propagon's ray tracer. On cities it never saw it is
+within 1.1 dB of the tracer in line of sight and 4.3 dB (median) out of it:
+
+```python
+from propagon import ai
+from propagon.ai import radiomap
+m = ai.neural_radio_map()                           # bundled model, 3.5 GHz, 4 m grid, rx 1.5 m
+city = radiomap.random_city(seed=7)                 # or any Scene (OSM, Overture, OBJ ...)
+p = m.predict(city, tx=[0.0, 0.0, 30.0])            # gain_db, excess_db, p_path, no_path, x, y
+ai.evaluate_radio_map(m, n_maps=10)                 # RMSE vs the ray tracer on unseen cities
+F, E, T = ai.radio_map_training_data(1000, workers=4); net, _ = ai.train_network(F, E)
+```
+
+## CSI compression and prediction (v2.24, AI part 2)
+
+The two CSI use cases of 3GPP TR 38.843 with their 3GPP benchmarks and bundled models: the Rel-16
+enhanced Type II codebook (from the TS 38.214 tables) against a two-sided AI compressor, and the
+nearest historical CSI and a Wiener filter against an AI predictor, compared with the company
+results of the TR 38.843 workbooks:
+
+```python
+from propagon import ai
+from propagon.ai import csi
+w = csi.layer1(ai.csi_dataset(500))                 # layer-1 eigenvectors, 14 subbands x 32 ports
+w_hat, bits = csi.etype2(w, param_combination=1)    # 65-bit enhanced Type II report, SGCS ~0.76
+m = csi.csi_models()                                # AI models X (80 bits), Y (129), Z (234), predictor
+csi.evaluate_compression(w)                         # SGCS against payload, codebook and AI
+past, fut = csi.prediction_windows(ai.csi_dataset(50, purpose="prediction", speed_kmh=30))
+csi.evaluate_prediction(past, fut, speed_kmh=30)    # nearest 0.76, Wiener 0.88, AI 0.93
+csi.compare_38843()                                 # spread of the company results
+
+## Benchmarks for AI channel models (AI part 2)
+
+Eight tasks with frozen data, fixed splits and one scoring function: radio maps of 100 real cities,
+CSI compression and prediction, beam prediction in space and time, indoor positioning, material
+calibration, and signal strength measured on a campus. Every task has a second test set under other
+conditions. Leaderboards: https://propagon.github.io/benchmarks/
+
+```python
+from propagon import benchmarks as bench
+train, test = bench.load("beam-spatial", "train"), bench.load("beam-spatial", "test")   # downloaded once, checked
+pred = {"scores": my_model(test.inputs["rsrp_b"])}
+bench.score("beam-spatial", pred)                    # all metrics, 95 % interval of the main one
+bench.run_baseline("beam-spatial", "knn")            # reference methods to compare with
+print(bench.format_table("beam-spatial"))
+```
+
+```bash
+propagon benchmark list
+propagon benchmark run positioning time-of-arrival --out a.npz
+propagon benchmark score positioning a.npz
+propagon benchmark leaderboard positioning --split shift
+```
+
+## Learned calibration (v2.23, AI part 2)
+
+Fit wall materials, path loss or a whole scenario table to measurements, by gradient descent or
+Hamiltonian Monte Carlo. The result is a range of values that agree with the data, not one number,
+and predictions come with intervals (NumPy only):
+
+```python
+from propagon import ai
+post = ai.infer_materials(rt, measurements, ["concrete", "itu-glass"], observable="paths")
+print(post.summary())                               # median and 90 % interval of every parameter
+post.apply(rt); post.predict(rt, tx, rx)            # calibrated scene; path gain with an interval
+pl = ai.infer_pathloss(distance, loss_db, site=names, censored=below_floor)
+table = ai.infer_table(base, {"DS": ds}, fc=6e9).parameters()        # 3GPP table updated by your data
+```
+
+On a real campus, three measurements per receiver predict the rest within 7.4 dB RMS (least squares:
+10.9 dB). `examples/46_learned_calibration.py`.
+
+## Model hub (v3.0, AI-native complete)
+
+Every trained model in Propagon is in one hub, each with a model card: what it is for, what it
+was trained on, where it is valid, how accurate it is on unseen data (next to the classical method
+or the 3GPP companies), where it fails, its size and the SHA-256 of its weights. Each card also
+has a short check with fixed seeds, so `verify` reproduces the card's value on your machine:
+
+```python
+from propagon.ai import hub
+print(hub.table())                        # 10 models: channel statistics, radio map, CSI, receivers
+card = hub.card("neural-radio-map")
+print(card.markdown())                    # the full card
+m = hub.load("neural-radio-map")          # refuses a file that doesn't match the card's hash
+hub.verify("csi-compressor-80")           # {"hash_ok": True, "value": 0.803, "expected": 0.803, "ok": True}
+hub.save_model("mine.json", card, model.to_dict())   # pack your own model with its card
+hub.register("my_models/")                # and add a folder of them to the hub
+hub.fetch("csi-predictor")                # download from https://propagon.github.io/models/
+```
+
+
+## Camera, LiDAR and traffic (v3.1)
+
+Vehicles and people move through the streets while a camera, a LiDAR and the ray tracer look at the
+same 3D scene. One file holds pictures, depth, labels, point clouds, positions and channels.
+
+```python
+import propagon as pg
+from propagon import multimodal as mm
+
+seq = mm.multimodal_preset("crossing", frames=10)     # or "drive", "platoon", "drone"
+seq.data("camera", 0)["rgb"]                          # picture; also depth, labels and boxes
+seq.link_table("rsu")                                 # line of sight, blocker, path gain, Doppler
+seq.save("crossing")                                  # crossing.pgq
+
+data = mm.make_dataset("38.901/UMi", n=1000)          # a dataset for each of the 97 scenarios
+print(mm.catalog_table())                             # all of them (docs/scenario-coverage.md)
+```
+
+See `examples/50_multimodal.py`.
 
 ## Setup files, command line and ns-3 export (2.0, module 8)
 

@@ -1,7 +1,7 @@
 # Scenario coverage
 
 A dataset for every scenario of every channel model in Propagon: `propagon.multimodal.make_dataset(id)`.
-82 scenarios. Written by `python tools/build_coverage.py`; run it after adding a model.
+97 scenarios. Written by `python tools/build_coverage.py`; run it after adding a model.
 
 | Scenario | What | Source | Kind | Carrier | Data |
 |---|---|---|---|---|---|
@@ -58,6 +58,13 @@ A dataset for every scenario of every channel model in Propagon: `propagon.multi
 | `38.811/HAPS-Rural` | High-altitude platform to rural users | 3GPP TR 38.811 | stochastic | 2 GHz | channels |
 | `tcsl/UMi` | Time clusters and spatial lobes, street | Published 0.5 to 150 GHz measurements (see the statistical model page) | measurement-based | 28 GHz | channels |
 | `tcsl/InH` | Time clusters and spatial lobes, office | Published 0.5 to 150 GHz measurements (see the statistical model page) | measurement-based | 142 GHz | channels |
+| `tcsl/UMa` | Time clusters and spatial lobes, urban macro | Published 0.5 to 150 GHz measurements (see the statistical model page) | measurement-based | 28 GHz | channels |
+| `tcsl/RMa` | Time clusters and spatial lobes, rural macro | Published 0.5 to 150 GHz measurements (see the statistical model page) | measurement-based | 28 GHz | channels |
+| `tcsl/InF` | Time clusters and spatial lobes, factory | Published 0.5 to 150 GHz measurements (see the statistical model page) | measurement-based | 142 GHz | channels |
+| `COST2100/indoor-los` | Indoor hall, line of sight | COST 2100, arXiv:1905.04931 Table II | stochastic | 2.6 GHz | channels |
+| `COST2100/outdoor-los` | Outdoor, line of sight | COST 2100, MAMMOET D1.2 Table 7.1 | stochastic | 2.6 GHz | channels |
+| `COST2100/outdoor-nlos` | Outdoor, no line of sight | COST 2100, MAMMOET D1.2 Table 7.1 | stochastic | 2.6 GHz | channels |
+| `COST2100/outdoor-large-array-nlos` | Outdoor, no line of sight, for physically large arrays | COST 2100, arXiv:1905.04931 Table II | stochastic | 2.6 GHz | channels |
 | `ray-traced/office` | Ray-traced office with walls, 120 by 50 m | Propagon ray tracer, TR 38.901 InH layout, ITU-R P.2040 materials | ray-traced | 28 GHz | channels |
 | `ray-traced/factory` | Ray-traced factory hall, 120 by 60 m | Propagon ray tracer, TR 38.901 InF layout, ITU-R P.2040 materials | ray-traced | 3.5 GHz | channels |
 | `vision/crossing` | Roadside unit, camera and LiDAR at a signalled junction | Propagon ray tracer with traffic, camera and LiDAR | ray-traced | 28 GHz | channels, camera, depth, labels, lidar, traffic |
@@ -77,6 +84,14 @@ A dataset for every scenario of every channel model in Propagon: `propagon.multi
 | `M.2135/UMa` | Urban macro | Report ITU-R M.2135-1 | stochastic | 2 GHz | channels |
 | `M.2135/SMa` | Suburban macro | Report ITU-R M.2135-1 | stochastic | 2 GHz | channels |
 | `M.2135/RMa` | Rural macro | Report ITU-R M.2135-1 | stochastic | 0.8 GHz | channels |
+| `M.2412/InH_A` | Indoor hotspot, model A | Report ITU-R M.2412-0 | stochastic | 4 GHz | channels |
+| `M.2412/InH_B` | Indoor hotspot, model B | Report ITU-R M.2412-0 | stochastic | 4 GHz | channels |
+| `M.2412/UMa_A` | Dense urban and urban macro, model A | Report ITU-R M.2412-0 | stochastic | 4 GHz | channels |
+| `M.2412/UMa_B` | Dense urban and urban macro, model B | Report ITU-R M.2412-0 | stochastic | 4 GHz | channels |
+| `M.2412/UMi_A` | Urban micro, model A | Report ITU-R M.2412-0 | stochastic | 4 GHz | channels |
+| `M.2412/UMi_B` | Urban micro, model B | Report ITU-R M.2412-0 | stochastic | 4 GHz | channels |
+| `M.2412/RMa_A` | Rural macro, model A | Report ITU-R M.2412-0 | stochastic | 0.7 GHz | channels |
+| `M.2412/RMa_B` | Rural macro, model B | Report ITU-R M.2412-0 | stochastic | 0.7 GHz | channels |
 | `mmMAGIC/UMi` | Street canyon and open square | mmMAGIC D2.2 | stochastic | 28 GHz | channels |
 | `mmMAGIC/Indoor` | Office and airport | mmMAGIC D2.2 | stochastic | 28 GHz | channels |
 | `Dresden/UMa` | Urban macro measured in Dresden | Jaeckel, Ph.D. thesis, 2017 | measurement-based | 2.53 GHz | channels |

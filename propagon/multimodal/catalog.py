@@ -154,13 +154,30 @@ def _tcsl(scenario, r):
         from ..tcsl import TCSLModel
         rng = np.random.default_rng(seed)
         ta, ra = _arrays(tx_array, rx_array)
-        h = (10.0, 1.5) if scenario == "UMi" else (2.5, 1.5)
+        h = {"UMi": 10.0, "UMa": 25.0, "RMa": 35.0, "InF": 8.0}.get(scenario, 2.5), 1.5
         rx = _ring(rng, n, *r, h[1])
         ch = []
         for i, p in enumerate(rx):                                   # each link in its sector
             path = TCSLModel(scenario, seed=[seed, i]).paths([0, 0, h[0]], p, fc, xpr_db=15.0)
             ch += path.to_channel(ta, ra, tx_orientation=(np.degrees(np.arctan2(p[1], p[0])), 0, 0))
         return _pack(entry, ch, [0, 0, h[0]], rx, bandwidth, subcarriers, scenario=scenario, fc=fc, seed=seed)
+    return make
+
+
+def _cost2100(name):
+    """Users that share the clusters of one COST 2100 environment."""
+    def make(entry, n, fc, seed, bandwidth, subcarriers, tx_array, rx_array):
+        from ..cost2100 import COST2100Model
+        from ..layout import Receiver, Transmitter
+        rng = np.random.default_rng(seed)
+        ta, ra = _arrays(tx_array, rx_array)
+        indoor = name.startswith("indoor")
+        bs = [0.0, 0.0, 2.0 if indoor else 10.0]
+        area = ((2.0, 12.0), (-8.0, 8.0)) if indoor else ((20.0, 120.0), (-50.0, 50.0))
+        rx = np.column_stack([rng.uniform(*area[0], n), rng.uniform(*area[1], n), np.full(n, 1.5)])
+        model = COST2100Model(name, fc=fc, bs=bs, area=area, seed=seed)
+        ch = [model.channel(Receiver(position=p, array=ra, name=f"u{i}"), Transmitter(bs, ta)) for i, p in enumerate(rx)]
+        return _pack(entry, ch, bs, rx, bandwidth, subcarriers, scenario=f"COST2100 {name}", fc=fc, seed=seed)
     return make
 
 
@@ -319,6 +336,7 @@ def _multimodal(name):
 def scenario_catalog() -> list:
     """Every scenario Propagon has a dataset for, as :class:`CatalogEntry`."""
     from ..cdl import LTE_MODELS, MODELS, V2X_MODELS
+    from ..cost2100 import parameter_sets
     from ..scenarios import SCENARIOS
     from ..scenarios.generic import list_families
     from ..scenarios.tr36777 import AERIAL
@@ -365,6 +383,12 @@ def scenario_catalog() -> list:
     src = "Published 0.5 to 150 GHz measurements (see the statistical model page)"
     add("tcsl/UMi", "Time clusters and spatial lobes, street", src, "measurement-based", 28e9, _tcsl("UMi", (20, 200)))
     add("tcsl/InH", "Time clusters and spatial lobes, office", src, "measurement-based", 142e9, _tcsl("InH", (4, 40)))
+    add("tcsl/UMa", "Time clusters and spatial lobes, urban macro", src, "measurement-based", 28e9, _tcsl("UMa", (35, 500)))
+    add("tcsl/RMa", "Time clusters and spatial lobes, rural macro", src, "measurement-based", 28e9, _tcsl("RMa", (35, 1500)))
+    add("tcsl/InF", "Time clusters and spatial lobes, factory", src, "measurement-based", 142e9, _tcsl("InF", (5, 60)))
+    for name, t in (("indoor-los", "Indoor hall, line of sight"), ("outdoor-los", "Outdoor, line of sight"), ("outdoor-nlos", "Outdoor, no line of sight"),
+                    ("outdoor-large-array-nlos", "Outdoor, no line of sight, for physically large arrays")):
+        add(f"COST2100/{name}", t, "COST 2100, " + parameter_sets()[name]["source"], "stochastic", 2.6e9, _cost2100(name))
     add("ray-traced/office", "Ray-traced office with walls, 120 by 50 m", "Propagon ray tracer, TR 38.901 InH layout, ITU-R P.2040 materials", "ray-traced", 28e9, _indoor("office"))
     add("ray-traced/factory", "Ray-traced factory hall, 120 by 60 m", "Propagon ray tracer, TR 38.901 InF layout, ITU-R P.2040 materials", "ray-traced", 3.5e9, _indoor("factory"))
     for name, t in PRESETS.items():
@@ -380,6 +404,9 @@ def scenario_catalog() -> list:
             ("M.2135-InH", "Indoor hotspot", imt, 6.0, room, 3.4e9), ("M.2135-UMi", "Urban micro", imt, 10.0, micro, 2.5e9),
             ("M.2135-UMa", "Urban macro", imt, 25.0, macro, 2e9), ("M.2135-SMa", "Suburban macro", imt, 35.0, macro, 2e9),
             ("M.2135-RMa", "Rural macro", imt, 35.0, (35, 1500), 0.8e9),
+            *((f"M.2412-{env}_{m}", f"{t}, model {m}", "Report ITU-R M.2412-0", h, r, f) for env, t, h, r, f in (
+                ("InH", "Indoor hotspot", 3.0, room, 4e9), ("UMa", "Dense urban and urban macro", 25.0, macro, 4e9),
+                ("UMi", "Urban micro", 10.0, micro, 4e9), ("RMa", "Rural macro", 35.0, (35, 1500), 0.7e9)) for m in "AB"),
             ("mmMAGIC-UMi", "Street canyon and open square", magic, 10.0, micro, 28e9), ("mmMAGIC-Indoor", "Office and airport", magic, 3.0, room, 28e9),
             ("Dresden-UMa", "Urban macro measured in Dresden", "Jaeckel, Ph.D. thesis, 2017", 45.0, macro, 2.53e9),
             ("Berlin-UMa", "Urban macro measured in Berlin", "Jaeckel, Ph.D. thesis, 2017", 65.0, macro, 2.68e9),

@@ -1,0 +1,9 @@
+{
+  "appId": "com.juliaspace.propagon",
+  "appName": "Propagon",
+  "webDir": "www",
+  "backgroundColor": "#05070a",
+  "zoomEnabled": false,
+  "ios": { "contentInset": "never", "scrollEnabled": false },
+  "plugins": { "SystemBars": { "style": "DARK" } }
+}
