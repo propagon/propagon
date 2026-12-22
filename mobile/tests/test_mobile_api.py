@@ -75,7 +75,7 @@ def test_link_numbers_are_those_of_the_package():
     assert [q["n_paths"] for q in r["links"]] == list(p.n_paths)
     for q in r["links"]:                                          # every path starts at the antenna and ends at the user
         for ray in q["rays"]:
-            assert ray["pts"][0] == m["tx"] and ray["pts"][-1] == m["rx"][q["rx"]]
+            assert ray["pts"][0][:2] == m["tx"] and ray["pts"][-1] == [*m["rx"][q["rx"]], 1.5]
 
 
 def test_downloaded_map_survives_sharing():
