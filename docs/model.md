@@ -1072,7 +1072,7 @@ snapshots is contiguous on disk and partial reads touch only that block. One var
 **External ray tracers.** `read_paths_csv` turns rows of delay, gain and optional phase and angles into channels:
 h = sqrt(g) exp(j (phase - 2 pi fc tau)).
 
-## Every other channel model (v2.23)
+## Every other channel model (v2.21)
 
 **IMT-2020 (`propagon.scenarios.m2412`).** Channel models A and B of Report ITU-R M.2412-0 for InH, UMa, UMi and RMa. The
 tables in `data/m2412_tables.json` are read from the official PDF by `tools/extract_m2412_tables.py`. Model B follows

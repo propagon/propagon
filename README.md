@@ -190,7 +190,7 @@ files, building-loss options and the import of any ray tracer's path list
 (`examples/44_drive_plots_matlab.py`). The fast-fading calibration of TR 38.901, with its singular
 values, runs with `calibration.run_full_calibration`.
 
-v2.23 adds every other widely used channel model (`examples/47_every_channel_model.py`):
+v2.21 adds every other widely used channel model (`examples/47_every_channel_model.py`):
 
 ```python
 sim = pg.Simulation("M.2412-UMa_A", fc=4e9)                          # IMT-2020 models A and B

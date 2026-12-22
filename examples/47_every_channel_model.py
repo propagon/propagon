@@ -1,4 +1,4 @@
-"""One link, many models: planning formulas, ITU-R terrain models, COST 2100 and measured statistics (2.23).
+"""One link, many models: planning formulas, ITU-R terrain models, COST 2100 and measured statistics (2.21).
 
 Runs on the CPU with NumPy in about half a minute and downloads nothing.
 """

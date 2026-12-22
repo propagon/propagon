@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.23.0 - Every other channel model (Phase 3)
+## 2.21.0 - Every other channel model (Phase 3)
 - **IMT-2020** (`M.2412-InH_A` ... `M.2412-RMa_B`): channel models A and B of Report ITU-R M.2412 with their
   own tables, for the four test environments.
 - **COST 2100** (`pg.COST2100Model`): clusters with visibility regions, twin clusters, clusters common to
