@@ -138,7 +138,9 @@ class RfsimBridge(_Bridge):
     or ``"up"``, ``at`` the number of its first sample, ``x`` before and ``y``
     after the channel. When it returns an array, that is sent instead of
     ``y``."""
-    HEADER = struct.Struct("<IIQIII")
+    #: samples per antenna, antennas, number of the first sample, two options; then 4 bytes for every antenna and
+    #: the samples of one antenna after the other
+    HEADER = struct.Struct("<IIQII")
 
     def __init__(self, down: ChannelEmulator | None = None, up: ChannelEmulator | None = None,
                  gnb=("127.0.0.1", 4043), listen=("127.0.0.1", 4044), tap=None, sample_rate: float | None = None):
@@ -185,17 +187,18 @@ class RfsimBridge(_Bridge):
         while not self.stopped.is_set():
             head = self._read(a, H.size)
             size, antennas, at, *rest = H.unpack(head)
+            each = self._read(a, 4 * antennas)
             data = self._read(a, 4 * size * antennas)
             if size > 1:                                              # one sample only tells the time
-                v = np.frombuffer(data, "<i2").astype(np.float32).reshape(size, antennas, 2) / 32768
-                x = v.view(np.complex64)[..., 0].T
-                y = self._through(way, x, at)
-                w = np.ascontiguousarray(y.T).view(np.float32) * 32768
+                v = np.frombuffer(data, "<i2").astype(np.float32).reshape(antennas, 2 * size) / 32768
+                y = self._through(way, v.view(np.complex64), at)
+                w = np.ascontiguousarray(y).view(np.float32) * 32768
                 over = np.abs(w) > 32767
                 self.stats[way].clipped += int(over.sum())
                 data = np.round(np.clip(w, -32768, 32767)).astype("<i2").tobytes()
                 head = H.pack(size, y.shape[0], at, *rest)
-            b.sendall(bytes(head) + bytes(data))
+                each = bytes(each)[:4] * y.shape[0]
+            b.sendall(bytes(head) + bytes(each) + bytes(data))
 
     def stop(self):
         """Hang up."""
