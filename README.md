@@ -190,6 +190,17 @@ files, building-loss options and the import of any ray tracer's path list
 (`examples/44_drive_plots_matlab.py`). The fast-fading calibration of TR 38.901, with its singular
 values, runs with `calibration.run_full_calibration`.
 
+v2.21 adds every other widely used channel model (`examples/47_every_channel_model.py`):
+
+```python
+sim = pg.Simulation("M.2412-UMa_A", fc=4e9)                          # IMT-2020 models A and B
+cost = pg.COST2100Model("outdoor-nlos", bs=[[0, 0, 10], [80, 0, 10]], bs_common=0.3)
+hill = pg.PathProfile(km, metres)                                    # or .from_terrain(terrain, a, b)
+pg.itu.p1812(hill, 900e6, h_tx=30, h_rx=1.5).loss                    # also p452, p528, p1546, ...
+pg.longley_rice(hill, 900e6, h_tx=30, h_rx=1.5).loss
+walk = pg.TCSLModel("UMa", seed=1).channel(tx, rx, 28e9)             # measured statistics, moving user
+```
+
 v2.16 adds the last scenario families:
 
 ```python
@@ -414,6 +425,105 @@ p = m.predict(city, tx=[0.0, 0.0, 30.0])            # gain_db, excess_db, p_path
 ai.evaluate_radio_map(m, n_maps=10)                 # RMSE vs the ray tracer on unseen cities
 F, E, T = ai.radio_map_training_data(1000, workers=4); net, _ = ai.train_network(F, E)
 ```
+
+## CSI compression and prediction (v2.24, AI part 2)
+
+The two CSI use cases of 3GPP TR 38.843 with their 3GPP benchmarks and bundled models: the Rel-16
+enhanced Type II codebook (from the TS 38.214 tables) against a two-sided AI compressor, and the
+nearest historical CSI and a Wiener filter against an AI predictor, compared with the company
+results of the TR 38.843 workbooks:
+
+```python
+from propagon import ai
+from propagon.ai import csi
+w = csi.layer1(ai.csi_dataset(500))                 # layer-1 eigenvectors, 14 subbands x 32 ports
+w_hat, bits = csi.etype2(w, param_combination=1)    # 65-bit enhanced Type II report, SGCS ~0.76
+m = csi.csi_models()                                # AI models X (80 bits), Y (129), Z (234), predictor
+csi.evaluate_compression(w)                         # SGCS against payload, codebook and AI
+past, fut = csi.prediction_windows(ai.csi_dataset(50, purpose="prediction", speed_kmh=30))
+csi.evaluate_prediction(past, fut, speed_kmh=30)    # nearest 0.76, Wiener 0.88, AI 0.93
+csi.compare_38843()                                 # spread of the company results
+
+## Benchmarks for AI channel models (AI part 2)
+
+Eight tasks with frozen data, fixed splits and one scoring function: radio maps of 100 real cities,
+CSI compression and prediction, beam prediction in space and time, indoor positioning, material
+calibration, and signal strength measured on a campus. Every task has a second test set under other
+conditions. Leaderboards: https://propagon.github.io/benchmarks/
+
+```python
+from propagon import benchmarks as bench
+train, test = bench.load("beam-spatial", "train"), bench.load("beam-spatial", "test")   # downloaded once, checked
+pred = {"scores": my_model(test.inputs["rsrp_b"])}
+bench.score("beam-spatial", pred)                    # all metrics, 95 % interval of the main one
+bench.run_baseline("beam-spatial", "knn")            # reference methods to compare with
+print(bench.format_table("beam-spatial"))
+```
+
+```bash
+propagon benchmark list
+propagon benchmark run positioning time-of-arrival --out a.npz
+propagon benchmark score positioning a.npz
+propagon benchmark leaderboard positioning --split shift
+```
+
+## Learned calibration (v2.23, AI part 2)
+
+Fit wall materials, path loss or a whole scenario table to measurements, by gradient descent or
+Hamiltonian Monte Carlo. The result is a range of values that agree with the data, not one number,
+and predictions come with intervals (NumPy only):
+
+```python
+from propagon import ai
+post = ai.infer_materials(rt, measurements, ["concrete", "itu-glass"], observable="paths")
+print(post.summary())                               # median and 90 % interval of every parameter
+post.apply(rt); post.predict(rt, tx, rx)            # calibrated scene; path gain with an interval
+pl = ai.infer_pathloss(distance, loss_db, site=names, censored=below_floor)
+table = ai.infer_table(base, {"DS": ds}, fc=6e9).parameters()        # 3GPP table updated by your data
+```
+
+On a real campus, three measurements per receiver predict the rest within 7.4 dB RMS (least squares:
+10.9 dB). `examples/46_learned_calibration.py`.
+
+## Model hub (v3.0, AI-native complete)
+
+Every trained model in Propagon is in one hub, each with a model card: what it is for, what it
+was trained on, where it is valid, how accurate it is on unseen data (next to the classical method
+or the 3GPP companies), where it fails, its size and the SHA-256 of its weights. Each card also
+has a short check with fixed seeds, so `verify` reproduces the card's value on your machine:
+
+```python
+from propagon.ai import hub
+print(hub.table())                        # 10 models: channel statistics, radio map, CSI, receivers
+card = hub.card("neural-radio-map")
+print(card.markdown())                    # the full card
+m = hub.load("neural-radio-map")          # refuses a file that doesn't match the card's hash
+hub.verify("csi-compressor-80")           # {"hash_ok": True, "value": 0.803, "expected": 0.803, "ok": True}
+hub.save_model("mine.json", card, model.to_dict())   # pack your own model with its card
+hub.register("my_models/")                # and add a folder of them to the hub
+hub.fetch("csi-predictor")                # download from https://propagon.github.io/models/
+```
+
+
+## Camera, LiDAR and traffic (v3.1)
+
+Vehicles and people move through the streets while a camera, a LiDAR and the ray tracer look at the
+same 3D scene. One file holds pictures, depth, labels, point clouds, positions and channels.
+
+```python
+import propagon as pg
+from propagon import multimodal as mm
+
+seq = mm.multimodal_preset("crossing", frames=10)     # or "drive", "platoon", "drone"
+seq.data("camera", 0)["rgb"]                          # picture; also depth, labels and boxes
+seq.link_table("rsu")                                 # line of sight, blocker, path gain, Doppler
+seq.save("crossing")                                  # crossing.pgq
+
+data = mm.make_dataset("38.901/UMi", n=1000)          # a dataset for each of the 97 scenarios
+print(mm.catalog_table())                             # all of them (docs/scenario-coverage.md)
+```
+
+See `examples/50_multimodal.py`.
 
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
