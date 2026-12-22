@@ -5,7 +5,7 @@
 3. a metal box in the direct path of a ray-traced link
 4. the radar cross section of a shape that physical optics gets wrong
 
-Run: python examples/80_full_wave.py   (about 20 s; faster with numba: pip install propagon[fast])
+Run: python examples/80_full_wave.py   (about 30 s; faster with numba: pip install propagon[fast])
 """
 import numpy as np
 

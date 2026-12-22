@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased - Full-wave accuracy (7.1 to 8.0)
+Maxwell's equations solved where the ray tracer's assumptions end: antennas, and objects about as large as the
+wavelength (7.1):
+- New package `propagon.fullwave`: a method of moments with triangles (`Model`, `Body`, `Port`). It solves metal
+  sheets, closed metal bodies, wires as narrow strips, closed dielectric bodies with losses, and an infinite metal
+  ground plane, all together in one system.
+- Antennas: `dipole`, `monopole`, `yagi`, `loop`, `patch`, or any mesh with ports. A solution gives impedance,
+  S-parameters, coupling, efficiency, near fields and `pattern_array()`, an antenna for every simulator of Propagon.
+- `FullWaveObject` and `trace_with_objects`: an object of a ray-traced scene with its exact scattering, shadow
+  included, near and far. `radar_echoes` accepts the same objects.
+- Checks (`tools/check_fullwave.py`, results in `docs/fullwave-benchmark.json`): spheres are 0.001 to 0.03 dB from the
+  exact series; wire antennas have the gain of NEC-2 within 0.01 dB; a link with an object is 0.4 to 3.7 % from one
+  solution of the whole scene; the metal almond of the Austin RCS Benchmark Suite is 0.6 to 1.7 dB from published
+  measurements at 3.5 to 10.25 GHz, where the two measurements are 0.6 to 1.4 dB from each other.
+- `pip install propagon[fast]` fills the matrix about ten times faster.
+- Example `examples/80_full_wave.py`.
+
 ## 4.4.0 - The network stack: protocols, connections, applications and O-RAN
 Releases 4.1 to 4.4 of the roadmap in one: the first four parts of the full network stack. The new packages
 `propagon.stack` and `propagon.oran` run the protocols of 5G NR over Propagon's radio, message by message.

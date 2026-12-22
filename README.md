@@ -623,6 +623,27 @@ policies of the operator. The messages are the same as those of two independent 
 without a difference. Guide: [docs/stack-oran.md](docs/stack-oran.md), example:
 [examples/66_oran_xapps.py](examples/66_oran_xapps.py).
 
+## Full-wave solver (v7.1)
+
+`propagon.fullwave` solves Maxwell's equations (method of moments) for antennas and for objects about
+as large as the wavelength, and joins them to the ray tracer:
+
+```python
+from propagon import fullwave as fw
+body, port = fw.dipole(0.047, radius=0.0002)                   # half a wavelength at 3 GHz
+s = fw.Model(body, port).solve(3e9)
+s.impedance(), s.efficiency()                                  # ohm, radiated over input power
+tx = pg.Transmitter(position=(0, 0, 10), array=s.pattern_array())
+
+post = fw.FullWaveObject(fw.cylinder(0.05, 0.5, 0.014), 3e9, position=(5, 0, 1.5))
+paths = fw.trace_with_objects(rt, tx_pos, rx_pos, post, 3e9)   # the exact scattering of the post, shadow included
+```
+
+Spheres match the exact series within 0.1 dB, wire antennas the gain of NEC-2 within 0.01 dB, and the
+radar cross section of a metal almond is 0.6 to 1.7 dB from published measurements, about as close as the
+measurements are to each other (`tools/check_fullwave.py`, `docs/fullwave-benchmark.json`).
+Example: `examples/80_full_wave.py`.
+
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
 ```bash
