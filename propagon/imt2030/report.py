@@ -214,6 +214,22 @@ def _write(cell, text):
     etree.SubElement(run, _W + "t").text = text
 
 
+def _answer(cell, text):
+    """Add ``text`` as new paragraphs below the question in a cell."""
+    import copy
+
+    from lxml import etree
+    last = cell.findall(_W + "p")[-1]
+    for line in str(text).splitlines():
+        p = etree.Element(_W + "p")
+        style = last.find(_W + "pPr")
+        if style is not None:
+            p.append(copy.deepcopy(style))
+        etree.SubElement(etree.SubElement(p, _W + "r"), _W + "t").text = line
+        cell.insert(list(cell).index(last) + 1, p)
+        last = p
+
+
 def _tick(cell, yes: bool):
     """Tick the "Yes" or "No" box of a "requirement met?" cell."""
     for p in cell.findall(_W + "p"):
@@ -303,7 +319,7 @@ def fill_template(ev, template, path, link_budgets: bool = True) -> dict:
             for r in t:
                 k = _text(r[0]).strip() if r else ""
                 if len(r) == 2 and k in answers:
-                    _write(r[1], " " + str(answers.pop(k)))
+                    _answer(r[1], answers.pop(k))
                     done["characteristics"] += 1
         if answers:
             raise ValueError(f"the template has no items {sorted(answers)}")

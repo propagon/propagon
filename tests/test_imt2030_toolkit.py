@@ -181,3 +181,40 @@ def test_simulated_requirements_small():
     assert 1 < u["average_se/RU-IC/UL"]["value"] < 15
     assert set(t.spectral_efficiency("RU-IC", "D", "UL", slots=4, warmup=6, ues_per_trxp=4)) == \
         {"average_se/RU-IC-D/UL", "p5_se/RU-IC-D/UL"}
+
+
+def test_link_level_channel_of_the_uplink():
+    from propagon.imt2030.simulate import _Fading, _link_channel, _link_model, _medians, case
+    c = case("RU-IC", "A")
+    ch = _link_channel(c, np.arange(3) * 1e-3, 120.0, False, np.random.default_rng(0))
+    assert ch.coeff.shape[:3] == (3, 8, 2)                              # receive chains first, then the phone's antennas
+    m, mu = _link_model("DU-IC", 4e9, False), _medians("DU-IC", 4e9, False)
+    assert m.rms_delay_spread() == pytest.approx(10 ** mu["DS"], rel=1e-3)
+    assert m.angle_spread("aod") == pytest.approx(10 ** mu["ASD"], rel=0.02)    # the base station sees the narrow spread
+    f = _Fading(c, 1, False, 100)
+    assert f.gain.mean() == pytest.approx(f.chains * 1.4, rel=0.35)              # 8 chains and the better of two antennas
+    assert f.estimated(10.0) < 10.0 < f.estimated(10.0, 2) < 20.0
+
+
+def test_connection_density_against_a_company():
+    """The link-level step with a company's SINR distribution of TR 37.910."""
+    from pathlib import Path
+    d = json.loads((Path(__file__).parents[1] / "docs" / "imt2030-companies.json").read_text())["companies"]["connection_density"]
+    c = t.nr_reference()
+    c.antennas["UMa-MC/A"] = dict(bs=(8, 1, 2), txru=(1, 1), ue=(1, 1, 1))
+    x = dict(sinr_db=np.array(d["sinr_db"]["Huawei (NR)"]), prb=1.0, iot_db=0.0, chains=2)
+    from propagon.imt2030.simulate import case
+    x["case"] = case("UMa-MC", "A", c)
+    r = t.connection_density("A", c, sinr=x, overhead=0.0, states=60)["connection_density/UMa-MC/UL"]
+    assert r["value"] * 0.18 / 10 == pytest.approx(d["per_km2_in_180_khz"]["Huawei"], rel=0.2)
+    with pytest.raises(ValueError, match="at most 10 MHz"):
+        t.connection_density("A", c, sinr=x, bandwidth_hz=50e6)
+
+
+def test_uplink_round_robin():
+    from propagon.imt2030.simulate import MESSAGE_GRANT
+    x = t.uplink_sinr("UMa-MC", "A", slots=4, warmup=1, **MESSAGE_GRANT)
+    assert x["chains"] == 8 and 1.0 <= x["prb"] < 1.5 and x["sinr_db"].size > 400
+    assert np.percentile(x["sinr_db"], 5) < np.median(x["sinr_db"]) < 15
+    with pytest.raises(ValueError, match="scheduler"):
+        t.uplink_sinr("UMa-MC", "A", scheduler="fifo")

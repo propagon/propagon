@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import math
 import time
+from functools import lru_cache
 
 import numpy as np
 
@@ -68,6 +69,9 @@ _CHANNEL = {"RU-IC/D": "RMa-LMLC"}
 _POWER = {"InH-IC": (-60.0, 0.6), "DU-IC": (-80.0, 0.8), "RU-IC": (-95.0, 0.9), "UMa-MC": (-90.0, 0.8),
           "InF-HRLLC": (-60.0, 0.6)}
 HALL = (300.0, 150.0, 10.0)                                          # M.2577-0 clause 8.3.5
+#: grants of the connection density simulation: one resource block of 180 kHz for each device in turn, which a 32-byte
+#: message fills at a high SINR
+MESSAGE_GRANT = dict(scs=15e3, n_prb=10, prb_per_rbg=1, scheduler="rr")
 MARGIN = 0.06            # uplink resources for control channels and sounding (share of the uplink slots)
 
 
@@ -97,6 +101,8 @@ def case(environment: str, config: str = "A", candidate: Candidate | None = None
              beams=None, bandwidth=20e6 if "20" in q["power_dbm"] else 10e6,
              power_dbm=q["power_dbm"].get("20", q["power_dbm"].get("10")), p_max_dbm=q["ue_power_dbm"],
              **{k: ant[k] for k in ("bs", "txru", "spacing", "tilt", "ue")})
+    if ant["ue"][2] == 1:
+        c["ue_pol"] = "V"
     if name in _CHANNEL:
         c["scenario"] = _CHANNEL[name]
     d = dict(c["drop"], h_ut=q["h_ue"])
@@ -295,27 +301,46 @@ _PROFILE = {"InH-IC": ("A", "D"), "InF-HRLLC": ("A", "D"), "DU-IC": ("C", "E"), 
             "UMa-MC": ("C", "E")}
 
 
-def _median_ds(environment: str, fc: float, los: bool) -> float:
-    """Median delay spread (s) of the environment (M.2577-0 Table 7: the
-    link-level delay spread is the median of Table A-11), from Propagon's
-    TR 38.901 scenario."""
+def _medians(environment: str, fc: float, los: bool) -> dict:
+    """Median large-scale parameters of the environment (lg of seconds and
+    degrees), from Propagon's TR 38.901 scenario."""
     from ..system.budget import resolve_scenario
     sc = resolve_scenario({"InH-IC": "InH", "DU-IC": "UMa", "RU-IC": "RMa", "UMa-MC": "UMa",
                            "InF-HRLLC": "InF-SH-300x150"}[environment], 19)
-    c = CENTRE[environment]
-    return 10 ** float(sc.params("LOS" if los else "NLOS", fc / 1e9, c[0], c[1], c[2]).mu["DS"])
+    d = CENTRE[environment]
+    return sc.params("LOS" if los else "NLOS", fc / 1e9, d[0], d[1], d[2]).mu
+
+
+@lru_cache(maxsize=None)
+def _link_model(environment: str, fc: float, los: bool):
+    """The environment's clustered delay line of M.2577-0 Table 7, scaled to
+    the median delay and angular spreads. A spread that no scaling reaches
+    (the line-of-sight models of 3GPP TR 38.901 Table 7.7.5.1-1) stays as
+    tabulated."""
+    from ..cdl import cdl
+    mu = _medians(environment, fc, los)
+    m = cdl(_PROFILE[environment][int(los)], delay_spread=10 ** float(mu["DS"]))
+    for k in ("asd", "asa", "zsd", "zsa"):
+        try:
+            m = m.scale_angles(keep_los=True, **{k: 10 ** float(mu[k.upper()])})
+        except ValueError:
+            pass
+    return m
 
 
 def _link_channel(c: dict, times, speed_kmh: float, los: bool, rng):
-    """Clustered delay line of the environment from the phone to the base
-    station array."""
-    from ..cdl import cdl
-    from ..system.imt2020 import bs_array_imt2020, ue_array_imt2020
-    env = c["environment"]
-    model = cdl(_PROFILE[env][int(los)], delay_spread=_median_ds(env, c["fc"], los))
-    arr = bs_array_imt2020(dict(c, tilt=90.0, beams=None))[0]
-    return model.channel(c["fc"], ue_array_imt2020(c), arr, tx_speed=speed_kmh / 3.6,
-                         tx_direction=(float(rng.uniform(0, 360)), 90.0), times=times, rng=rng)
+    """Uplink channel of the link-level steps: the downlink of the clustered
+    delay line with a moving phone, reversed by reciprocity. The receive
+    chains are omnidirectional, spaced like the base station's sub-arrays,
+    whose gain is already part of the system-level SINR."""
+    from ..antenna import AntennaArray
+    from ..system.imt2020 import ue_array_imt2020
+    (M, N, P), (m, n), (dh, dv) = c["bs"], c["txru"], c["spacing"]
+    bs = AntennaArray(m, n, "X" if P == 2 else "V", "omni", v_spacing=dv * M / m, h_spacing=dh * N / n)
+    ch = _link_model(c["environment"], c["fc"], bool(los)).channel(
+        c["fc"], bs, ue_array_imt2020(c), speed=speed_kmh / 3.6, direction=(float(rng.uniform(0, 360)), 90.0), times=times, rng=rng)
+    ch.coeff = np.swapaxes(ch.coeff, 1, 2)
+    return ch
 
 
 def mobility(environment: str = "RU-IC", speed_kmh: float = 120.0, config: str = "A",
@@ -339,8 +364,9 @@ def mobility(environment: str = "RU-IC", speed_kmh: float = 120.0, config: str =
     snr = float(np.median(x["sinr_db"]))
     doppler = speed_kmh / 3.6 * c["fc"] / 299792458.0
     carrier = Carrier(scs_khz=30, bandwidth_mhz=10)
-    rank = max_rank if doppler < 500 else 1                          # high speed: one layer, dense reference signals
-    dmrs = DMRSConfig(additional_position=2 if doppler < 200 else 3)
+    rank = max_rank if doppler < 500 else 1                          # high speed: one layer
+    # reference signals 9, 5 or 3 symbols apart: at least six of them per period of the largest Doppler shift
+    dmrs = DMRSConfig(additional_position=1 if doppler < 500 else 2 if doppler < 900 else 3)
     slot = 0.5e-3
     rates, lost, blocks = [], 0.0, 0
     for j in range(int(link_drops)):
@@ -357,7 +383,7 @@ def mobility(environment: str = "RU-IC", speed_kmh: float = 120.0, config: str =
     v = float(np.mean(rates))
     inputs = dict(configuration=c["name"], speed_kmh=float(speed_kmh), median_sinr_db=snr, residual_error=per,
                   packets=int(blocks), rate_over_10_mhz=v, line_of_sight=bool(los), doppler_hz=doppler,
-                  layers=int(rank), receive_chains=x["chains"], delay_spread_ns=1e9 * _median_ds(environment, c["fc"], los))
+                  layers=int(rank), receive_chains=x["chains"], delay_spread_ns=1e9 * 10 ** float(_medians(environment, c["fc"], los)["DS"]))
     return {f"mobility/{environment}/UL/{speed_kmh:g}": dict(
         value=v if per < 0.01 else 0.0, how="Uplink system simulation, then the coded link at the median SINR",
         inputs=inputs, samples=rates, interval=interval(rates))}
@@ -365,26 +391,31 @@ def mobility(environment: str = "RU-IC", speed_kmh: float = 120.0, config: str =
 
 class _Fading:
     """Sum over the receive chains of the channel gain of single-layer uplink
-    packets, relative to the mean gain of one chain, for random states of the
-    environment's clustered delay line: ``gain`` (states, PRB)."""
+    packets from the phone's best antenna, relative to the mean gain of one
+    chain over all states, for random states of the environment's clustered
+    delay line: ``gain`` (states, PRB)."""
 
     def __init__(self, c, n_prb, los=False, states=200, seed=0, scs=30e3, speed_kmh=3.0):
         f = (np.arange(n_prb) - (n_prb - 1) / 2) * 12 * scs
-        out = []
+        out, mean = [], 0.0
         for j in range(int(states)):
             ch = _link_channel(c, np.zeros(1), speed_kmh, los, np.random.default_rng([int(seed), 99, j]))
             tau = np.asarray(ch.delays, float).reshape(-1)[:ch.coeff.shape[-1]]
             h = ch.coeff[0] @ np.exp(-2j * np.pi * np.outer(tau, f))                # (chains, phone antennas, PRB)
             g = np.abs(h) ** 2
-            out.append(g.sum(0)[int(g.sum((0, 2)).argmax())] / (np.abs(ch.coeff[0]) ** 2).sum(-1).mean())
-        self.gain = np.array(out)
+            out.append(g.sum(0)[int(g.sum((0, 2)).argmax())])
+            mean += float((np.abs(ch.coeff[0]) ** 2).sum(-1).mean()) / int(states)
+        self.gain = np.array(out) / mean
         self.chains = ch.coeff.shape[1]
 
-    def sinr(self, snr_db, estimation_gain: float = 12 / (12 * 144 / 2048)):
-        """SINR (states, PRB) after maximum ratio combining at ``snr_db`` per
-        chain, with the noise of a least-squares channel estimate."""
-        s = 10 ** (snr_db / 10) * self.gain
-        return s / (1.0 + (1.0 + self.chains / np.maximum(s, 1e-12)) / estimation_gain)
+    def estimated(self, s, k=1, dmrs_re: float = 12.0):
+        """SINR after soft combining of ``k`` transmissions, from the SINR
+        ``s`` of one transmission after maximum ratio combining with a known
+        channel. The channel estimate adds noise: least squares over a delay
+        window of one cyclic prefix, from ``dmrs_re`` reference elements per
+        resource block in each of the ``k`` transmissions."""
+        g = dmrs_re * k / (12 * 144 / 2048)
+        return k * s / (1.0 + (1.0 + self.chains / np.maximum(s, 1e-12)) / g)
 
 
 def _wilson(k, n, z=1.96):
@@ -423,15 +454,15 @@ def reliability(environment: str = "InF-HRLLC", config: str = "A", candidate: Ca
     n_prb = max(1, int(round(x["prb"])))
     ab = system_abstraction(table=3, n_symb=symbols, n_dmrs_prb=6)
     fad = _Fading(c, n_prb, los, states, seed)
-    s = fad.sinr(snr, 6 / (12 * 144 / 2048))
+    s = 10 ** (snr / 10) * fad.gain
     best = None
     for m in range(len(ab.mcs)):
         tb = ab.tbs(m, n_prb)
         if tb < 8 * packet_bytes or n_tx == 0:
             continue
         qm = ab.mcs[m].qm
-        eff = np.array([ab.effective_sinr(v, qm) for v in s])
-        pe = np.asarray(ab.bler(eff * n_tx, m, tb, ab.n_re(n_prb)), float)          # soft combining of n_tx copies
+        eff = fad.estimated(np.array([ab.effective_sinr(v, qm) for v in s]), n_tx, 6)
+        pe = np.asarray(ab.bler(eff, m, tb, ab.n_re(n_prb)), float)
         if best is None or pe.mean() < best[0]:
             best = (max(float(pe.mean()), 1e-9), m, tb, pe)                             # the curve is not trusted below
     if best is None:
@@ -450,9 +481,11 @@ def reliability(environment: str = "InF-HRLLC", config: str = "A", candidate: Ca
 # connection density
 # --------------------------------------------------------------------------- #
 
-def _message_rates(c, x, scs, states, seed):
+def _message_rates(c, x, scs, states, seed, transmissions: int = 32):
     """Achievable rate (bit/s) at every percentile 1 to 99 of the SINR for the
-    mean allocation: best modulation, code rate and number of repetitions."""
+    mean allocation: the best modulation and code rate, repeated with soft
+    combining and a joint channel estimate until the block arrives, at most
+    ``transmissions`` times; a block that is still lost then starts again."""
     from ..link.abstraction import system_abstraction
     n_prb = max(1, int(round(x["prb"])))
     ab = system_abstraction(table=3, n_symb=14, n_dmrs_prb=12)
@@ -460,20 +493,21 @@ def _message_rates(c, x, scs, states, seed):
     slot = 1e-3 * 15e3 / scs
     snr = np.percentile(x["sinr_db"], np.arange(1, 100))
     rate = np.zeros(99)
+    n_re = ab.n_re(n_prb)
+    k = np.arange(1, transmissions + 1)[:, None]
     for i, v in enumerate(snr):
-        s = fad.sinr(v)
-        eff = {q: np.array([ab.effective_sinr(y, q) for y in s]) for q in {m.qm for m in ab.mcs}}
+        s = 10 ** (v / 10) * fad.gain
+        eff = {q: fad.estimated(np.array([ab.effective_sinr(y, q) for y in s]), k) for q in {m.qm for m in ab.mcs}}
         for m in range(len(ab.mcs)):
-            tb = ab.tbs(m, n_prb)
-            for rep in ((1, 2, 4, 8, 16, 32, 64) if m == 0 else (1,)):
-                ok = 1.0 - float(np.mean(ab.bler(eff[ab.mcs[m].qm] * rep, m, tb, ab.n_re(n_prb))))
-                rate[i] = max(rate[i], tb * ok / (rep * slot) if ok >= 0.9 else 0.0)
+            e = eff[ab.mcs[m].qm]
+            wrong = np.asarray(ab.bler(e.ravel(), m, ab.tbs(m, n_prb), n_re), float).reshape(e.shape).mean(axis=1)
+            rate[i] = max(rate[i], ab.tbs(m, n_prb) * (1 - wrong[-1]) / ((1 + wrong[:-1].sum()) * slot))
     return snr, rate, n_prb
 
 
 def connection_density(config: str = "A", candidate: Candidate | None = None, method: str = "full-buffer",
                        interarrival_s: float = 7200.0, bandwidth_hz: float = 10e6, overhead: float = 0.2,
-                       drops: int = 1, seed: int = 0, states: int = 100, sinr: dict | None = None) -> dict:
+                       drops: int = 1, seed: int = 0, states: int = 200, sinr: dict | None = None) -> dict:
     """Connection density (clause 7.1.3) for 32-byte messages every
     ``interarrival_s`` seconds per device.
 
@@ -491,7 +525,7 @@ def connection_density(config: str = "A", candidate: Candidate | None = None, me
     if bandwidth_hz > q["bandwidth_max"]:
         raise ValueError(f"at most {q['bandwidth_max'] / 1e6:g} MHz in configuration {config}")
     scs = 15e3
-    x = sinr or uplink_sinr("UMa-MC", config, candidate, drops, seed, n_prb=50, scs=scs, prb_per_rbg=2)
+    x = sinr or uplink_sinr("UMa-MC", config, candidate, drops, seed, **MESSAGE_GRANT)
     snr, rate, n_prb = _message_rates(c, x, scs, states, seed)
     bits, area = 8 * q["message"]["bytes"], c["isd"] ** 2 * math.sqrt(3) / 6
     w_user = n_prb * 12 * scs

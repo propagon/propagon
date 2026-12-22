@@ -18,6 +18,8 @@ evaluations, and optionally reliability and the composite requirement.
   users get at most as many RBGs as their power supports at the target level,
   but at least ``min_rbg``. The decision uses a running average of the measured
   interference covariance (weight ``csi_im_weight`` of the latest slot).
+  ``scheduler="rr"`` instead gives every RBG to one user in turn, with the
+  RBGs of a user moving through the band from slot to slot.
 * **Receiver**: MMSE with the full interference covariance of the users of
   all explicit cells (MMSE-IRC) over all receive chains. The channel estimate
   from the demodulation reference signal has the least-squares error of a
@@ -53,8 +55,10 @@ CP_FRACTION = 144.0 / 2048.0
 class UplinkResult:
     """``user_bits`` per data resource element of the carrier (U,),
     ``cell_bits`` per data resource element (C,), ``sinr_rx_db``: the user's
-    mean signal-to-interference-plus-noise ratio per receive chain before
-    combining (the SINR of the link-level steps of Report ITU-R M.2577-0),
+    mean received power per receive chain, without fading and precoding, over
+    the interference plus noise where it was scheduled, averaged in dB over
+    the slots (the SINR of the link-level steps of Report ITU-R M.2577-0,
+    which add fading and precoding themselves),
     ``sinr_post_db``: mean SINR per layer after the MMSE receiver, ``share``:
     mean share of the band a user occupies in a slot where it is scheduled,
     ``activity``: share of the slots with a grant, and run statistics."""
@@ -93,6 +97,7 @@ class UplinkMIMO:
     alpha: float = 0.8
     max_layers: int = 12
     max_users: int | None = None
+    scheduler: str = "pf"
     max_rank: int = 2
     min_rbg: int = 1
     n_sites: int = 3
@@ -109,6 +114,8 @@ class UplinkMIMO:
     channel: object = None
 
     def _prepare(self):
+        if self.scheduler not in ("pf", "rr"):
+            raise ValueError("scheduler must be 'pf' or 'rr'")
         rng = self.rng = np.random.default_rng(self.seed)
         lb, net = self.lb, self.lb.network
         self.U, self.C = len(lb.ues), net.n_cells
@@ -267,6 +274,18 @@ class UplinkMIMO:
             p = pi
         return sel.reshape(C, F, n)
 
+    def _round_robin(self, s):
+        """Grants (C, F, n) bool of slot ``s``: one user per RBG in turn, at most
+        as many RBGs as the power of a user supports."""
+        F = self.F
+        sel = np.zeros((self.C, F, self.nmax), bool)
+        for c, m in enumerate(self.members):
+            if len(m):
+                i = (np.arange(F) + s * (F + 1)) % len(m)
+                nth = np.arange(F) // len(m)                                        # a user's first, second, ... RBG
+                sel[c, np.arange(F), i] = nth < self.M[m][i]
+        return sel
+
     def _sinr(self, Q, sel, layers):
         """Layer SINRs (C, F, n, r) of the grants ``sel`` with ``layers`` (C, F)
         co-scheduled layers."""
@@ -290,7 +309,7 @@ class UplinkMIMO:
         avg = np.full(U, 1e-3)
         olla = np.zeros(U)
         bits, sched, share = np.zeros(U), np.zeros(U), np.zeros(U)
-        rxs, rxn, post, postn = np.zeros(U), np.zeros(U), np.zeros(U), np.zeros(U)
+        rxi, rxn, post, postn = np.zeros(U), np.zeros(U), np.zeros(U), np.zeros(U)
         sent = lost = 0
         iot, lay, usr, cnt, counted = 0.0, 0.0, 0.0, 0, 0
         slot_of = np.zeros(U, int)
@@ -334,7 +353,7 @@ class UplinkMIMO:
             else:
                 order = np.argsort(np.argsort(-q, axis=1), axis=1)
             allowed = (order < M[:, None]) & valid[:, None]
-            sel = self._greedy(Q0, allowed, w_c, o_c, layers_guess)
+            sel = self._greedy(Q0, allowed, w_c, o_c, layers_guess) if self.scheduler == "pf" else self._round_robin(s)
             L = (sel * self.on_c.sum(2)[:, None]).sum(2)
             layers_guess = 0.9 * layers_guess + 0.1 * float(L.mean())
             pred = self._sinr(Q0, sel, L)
@@ -364,8 +383,7 @@ class UplinkMIMO:
                     lost += not ok
                     sched[u] += 1
                     share[u] += fs.mean()
-                    sig = np.mean(np.abs(self.G[(u, int(c))][t][fs, :k]) ** 2, axis=2).sum(1) * self.p_prb[u] / k
-                    rxs[u] += float(np.mean(sig / ni[c, fs]))
+                    rxi[u] += 10 * math.log10(float(np.mean(ni[c, fs])))
                     rxn[u] += 1
                     post[u] += float(np.mean(10 * np.log10(np.maximum(y, 1e-6))))
                     postn[u] += 1
@@ -380,8 +398,8 @@ class UplinkMIMO:
         per_re = counted * re_prb * F * self.prb_per_rbg
         ub = bits / per_re
         cb = np.bincount(self.serving, weights=ub, minlength=C)
-        nz = np.maximum(rxn, 1)
-        return UplinkResult(ub, cb, 10 * np.log10(np.maximum(rxs / nz, 1e-9)), post / np.maximum(postn, 1),
+        rx = np.where(rxn > 0, 10 * np.log10(self.p_prb) - self.pl_db - rxi / np.maximum(rxn, 1), -90.0)
+        return UplinkResult(ub, cb, rx, post / np.maximum(postn, 1),
                             share / np.maximum(sched, 1), sched / counted, 10 * math.log10(iot / counted),
                             lost / max(sent, 1), lay / counted, usr / counted, self.dmrs,
                             dict(rank=self.rank.tolist(), rbg=self.F, estimation_gain_db=10 * math.log10(self.gain),
