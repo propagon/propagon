@@ -15,6 +15,7 @@ Msg3 and paging take are not taken from the data.
 """
 from __future__ import annotations
 
+import copy
 import math
 from collections import deque
 from dataclasses import dataclass, field, replace
@@ -229,6 +230,7 @@ class Link:
         self._camping: object = None
         self._reserved: tuple | None = None
         self._pos = 0                                                 # slots before are in the activity record
+        self.ue_id = driver.new_id(u)
         self.stack.ue_mac.on_sr_failure = self._no_grant
         self.phone = PhoneRrc(self, self.cfg, self.best(), tmsi, k_amf, self.rng)
         self.network = NetworkRrc(self, self.cfg, bearers, tmsi, k_amf)
@@ -428,11 +430,21 @@ class Link:
         """Random access with a message for the common control channel."""
         self.signals.append(Signal(self.u, "UL", "CCCH", name, message, self.now))
         self._camping = None
+        self.ue_id = self.driver.new_id(self.u)
+        self.rekeyed()
         self._start(self.driver.cell(self.phone.cell.pci), message)
 
     def join(self, target: NrCell, preamble: int | None):
         """Random access in the target cell of a handover."""
+        self.ue_id = self.driver.new_id(self.u)
+        self.rekeyed()
         self._start(self.driver.cell(target.pci), None, preamble)
+
+    def rekeyed(self):
+        """The phone has new keys. They go with its number in the capture,
+        because Wireshark knows one set of keys per number."""
+        if self.phone.secure:
+            self.driver.ue_keys[self.ue_id - 1][1] = copy.copy(self.phone.keys)
 
     def _no_grant(self):
         """Scheduling requests were not answered (TS 38.321 Clause 5.4.4)."""
@@ -753,6 +765,7 @@ class ConnectionDriver(StackDriver):
         self.linked[:] = False
         self.activity = np.zeros((self.n_users, 0), np.uint8)
         self.cells: list[RadioCell] = []
+        self.ue_keys: list = []                                       # per number in the capture: [user, KeyChain]
 
     def _make_stack(self, u: int, mac, sdap: bool) -> UserStack:
         s = UserStack(self.bearers, self.flow_bearer, mac, lambda d, p, t: self._got(u, d, p, t), sdap, connect=False,
@@ -769,6 +782,10 @@ class ConnectionDriver(StackDriver):
         c = self.control
         plan = [replace(b, ciphered=c.ciphering, integrity=c.integrity)
                 for b in radio_bearers(self.bearers, self.flow_bearer, self.sdap_headers)]
+        if self.record:                                               # the capture shows the broadcast once per cell
+            for c in self.cells:
+                self.record_pdu(0, "DL", None, 0, c.mib, 0, 0)
+                self.record_pdu(0, "DL", None, 0, c.sib1, 4, c.cell.rnti("SI-RNTI"))
         for u in range(self.n_users):
             tmsi = 1 << 38 | 1 << 32 | int(self.rng.integers(1 << 32))
             self.links.append(Link(self, u, plan, tmsi, self.rng.bytes(32)))
@@ -817,15 +834,22 @@ class ConnectionDriver(StackDriver):
         return cell.dl[np.arange(a, b) % len(cell.dl)].astype(np.uint8) * PDCCH
 
     def record_pdu(self, n: int, d: str, u, harq: int, pdu: bytes, kind: int, rnti: int):
-        """Keep a PDU outside the data channel for the capture. ``kind``: 1
-        P-RNTI, 2 RA-RNTI, 3 C-RNTI; ``u`` None: for everybody."""
+        """Keep a PDU outside the data channel for the capture. ``kind``: 0
+        none, 1 P-RNTI, 2 RA-RNTI, 3 C-RNTI, 4 SI-RNTI; ``u`` None: for
+        everybody."""
         if self.record and (u is None or u in self.record):
-            self.log.append((n * self.clock.slot_s, d, u, harq, n, pdu, kind, rnti))
+            ue = 0 if u is None else self.links[u].ue_id
+            self.log.append((n * self.clock.slot_s, d, u, harq, n, pdu, kind, rnti, ue))
 
     def _record(self, t, d, u, harq, pdu):
         link = self.links[u]
         rnti = link.phone.c_rnti if link.ra is None or link.ra.tc_rnti is None else link.ra.tc_rnti
-        self.log.append((t, d, u, harq, self.n, pdu, 3, rnti))
+        self.log.append((t, d, u, harq, self.n, pdu, 3, rnti, link.ue_id))
+
+    def new_id(self, u: int) -> int:
+        """A new number for user ``u`` in the capture."""
+        self.ue_keys.append([u, None])
+        return len(self.ue_keys)
 
     # -- slots -----------------------------------------------------------------------------
     def _wanted(self, u: int, t: float) -> float:

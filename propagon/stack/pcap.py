@@ -18,10 +18,14 @@ _TAG_PAYLOAD, _TAG_RNTI, _TAG_UEID, _TAG_SUBFRAME, _TAG_HARQ = 1, 2, 3, 4, 6
 
 
 def _frame(entry, slot_s: float, tdd: bool) -> bytes:
-    t, d, u, harq, n, pdu = entry
+    t, d, u, harq, n, pdu = entry[:6]
+    kind, rnti, ue = entry[6:] if len(entry) > 6 else (3, 0x4601 + u, u + 1)
     ms = int(n * slot_s * 1e3 + 1e-6)
-    info = b"mac-nr" + bytes([2 if tdd else 1, int(d == "DL"), 3])                        # radio, direction, C-RNTI
-    info += bytes([_TAG_RNTI]) + struct.pack(">H", 0x4601 + u) + bytes([_TAG_UEID]) + struct.pack(">H", u + 1)
+    info = b"mac-nr" + bytes([2 if tdd else 1, int(d == "DL"), kind])                     # radio, direction, RNTI type
+    if rnti:
+        info += bytes([_TAG_RNTI]) + struct.pack(">H", rnti)
+    if ue:
+        info += bytes([_TAG_UEID]) + struct.pack(">H", ue)
     info += bytes([_TAG_SUBFRAME]) + struct.pack(">H", (ms // 10 % 1024) << 4 | ms % 10)
     info += bytes([_TAG_HARQ, harq, _TAG_PAYLOAD])
     size = len(info) + len(pdu)

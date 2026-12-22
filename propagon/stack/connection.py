@@ -298,6 +298,7 @@ class PhoneRrc(_End):
             keys = self._security(self.bearers["SRB1"])
             if v["securityConfigSMC"]["securityAlgorithmConfig"] == _ALGORITHMS and pdcp.verify(keys):
                 pdcp.activate(keys, sent=1)
+                self.link.rekeyed()
                 self._send("securityModeComplete", {}, transaction)
             else:
                 self.keys, self.secure = None, False
@@ -474,6 +475,7 @@ class PhoneRrc(_End):
             if not pdcp.verify(keys):
                 return self._give_up("integrity")
             pdcp.activate(keys)
+            self.link.rekeyed()
             self.procedure = None
             self._send("rrcReestablishmentComplete", {}, transaction)
 
