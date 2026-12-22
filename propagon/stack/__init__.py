@@ -23,7 +23,7 @@ connection control: the RRC layer (TS 38.331), random access and sleep.
   delay they cost and the battery they save.
 """
 from .asn1 import rrc_asn1, rrc_decode, rrc_describe, rrc_encode
-from .bearers import BearerConfig, UserStack, bearer_for, ip_packets, ip_tag
+from .bearers import BearerConfig, RadioBearer, UserStack, bearer_for, ip_packets, ip_tag, radio_bearers
 from .bench import ProtocolBench
 from .driver import QosScheduler, SlotClock, StackDriver, StackResult, flow_statistics
 from .drx import Drx, DrxConfig, PowerModel, PowerResult, SleepResult, compare_tr38840, idle_study, sleep_study
@@ -37,22 +37,22 @@ from .rach_load import RachLoad, RachLoadResult, beta_arrivals, compare_tr37868
 from .random_access import (PrachConfig, PrachOccasions, RaConfig, RandomAccess, Rar, RarGrant, decode_rar, encode_rar,
                             prach_for)
 from .rlc import Nack, RlcAM, RlcConfig, RlcTM, RlcUM, decode_header, decode_status, encode_status, make_rlc
-from .rrc import (NrCell, PagingConfig, RadioBearer, RlfTimers, bearer_config, cell_group, measurement_config,
-                  read_bearers, read_cell_group, read_message, rrc_message, service_request, signalling_bearer)
+from .rrc import (NrCell, PagingConfig, RlfTimers, bearer_config, cell_group, measurement_config, read_bearers,
+                  read_cell_group, read_message, rrc_message, service_request, signalling_bearer)
 from .sdap import SdapEntity
-from .security import nea2, nia2
+from .security import KeyChain, nea2, nia2
 from .tables import FiveQI, bsr_index, bsr_value, five_qi, l2_tables, l3_tables
 
-__all__ = ["BearerConfig", "Drx", "DrxConfig", "FiveQI", "LCID", "LogicalChannel", "Nack", "NrCell", "PagingConfig",
-           "PdcpConfig", "PdcpEntity", "PowerModel", "PowerResult", "PrachConfig", "PrachOccasions", "ProtocolBench",
-           "QosScheduler", "RaConfig", "RachLoad", "RachLoadResult", "RadioBearer", "RandomAccess", "Rar", "RarGrant",
-           "RlcAM", "RlcConfig", "RlcTM", "RlcUM", "RlfTimers", "SdapEntity", "Security", "SleepResult", "SlotClock",
-           "StackDriver", "StackResult", "StackSimulation", "UeMac", "UeMacConfig", "UplinkView", "UserStack",
-           "bearer_config", "bearer_for", "beta_arrivals", "bsr_index", "bsr_value", "cell_group", "compare_tr37868",
-           "compare_tr37910", "compare_tr38840", "decode_bsr", "decode_header", "decode_mac_pdu", "decode_rar",
-           "decode_status", "encode_bsr", "encode_mac_pdu", "encode_rar", "encode_status", "five_qi",
-           "flow_statistics", "idle_study", "ip_packets", "ip_tag", "l2_tables", "l3_tables", "latency_samples",
-           "make_rlc", "measurement_config", "nea2", "nia2", "prach_for", "prioritize", "processing_symbols",
-           "read_bearers", "read_cell_group", "read_message", "rrc_asn1", "rrc_decode", "rrc_describe", "rrc_encode",
-           "rrc_message", "service_request", "signalling_bearer", "sleep_study", "tdd_masks", "user_plane_latency",
-           "wireshark_options", "write_pcap"]
+__all__ = ["BearerConfig", "Drx", "DrxConfig", "FiveQI", "KeyChain", "LCID", "LogicalChannel", "Nack", "NrCell",
+           "PagingConfig", "PdcpConfig", "PdcpEntity", "PowerModel", "PowerResult", "PrachConfig", "PrachOccasions",
+           "ProtocolBench", "QosScheduler", "RaConfig", "RachLoad", "RachLoadResult", "RadioBearer", "RandomAccess",
+           "Rar", "RarGrant", "RlcAM", "RlcConfig", "RlcTM", "RlcUM", "RlfTimers", "SdapEntity", "Security",
+           "SleepResult", "SlotClock", "StackDriver", "StackResult", "StackSimulation", "UeMac", "UeMacConfig",
+           "UplinkView", "UserStack", "bearer_config", "bearer_for", "beta_arrivals", "bsr_index", "bsr_value",
+           "cell_group", "compare_tr37868", "compare_tr37910", "compare_tr38840", "decode_bsr", "decode_header",
+           "decode_mac_pdu", "decode_rar", "decode_status", "encode_bsr", "encode_mac_pdu", "encode_rar",
+           "encode_status", "five_qi", "flow_statistics", "idle_study", "ip_packets", "ip_tag", "l2_tables",
+           "l3_tables", "latency_samples", "make_rlc", "measurement_config", "nea2", "nia2", "prach_for", "prioritize",
+           "processing_symbols", "radio_bearers", "read_bearers", "read_cell_group", "read_message", "rrc_asn1",
+           "rrc_decode", "rrc_describe", "rrc_encode", "rrc_message", "service_request", "signalling_bearer",
+           "sleep_study", "tdd_masks", "user_plane_latency", "wireshark_options", "write_pcap"]

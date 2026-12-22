@@ -3,9 +3,10 @@ and control elements, logical channel prioritization, buffer status reports
 and scheduling requests, and the network's view of the uplink buffers.
 
 HARQ is part of the radio below (:class:`propagon.system.SystemSimulation`
-or :class:`propagon.stack.ProtocolBench`). Random access, DRX, configured
-grants, power headroom reports and extended logical channel identities are
-not implemented here.
+or :class:`propagon.stack.ProtocolBench`). Random access is in
+:mod:`propagon.stack.random_access`, discontinuous reception in
+:mod:`propagon.stack.drx`. Configured grants, power headroom reports and
+extended logical channel identities are not implemented.
 """
 from __future__ import annotations
 
@@ -19,8 +20,11 @@ __all__ = ["LogicalChannel", "LCID", "encode_mac_pdu", "decode_mac_pdu", "encode
 
 
 class LCID:
-    """LCID values used here (TS 38.321 Tables 6.2.1-1 and 6.2.1-2)."""
+    """LCID values used here (TS 38.321 Tables 6.2.1-1 and 6.2.1-2). In the
+    uplink the common control channel has one value per message size."""
     SHORT_TRUNCATED_BSR, LONG_TRUNCATED_BSR, SHORT_BSR, LONG_BSR, PADDING = 59, 60, 61, 62, 63
+    CCCH, CCCH_48, C_RNTI = 0, 52, 58
+    LONG_DRX, DRX, TIMING_ADVANCE, CONTENTION_RESOLUTION = 59, 60, 61, 62          # downlink control elements
 
 
 # payload bytes of the fixed-size control elements a parser may meet
@@ -68,7 +72,9 @@ class LogicalChannel:
 
 
 # ------------------------------------------------------------------ MAC PDUs
-def _subheader(lcid: int, size: int) -> bytes:
+def _subheader(lcid: int, size: int, fixed=()) -> bytes:
+    if lcid in fixed:
+        return bytes([lcid])
     return bytes([lcid, size]) if size < 256 else bytes([0x40 | lcid, size >> 8, size & 255])
 
 
@@ -86,8 +92,8 @@ def encode_mac_pdu(size: int, sdus=(), ces=(), uplink: bool = False) -> bytes:
     for lcid, body in ces:
         if lcid in fixed and len(body) != fixed[lcid]:
             raise ValueError(f"control element {lcid} has {fixed[lcid]} bytes")
-        ce += [bytes([lcid]) if lcid in fixed else _subheader(lcid, len(body)), body]
-    data = [x for lcid, s in sdus for x in (_subheader(lcid, len(s)), s)]
+        ce += [_subheader(lcid, len(body), fixed), body]
+    data = [x for lcid, s in sdus for x in (_subheader(lcid, len(s), fixed), s)]
     pdu = b"".join(data + ce if uplink else ce + data)
     left = size - len(pdu)
     if left < 0:
@@ -106,7 +112,7 @@ def decode_mac_pdu(pdu: bytes, uplink: bool = False) -> tuple[list, list, int]:
             return sdus, ces, n - pos
         if lcid in fixed:
             size, pos = fixed[lcid], pos + 1
-        elif 1 <= lcid <= 32 or (uplink and lcid in (LCID.LONG_BSR, LCID.LONG_TRUNCATED_BSR)):
+        elif lcid <= 32 or (uplink and lcid in (LCID.LONG_BSR, LCID.LONG_TRUNCATED_BSR)):
             head = 3 if f else 2
             if pos + head > n:
                 raise ValueError("truncated MAC subheader")
@@ -116,7 +122,7 @@ def decode_mac_pdu(pdu: bytes, uplink: bool = False) -> tuple[list, list, int]:
             raise ValueError(f"LCID {lcid} is not supported")
         if pos + size > n:
             raise ValueError("a MAC subPDU runs past the end of the PDU")
-        (sdus if 1 <= lcid <= 32 else ces).append((lcid, pdu[pos:pos + size]))
+        (sdus if lcid <= 32 or (uplink and lcid == LCID.CCCH_48) else ces).append((lcid, pdu[pos:pos + size]))
         pos += size
     return sdus, ces, 0
 
@@ -197,16 +203,23 @@ class UeMac:
     requests and builds the MAC PDU for a grant."""
 
     def __init__(self, channels, config: UeMacConfig | None = None):
-        self.channels = list(channels)
+        self.channels = channels if isinstance(channels, list) else list(channels)     # a list may still grow
         self.cfg = config or UeMacConfig()
+        self.reset()
+        self.stats = dict(sr=0, sr_failures=0, bsr_regular=0, bsr_periodic=0, bsr_padding=0, pdus=0, padding_bytes=0,
+                          sdu_bytes=0)
+
+    def reset(self):
+        """MAC reset (Clause 5.12): empty the token buckets, stop the timers,
+        forget triggered reports and requests."""
+        for c in self.channels:
+            c.bucket = 0.0
         self.bsr: str | None = None                                   # "regular" or "periodic" when triggered
         self.sr_pending = False
         self.sr_counter = 0
         self.t_periodic = self.t_retx = math.inf
         self.t_prohibit = -math.inf
         self._had: set = set()                                        # channels with data at the last check
-        self.stats = dict(sr=0, sr_failures=0, bsr_regular=0, bsr_periodic=0, bsr_padding=0, pdus=0, padding_bytes=0,
-                          sdu_bytes=0)
 
     def _volumes(self, now) -> dict:
         return {c.lcid: c.volume(now) for c in self.channels}

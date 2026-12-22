@@ -4,17 +4,20 @@ import math
 import numpy as np
 import pytest
 
+from propagon.stack import mac
 from propagon.stack.asn1 import rrc_asn1, rrc_decode, rrc_encode
 from propagon.stack.drx import (PDCCH, PDSCH, PUCCH, PUSCH, SSB, Drx, DrxConfig, PowerModel, compare_tr38840,
                                 idle_study, sleep_study)
 from propagon.stack.latency import tdd_masks
-from propagon.stack.mac import UeMacConfig
+from propagon.stack.mac import LCID, UeMacConfig
+from propagon.stack.pdcp import PdcpConfig, PdcpEntity, Security
 from propagon.stack.rach_load import RachLoad, beta_arrivals, compare_tr37868
 from propagon.stack.random_access import (PrachConfig, PrachOccasions, RaConfig, RandomAccess, Rar, RarGrant,
                                           decode_rar, encode_rar, msg3_offsets, prach_for, ra_rnti)
 from propagon.stack.rrc import (NrCell, PagingConfig, RadioBearer, RlfTimers, arfcn, bearer_config, cell_group, choose,
                                 enum_number, measurement_config, read_bearers, read_cell_group, read_message,
-                                read_service_request, rrc_message, service_request, signalling_bearer)
+                                read_service_request, rrc_message, service_request, short_mac_i, signalling_bearer)
+from propagon.stack.security import KeyChain, next_hop, nia2
 
 
 # ---------------------------------------------------------------- RRC encoding
@@ -113,6 +116,128 @@ def test_service_request():
     data = service_request(0x123456789ABC, "mobile terminated services", 3)
     assert data[:4] == bytes([0x7E, 0, 0x4C, 0x23]) and data[7:] == bytes.fromhex("123456789abc")
     assert read_service_request(data) == dict(tmsi=0x123456789ABC, service="mobile terminated services", ksi=3)
+
+
+# --------------------------------------------------------------------- security
+def test_keys_of_a_connection():
+    # values from an independent implementation of the key derivation function (free5GC, module util/ueauth)
+    k_amf = bytes((7 * i + 3) % 256 for i in range(32))
+    chain = KeyChain(k_amf, 261)
+    assert chain.k_gnb.hex() == "afa28b360cdada1b136eafb90d1a4c8c36fe0a33ffa81a5302618501e55229db"
+    first = next_hop(k_amf, chain.k_gnb)
+    assert first.hex() == "d9535b494d0b91585c3919744d3fd3e3983354b4a5b4d49658a69c4a235f8caf"
+    assert next_hop(k_amf, first).hex() == "c7494b2f8cc9e71492d1830f28c752c7039733653f67bee7861860a3abdac15c"
+    assert {use: chain.key(use).hex() for use in ("RRC-enc", "RRC-int", "UP-enc", "UP-int")} == {
+        "RRC-enc": "376d14e482a2e4370524f82ab6c6d07c", "RRC-int": "562b59f1c8669c83400f9490c93ea707",
+        "UP-enc": "f94d127a392208573502debf4c87f18e", "UP-int": "c620b3f2d43e91c6f7b00a5e341ed2e3"}
+
+
+def test_both_ends_follow_the_same_chain_of_keys():
+    phone, network = KeyChain(), KeyChain()
+    seen = {phone.k_gnb}
+    for k in range(20):                                               # the counter has 3 bits and wraps
+        before, ncc = network.ncc, network.offer()
+        assert ncc == (before + network.fresh) % 8
+        network.move(ncc, 10 + k, 630_000)
+        phone.move(ncc, 10 + k, 630_000)
+        assert phone.k_gnb == network.k_gnb and phone.ncc == network.ncc == ncc
+        seen.add(phone.k_gnb)
+        network.fresh = k % 5 != 4                                    # no path switch: the next key comes from this one
+    assert len(seen) == 21
+
+
+def test_short_mac_i():
+    key = bytes(range(16))
+    text = f"{501:010b}{0x123456789:036b}{0x4601:016b}"
+    text = int(f"{text:0<64}", 2).to_bytes(8, "big")
+    want = f"{int.from_bytes(nia2(key, 0xFFFFFFFF, 31, 1, text)[2:], 'big'):016b}"
+    assert short_mac_i(key, 501, 0x4601, 0x123456789) == short_mac_i(key, 501, 0x4601, 0x123456789, True) == want
+
+
+def test_security_starts_between_two_messages():
+    keys = Security(bytes(range(16)), bytes(range(16, 32)))
+    net, phone = (PdcpEntity(PdcpConfig(srb=True), uplink=u, acknowledged=True) for u in (False, True))
+
+    def pass_on(a, b, sdu):
+        a.submit(sdu)
+        pdu = a.next_pdu(0.0)
+        return pdu, b.receive(pdu, 0.0)
+
+    assert pass_on(net, phone, b"setup")[1] == [b"setup"] and pass_on(phone, net, b"complete")[1] == [b"complete"]
+    net.activate(keys, sent=1, received=1)
+    pdu, got = pass_on(net, phone, b"command")
+    assert got == [b"command"] and b"command" in pdu and pdu[-4:] != bytes(4)              # readable, but signed
+    assert phone.verify(keys) and not phone.verify(Security(keys.key_enc, bytes(16)))
+    phone.activate(keys, sent=1)
+    pdu, got = pass_on(phone, net, b"done")
+    assert got == [b"done"] and b"done" in pdu
+    for a, b in ((net, phone), (phone, net), (net, phone)):
+        pdu, got = pass_on(a, b, b"secret message")
+        assert got == [b"secret message"] and b"secret" not in pdu
+    broken = bytearray(net._build(net.tx_next, b"x"))
+    broken[-1] ^= 1
+    assert phone.receive(bytes(broken), 0.0) == [] and phone.stats["integrity_failures"] == 1
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_reestablishment_of_an_acknowledged_bearer(seed):
+    """Nothing is lost and nothing comes twice when the keys change while
+    packets and confirmations are missing."""
+    rng = np.random.default_rng(seed)
+    cfg = PdcpConfig(12, t_reordering=1.0)
+    ends = [PdcpEntity(cfg, uplink=u, acknowledged=True) for u in (False, True)]
+    got, n = [], 0
+    for cell in range(4):
+        keys = Security(bytes([cell] * 16), bytes([cell + 9] * 16), integrity=True)
+        for e in ends:
+            got += e.reestablish(keys)
+        if cell:
+            ends[1].send_status_report()
+        report = ends[1].next_pdu(0.0)
+        if report is not None:
+            ends[0].receive(report, 0.0)
+        for _ in range(60):
+            ends[0].submit(n.to_bytes(4, "big"))
+            n += 1
+        while ends[0].waiting():
+            pdu = ends[0].next_pdu(0.0)
+            if cell == 3 or rng.random() < 0.7:                       # in the last cell everything arrives
+                got += ends[1].receive(pdu, 0.0)
+                if cell == 3 or rng.random() < 0.7:
+                    ends[0].acknowledge(pdu)
+    assert [int.from_bytes(x, "big") for x in got] == list(range(n))
+    assert not ends[0].unacked and ends[1].stats["integrity_failures"] == 0
+
+
+def test_reestablishment_of_other_bearers():
+    um = [PdcpEntity(PdcpConfig(12, t_reordering=1.0), uplink=u) for u in (False, True)]
+    for k in range(4):
+        um[0].submit(bytes([k]))
+    pdus = [um[0].next_pdu(0.0) for _ in range(3)]
+    assert um[1].receive(pdus[0], 0.0) == [b"\0"] and um[1].receive(pdus[2], 0.0) == []
+    assert um[1].reestablish() == [b"\2"] and um[0].reestablish() == []        # what waited for reordering comes out
+    assert um[1].receive(um[0].next_pdu(0.0), 0.0) == [b"\3"] and um[1].rx_deliv == 1  # counts from 0, queue kept
+    srb = PdcpEntity(PdcpConfig(srb=True), acknowledged=True)
+    srb.submit(b"old")
+    srb.reestablish(Security())
+    assert srb.next_pdu(0.0) is None and srb.tx_next == 0
+    am = PdcpEntity(PdcpConfig(18), acknowledged=True)
+    for k in range(5):
+        am.submit(bytes([k]))
+    sent = [am.next_pdu(0.0) for _ in range(3)]
+    am.acknowledge(sent[1])
+    am.suspend(1.0)
+    assert [x for x, _ in am.queue] == [b"\0", b"\2", b"\3", b"\4"] and am.queued == 4 and am.tx_next == 0
+
+
+def test_common_channel_in_mac_pdus():
+    for lcid, n in ((LCID.CCCH_48, 6), (LCID.CCCH, 8)):               # uplink: the size follows from the identity
+        pdu = mac.encode_mac_pdu(20, [(lcid, bytes(range(n)))], [(LCID.SHORT_BSR, b"\x21")], uplink=True)
+        assert pdu[0] == lcid and pdu[1:1 + n] == bytes(range(n))
+        assert mac.decode_mac_pdu(pdu, True) == ([(lcid, bytes(range(n)))], [(LCID.SHORT_BSR, b"\x21")], 20 - n - 3)
+    pdu = mac.encode_mac_pdu(60, [(LCID.CCCH, bytes(40))], [(LCID.CONTENTION_RESOLUTION, bytes(range(6)))])
+    assert pdu[:9] == bytes([62, 0, 1, 2, 3, 4, 5, 0, 40])
+    assert mac.decode_mac_pdu(pdu) == ([(0, bytes(40))], [(62, bytes(range(6)))], 11)
 
 
 # ---------------------------------------------------------------- random access

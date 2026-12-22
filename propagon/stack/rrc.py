@@ -23,17 +23,19 @@ import re
 from dataclasses import dataclass, field
 
 from .asn1 import rrc_asn1, rrc_decode, rrc_encode
+from .bearers import RadioBearer
 from .drx import DrxConfig
 from .latency import tdd_masks
 from .mac import UeMacConfig
 from .pdcp import PdcpConfig
 from .random_access import PrachConfig, RaConfig, prach_for
 from .rlc import RlcConfig
+from .security import nia2
 from .tables import l3_tables
 
 __all__ = ["NrCell", "PagingConfig", "RadioBearer", "RlfTimers", "arfcn", "bearer_config", "cell_group", "choose",
            "enum_number", "measurement_config", "read_bearers", "read_cell_group", "read_message",
-           "read_service_request", "rrc_message", "service_request", "signalling_bearer"]
+           "read_service_request", "rrc_message", "service_request", "short_mac_i", "signalling_bearer"]
 
 
 # ------------------------------------------------------------ enumerated values
@@ -403,36 +405,6 @@ class NrCell:
 
 
 # ------------------------------------------------------------------- radio bearers
-@dataclass
-class RadioBearer:
-    """A radio bearer as RRC configures it at both ends. ``kind``: ``"SRB"``
-    or ``"DRB"``; ``identity``; ``lcid``; ``rlc`` and ``pdcp`` settings;
-    logical channel ``priority``, ``pbr`` (bytes/s), ``bsd`` (s) and
-    ``group``; ``flows``: QoS flow identifiers (DRB); ``session``: PDU session;
-    ``sdap``: SDAP headers are present; ``ciphered`` and ``integrity``: the
-    user data of a DRB are ciphered and integrity protected (signalling
-    bearers always are, once security is active)."""
-    kind: str
-    identity: int
-    lcid: int
-    rlc: RlcConfig
-    pdcp: PdcpConfig
-    priority: int = 8
-    pbr: float = math.inf
-    bsd: float = 0.1
-    group: int = 0
-    flows: tuple = ()
-    session: int = 1
-    sdap: bool = True
-    ciphered: bool = True
-    integrity: bool = False
-
-    @property
-    def name(self) -> str:
-        """``"SRB1"``, ``"DRB2"`` ..."""
-        return f"{self.kind}{self.identity}"
-
-
 def signalling_bearer(identity: int) -> RadioBearer:
     """SRB1 or SRB2 with the default configuration of TS 38.331 Clause
     9.2.1."""
@@ -699,6 +671,18 @@ def read_message(channel: str, data: bytes) -> tuple[str, dict, int | None]:
     elif len(v) == 1 and name in v:
         v = v[name]
     return name, v, transaction
+
+
+def short_mac_i(key_int: bytes, pci: int, c_rnti: int, identity: int, resume: bool = False) -> str:
+    """The 16 bits that prove who asks to go on with a connection in another
+    cell (shortMAC-I of Clause 5.3.7.4, or resumeMAC-I of Clause 5.3.13.3):
+    the end of the message authentication code over the physical identity
+    ``pci`` of the old cell, the C-RNTI there and the ``identity`` of the new
+    cell, with the integrity key of the old connection."""
+    text = rrc_encode("VarResumeMAC-Input" if resume else "VarShortMAC-Input", {
+        "sourcePhysCellId": pci, "targetCellIdentity": _bits(identity, 36), "source-c-RNTI": c_rnti})
+    mac = nia2(key_int, 0xFFFFFFFF, 31, 1, text)                       # COUNT, BEARER and DIRECTION are all ones
+    return _bits(int.from_bytes(mac[-2:], "big"), 16)
 
 
 # --------------------------------------------------------------------- NAS message

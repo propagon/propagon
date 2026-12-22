@@ -122,9 +122,7 @@ class StackDriver:
         self.stacks = [UserStack(self.bearers, self.flow_bearer, mac, self._deliver, sdap)
                        for _ in range(self.n_users)]
         for s in self.stacks:
-            for d in ("DL", "UL"):
-                for p in s.pdcp[d].values():
-                    p.on_discard = self._discard
+            s.on_discard = self._discard
         self.views = [UplinkView(sr_grant) for _ in range(self.n_users)]
         # packets of the traffic model and the IP packets they are cut into
         P = len(pk)
@@ -320,9 +318,8 @@ class StackDriver:
                 v = self.views[u]
                 if v.since is None:
                     continue
-                ch = self.stacks[u].channels["UL"]
-                waits = [(b, self.now - v.since) for b, c in zip(self.bearers, ch)
-                         if not v.groups or c.group in v.groups]
+                waits = [(self.bearers[c.lcid - 4], self.now - v.since) for c in self.stacks[u].channels["UL"]
+                         if c.lcid >= 4 and (not v.groups or c.group in v.groups)]
             a = [-math.log10(b.qos.per) * h / b.qos.pdb_s for b, h in waits if b.mode != "AM"]
             if a:
                 w[u] += gain * max(a)
