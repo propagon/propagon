@@ -504,6 +504,27 @@ hub.register("my_models/")                # and add a folder of them to the hub
 hub.fetch("csi-predictor")                # download from https://propagon.github.io/models/
 ```
 
+
+## Camera, LiDAR and traffic (v3.1)
+
+Vehicles and people move through the streets while a camera, a LiDAR and the ray tracer look at the
+same 3D scene. One file holds pictures, depth, labels, point clouds, positions and channels.
+
+```python
+import propagon as pg
+from propagon import multimodal as mm
+
+seq = mm.multimodal_preset("crossing", frames=10)     # or "drive", "platoon", "drone"
+seq.data("camera", 0)["rgb"]                          # picture; also depth, labels and boxes
+seq.link_table("rsu")                                 # line of sight, blocker, path gain, Doppler
+seq.save("crossing")                                  # crossing.pgq
+
+data = mm.make_dataset("38.901/UMi", n=1000)          # a dataset for each of the 97 scenarios
+print(mm.catalog_table())                             # all of them (docs/scenario-coverage.md)
+```
+
+See `examples/50_multimodal.py`.
+
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
 ```bash
