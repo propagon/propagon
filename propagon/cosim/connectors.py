@@ -51,6 +51,7 @@ def write_omnetpp_project(folder) -> Path:
     OMNeT++ 6.5 and INET 4.8)."""
     to = Path(folder) / "propagon"
     _copy(_HERE / "omnetpp", to)
+    (to / "run").chmod(0o755)
     shutil.copyfile(_HERE / "cpp" / "propagon-client.h", to / "src" / "propagon-client.h")
     shutil.copyfile(_HERE / "cpp" / "LICENSE", to / "LICENSE")
     return to

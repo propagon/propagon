@@ -25,9 +25,9 @@ from pathlib import Path
 import numpy as np
 
 from propagon import AntennaArray, RayTracer, Scene, Simulation
-from propagon.cosim import CoSimulation, LiveCells, RayTracedChannel, StatisticalChannel, response, wire
+from propagon.cosim import Client, CoSimulation, LiveCells, RayTracedChannel, StatisticalChannel, response, wire
 from propagon.geometry import SPEED_OF_LIGHT
-from propagon.stack import Download, Internet, Outside, ProtocolBench
+from propagon.stack import Download, Internet, ProtocolBench
 from propagon.system import Network
 
 FC = 3.5e9
@@ -113,38 +113,60 @@ def channels(ns3: Path) -> dict:
     return out
 
 
-def replay(radio, record: Path) -> tuple[int, int, float]:
-    """(packets, of them arrived, largest difference in ns) when the packets
-    of a record go through the same network in Propagon alone."""
-    got, sends, seen = [], [], []
+def replay(radio, record: Path, tick: float = 1e-9, walk=None) -> dict:
+    """The packets of a record go through the same network in Propagon alone.
+    ``tick``: of its times (s); ``walk(t)``: phone -> position at time ``t``,
+    for a network that asks for it."""
+    sends, seen, got = [], [], []
     for line in record.read_text().splitlines():
         kind, t, u, ul, *rest = line.split()
         if kind == "S":
-            sends.append((int(t) * 1e-9, int(u), "UL" if int(ul) else "DL", bytes.fromhex(rest[0])))
+            sends.append((int(t) * tick, int(u), "UL" if int(ul) else "DL", bytes.fromhex(rest[0])))
         else:
-            seen.append((int(u), "UL" if int(ul) else "DL", int(rest[0]), int(t)))
-    net = Outside(radio, {"data": 9}, lambda u, d, p, t, delay: got.append((u, d, len(p), t * 1e9)))
-    for t, u, d, p in sends:
-        net.send(u, d, p, at=t)
-    net.advance(radio.duration)
-    worst = max(abs(a[3] - b[3]) for a, b in zip(got, seen))
+            seen.append((int(u), "UL" if int(ul) else "DL", int(rest[0]), int(t) * tick))
+    cosim, sizes, i = CoSimulation(network=radio), {}, 0
+    me = Client(exchange=cosim.answer)
+    for t in np.arange(0.0, radio.duration, 0.01).tolist() + [radio.duration]:
+        while i < len(sends) and sends[i][0] <= t:
+            at, u, d, p = sends[i]
+            sizes[me.send(u, d, p, at)], i = len(p), i + 1
+        got += [(e.user, e.direction, sizes[e.number], e.time) for e in me.advance(t, walk and walk(t))[1]
+                if e.what != "dropped"]
     if [x[:3] for x in got] != [x[:3] for x in seen]:
-        raise SystemExit("the packets of ns-3 and Propagon are not the same")
-    return len(sends), len(seen), worst
+        raise SystemExit("not the same packets have crossed the network in both")
+    out = {"packets": len(sends), "arrived": len(seen),
+           "worst_ns": max(abs(a[3] - b[3]) for a, b in zip(got, seen)) * 1e9}
+    if walk:
+        out["cells"] = [len(set(c[c >= 0])) for c in cosim.result().network.serving]
+    return out
 
 
-def network(ns3: Path, seconds: float = 1.0) -> dict:
+def cells() -> LiveCells:
+    """Two phones cross a street network of three sites at 30 m/s."""
+    return LiveCells(net=Network.hexagonal(200.0, n_rings=1, scenario="UMi"), n_users=2, duration=4.0, seed=1)
+
+
+def walk(t: float) -> dict:
+    """Where the phones of the examples are in that network."""
+    return {u: (60.0 + 40.0 * u + 30.0 * t, 20.0, 1.5) for u in range(2)}
+
+
+def network(ns3: Path) -> dict:
     """2. The same packets, in a cell and with handovers."""
     out = {}
-    bench = lambda: ProtocolBench(n_users=2, duration=seconds, bler=0.15, seed=5)                     # noqa: E731
     with tempfile.TemporaryDirectory() as folder:
-        for tcp in (True, False):
-            record = Path(folder) / f"{tcp}.txt"
-            CoSimulation(network=bench()).run([program(ns3, "propagon-network"), "--phones=2", f"--seconds={seconds}",
-                                               f"--tcp={int(tcp)}", f"--record={record}"])
-            n, m, worst = replay(bench(), record)
-            out["TCP download" if tcp else "UDP echo"] = {"packets": n, "arrived": m, "worst_ns": worst}
+        for name, make, args in (("TCP download", lossy, ("--seconds=1",)), ("UDP echo", lossy, ("--seconds=1", "--tcp=0")),
+                                 ("on the move", cells, ("--seconds=4", "--tcp=0", "--speed=30"))):
+            record = Path(folder) / "record.txt"
+            CoSimulation(network=make()).run(
+                [program(ns3, "propagon-network"), "--phones=2", *args, f"--record={record}"])
+            out[name] = replay(make(), record, walk=walk if make is cells else None)
     return out
+
+
+def lossy() -> ProtocolBench:
+    """Two phones in one cell that loses 15 % of the blocks."""
+    return ProtocolBench(n_users=2, duration=1.0, bler=0.15, seed=5)
 
 
 def speeds(ns3: Path, seconds: float = 4.0) -> dict:

@@ -500,9 +500,13 @@ class Memory
     {
     }
 
-    /// Gain and delay of a link.
+    /// Gain and delay of a link; between two radios of one node 0 dB.
     Gain gain(const Link& link, double time, double frequency = 0)
     {
+        if (link.a == link.b)
+        {
+            return {0.0, 0.0};
+        }
         const auto key = keyOf(link, frequency);
         auto it = m_gains.find(key);
         if (it == m_gains.end() || !holds(it->second, link, time))
@@ -532,6 +536,10 @@ class Memory
     /// the other one.
     std::vector<Ray> rays(const Link& given, double time, double frequency = 0)
     {
+        if (given.a == given.b)
+        {
+            return {Ray{{{1.0, 0.0}, {0.0, 1.0}}, 0.0, {1, 0, 0}, {-1, 0, 0}, 0.0, 0}};
+        }
         const Link link = ordered(given);
         auto& entry = m_rays[keyOf(link, frequency)];
         if (!holds(entry, link, time))
