@@ -1,0 +1,67 @@
+"""What differs between macOS, Windows and Linux: folders, the log, the web view."""
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+WEBVIEW2 = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+WEBVIEW2_PAGE = "https://developer.microsoft.com/microsoft-edge/webview2/"
+
+
+def cache_dir() -> Path:
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Caches" / "Propagon"
+    if sys.platform == "win32":
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Propagon" / "Cache"
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "propagon-desktop"
+
+
+def prepare(log=True):
+    """Call first in every process, before the simulator is imported.
+
+    Compiled code goes to the user's cache folder: writing it into the app would
+    break the app's signature. A packaged app has no console, so what it prints
+    goes to a log file there, unless ``log`` is false."""
+    _certificates()
+    d = cache_dir()
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        os.environ.setdefault("NUMBA_CACHE_DIR", str(d / "compiled"))
+        if log and getattr(sys, "frozen", False) and not (sys.stderr and sys.stderr.isatty()):
+            log = d / "propagon.log"
+            big = log.exists() and log.stat().st_size > 1_000_000
+            sys.stdout = sys.stderr = open(log, "w" if big else "a", encoding="utf-8", buffering=1)
+    except OSError:
+        pass                                       # a read-only home folder must not keep the app from starting
+
+
+def _certificates():
+    """The packaged Python of macOS and Linux does not know where the system keeps its certificates."""
+    if getattr(sys, "frozen", False) and sys.platform != "win32":
+        import certifi
+        os.environ.setdefault("SSL_CERT_FILE", certifi.where())
+
+
+def has_web_view() -> bool:
+    """True when the window can be shown. Windows 11 has WebView2; on an older
+    Windows without it, explain and open Microsoft's download page."""
+    if sys.platform != "win32":
+        return True
+    import winreg
+    for root, key in ((winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\WOW6432Node\\" + WEBVIEW2),
+                      (winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\" + WEBVIEW2),
+                      (winreg.HKEY_CURRENT_USER, "Software\\" + WEBVIEW2)):
+        try:
+            with winreg.OpenKey(root, key) as k:
+                if winreg.QueryValueEx(k, "pv")[0] not in ("", "0.0.0.0"):
+                    return True
+        except OSError:
+            continue
+    import ctypes
+    import webbrowser
+    ctypes.windll.user32.MessageBoxW(None, "Propagon needs the Microsoft Edge WebView2 Runtime, which is missing on this "
+                                     "computer. Press OK to open Microsoft's download page, install it, and start "
+                                     "Propagon again.", "Propagon", 0x40)
+    webbrowser.open(WEBVIEW2_PAGE)
+    return False
