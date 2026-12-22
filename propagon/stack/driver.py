@@ -129,7 +129,7 @@ class StackDriver:
         # packets of the traffic model and the IP packets they are cut into
         P = len(pk)
         size = np.maximum(np.ceil(pk.bits / 8).astype(np.int64), 4)
-        n_ip = -(-size // self.mtu)
+        n_ip = (-(-size // self.mtu)).astype(np.intp)                  # 32-bit platforms repeat() only by intp
         self.size, self.first = size, np.r_[0, np.cumsum(n_ip)].astype(np.int64)
         self.of_ip = np.repeat(np.arange(P), n_ip)
         self.left = n_ip.copy()

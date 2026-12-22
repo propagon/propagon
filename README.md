@@ -415,6 +415,28 @@ ai.evaluate_radio_map(m, n_maps=10)                 # RMSE vs the ray tracer on 
 F, E, T = ai.radio_map_training_data(1000, workers=4); net, _ = ai.train_network(F, E)
 ```
 
+## Network stack (v4.1, layer 2)
+
+`propagon.stack` runs the user-plane protocols of 5G NR (SDAP, PDCP, RLC, MAC) over a simulated radio, byte for byte: real
+IP packets in, transport blocks over the channel, IP packets out with the delay and the losses that the protocols cause.
+
+```python
+from propagon.stack import ProtocolBench, UserStack, bearer_for, user_plane_latency, write_pcap
+from propagon.system import Packets, FTPModel3
+
+traffic = FTPModel3(5.0, 1e6).arrivals(4, 1.0, seed=1)          # 4 users, 1 s of file downloads
+traffic.names = ["files"]
+r = ProtocolBench(traffic, dict(files=9), n_users=4, duration=1.0, stack=dict(record=True, sdap=False)).run()
+r.flows()["files"]                                             # delivered, latency, goodput
+write_pcap("run.pcap", r.driver)                               # open it in Wireshark
+user_plane_latency("UL", "DDDSU", scs_khz=30)                  # analysis of TR 37.910, seconds
+```
+
+`StackSimulation` runs the same protocols over Propagon System's network simulation (TR 38.901 channels, interference, MIMO,
+HARQ, TDD and subband full duplex). Wireshark decodes the simulated blocks without a difference, latency agrees with 3GPP's
+own evaluation (TR 37.910), and the tests replay the conformance sequences of TS 38.523-1. Guide:
+[docs/stack.md](docs/stack.md), example: [examples/60_network_stack.py](examples/60_network_stack.py).
+
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
 ```bash

@@ -99,7 +99,7 @@ Propagon's own rules; pass a `BearerConfig` to use others.
 
 | Rule | Setting |
 |---|---|
-| Packet error rate of 1e-6 or less and a delay budget of at least 50 ms (5QI 5, 6, 8, 9, 69, 70) | RLC AM, 18-bit numbers, a poll every 64 PDUs or 125 kB |
+| Packet error rate of 1e-6 or less and a delay budget of at least 50 ms (5QI 4, 5, 6, 8, 9, 10, 69, 70, 71, 73, 74) | RLC AM, 18-bit numbers, a poll every 64 PDUs or 125 kB |
 | Every other 5QI (voice, video, gaming, XR, automation) | RLC UM, 12-bit numbers, PDCP discards packets at the delay budget |
 | Timers, from the longest time HARQ takes (`harq_s`, 10 ms) | t-Reassembly 2x, t-StatusProhibit 1x, t-PollRetransmit 4x, t-Reordering 2x (UM) or 30x (AM) |
 | Prioritised bit rate | no limit for GBR flows, 8 kB/s for the others |
@@ -172,10 +172,10 @@ requirement of Report ITU-R M.2410.
   (7.1.1.3.2) and buffer status reports (7.1.1.3.4 and 7.1.1.3.5).
 - **Security.** The 128-EEA2 and 128-EIA2 test sets of TS 33.401 Annex C.
 - **Wireshark.** `tools/check_wireshark.py` sends the simulated transport blocks through `tshark`, an
-  independent decoder: {WS_PDUS} MAC PDUs, {WS_VALUES} header values (logical channels, lengths,
+  independent decoder: 1,928 MAC PDUs, 22,813 header values (logical channels, lengths,
   buffer status reports, sequence numbers, segment offsets, polls, ACK and NACK fields), no
   difference and no malformed frame. In a capture without losses Wireshark reassembles
-  {WS_IP} of {WS_IP} IP packets with correct checksums. Results: [stack-wireshark.json](stack-wireshark.json).
+  2,082 of 2,082 IP packets with correct checksums. Results: [stack-wireshark.json](stack-wireshark.json).
 - **Lossy links.** Random loss, duplication and reordering of PDUs: AM delivers every packet once,
   UM never delivers a damaged packet, and random bytes never crash a receiver.
 - **By hand.** One uplink packet on DDDSU counted symbol by symbol, from the scheduling request to the
@@ -194,10 +194,10 @@ first transmissions:
 
 | HARQ transmissions | AM delivered, 99 % within | UM delivered |
 |---|---|---|
-| 1 | {RLC1} |
-| 2 | {RLC2} |
-| 3 | {RLC3} |
-| 4 | {RLC4} |
+| 1 | 100.00 %, 71 ms | 90.15 % |
+| 2 | 100.00 %, 30 ms | 99.20 % |
+| 3 | 100.00 %, 5 ms | 99.85 % |
+| 4 | 100.00 %, 5 ms | 99.95 % |
 
 Acknowledged mode repairs what HARQ loses, at the price of latency. Unacknowledged mode loses what
 HARQ loses.
@@ -207,18 +207,32 @@ file downloads. Video frames delivered within the budget:
 
 | Files per second and user | Load | Proportional fair | QoS-aware |
 |---|---|---|---|
-{QOS}
+| 1 | 55 % | 99.1 % | 100.0 % |
+| 2 | 70 % | 98.1 % | 99.9 % |
+| 3 | 89 % | 95.8 % | 99.6 % |
+| 4 | 92 % | 94.2 % | 99.4 % |
+| 5 | 97 % | 91.0 % | 99.3 % |
 
 **A network of 21 cells.** UMa at 4 GHz with 3 users per cell, each with XR video, head pose, file
 downloads and uploads. Median latency, and packets within their delay budget, after 0.2 s of warm-up:
 
 | Frame | Flow | Ideal buffers | Stack, same scheduler | Stack, QoS-aware scheduler |
 |---|---|---|---|---|
-{NET}
+| TDD DDDSU | video | 2.35 ms, 96.6 % | 2.69 ms, 98.2 % | 2.71 ms, 97.9 % |
+| TDD DDDSU | pose | 4.35 ms, 89.2 % | 5.37 ms, 97.4 % | 5.34 ms, 97.5 % |
+| TDD DDDSU | files | 7.27 ms, 100.0 % | 7.69 ms, 100.0 % | 8.37 ms, 100.0 % |
+| TDD DDDSU | uploads | 13.12 ms, 81.0 % | 15.71 ms, 78.6 % | 14.88 ms, 76.2 % |
+| SBFD XXXXU | video | 2.49 ms, 96.4 % | 2.83 ms, 96.8 % | 2.83 ms, 96.7 % |
+| SBFD XXXXU | pose | 1.85 ms, 93.7 % | 3.63 ms, 98.0 % | 3.61 ms, 98.2 % |
+| SBFD XXXXU | files | 9.13 ms, 100.0 % | 9.51 ms, 100.0 % | 10.81 ms, 100.0 % |
+| SBFD XXXXU | uploads | 7.58 ms, 92.9 % | 11.30 ms, 92.9 % | 10.71 ms, 90.5 % |
 
-"Ideal buffers" is `DuplexSimulation` alone: no headers, no uplink requests, and data that HARQ
-loses go back to the buffer at once. Headers take {HDL} % of the downlink and {HUL} % of the uplink bits,
-padding {PDL} % and {PUL} %.
+"Ideal buffers" is `DuplexSimulation` alone: one first-in, first-out buffer per user and direction, no
+headers, no uplink requests, and data that HARQ loses go back to the buffer at once. The stack is
+slower, most of all in the uplink, where users have to ask first. It still delivers more head poses in
+time, because its bearers have priorities: without them 402 of the 425 late poses on TDD waited behind
+an upload of the same user. Headers take 1.7 % of the downlink and 4.9 % of the uplink bits,
+padding 0.7 % and 7.4 %.
 
 ## Limits
 
