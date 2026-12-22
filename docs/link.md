@@ -1964,8 +1964,8 @@ and 4. SNR in dB at 10 % block errors, best spreading factor, against the compan
 
 In all ten cases Propagon needs no more SNR than the highest company, and in eight no more than the
 median; case 4 is, with both 6 and 8 users, 0.1 dB above it. Spreading factor 4 is competitive only for the
-smallest blocks, because it leaves fewer coded bits. At spreading factor 1 with 8 users of 60 bytes the receiver never
-reaches 10 %: the antennas alone cannot separate that many users.
+smallest blocks, because it leaves fewer coded bits. At spreading factor 1 with 8 users of 60 bytes the
+receiver does not reach 10 % in the range tested (up to 7.8 dB): the antennas alone cannot separate that many.
 
 ### Limits
 
