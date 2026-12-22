@@ -1,0 +1,1174 @@
+{
+ "ladder": [
+  {
+   "ms": 990.0,
+   "direction": "DL",
+   "name": "paging",
+   "bytes": 8
+  },
+  {
+   "ms": 990.5,
+   "direction": "UL",
+   "name": "rrcSetupRequest",
+   "bytes": 6
+  },
+  {
+   "ms": 1003.2,
+   "direction": "DL",
+   "name": "rrcSetup",
+   "bytes": 22
+  },
+  {
+   "ms": 1014.2,
+   "direction": "UL",
+   "name": "rrcSetupComplete",
+   "bytes": 25
+  },
+  {
+   "ms": 1028.2,
+   "direction": "DL",
+   "name": "securityModeCommand",
+   "bytes": 3
+  },
+  {
+   "ms": 1034.2,
+   "direction": "UL",
+   "name": "securityModeComplete",
+   "bytes": 2
+  },
+  {
+   "ms": 1038.2,
+   "direction": "DL",
+   "name": "rrcReconfiguration",
+   "bytes": 74
+  },
+  {
+   "ms": 1049.2,
+   "direction": "UL",
+   "name": "rrcReconfigurationComplete",
+   "bytes": 2
+  }
+ ],
+ "packet_ms": 551.2,
+ "tr37910_control": [
+  {
+   "pattern": "FDD",
+   "values": 94,
+   "mean_error": 0.0069,
+   "max_error": 0.0588
+  },
+  {
+   "pattern": "DDDSU",
+   "values": 30,
+   "mean_error": 0.0111,
+   "max_error": 0.1185
+  },
+  {
+   "pattern": "DSUUD",
+   "values": 80,
+   "mean_error": 0.0076,
+   "max_error": 0.0889
+  },
+  {
+   "pattern": "DUDU",
+   "values": 80,
+   "mean_error": 0.0049,
+   "max_error": 0.0272
+  }
+ ],
+ "tr37868": [
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 5000,
+   "measure": "Collision Probability",
+   "tr": 0.01,
+   "propagon": 0.005558798187831791
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 5000,
+   "measure": "Access Success Probability",
+   "tr": 100,
+   "propagon": 100.0
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 5000,
+   "measure": "Number of preamble transmissions: Average",
+   "tr": 1.43,
+   "propagon": 1.431
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 5000,
+   "measure": "Number of preamble transmissions: 10th percentile",
+   "tr": 1,
+   "propagon": 1.0
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 5000,
+   "measure": "Number of preamble transmissions: 90th percentile",
+   "tr": 1.91,
+   "propagon": 2.0
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 5000,
+   "measure": "Access Delay (ms): Average",
+   "tr": 25.6,
+   "propagon": 25.67360000000003
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 5000,
+   "measure": "Access Delay (ms): 10th percentile",
+   "tr": 15,
+   "propagon": 15.000000000000124
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 5000,
+   "measure": "Access Delay (ms): 90th percentile",
+   "tr": 43.92,
+   "propagon": 44.99999999999993
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 10000,
+   "measure": "Collision Probability",
+   "tr": 0.03,
+   "propagon": 0.024062043052547798
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 10000,
+   "measure": "Access Success Probability",
+   "tr": 100,
+   "propagon": 100.0
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 10000,
+   "measure": "Number of preamble transmissions: Average",
+   "tr": 1.45,
+   "propagon": 1.4424
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 10000,
+   "measure": "Number of preamble transmissions: 10th percentile",
+   "tr": 1,
+   "propagon": 1.0
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 10000,
+   "measure": "Number of preamble transmissions: 90th percentile",
+   "tr": 1.92,
+   "propagon": 2.0
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 10000,
+   "measure": "Access Delay (ms): Average",
+   "tr": 26.05,
+   "propagon": 25.930400000000013
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 10000,
+   "measure": "Access Delay (ms): 10th percentile",
+   "tr": 15,
+   "propagon": 15.000000000000014
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 10000,
+   "measure": "Access Delay (ms): 90th percentile",
+   "tr": 44.54,
+   "propagon": 45.000000000001705
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 30000,
+   "measure": "Collision Probability",
+   "tr": 0.22,
+   "propagon": 0.2277802452685864
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 30000,
+   "measure": "Access Success Probability",
+   "tr": 100,
+   "propagon": 100.0
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 30000,
+   "measure": "Number of preamble transmissions: Average",
+   "tr": 1.5,
+   "propagon": 1.4949
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 30000,
+   "measure": "Number of preamble transmissions: 10th percentile",
+   "tr": 1,
+   "propagon": 1.0
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 30000,
+   "measure": "Number of preamble transmissions: 90th percentile",
+   "tr": 1.96,
+   "propagon": 2.0
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 30000,
+   "measure": "Access Delay (ms): Average",
+   "tr": 27.35,
+   "propagon": 27.111999999999995
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 30000,
+   "measure": "Access Delay (ms): 10th percentile",
+   "tr": 15,
+   "propagon": 15.000000000000568
+  },
+  {
+   "duplex": "fdd",
+   "model": 1,
+   "devices": 30000,
+   "measure": "Access Delay (ms): 90th percentile",
+   "tr": 46.46,
+   "propagon": 45.999999999999375
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 5000,
+   "measure": "Collision Probability",
+   "tr": 0.45,
+   "propagon": 0.37837631764548907
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 5000,
+   "measure": "Access Success Probability",
+   "tr": 100,
+   "propagon": 100.0
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 5000,
+   "measure": "Number of preamble transmissions: Average",
+   "tr": 1.56,
+   "propagon": 1.5372
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 5000,
+   "measure": "Number of preamble transmissions: 10th percentile",
+   "tr": 1,
+   "propagon": 1.0
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 5000,
+   "measure": "Number of preamble transmissions: 90th percentile",
+   "tr": 2.14,
+   "propagon": 2.0
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 5000,
+   "measure": "Access Delay (ms): Average",
+   "tr": 29.06,
+   "propagon": 28.1762
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 5000,
+   "measure": "Access Delay (ms): 10th percentile",
+   "tr": 15,
+   "propagon": 14.99999999999968
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 5000,
+   "measure": "Access Delay (ms): 90th percentile",
+   "tr": 51.61,
+   "propagon": 49.00000000000038
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 10000,
+   "measure": "Collision Probability",
+   "tr": 1.98,
+   "propagon": 1.799783868749386
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 10000,
+   "measure": "Access Success Probability",
+   "tr": 100,
+   "propagon": 100.0
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 10000,
+   "measure": "Number of preamble transmissions: Average",
+   "tr": 1.77,
+   "propagon": 1.7375
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 10000,
+   "measure": "Number of preamble transmissions: 10th percentile",
+   "tr": 1,
+   "propagon": 1.0
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 10000,
+   "measure": "Number of preamble transmissions: 90th percentile",
+   "tr": 2.77,
+   "propagon": 3.0
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 10000,
+   "measure": "Access Delay (ms): Average",
+   "tr": 34.65,
+   "propagon": 32.8379
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 10000,
+   "measure": "Access Delay (ms): 10th percentile",
+   "tr": 15.25,
+   "propagon": 15.000000000000124
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 10000,
+   "measure": "Access Delay (ms): 90th percentile",
+   "tr": 65.71,
+   "propagon": 60.00000000000006
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 30000,
+   "measure": "Collision Probability",
+   "tr": 47.76,
+   "propagon": 46.06123151014792
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 30000,
+   "measure": "Access Success Probability",
+   "tr": 29.5,
+   "propagon": 31.34
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 30000,
+   "measure": "Number of preamble transmissions: Average",
+   "tr": 3.49,
+   "propagon": 3.437247394171453
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 30000,
+   "measure": "Number of preamble transmissions: 10th percentile",
+   "tr": 1,
+   "propagon": 1.0
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 30000,
+   "measure": "Number of preamble transmissions: 90th percentile",
+   "tr": 7.33,
+   "propagon": 8.0
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 30000,
+   "measure": "Access Delay (ms): Average",
+   "tr": 76.81,
+   "propagon": 68.17623909806424
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 30000,
+   "measure": "Access Delay (ms): 10th percentile",
+   "tr": 15.89,
+   "propagon": 16.000000000000014
+  },
+  {
+   "duplex": "fdd",
+   "model": 2,
+   "devices": 30000,
+   "measure": "Access Delay (ms): 90th percentile",
+   "tr": 174.39,
+   "propagon": 156.0000000000005
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 5000,
+   "measure": "Collision Probability",
+   "tr": 0.01,
+   "propagon": 0.004941153944739369
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 5000,
+   "measure": "Access Success Probability",
+   "tr": 100,
+   "propagon": 100.0
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 5000,
+   "measure": "Number of preamble transmissions: Average",
+   "tr": 1.43,
+   "propagon": 1.4242
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 5000,
+   "measure": "Number of preamble transmissions: 10th percentile",
+   "tr": 1,
+   "propagon": 1.0
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 5000,
+   "measure": "Number of preamble transmissions: 90th percentile",
+   "tr": 1.86,
+   "propagon": 2.0
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 5000,
+   "measure": "Access Delay (ms): Average",
+   "tr": 28.2,
+   "propagon": 27.215000000000035
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 5000,
+   "measure": "Access Delay (ms): 10th percentile",
+   "tr": 17.5,
+   "propagon": 16.99999999999946
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 5000,
+   "measure": "Access Delay (ms): 90th percentile",
+   "tr": 46.42,
+   "propagon": 47.000000000000156
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 10000,
+   "measure": "Collision Probability",
+   "tr": 0.03,
+   "propagon": 0.02282809212677612
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 10000,
+   "measure": "Access Success Probability",
+   "tr": 100,
+   "propagon": 100.0
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 10000,
+   "measure": "Number of preamble transmissions: Average",
+   "tr": 1.45,
+   "propagon": 1.4515
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 10000,
+   "measure": "Number of preamble transmissions: 10th percentile",
+   "tr": 1,
+   "propagon": 1.0
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 10000,
+   "measure": "Number of preamble transmissions: 90th percentile",
+   "tr": 1.87,
+   "propagon": 2.0
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 10000,
+   "measure": "Access Delay (ms): Average",
+   "tr": 28.45,
+   "propagon": 27.828
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 10000,
+   "measure": "Access Delay (ms): 10th percentile",
+   "tr": 17.5,
+   "propagon": 16.999999999995907
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 10000,
+   "measure": "Access Delay (ms): 90th percentile",
+   "tr": 46.5,
+   "propagon": 47.0000000000006
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 30000,
+   "measure": "Collision Probability",
+   "tr": 0.24,
+   "propagon": 0.2196432647873594
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 30000,
+   "measure": "Access Success Probability",
+   "tr": 100,
+   "propagon": 100.0
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 30000,
+   "measure": "Number of preamble transmissions: Average",
+   "tr": 1.51,
+   "propagon": 1.4970666666666668
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 30000,
+   "measure": "Number of preamble transmissions: 10th percentile",
+   "tr": 1,
+   "propagon": 1.0
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 30000,
+   "measure": "Number of preamble transmissions: 90th percentile",
+   "tr": 1.95,
+   "propagon": 2.0
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 30000,
+   "measure": "Access Delay (ms): Average",
+   "tr": 29.77,
+   "propagon": 28.834833333333336
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 30000,
+   "measure": "Access Delay (ms): 10th percentile",
+   "tr": 17.5,
+   "propagon": 16.99999999999946
+  },
+  {
+   "duplex": "tdd",
+   "model": 1,
+   "devices": 30000,
+   "measure": "Access Delay (ms): 90th percentile",
+   "tr": 47.97,
+   "propagon": 47.00000000000415
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 5000,
+   "measure": "Collision Probability",
+   "tr": 0.59,
+   "propagon": 0.37513091497667334
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 5000,
+   "measure": "Access Success Probability",
+   "tr": 99.95,
+   "propagon": 100.0
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 5000,
+   "measure": "Number of preamble transmissions: Average",
+   "tr": 1.79,
+   "propagon": 1.54
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 5000,
+   "measure": "Number of preamble transmissions: 10th percentile",
+   "tr": 1,
+   "propagon": 1.0
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 5000,
+   "measure": "Number of preamble transmissions: 90th percentile",
+   "tr": 2.6,
+   "propagon": 2.0
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 5000,
+   "measure": "Access Delay (ms): Average",
+   "tr": 36.44,
+   "propagon": 30.1468
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 5000,
+   "measure": "Access Delay (ms): 10th percentile",
+   "tr": 17.5,
+   "propagon": 16.999999999999904
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 5000,
+   "measure": "Access Delay (ms): 90th percentile",
+   "tr": 64.66,
+   "propagon": 52.00000000000004
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 10000,
+   "measure": "Collision Probability",
+   "tr": 10.21,
+   "propagon": 4.0020083879733
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 10000,
+   "measure": "Access Success Probability",
+   "tr": 82.93,
+   "propagon": 97.83
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 10000,
+   "measure": "Number of preamble transmissions: Average",
+   "tr": 3.42,
+   "propagon": 2.292650516201574
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 10000,
+   "measure": "Number of preamble transmissions: 10th percentile",
+   "tr": 1,
+   "propagon": 1.0
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 10000,
+   "measure": "Number of preamble transmissions: 90th percentile",
+   "tr": 6.78,
+   "propagon": 5.0
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 10000,
+   "measure": "Access Delay (ms): Average",
+   "tr": 87.77,
+   "propagon": 72.2461412654605
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 10000,
+   "measure": "Access Delay (ms): 10th percentile",
+   "tr": 18,
+   "propagon": 17.000000000000348
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 10000,
+   "measure": "Access Delay (ms): 90th percentile",
+   "tr": 190.31,
+   "propagon": 163.00000000000026
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 30000,
+   "measure": "Collision Probability",
+   "tr": 52.12,
+   "propagon": 49.945505650203636
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 30000,
+   "measure": "Access Success Probability",
+   "tr": 22.94,
+   "propagon": 26.76
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 30000,
+   "measure": "Number of preamble transmissions: Average",
+   "tr": 4.43,
+   "propagon": 4.02927254608869
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 30000,
+   "measure": "Number of preamble transmissions: 10th percentile",
+   "tr": 1,
+   "propagon": 1.0
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 30000,
+   "measure": "Number of preamble transmissions: 90th percentile",
+   "tr": 8.41,
+   "propagon": 8.0
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 30000,
+   "measure": "Access Delay (ms): Average",
+   "tr": 102.94,
+   "propagon": 105.39922770303936
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 30000,
+   "measure": "Access Delay (ms): 10th percentile",
+   "tr": 23.02,
+   "propagon": 22.999999999999687
+  },
+  {
+   "duplex": "tdd",
+   "model": 2,
+   "devices": 30000,
+   "measure": "Access Delay (ms): 90th percentile",
+   "tr": 196.01,
+   "propagon": 205.60000000000036
+  }
+ ],
+ "nr_load": [
+  {
+   "devices": 10000,
+   "barring": false,
+   "success": 1.0,
+   "delay_ms": 34.6,
+   "barred_s": 0.0
+  },
+  {
+   "devices": 30000,
+   "barring": false,
+   "success": 0.6099,
+   "delay_ms": 165.9,
+   "barred_s": 0.0
+  },
+  {
+   "devices": 30000,
+   "barring": true,
+   "success": 1.0,
+   "delay_ms": 22.4,
+   "barred_s": 36.2
+  }
+ ],
+ "tr38840": [
+  {
+   "case": "FTP, w/o C-DRX",
+   "state": "PDCCH only",
+   "low": 99.71,
+   "median": 99.75,
+   "high": 99.8,
+   "companies": 14,
+   "propagon": 99.7468611111111
+  },
+  {
+   "case": "FTP, w/o C-DRX",
+   "state": "PDCCH+PDSCH",
+   "low": 0.2,
+   "median": 0.25,
+   "high": 0.29,
+   "companies": 14,
+   "propagon": 0.2531388888888889
+  },
+  {
+   "case": "FTP, w/o C-DRX",
+   "state": "Micro sleep",
+   "low": 0,
+   "median": 0.0,
+   "high": 0,
+   "companies": 14,
+   "propagon": 0.0
+  },
+  {
+   "case": "FTP, w/o C-DRX",
+   "state": "Light sleep",
+   "low": 0,
+   "median": 0.0,
+   "high": 0,
+   "companies": 14,
+   "propagon": 0.0
+  },
+  {
+   "case": "FTP, w/o C-DRX",
+   "state": "Deep sleep",
+   "low": 0,
+   "median": 0.0,
+   "high": 0,
+   "companies": 14,
+   "propagon": 0.0
+  },
+  {
+   "case": "FTP, w/ C-DRX",
+   "state": "PDCCH only",
+   "low": 32.85,
+   "median": 34.980000000000004,
+   "high": 38.2,
+   "companies": 14,
+   "propagon": 35.26643055555556
+  },
+  {
+   "case": "FTP, w/ C-DRX",
+   "state": "PDCCH+PDSCH",
+   "low": 0.2,
+   "median": 0.25,
+   "high": 0.293,
+   "companies": 14,
+   "propagon": 0.2527361111111111
+  },
+  {
+   "case": "FTP, w/ C-DRX",
+   "state": "Micro sleep",
+   "low": 0,
+   "median": 0.02,
+   "high": 0.04,
+   "companies": 14,
+   "propagon": 0.01583333333333333
+  },
+  {
+   "case": "FTP, w/ C-DRX",
+   "state": "Light sleep",
+   "low": 0,
+   "median": 0.14,
+   "high": 0.17,
+   "companies": 14,
+   "propagon": 0.1536388888888889
+  },
+  {
+   "case": "FTP, w/ C-DRX",
+   "state": "Deep sleep",
+   "low": 61.6,
+   "median": 64.63,
+   "high": 66.8,
+   "companies": 14,
+   "propagon": 64.31136111111113
+  },
+  {
+   "case": "VoIP, w/o C-DRX",
+   "state": "PDCCH only",
+   "low": 98.43,
+   "median": 98.6,
+   "high": 98.92,
+   "companies": 11,
+   "propagon": 98.6061111111111
+  },
+  {
+   "case": "VoIP, w/o C-DRX",
+   "state": "PDCCH+PDSCH",
+   "low": 1.08,
+   "median": 1.4,
+   "high": 1.57,
+   "companies": 11,
+   "propagon": 1.3938888888888887
+  },
+  {
+   "case": "VoIP, w/o C-DRX",
+   "state": "Micro sleep",
+   "low": 0,
+   "median": 0.0,
+   "high": 0,
+   "companies": 11,
+   "propagon": 0.0
+  },
+  {
+   "case": "VoIP, w/o C-DRX",
+   "state": "Light sleep",
+   "low": 0,
+   "median": 0.0,
+   "high": 0,
+   "companies": 11,
+   "propagon": 0.0
+  },
+  {
+   "case": "VoIP, w/o C-DRX",
+   "state": "Deep sleep",
+   "low": 0,
+   "median": 0.0,
+   "high": 0,
+   "companies": 11,
+   "propagon": 0.0
+  },
+  {
+   "case": "VoIP, w/ C-DRX",
+   "state": "PDCCH only",
+   "low": 14.43,
+   "median": 20.36,
+   "high": 32.4,
+   "companies": 11,
+   "propagon": 21.642013888888883
+  },
+  {
+   "case": "VoIP, w/ C-DRX",
+   "state": "PDCCH+PDSCH",
+   "low": 0.4,
+   "median": 1.08,
+   "high": 1.96,
+   "companies": 11,
+   "propagon": 1.0552222222222223
+  },
+  {
+   "case": "VoIP, w/ C-DRX",
+   "state": "Micro sleep",
+   "low": 0,
+   "median": 0.0,
+   "high": 0,
+   "companies": 11,
+   "propagon": 0.0
+  },
+  {
+   "case": "VoIP, w/ C-DRX",
+   "state": "Light sleep",
+   "low": 0,
+   "median": 0.41,
+   "high": 26.5,
+   "companies": 11,
+   "propagon": 0.6690972222222222
+  },
+  {
+   "case": "VoIP, w/ C-DRX",
+   "state": "Deep sleep",
+   "low": 39.6,
+   "median": 77.54,
+   "high": 85.16,
+   "companies": 11,
+   "propagon": 76.63366666666668
+  }
+ ],
+ "sleep": [
+  {
+   "setting": "always awake",
+   "in_time": 1.0,
+   "median_ms": 5.3,
+   "power": 137.1
+  },
+  {
+   "setting": "cycle of 40 ms",
+   "in_time": 0.5483,
+   "median_ms": 9.0,
+   "power": 87.1
+  },
+  {
+   "setting": "cycle of 10 ms",
+   "in_time": 0.9683,
+   "median_ms": 6.4,
+   "power": 123.4
+  },
+  {
+   "setting": "one video frame, wakes with it",
+   "in_time": 1.0,
+   "median_ms": 5.3,
+   "power": 125.6
+  },
+  {
+   "setting": "one video frame, wakes too late",
+   "in_time": 0.7533,
+   "median_ms": 9.7,
+   "power": 116.8
+  }
+ ],
+ "stay": [
+  {
+   "seconds": 0.5,
+   "drx": true,
+   "delay_ms": 512,
+   "messages": 178,
+   "power": 4.82
+  },
+  {
+   "seconds": 5.0,
+   "drx": true,
+   "delay_ms": 235,
+   "messages": 85,
+   "power": 6.81
+  },
+  {
+   "seconds": 20.0,
+   "drx": true,
+   "delay_ms": 155,
+   "messages": 42,
+   "power": 8.86
+  },
+  {
+   "seconds": 5.0,
+   "drx": false,
+   "delay_ms": 187,
+   "messages": 86,
+   "power": 44.23
+  }
+ ],
+ "drive": [
+  {
+   "case": "own preamble in the new cell",
+   "kind": "handover",
+   "interruption_ms": 45.3,
+   "lost": 0,
+   "longest_ms": 61
+  },
+  {
+   "case": "shared preambles",
+   "kind": "handover",
+   "interruption_ms": 50.8,
+   "lost": 0,
+   "longest_ms": 61
+  },
+  {
+   "case": "no handover: the link is lost",
+   "kind": "reestablishment",
+   "interruption_ms": 294.2,
+   "lost": 33,
+   "longest_ms": 81
+  }
+ ],
+ "handovers": [
+  {
+   "case": "macro-only",
+   "speed": 30,
+   "set": 3,
+   "user_seconds": 1280.0,
+   "handovers": 132,
+   "lost_links": 0,
+   "model_handovers": 133,
+   "model_failures": 0,
+   "delivered": 1.0
+  },
+  {
+   "case": "hotspot",
+   "speed": 60,
+   "set": 1,
+   "user_seconds": 400.0,
+   "handovers": 39,
+   "lost_links": 5,
+   "model_handovers": 32,
+   "model_failures": 14,
+   "delivered": 1.0
+  },
+  {
+   "case": "hotspot",
+   "speed": 60,
+   "set": 3,
+   "user_seconds": 400.0,
+   "handovers": 69,
+   "lost_links": 0,
+   "model_handovers": 67,
+   "model_failures": 8,
+   "delivered": 1.0
+  }
+ ]
+}

@@ -61,24 +61,31 @@ def write_rrc_pcap(path, driver) -> int:
     file, in the clear, one packet per message in the format of exported PDUs
     (LINKTYPE_WIRESHARK_UPPER_PDU). Wireshark opens it without settings or
     keys. Phone ``u`` has the address 10.0.0.(u + 1), the network 10.1.0.1;
-    pages go to 255.255.255.255. Returns the number of messages."""
+    pages and the broadcast of every cell (once, at the start) go to
+    255.255.255.255. Returns the number of messages."""
+    net, all_ = b"\x0a\1\0\1", b"\xff" * 4
+    rows = [(0.0, name, net, all_, data) for c in driver.cells
+            for name, data in (("bcch.bch", c.mib), ("bcch.dl.sch", c.sib1))]
+    for s in driver.signals():
+        phone = bytes([10, 0, *divmod(s.user + 1, 256)])
+        if s.channel == "PCCH":
+            rows.append((s.sent, "pcch", net, all_, s.data))
+        elif s.direction == "DL":
+            rows.append((s.sent, f"dl.{s.channel.lower()}", net, phone, s.data))
+        else:                                                         # the longer resume request has its own channel
+            long = s.channel == "CCCH" and len(s.data) == 8
+            rows.append((s.sent, f"ul.{s.channel.lower()}{'1' if long else ''}", phone, net, s.data))
     out = [struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 252)]
-    signals = driver.signals()
-    for s in signals:
-        name = f"nr-rrc.{'pcch' if s.channel == 'PCCH' else f'{s.direction}.{s.channel}'.lower()}"
-        if s.direction == "UL" and s.channel == "CCCH" and len(s.data) == 8:
-            name += "1"                                               # the longer resume request has its own channel
-        phone = bytes([10, 0, *divmod(s.user + 1, 256)]) if s.channel != "PCCH" else b"\xff" * 4
-        ends = (phone, b"\x0a\1\0\1") if s.direction == "UL" else (b"\x0a\1\0\1", phone)
+    for t, name, source, to, data in rows:
         f = b""
-        for tag, value in ((12, name.encode()), (20, ends[0]), (21, ends[1])):  # dissector, IPv4 source, destination
+        for tag, value in ((12, b"nr-rrc." + name.encode()), (20, source), (21, to)):             # 12: the dissector
             value += b"\0" * (-len(value) % 4)
             f += struct.pack(">HH", tag, len(value)) + value
-        f += bytes(4) + s.data
-        us = int(round(s.sent * 1e6))
+        f += bytes(4) + data
+        us = int(round(t * 1e6))
         out += [struct.pack("<IIII", us // 1_000_000, us % 1_000_000, len(f), len(f)), f]
     Path(path).write_bytes(b"".join(out))
-    return len(signals)
+    return len(rows)
 
 
 def wireshark_options(driver) -> list[str]:

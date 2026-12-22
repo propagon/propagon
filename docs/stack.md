@@ -13,9 +13,10 @@ This is Phase 6 of the roadmap (v4.1 to v5.0). v4.1 brings layer 2 of the user p
 | RLC | TS 38.322 V19.3.0 | TM, UM (6 or 12 bits) and AM (12 or 18 bits): segmentation, reassembly, ARQ with polling, status reports with byte ranges, re-segmentation |
 | MAC | TS 38.321 V19.5.0 | transport blocks with subheaders, control elements and padding, logical channel prioritization with token buckets, all four buffer status report formats, scheduling requests |
 
-Later releases add RRC with random access and paging (v4.2), TCP, UDP and applications with a core
-network (v4.3), O-RAN E2 (v4.4), edge computing, sidelink and dual connectivity (v4.5), real-time
-emulation (v4.6) and live co-simulation (v5.0).
+v4.2 adds [connection control](stack-control.md): the messages of RRC, random access, paging, sleep cycles,
+handover and lost links. Later releases add TCP, UDP and applications with a core network (v4.3), O-RAN
+E2 (v4.4), edge computing, sidelink and dual connectivity (v4.5), real-time emulation (v4.6) and live
+co-simulation (v5.0).
 
 ## Quick start
 
@@ -178,7 +179,7 @@ requirement of Report ITU-R M.2410.
 
 `write_pcap(path, result.driver)` saves the transport blocks of a run with `stack=dict(record=True)`
 for Wireshark; `wireshark_options(result.driver)` gives the settings that decode the bearers. Use
-`sdap=False` to see the IP packets as well, because Wireshark learns about SDAP headers only from RRC.
+`sdap=False` to see the IP packets as well, because Wireshark does not expect SDAP headers.
 
 ## Results of the example
 
@@ -232,15 +233,15 @@ padding 0.7 % and 7.4 %.
 ## Limits
 
 - Not implemented: header compression (ROHC, EHC, UDC), PDCP duplication and split bearers, PDU sets,
-  t-RxDiscard and the other Rel-19 timers of RLC, power headroom reports, DRX, the timing of
-  configured grants, and RRC. Users are connected from the start. After the last scheduling request
-  attempt the user starts counting again, where a real one would start random access.
-- An RLC entity that reaches `maxRetxThreshold` reports a failure and goes on; radio link failure
-  belongs to RRC (v4.2).
+  t-RxDiscard and the other Rel-19 timers of RLC, power headroom reports and the timing of configured
+  grants.
+- Without [connection control](stack-control.md) (`control=ControlConfig()`) users are connected from the
+  start. They count again after the last scheduling request attempt, where a phone starts random access, and
+  an RLC entity that reaches `maxRetxThreshold` goes on, where a phone declares its link lost.
 - Latency is that of the radio network: core network and internet delays come with v4.3.
 - `StackSimulation` uses the frames of `DuplexSimulation` (TDD, subband full duplex, dynamic TDD);
   `ProtocolBench` has FDD as well.
-- PUCCH and PDCCH errors are not simulated: scheduling requests and grants always arrive.
+- Scheduling requests and HARQ feedback always arrive; grants get lost only in `DriveTest`.
 - 128-NEA2 and 128-NIA2 are written in Python and NumPy for simulation (about 50 and 1.6 Mbit/s). They are
   off by default and must not protect real traffic.
 

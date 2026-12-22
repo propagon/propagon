@@ -354,9 +354,10 @@ def test_messages_alone_in_a_capture(tmp_path):
             m = int.from_bytes(f[i + 2:i + 4], "big")
             tags[tag], i = f[i + 4:i + 4 + m], i + 4 + m
         channel = tags[12].rstrip(b"\0").decode().removeprefix("nr-rrc.").replace(".", "-").upper()
-        seen.append((read_message(channel, f[i + 4:])[0], s + 1e-6 * us, tags[20]))
-    assert n == len(seen) and [x[0] for x in seen] == names(r)
-    assert [x[1] for x in seen] == pytest.approx([s.sent for s in r.messages()], abs=1e-6)
+        name = "mib" if channel == "BCCH-BCH" else read_message(channel, f[i + 4:])[0]
+        seen.append((name, s + 1e-6 * us, tags[20]))
+    assert n == len(seen) and [x[0] for x in seen] == ["mib", "systemInformationBlockType1"] + names(r)
+    assert [x[1] for x in seen[2:]] == pytest.approx([s.sent for s in r.messages()], abs=1e-6)
     assert {x[2] for x in seen} == {bytes([10, 0, 0, 1]), bytes([10, 1, 0, 1])}
 
 

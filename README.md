@@ -426,7 +426,7 @@ ai.evaluate_radio_map(m, n_maps=10)                 # RMSE vs the ray tracer on 
 F, E, T = ai.radio_map_training_data(1000, workers=4); net, _ = ai.train_network(F, E)
 ```
 
-## Network stack (v4.1, layer 2)
+## Network stack (v4.1 and v4.2)
 
 `propagon.stack` runs the user-plane protocols of 5G NR (SDAP, PDCP, RLC, MAC) over a simulated radio, byte for byte: real
 IP packets in, transport blocks over the channel, IP packets out with the delay and the losses that the protocols cause.
@@ -446,6 +446,26 @@ user_plane_latency("UL", "DDDSU", scs_khz=30)                  # analysis of TR 
 HARQ, TDD and subband full duplex). Wireshark decodes the simulated blocks without a difference, latency agrees with 3GPP's
 own evaluation (TR 37.910), and the tests replay the conformance sequences of TS 38.523-1. Guide:
 [docs/stack.md](docs/stack.md), example: [examples/60_network_stack.py](examples/60_network_stack.py).
+
+With `control=ControlConfig()` phones start without a connection. They get paged, use the random access channel, set up
+and secure a connection with the real messages of TS 38.331, sleep between packets, hand over to other cells and find
+back when their link breaks:
+
+```python
+import numpy as np
+from propagon.stack import ControlConfig, DriveTest, DrxConfig, NrCell, RadioTrace
+from propagon.system import PeriodicTraffic
+
+t = np.arange(1000) / 100                                      # signal levels every 10 ms: a trace or a ray tracer
+levels = RadioTrace(np.stack([-80 - 3 * t, -110 + 3 * t], 1))  # dBm of two cells
+call = PeriodicTraffic(20, 160).arrivals(1, 10.0, seed=1).named("call")
+r = DriveTest([NrCell(pci=1), NrCell(pci=2)], call, {"call": 1}, duration=10.0, traces=[levels],
+              control=ControlConfig(inactivity=5.0, drx=DrxConfig(0.040, 0.010, 0.010))).run()
+r.messages(), r.moves(), r.states(), r.power().power           # RRC messages, handovers, states, battery
+```
+
+Guide: [docs/stack-control.md](docs/stack-control.md), example:
+[examples/61_connection_control.py](examples/61_connection_control.py).
 
 ## Setup files, command line and ns-3 export (2.0, module 8)
 

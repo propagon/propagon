@@ -1,32 +1,48 @@
-"""Decode simulated MAC PDUs with Wireshark and compare every header field
-with the value Propagon meant to send.
+"""Decode simulated traffic with Wireshark and compare it with what Propagon
+meant to send.
 
     python3 tools/check_wireshark.py [result.json]
 
-Needs ``tshark`` 4.0 or newer. Three users exchange voice, video, files and
-sensor data. The first capture has heavy losses, so it holds every kind of
-PDU: segments, retransmissions of segments, status reports with NACK ranges
-and byte offsets, and the buffer status report formats that arise; its header
-fields are compared one by one. The second one has no losses, and Wireshark
-has to reassemble every IP packet from its segments (it mixes up
-retransmitted segments of several packets that share one transport block, so
-the lossy capture is decoded without reassembly).
+Needs ``tshark`` 4.0 or newer with libgcrypt.
+
+Layer 2: three users exchange voice, video, files and sensor data. The first
+capture has heavy losses, so it holds every kind of PDU: segments,
+retransmissions of segments, status reports with NACK ranges and byte
+offsets, and the buffer status report formats that arise; its header fields
+are compared one by one. The second one has no losses, and Wireshark has to
+reassemble every IP packet from its segments (it mixes up retransmitted
+segments of several packets that share one transport block, so the lossy
+capture is decoded without reassembly).
+
+Connections: two phones are paged, send data, sleep, move between two cells
+and lose one of them. Every value of every RRC message, and of the broadcast
+of five different cells, is compared with Wireshark's reading of the same
+bytes. In the radio blocks of the same run Wireshark computes the integrity
+code of every message with the keys of the run, once with all data in the
+clear and once ciphered; there it also has to decipher the messages and the
+IP packets.
 """
 from __future__ import annotations
 
 import json
+import math
+import re
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 from collections import Counter
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from propagon.stack import ProtocolBench, bearer_for, decode_bsr, decode_mac_pdu, wireshark_options, write_pcap  # noqa: E402
+from propagon.stack import (ControlConfig, DriveTest, DrxConfig, NrCell, ProtocolBench, RadioTrace, bearer_for,  # noqa: E402
+                            decode_bsr, decode_mac_pdu, rrc_asn1, wireshark_options, write_pcap, write_rrc_pcap)
+from propagon.stack.asn1 import _flat  # noqa: E402
 from propagon.stack.mac import LCID  # noqa: E402
 from propagon.stack.rlc import decode_header, decode_status  # noqa: E402
 from propagon.system.traffic import FTPModel3, Packets, PeriodicTraffic  # noqa: E402
@@ -116,6 +132,148 @@ def tshark(path, options, fields, *extra):
     return [line.split("\t") for line in r.stdout.rstrip("\n").split("\n")]
 
 
+# ------------------------------------------------------------------ connections
+def leaves(t, v, name=None):
+    """(name, value) of every value of an ASN.1 type in the order of the
+    message: choices by the name of the alternative, lists by their length,
+    strings in hexadecimal digits. Default values are not sent."""
+    codec = rrc_asn1()
+    while isinstance(t, str):
+        t = codec.types[t]
+    kind = t[0]
+    if kind in "sc":
+        if kind == "c":
+            yield name, *v
+        for m in t[1] + (_flat(t[2]) if len(t) > 2 else []):
+            if m[0] in v and not (m[2:3] == [2] and v[m[0]] == m[3]):
+                yield from leaves(m[1], v[m[0]], m[0])
+    elif kind == "l":
+        yield name, len(v)
+        for x in v:
+            yield from leaves(t[3], x)
+    elif kind == "o" and not isinstance(v, bytes):                    # contains another message
+        yield name, None
+        yield from leaves(t[3], v)
+    elif kind == "t":
+        n = (len(v) + 7) // 8
+        yield name, int(v.ljust(8 * n, "0"), 2).to_bytes(n, "big").hex()
+    elif kind != "n":
+        yield name, v.hex() if isinstance(v, bytes) else v
+
+
+def read(tree):
+    """The same from Wireshark's XML: (name, text, value) of every field."""
+    for f in tree:
+        name = f.get("name")
+        if name.startswith("nr-rrc.") and not name.endswith("_element"):
+            yield name.split(".")[-1], f.get("showname").split(": ", 1)[-1], f.get("show")
+        yield from read(f)
+
+
+def same(mine, theirs) -> bool:
+    (name, v), (other, text, show) = mine, theirs
+    if name is not None and name.replace("-", "_") != re.sub(r"_\d\d$", "", other):
+        return False
+    if v is None:
+        return True
+    if isinstance(v, bool) or isinstance(v, int):
+        return show == str(v)
+    return show.replace(":", "") == v or re.sub(r" \(-?\d+\)$", "", text) == v
+
+
+def drive(nea: int) -> SimpleNamespace:
+    """Two phones between two cells for 20 s: one walks to the second cell
+    and back, the other one loses its cell twice."""
+    duration, rng = 20.0, np.random.default_rng(1)
+    t = np.arange(round(100 * duration)) / 100
+    way = 20 * np.clip(np.minimum((t - 3) / 3, (12 - t) / 3), 0, 1)   # dB, over 3 s
+    level = [np.stack([-85 - way, -105 + way], 1), np.stack([0 * t - 95, np.where((t > 3) & (t < 8), -80, -140)], 1)]
+    traffic = []
+    for a, b, d in ((0.2, 13.0, "DL"), (0.5, 13.0, "UL"), (15.0, 16.0, "DL"), (15.3, 16.0, "UL")):       # sleep between
+        n = round(8 * (b - a))
+        traffic.append(Packets(rng.integers(2, size=n), np.sort(rng.uniform(a, b, n)), np.full(n, 2400.0),
+                               np.full(n, math.inf), np.zeros(n, int), [d.lower()], d))
+    cells = [NrCell(pci=10, identity=0x100), NrCell(pci=20, identity=0x200)]
+    control = ControlConfig(inactivity=0.8, nea=nea, ciphering=nea > 0, drx=DrxConfig(short_cycle=0.020))
+    return DriveTest(cells, Packets.concat(traffic), {"dl": 9, "ul": 9}, 2, duration, control=control, seed=4,
+                     traces=[RadioTrace(x) for x in level], stack=dict(record=True, sdap=False)).run()
+
+
+BROADCAST = [NrCell(), NrCell(pci=500, fc=2.14e9, prbs=106, scs_khz=15, pattern="FDD", plmn="26202", area=77),
+             NrCell(pci=7, fc=28e9, prbs=66, scs_khz=120, beams=64), NrCell(pci=1007, barring=(0.5, 8.0)),
+             NrCell(pci=3, pattern="DDDSUUDDDD", special=(6, 4, 4))]
+
+
+def tree(path, *options):
+    """The packets of a capture as Wireshark reads them."""
+    x = subprocess.run(["tshark", "-2", "-r", str(path), *options, "-T", "pdml"], capture_output=True, text=True)
+    if x.returncode:
+        raise SystemExit(x.stderr)
+    return list(ET.fromstring(x.stdout))
+
+
+def parts(tree, name):
+    """The parts of one protocol in a packet."""
+    return [x for x in tree.iter("proto") if x.get("name") == name and x.get("hide") != "yes"]
+
+
+def connections(tmp) -> dict:
+    """Values of the RRC messages, integrity codes and ciphering."""
+    cap, codec, res = tmp / "connections.pcap", rrc_asn1(), {}
+    for nea in (0, 2):
+        run = drive(nea)
+        drv, signals, compared, wrong, names = run.driver, run.driver.signals(), 0, [], Counter()
+        cells = [SimpleNamespace(mib=c.mib(37 * k), sib1=c.sib1()) for k, c in enumerate(BROADCAST)]
+        n = write_rrc_pcap(cap, SimpleNamespace(cells=cells, signals=drv.signals))
+        packets = tree(cap)
+        sent = [x for c in cells for x in (("BCCH-BCH", c.mib), ("BCCH-DL-SCH", c.sib1))]
+        sent += [(f"{s.direction}-{s.channel}".replace("DL-PCCH", "PCCH")
+                  + "1" * (s.name == "rrcResumeRequest1"), s.data) for s in signals]
+        assert n == len(packets) == len(sent)
+        alone = []                                                    # what Wireshark reads in every message
+        for i, (p, (channel, data)) in enumerate(zip(packets, sent)):
+            mine = list(leaves(channel + "-Message", codec.decode(channel + "-Message", data)))
+            theirs = list(read(parts(p, "nr-rrc")[0]))
+            alone.append(theirs)
+            names[channel] += 1
+            compared += len(mine)
+            bad = [(a, b) for a, b in zip(mine, theirs) if not same(a, b)]
+            if bad or len(mine) != len(theirs):
+                wrong.append(dict(frame=i + 1, channel=channel, values=[len(mine), len(theirs)], first=bad[:1]))
+        # the same messages and the user data in the radio blocks; without ciphering all of them can be read, with
+        # ciphering those under the first number of every phone, whose security handshake Wireshark has seen
+        first, end = {}, [math.inf] * drv.n_users
+        for ue, (u, _) in enumerate(drv.ue_keys, 1):
+            if first.setdefault(u, ue) != ue and nea:
+                end[u] = min(end[u], min(e[0] for e in drv.log if e[8] == ue))
+        write_pcap(cap, drv)
+        codes, unsafe, found, ids, malformed = 0, 0, [], set(), 0
+        for p, e in zip(tree(cap, *wireshark_options(drv)), drv.log):
+            found += [list(read(x)) for x in parts(p, "nr-rrc")]
+            ids |= {int(f.get("show"), 0) for x in parts(p, "ip")[1:] for f in x.iter("field")
+                    if f.get("name") == "ip.id"}
+            pdcp = [{y.get("name"): y.get("show") for y in x.iter("field")} for x in parts(p, "pdcp-nr")]
+            planes = [f["pdcp-nr.plane"] for f in pdcp]
+            for f in pdcp:
+                if f["pdcp-nr.plane"] == "1" and e[0] < end[e[2]]:
+                    codes += 1
+                    unsafe += "pdcp-nr.maci-wrong" in f
+            # behind a message in the same block Wireshark takes the end of the user data for an integrity code
+            malformed += len(set(planes)) < 2 and any(f.get("name") == "_ws.malformed" for f in p.iter())
+        there = [k for k, s in enumerate(signals) if s.received is not None and s.received < end[s.user]]
+        done = np.flatnonzero(drv.ip_done < np.array(end)[drv.pk.ue[drv.of_ip]])
+        res[f"nea{nea}"] = dict(
+            messages=n, by_channel=dict(names), by_name=dict(Counter(s.name for s in signals)),
+            handovers=sum(m.kind == "handover" for m in run.moves()), values_compared=compared, mismatches=wrong,
+            mac_pdus=len(drv.log), numbers=len(drv.ue_keys), messages_received=len(there),
+            read_in_the_radio_blocks=sum(alone[len(sent) - len(signals) + k] in found for k in there),
+            integrity_codes=codes, wrong_integrity_codes=unsafe,
+            sent_before_security=sum(s.name == "rrcSetupComplete" for s in signals),
+            ip_packets_delivered=len(done), ip_packets_seen_by_wireshark=len(set(done.tolist()) & ids),
+            malformed_frames=malformed)
+    return res
+
+
 def main(out=None):
     drv, clean = scenario(0.35).driver, scenario(0.0).driver
     with tempfile.TemporaryDirectory() as tmp:
@@ -153,12 +311,18 @@ def main(out=None):
                rlc_retransmissions=t["rlc_dl"]["retx_pdus"] + t["rlc_ul"]["retx_pdus"],
                status_pdus=t["rlc_dl"]["status_tx"] + t["rlc_ul"]["status_tx"],
                tshark=subprocess.run(["tshark", "--version"], capture_output=True, text=True).stdout.split("\n")[0])
+    with tempfile.TemporaryDirectory() as tmp:
+        res["connections"] = connections(Path(tmp))
     print(json.dumps(res, indent=1))
     for w in wrong[:10]:
         print(w)
     if out:
         Path(out).write_text(json.dumps(res, indent=1) + "\n", encoding="utf-8")
-    return int(bool(wrong or malformed or bad_sum or complete - seen))
+    bad = [c for c in res["connections"].values() if c["mismatches"] or c["malformed_frames"]
+           or c["messages_received"] != c["read_in_the_radio_blocks"]
+           or c["wrong_integrity_codes"] != c["sent_before_security"]
+           or c["ip_packets_delivered"] != c["ip_packets_seen_by_wireshark"]]
+    return int(bool(wrong or malformed or bad_sum or complete - seen or bad))
 
 
 if __name__ == "__main__":
