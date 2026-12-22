@@ -18,6 +18,17 @@ if((applications IN_LIST ns3-all-enabled-modules) AND (point-to-point IN_LIST ns
   )
 endif()
 
+if((applications IN_LIST ns3-all-enabled-modules) AND (wifi IN_LIST ns3-all-enabled-modules))
+  build_lib_example(
+    NAME propagon-wifi
+    SOURCE_FILES propagon-wifi.cc
+    LIBRARIES_TO_LINK
+      ${libapplications}
+      ${libpropagon}
+      ${libwifi}
+  )
+endif()
+
 if(nr IN_LIST ns3-all-enabled-modules)
   build_lib_example(
     NAME propagon-nr

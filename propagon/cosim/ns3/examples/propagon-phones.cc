@@ -22,6 +22,7 @@
 #include "ns3/point-to-point-module.h"
 #include "ns3/propagon-module.h"
 
+#include <cmath>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -152,8 +153,12 @@ main(int argc, char* argv[])
     const auto states = network->GetState();
     for (uint32_t i = 0; i < states.size(); ++i)
     {
-        std::cout << "phone " << i << " is in cell " << states[i].cell << ", " << states[i].rsrp << " dBm, "
-                  << states[i].sinr << " dB\n";
+        std::cout << "phone " << i << " is in cell " << states[i].cell;
+        if (!std::isnan(states[i].rsrp)) // a cell without a radio channel knows no level
+        {
+            std::cout << ", " << states[i].rsrp << " dBm, " << states[i].sinr << " dB";
+        }
+        std::cout << "\n";
     }
     Simulator::Destroy();
     return 0;

@@ -156,6 +156,13 @@ def test_step_by_step_equals_one_run():
     out = cosim.result()
     assert out.network.duration == r.duration and out.time == 0.6
     assert out.asked["steps"] < 1200                                     # nothing to do, nothing to exchange
+    assert [(x["time"], x["delay"], x["phone"], x["size"]) for x in out.packets] == [
+        (t, delay, u, len(p)) for u, _, p, t, delay in ref]
+    voice = out.flows()["voice"]["UL"]
+    ms = [1e3 * delay for u, _, _, _, delay in ref if u == 1]
+    assert out.flows()["data"].keys() == {"DL"} and (voice["arrived"], voice["dropped"]) == (80, 0)
+    assert voice["max_ms"] == max(ms) and voice["mean_ms"] == pytest.approx(np.mean(ms))
+    assert voice["mbits"] == pytest.approx(80 * 88 * 8e-6 / 0.6)
 
 
 @pytest.mark.parametrize("kind", ["EventClock", "SimPy"])
@@ -242,6 +249,7 @@ def test_marks_lost_and_dropped_packets():
     k = c.send(0, "DL", packets(1)[0][1], 0.001)
     _, events = c.advance(1.0)
     assert [(e.number, e.what) for e in events] == [(k, "dropped")] and not cosim._network._way[0][0]
+    assert cosim.result().flows() == {"voice": {"DL": {"arrived": 0, "dropped": 1}}}
     from propagon.stack import BearerConfig, QueueConfig, bearer_for
     from dataclasses import replace
     l4s = bearer_for(9)

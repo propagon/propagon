@@ -8,10 +8,11 @@ examples, and for the last check 5G-LENA (contrib/nr). Checks:
 
 1. What ns-3 receives through isotropic antennas, over frequency and through
    its antenna arrays, is what Propagon computes from the same rays.
-2. The packets of ns-3 leave the 5G network at the times at which they leave
+2. Wi-Fi of ns-3 receives the levels of Propagon.
+3. The packets of ns-3 leave the 5G network at the times at which they leave
    it when Propagon runs alone.
-3. A download with the TCP of ns-3 is as fast as one with that of Propagon.
-4. 5G-LENA reports the SINR that its beam has over the rays of Propagon.
+4. A download with the TCP of ns-3 is as fast as one with that of Propagon.
+5. 5G-LENA reports the SINR that its beam has over the rays of Propagon.
 """
 from __future__ import annotations
 
@@ -115,6 +116,21 @@ def channels(ns3: Path) -> dict:
     return out
 
 
+def wifi(ns3: Path) -> dict:
+    """2. The largest difference in dB of the level at a phone that walks
+    along the street."""
+    out = {}
+    for name, make in {"ray tracing": lambda: RayTracedChannel(street(), 2.412e9, step=0.0),
+                       "UMi": lambda: StatisticalChannel("UMi", 2.412e9, seed=4, step=0.0)}.items():
+        r = CoSimulation(make()).run([program(ns3, "propagon-wifi")])
+        x, alone = np.array([line.split() for line in r.output.splitlines()], float), make()
+        link = np.zeros(len(x), wire.LINK)
+        link["ends"], link["at"][:, 0], link["at"][:, 1] = (0, 1), (0, 0, 10), x[:, 1:4]
+        gain = np.array([alone.gains(t, 2.412e9, one)[0, 0] for t, one in zip(x[:, 0], link[:, None])])
+        out[name] = {"packets": len(x), "worst_db": float(np.abs(x[:, 4] - 20.0 - gain).max())}
+    return out
+
+
 def replay(radio, record: Path, tick: float = 1e-9, walk=None) -> dict:
     """The packets of a record go through the same network in Propagon alone.
     ``tick``: of its times (s); ``walk(t)``: phone -> position at time ``t``,
@@ -154,7 +170,7 @@ def walk(t: float) -> dict:
 
 
 def network(ns3: Path) -> dict:
-    """2. The same packets, in a cell and with handovers."""
+    """3. The same packets, in a cell and with handovers."""
     out = {}
     with tempfile.TemporaryDirectory() as folder:
         for name, make, args in (("TCP download", lossy, ("--seconds=1",)), ("UDP echo", lossy, ("--seconds=1", "--tcp=0")),
@@ -172,7 +188,7 @@ def lossy() -> ProtocolBench:
 
 
 def speeds(ns3: Path, seconds: float = 4.0) -> dict:
-    """3. Mbit/s of a download, all of it over 10 ms of cable each way."""
+    """4. Mbit/s of a download, all of it over 10 ms of cable each way."""
     out = {}
     for bits, bler in ((250, 0.0), (700, 0.1), (2500, 0.1)):
         bench = dict(duration=seconds, seed=2, dl_bits=bits, bler=bler)
@@ -186,7 +202,7 @@ def speeds(ns3: Path, seconds: float = 4.0) -> dict:
 
 
 def lena(ns3: Path) -> dict:
-    """4. The mean SINR (dB) that 5G-LENA reports, against the power that a
+    """5. The mean SINR (dB) that 5G-LENA reports, against the power that a
     beam of 4 x 4 elements brings to the phone over the rays of Propagon:
     in free space, where that is the link budget, and in a street."""
     out = {}
@@ -226,13 +242,13 @@ def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("ns3", type=Path, help="the folder of ns-3")
     a.add_argument("--json", type=Path, help="write the results to this file")
-    a.add_argument("--only", choices=("channels", "network", "speeds", "lena"))
+    a.add_argument("--only", choices=("channels", "wifi", "network", "speeds", "lena"))
     a = a.parse_args()
     ns3 = a.ns3.expanduser().resolve()
     lena_is = ns3 / "contrib" / "nr" / "RELEASE_NOTES.md"
     found = re.search(r"Release NR-v([\d.]+)", lena_is.read_text()) if lena_is.exists() else None
-    together((channels, network, speeds, lena) if found else (channels, network, speeds), ns3, a.only, a.json,
-             ns3=(ns3 / "VERSION").read_text().strip(), **({"nr": found.group(1)} if found else {}))
+    about = {"ns3": (ns3 / "VERSION").read_text().strip(), **({"nr": found.group(1)} if found else {})}
+    together((channels, wifi, network, speeds, *([lena] if found else [])), ns3, a.only, a.json, **about)
 
 
 if __name__ == "__main__":

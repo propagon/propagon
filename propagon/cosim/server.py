@@ -27,6 +27,10 @@ from .wire import Kind, ProtocolError, Stream, pack_text, unpack_text
 
 __all__ = ["CoSimulation", "CoSimulationResult"]
 
+#: What has become of a packet from outside, see :attr:`CoSimulationResult.packets`.
+RECORD = np.dtype([("time", "<f8"), ("delay", "<f8"), ("phone", "<u4"), ("size", "<u4"), ("flow", "<u2"),
+                   ("uplink", "?"), ("dropped", "?")])
+_RECORD = struct.Struct("<ddIIH??")
 _NAMES = {Kind.GAINS: "gains", Kind.RAYS: "rays", Kind.ADVANCE: "steps", Kind.STATE: "states"}
 
 
@@ -37,7 +41,7 @@ class _Network:
         self.radio, self.flows, self.patience = radio, {"data": 9} if flows is None else dict(flows), patience
         self.moves, self.net, self.events = isinstance(radio, LiveCells), None, []
         self._way = [(OrderedDict(), OrderedDict()) for _ in range(radio.n_users)]
-        self._clean = 1.0
+        self._clean, self.record = 1.0, bytearray()
 
     def begin(self, places):
         if self.moves:
@@ -53,11 +57,12 @@ class _Network:
     def _out(self, user, direction, packet, time, delay, what):
         ul = direction == "UL"
         way, k = self._way[user][ul], Outside._key(packet)
-        number, _, tos = way[k].popleft()
+        number, _, tos, flow = way[k].popleft()
         if not way[k]:
             del way[k]
         marked = what == 0 and packet[1] & 3 == 3 and tos & 3 != 3
         self.events.append((number, time, delay, user, ul, 1 if marked else what))
+        self.record += _RECORD.pack(time, delay, user, len(packet), flow, ul, what == 2)
 
     def _arrives(self, user, direction, packet, time, delay):
         self._out(user, direction, packet, time, delay, 0)
@@ -81,7 +86,7 @@ class _Network:
                 raise ValueError("a packet needs an IP header of at least 20 bytes")
             if not 0 <= user < len(self._way):
                 raise ValueError(f"there is no phone {user}, the network has {len(self._way)}")
-            self._way[user][ul].setdefault(Outside._key(packet), deque()).append((number, at, packet[1]))
+            self._way[user][ul].setdefault(Outside._key(packet), deque()).append((number, at, packet[1], flow))
             net.send(user, "UL" if ul else "DL", packet, net.flows[flow], max(at, net.now))
         net.advance(time)
         if time >= self._clean:
@@ -102,7 +107,10 @@ class _Network:
                     k = next(iter(way))
                     if way[k][-1][1] >= before:
                         break
-                    self.events += [(number, now, now - at, u, ul, 2) for number, at, _ in way.pop(k)]
+                    size = int.from_bytes(k[:2], "big")
+                    for number, at, _, flow in way.pop(k):
+                        self.events.append((number, now, now - at, u, ul, 2))
+                        self.record += _RECORD.pack(now, now - at, u, size, flow, ul, True)
         self.net.forget(before)
 
     def state(self) -> np.ndarray:
@@ -129,6 +137,9 @@ class CoSimulationResult:
     other simulator; ``time``: up to when the network was simulated (s);
     ``asked``: how often it asked for what; ``seconds``: how long the whole
     run took, and how much of it Propagon needed for its answers;
+    ``packets``: the packets of the other simulator that have left the
+    network, an array with ``time`` and ``delay`` (s), ``phone``, ``size``
+    (bytes), ``flow`` (its number), ``uplink`` and ``dropped``;
     ``network``: the result of the network, such as
     :class:`propagon.stack.StackResult`; ``output``: what the other
     simulator printed; ``returncode``: of its process."""
@@ -139,6 +150,28 @@ class CoSimulationResult:
     network: object = None
     output: str = ""
     returncode: int | None = None
+    packets: np.ndarray = field(default_factory=lambda: np.zeros(0, RECORD), repr=False)
+    flow_names: list = field(default_factory=list)
+
+    def flows(self) -> dict:
+        """For every flow and direction of the other simulator: number of
+        packets that have ``arrived`` and were ``dropped``, rate of the
+        arrivals (``mbits``, Mbit/s over the simulated time) and their delay
+        in the network (``mean_ms``, ``p50_ms``, ``p99_ms``, ``max_ms``)."""
+        out, p = {}, self.packets
+        for f, name in enumerate(self.flow_names):
+            for ul, way in enumerate(("DL", "UL")):
+                x = p[(p["flow"] == f) & (p["uplink"] == bool(ul))]
+                if not len(x):
+                    continue
+                good, row = x[~x["dropped"]], {}
+                if len(good):
+                    ms = 1e3 * good["delay"]
+                    row = {"mbits": 8e-6 * float(good["size"].sum()) / self.time, "mean_ms": float(ms.mean()),
+                           "p50_ms": float(np.median(ms)), "p99_ms": float(np.quantile(ms, 0.99)),
+                           "max_ms": float(ms.max())}
+                out.setdefault(name, {})[way] = {"arrived": len(good), "dropped": len(x) - len(good), **row}
+        return out
 
 
 class CoSimulation:
@@ -271,7 +304,9 @@ class CoSimulation:
         net = n and n.net
         return CoSimulationResult(self.program, net.now if net else 0.0,
                                   {name: self._asked[k] for k, name in _NAMES.items() if self._asked[k]},
-                                  network=net.finish() if net else None, **more)
+                                  network=net.finish() if net else None,
+                                  packets=np.frombuffer(bytes(n.record), RECORD) if n else np.zeros(0, RECORD),
+                                  flow_names=list(n.flows) if n else [], **more)
 
     @staticmethod
     def _listen(address: str) -> socket.socket:
