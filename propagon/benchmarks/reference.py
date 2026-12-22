@@ -430,7 +430,7 @@ def _cp_net(s, tr):
     return _cp_fit(s, tr, False)
 
 
-@_register("csi-prediction", "network-any-speed", "The same network, also trained on waves at 0 to 66 km/h", True)
+@_register("csi-prediction", "network-any-speed", "Dense network per beam and delay tap, trained at 0 to 66 km/h", True)
 def _cp_net_any(s, tr):
     return _cp_fit(s, tr, True)
 
