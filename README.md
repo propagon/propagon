@@ -415,6 +415,24 @@ ai.evaluate_radio_map(m, n_maps=10)                 # RMSE vs the ray tracer on 
 F, E, T = ai.radio_map_training_data(1000, workers=4); net, _ = ai.train_network(F, E)
 ```
 
+## Learned calibration (v2.24, AI part 2)
+
+Fit wall materials, path loss or a whole scenario table to measurements, by gradient descent or
+Hamiltonian Monte Carlo. The result is a range of values that agree with the data, not one number,
+and predictions come with intervals (NumPy only):
+
+```python
+from propagon import ai
+post = ai.infer_materials(rt, measurements, ["concrete", "itu-glass"], observable="paths")
+print(post.summary())                               # median and 90 % interval of every parameter
+post.apply(rt); post.predict(rt, tx, rx)            # calibrated scene; path gain with an interval
+pl = ai.infer_pathloss(distance, loss_db, site=names, censored=below_floor)
+table = ai.infer_table(base, {"DS": ds}, fc=6e9).parameters()        # 3GPP table updated by your data
+```
+
+On a real campus, three measurements per receiver predict the rest within 7.4 dB RMS (least squares:
+10.9 dB). `examples/46_learned_calibration.py`.
+
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
 ```bash

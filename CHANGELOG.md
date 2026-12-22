@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.24.0 - Learned calibration (AI part 2)
+- New `propagon.ai.calibration`: model parameters fitted to measurements with their uncertainty.
+  `infer_materials` (permittivity, conductivity, thickness, roughness and scattering of a
+  ray-traced scene, from path gains or single multipath powers), `infer_reflections` (from
+  reflection losses at known angles), `infer_pathloss` (many sites that share what they have in
+  common, links below the noise floor, extra predictors, shadowing correlated along the route),
+  `infer_table` (delay-spread, angular-spread, K-factor and XPR distributions, starting from a
+  3GPP table). Results go back into the scene, a prediction with intervals, or a scenario table.
+- New `propagon.ai.bayes`: priors, gradient descent with a Gaussian approximation, and Hamiltonian
+  Monte Carlo with convergence checks, in NumPy, for any log-likelihood with a gradient.
+- Real glass wall at 234 and 318 GHz (22 reflections from published hall measurements, bundled as
+  `data/hall_reflections.json`): permittivity 5.6 with a 90 % interval of 4.5 to 7.2; ITU-R P.2040
+  gives 6.6 at 234 GHz and 5.8 at 318 GHz.
+- Real campus with 25 receivers (POWDER dataset): from 3 measurements per receiver, 7.4 dB RMS on
+  the dataset's test links against 10.9 dB for least squares; with 50, 6.3 against 6.8 dB. 93 to 95 % of
+  the test links fall in the 90 % interval.
+- `tools/check_calibration.py` (simulated fits with known answers, an independent sampler, both
+  real datasets; results in `docs/learned-calibration.json`), `tools/extract_hall_reflections.py`,
+  example 46.
+
 ## 2.19.0 - QuaDRiGa complete, calibration gaps closed (Phase 3)
 - **Fixed:** indoor users of UMa and UMi (38.901 and 36.873) now take the zenith departure spread and offset
   of their outdoor LOS state, as Note 5 of Table 7.5-6 says. **Changed:** channels of indoor
