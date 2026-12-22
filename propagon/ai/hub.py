@@ -70,7 +70,8 @@ class ModelCard:
     size_bytes: int = 0
     sha256: str = ""
     check: dict = field(default_factory=dict)
-    license: str = "Same licence as Propagon"
+    benchmarks: list = field(default_factory=list)
+    license: str = "Apache-2.0, as Propagon"
     docs: str = ""
     source: str = "builtin"
 
@@ -106,6 +107,11 @@ class ModelCard:
             for m in self.metrics:
                 ref = "" if m.get("reference") is None else f"{_num(m['reference'])} {m.get('reference_name', '')}"
                 out.append(f"| {m['name']} | {_num(m['value'])} {m.get('unit', '')} | {ref.strip()} | {m.get('data', '')} |")
+        if self.benchmarks:
+            out += ["", "## Benchmarks (propagon.benchmarks)", "", "| Task | Split | Score | Rank | Best method |", "|---|---|---|---|---|"]
+            for b in self.benchmarks:
+                out.append(f"| {b['task']} ({b['method']}) | {b['split']} | {_num(b['value'])} {b.get('unit', '')} | "
+                           f"{b['rank']} of {b['of']} | {b['best']} ({_num(b['best_value'])}) |")
         if self.limits:
             out += ["", "## Limits", ""] + [f"- {x}" for x in self.limits]
         if self.uses:

@@ -25,6 +25,26 @@ from propagon.ai import hub  # noqa: E402
 warnings.simplefilter("ignore")
 ROOT = Path(__file__).resolve().parent.parent
 HELD_OUT = (6.0, 30.0, 70.0)        # carriers left out of the generative training
+# Leaderboard entries of propagon.benchmarks made with a bundled model: card id -> [(task, method)]
+BENCHMARKS = {"neural-radio-map": [("radio-map", "network-generated")]}
+
+
+def benchmark_rows(model_id):
+    try:
+        from propagon.benchmarks import leaderboard
+        from propagon.benchmarks.core import task
+    except ImportError:
+        return []
+    rows = []
+    for name, method in BENCHMARKS.get(model_id, []):
+        t = task(name)
+        for split in ("test", "shift"):
+            lb = leaderboard(name, split)
+            me = next(r for r in lb if r["method"] == method)
+            rows.append(dict(task=name, method=method, split=split, metric=t.primary, value=me["value"],
+                             unit=t.unit, rank=me["rank"], of=len(lb), best=lb[0]["title"], best_value=lb[0]["value"],
+                             higher_is_better=t.higher))
+    return rows
 
 
 def count_params(obj, seen=None, depth=0) -> int:
@@ -164,7 +184,9 @@ def card_radiomap(quick):
         metrics=rows,
         limits=["NLOS error is large, partly because traced maps jump sharply from cell to cell.",
                 "Trained at 3.5 GHz only, with reflections and diffraction up to two interactions.",
-                "On a regular Manhattan grid the RMSE is 6.9 dB."],
+                "On a regular Manhattan grid the RMSE is 6.9 dB.",
+                "On the real cities of the radio-map benchmark it is 13.8 dB RMS (4th of 5); the same network "
+                "trained on those cities reaches 10.4 dB. Retrain it on real maps for real sites."],
         uses=["Fast first look at coverage before tracing", "Site-planning loops that need many maps"],
         docs="https://propagon.github.io/docs/neural-radio-maps/", model=m)
 
@@ -282,6 +304,7 @@ def main():
         c.sha256 = hub.sha256(p)
         c.parameters = count_params(model)
         spec = hub.SPECS[c.id]
+        c.benchmarks = benchmark_rows(c.id)
         c.check = dict(what=spec.what, value=float(spec.check(model)), tolerance=spec.tolerance)
         cards.append(c.to_dict())
         print(f"{c.id:30s} {c.parameters:>9,} params  check {c.check['value']:.4f}  {time.time() - t:.0f} s", flush=True)
