@@ -58,6 +58,7 @@ propagon = ["data/*.json", "data/*.js", "data/scenarios/*.json", "py.typed"]
 "propagon.atlas" = ["data/*.json"]
 "propagon.benchmarks" = ["data/*.json"]
 "propagon.stack" = ["data/*.json"]
+"propagon.oran" = ["data/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,4 +1,5 @@
-"""Compare the RRC codec with pycrate, an independent ASN.1 compiler.
+"""Compare the RRC codec with pycrate, an independent ASN.1 compiler. (The
+E2 interface has its own check, ``tools/check_e2_codec.py``.)
 
     pip install pycrate
     python3 tools/check_rrc_codec.py <38331-j50.docx> [result.json]
@@ -26,6 +27,7 @@ from extract_rrc_asn1 import MODULES, VARIABLES, asn1_text  # noqa: E402
 from propagon.stack.asn1 import _flat, _pack, rrc_asn1  # noqa: E402
 
 REPEATS = 20
+ELEMENT = {255: ("procedureCode", "criticality", "value"), 65535: ("id", "criticality", "value")}
 
 
 def members(t) -> list:
@@ -40,13 +42,31 @@ def draw(codec, t, rnd, depth=0):
     if kind == "b":
         return rnd.random() < 0.5
     if kind == "i":
-        return rnd.choice([t[1], t[2], rnd.randint(t[1], t[2])])
+        lo, hi = (t[1], t[2]) if len(t) > 2 else (-2**31, 2**31)
+        if len(t) == 2 or len(t) > 3 and rnd.random() < 0.2:             # any number, or one outside the constraint
+            return rnd.choice([0, 1, -1, 127, 128, -128, -129, hi + 1, rnd.randint(lo, hi) * 3])
+        return rnd.choice([lo, hi, rnd.randint(lo, hi), rnd.randint(lo, min(hi, lo + 300))])
+    if kind == "r":
+        return rnd.choice([0.0, 1.0, -0.5, 1e-9, 12345.678, -3e20, rnd.gauss(0, 1), float(rnd.randint(-999, 999))])
+    if kind == "p":
+        lo, hi = (t[1], t[2]) if len(t) > 2 else (0, 40)
+        longer = len(t) > 4 and 0 < lo < hi < 500 and rnd.random() < 0.1
+        n = hi + rnd.randint(1, 5) if longer else rnd.randint(lo, min(hi, lo + 40))
+        return "".join(rnd.choice("ABCxyz019 .-") for _ in range(n))
+    if kind == "x":
+        r = rnd.choice(t[3])
+        v = draw(codec, r[3], rnd, depth + 1)
+        return v if len(t[3]) == 1 else {r[0]: v}
+    if kind == "f":
+        return {r[0]: draw(codec, r[3], rnd, depth + 1) for r in t[3][3]
+                if r[4] == "mandatory" or rnd.random() < 0.5}
     if kind == "e":
         return rnd.choice([x for part in t[1:] for x in part.split()])
     if kind == "t":
-        return "".join(rnd.choice("01") for _ in range(rnd.randint(t[1], min(t[2], t[1] + 20))))
+        lo, hi = (t[1], t[2]) if len(t) > 2 else (0, 40)
+        return "".join(rnd.choice("01") for _ in range(rnd.randint(lo, min(hi, lo + 20))))
     if kind == "o":
-        if len(t) > 3:
+        if len(t) > 3 and t[3] is not None:
             return draw(codec, t[3], rnd, depth + 1)
         lo, hi = (t[1], t[2]) if len(t) == 3 else (0, rnd.choice([3, 140]))                       # 1 or 2 length octets
         return bytes(rnd.randrange(256) for _ in range(rnd.randint(lo, min(hi, lo + 200))))
@@ -80,6 +100,18 @@ def translate(codec, t, v):
         return int(v, 2) if v else 0, len(v)
     if kind == "o" and not isinstance(v, bytes):
         return _pack(codec._enc(t[3], v))
+    if kind == "r":
+        m, d = v.as_integer_ratio()
+        odd = max((m & -m).bit_length() - 1, 0)
+        return m >> odd, 2, odd + 1 - d.bit_length()
+    if kind == "x":
+        (name, x), = v.items() if len(t[3]) > 1 else ((t[3][0][0], v),)
+        row = next(r for r in t[3] if r[0] == name)
+        return dict(zip(ELEMENT[t[1]], (row[1], row[2], (row[3], translate(codec, row[3], x)))))
+    if kind == "f":
+        rows = {r[0]: r for r in t[3][3]}
+        return [dict(id=rows[k][1], criticality=rows[k][2], value=(rows[k][3], translate(codec, rows[k][3], v[k])))
+                for k in sorted(v, key=list(rows).index)]
     if kind == "l":
         return [translate(codec, t[3], x) for x in v]
     if kind == "n":
@@ -98,8 +130,13 @@ def same(codec, t, a, b) -> bool:
         t = codec.types[t]
     if t[0] == "l":
         return len(a) == len(b) and all(same(codec, t[3], x, y) for x, y in zip(a, b))
-    if t[0] == "o" and len(t) > 3:
+    if t[0] == "o" and len(t) > 3 and t[3] is not None:
         return same(codec, t[3], a, b)
+    if t[0] in "xf":
+        types = {r[0]: r[3] for r in (t if t[0] == "x" else t[3])[3]}
+        if t[0] == "x" and len(types) == 1:
+            return same(codec, *types.values(), a, b)
+        return a.keys() == b.keys() and all(same(codec, types[k], a[k], b[k]) for k in a)
     if t[0] not in "cs":
         return a == b
     types = {m[0]: m for m in members(t)}
