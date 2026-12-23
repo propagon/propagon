@@ -236,7 +236,32 @@ def test_bundled_library_1_index():
         assert len(h["sha256"]) == 64 and h["bytes"] > 0
         assert h["carriers_ghz"] == [3.5, 7.0, 15.0, 28.0, 60.0, 140.0]
     assert library.scenario_url("chicago-loop").endswith("/atlas-1/chicago-loop.pgs")
-    assert len(atlas.search(city="Chicago", carrier=28e9)) == 2
+    assert len(atlas.search(city="Chicago", carrier=28e9, library="atlas-1")) == 2
+
+
+def test_bundled_library_2_index():
+    """Library 2: 508 places in 136 countries, next to library 1 without a clash of names."""
+    from propagon.atlas import library
+    idx = library.library_index()
+    libs = {d["library"]: d for d in idx["libraries"]}
+    assert set(libs) >= {"atlas-1", "atlas-2"} and len(idx["libraries"]) == len(libs)
+    lib2 = libs["atlas-2"]
+    assert lib2["doi"] == "10.5281/zenodo.25550774" and lib2["license"] == "ODbL-1.0"
+    assert lib2["base_url"].endswith("/releases/download/atlas-2")
+    hits = atlas.search(library="atlas-2")
+    assert len(hits) == lib2["n_scenarios"] == 508
+    assert sum(h["bytes"] for h in hits) == lib2["total_bytes"]
+    assert len({h["country"] for h in hits}) == 136
+    assert {h["continent"] for h in hits} == {"Africa", "Asia", "Europe", "North America", "Oceania", "South America"}
+    assert {h["environment"] for h in hits} == {"dense-urban", "urban", "suburban", "rural"}
+    for h in hits:
+        assert len(h["sha256"]) == 64 and h["bytes"] > 0 and h["n_buildings"] >= 1
+        assert h["carriers_ghz"] == [3.5, 7.0, 15.0, 28.0, 60.0, 140.0]
+    assert len(atlas.search(library="atlas-1")) == 100            # nothing of library 1 was replaced
+    assert library.scenario_url("macau").endswith("/atlas-2/macau.pgs")
+    assert {h["library"] for h in atlas.search(city="Chicago")} == {"atlas-1", "atlas-2"}
+    rural = atlas.search(library="atlas-2", environment="rural", continent="South America")
+    assert rural and all(h["environment"] == "rural" for h in rural)
 
 
 def test_city_scene_from_openstreetmap_tiles(tmp_path, monkeypatch):

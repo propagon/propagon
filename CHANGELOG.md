@@ -1,5 +1,28 @@
 # Changelog
 
+## 7.0.1 - Scenario library, part 2: 508 places in 136 countries
+- Propagon Atlas 2: 508 real places in 136 countries on six continents (Asia 212, Europe 93,
+  Africa 80, North America 56, South America 56, Oceania 11). 400 are urban cores (33 of them
+  dense urban), 60 are suburbs about 10 km from a city centre and 48 are rural towns of 20,000
+  to 60,000 people, chosen from Natural Earth's populated places. Each is ray traced like
+  library 1: 3.5, 7, 15, 28, 60 and 140 GHz, three rooftop base stations, a user grid at 1.5 m
+  (5 m spacing over a 400 m square), up to two bounces with diffraction and diffuse scattering,
+  the 32 strongest paths per link. 2.56 million users and 706 million paths in 38.4 GB,
+  published as GitHub release `atlas-2` and on Zenodo (DOI 10.5281/zenodo.25550774) as the
+  second version of the library 1 record.
+- The index ships with the package next to library 1's
+  (`propagon/atlas/data/library_atlas-2.json`): `atlas.search(library="atlas-2",
+  environment="rural")`, `atlas.load("macau")`. `library_index()` lists each library once,
+  also after `refresh=True`.
+- City pipeline: OpenStreetMap scenes are built from cached tile files on the cleaned terrain
+  (`scene.osm_tile_files`); Overpass requests retry busy servers and fall back to public
+  mirrors (`scene.overpass_post`); `atlas.snap_to_buildings` and `tools/snap_places.py` move
+  a place onto the nearest built-up square; `city_scene` refuses a square without buildings;
+  the population from the place list is kept in the scenario metadata.
+- Library 1's index carries the title of its Zenodo record.
+- Data: buildings by Overture Maps Foundation and OpenStreetMap contributors (ODbL 1.0, the
+  scenario files are shared under the same licence); terrain Copernicus DEM GLO-30.
+
 ## 7.0.0 - Hardware in the loop
 The new package `propagon.hil` connects Propagon's channels and receivers with radios, lab equipment and the programs of
 real base stations and phones. It was tested with software radios, OpenAirInterface and srsRAN, not yet with a real radio.
