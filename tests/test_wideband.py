@@ -198,7 +198,8 @@ def test_antennas_with_a_pattern_at_every_frequency():
     def horn(f):
         F = np.exp(-(E ** 2 + A ** 2) * (f / 5e9) ** 2) * (f / 5e9) * np.exp(1j * f / 3e9)
         return pg.PatternArray(F, 0 * F, el, az, fc=f)
-    antenna = pg.BandAntenna([horn(f) for f in np.linspace(3e9, 9e9, 13)])
+    antenna = pg.BandAntenna.over((3e9, 9e9), horn, tol=1e-3)
+    assert 9 <= len(antenna.freqs) <= 33 and antenna.freqs[0] == 3e9 and antenna.freqs[-1] == 9e9
     assert antenna.n_elements == 1 and antenna.with_fc(5e9).fc == 5e9
     f = 6.21e9
     assert np.allclose(antenna.with_fc(f).e_theta, horn(f).e_theta, atol=3e-3)

@@ -25,11 +25,11 @@ import dataclasses
 import numpy as np
 
 from .geometry import SPEED_OF_LIGHT
-from .raytrace import KIND_NAMES, Paths
+from .raytrace import Paths
 
 __all__ = ["BandPaths", "BandAntenna", "trace_band", "chebyshev", "interpolation"]
 
-KIND_GRATING, KIND_VOLUME = 8, 10
+KIND_GRATING = 8
 
 
 # --------------------------------------------------------------------------- #
@@ -81,12 +81,10 @@ def _between(x, f) -> np.ndarray:
 class BandAntenna:
     """An antenna with a pattern of its own at every frequency.
 
-    ``arrays``: antennas of one kind (:class:`~propagon.arrayant.PatternArray`, each
-    with its ``fc``) at a few frequencies, for example
-    ``[model.solve(f).pattern_array() for f in ...]`` of
-    :mod:`propagon.fullwave`. In between, their complex fields are interpolated by
-    cubic polynomials. Every simulator of Propagon gets the
-    pattern at its own carrier (:meth:`with_fc`)."""
+    ``arrays``: the same antenna (:class:`~propagon.arrayant.PatternArray`, each
+    with its ``fc``) at several frequencies. In between, the complex fields are interpolated by
+    cubic polynomials. :meth:`over` finds out by itself how many frequencies it takes. Every
+    simulator of Propagon gets the pattern at its own carrier (:meth:`with_fc`)."""
 
     def __init__(self, arrays):
         arrays = sorted(arrays, key=lambda a: a.fc or 0)
@@ -94,6 +92,27 @@ class BandAntenna:
         if not len(arrays) or np.any(self.freqs <= 0) or np.any(np.diff(self.freqs) <= 0):
             raise ValueError("give antennas at different frequencies, each with its fc")
         self.arrays = arrays
+
+    @classmethod
+    def over(cls, band, pattern, tol: float = 0.02, most: int = 129) -> "BandAntenna":
+        """The antenna over ``band = (lowest, highest)`` (Hz) from a function that gives it at one frequency.
+
+        Example: ``BandAntenna.over((2e9, 11e9), lambda f: model.solve(f).pattern_array())`` with a
+        model of :mod:`propagon.fullwave`. It starts with five frequencies and adds more
+        wherever the fields in between are off by more than ``tol`` of the strongest field, up to ``most``."""
+        known = {f: pattern(f) for f in np.linspace(*map(float, band), 5)}
+        gaps = list(zip(sorted(known)[:-1], sorted(known)[1:]))
+        while gaps and len(known) < most:
+            now, wide = cls(known.values()), []
+            new = {0.5 * (a + b): pattern(0.5 * (a + b)) for a, b in gaps}
+            top = max(np.max(np.abs(x.e_theta) ** 2 + np.abs(x.e_phi) ** 2) for x in (*known.values(), *new.values()))
+            for (a, b), (f, x) in zip(gaps, new.items()):
+                y = now.with_fc(f)
+                if np.max(np.abs(x.e_theta - y.e_theta) ** 2 + np.abs(x.e_phi - y.e_phi) ** 2) > tol ** 2 * top:
+                    wide += [(a, f), (f, b)]
+            known.update(new)
+            gaps = wide
+        return cls(known.values())
 
     @property
     def n_elements(self) -> int:
@@ -522,8 +541,3 @@ def trace_band(tracer, tx, rx, band, tol: float = 0.01, nodes: int | None = None
     finally:
         tracer._memo = tracer._band = None
     return tracer._with_doppler(out, tx_velocity, rx_velocity)
-
-
-def kinds() -> dict:
-    """Names of the kinds of paths."""
-    return dict(KIND_NAMES)

@@ -108,6 +108,28 @@ Trees, forests, rain, snow, fog and air that waves pass through (7.5):
   behind single trees spread over 0.3 to 3.9 ns at 3.5 GHz, measured ones over 2.6 to 8.2 ns.
 - Example `examples/84_trees_rain_and_forests.py`.
 
+Ray tracing over a whole band (7.6):
+- `RayTracer.trace_band(tx, rx, (57e9, 66e9))` searches the paths once and finds their amplitudes at as many frequencies
+  as they need (5 to 257, chosen by itself for 1 % error or `tol`). In between, amplitudes are interpolated after the
+  extra delay of every path was taken out. Works with every kind of path: walls with a front and a back, periodic
+  walls, edges, scattering, masts, objects, trees and rain.
+- `BandPaths`: `a_at` (amplitudes at any frequency of the band), `at` (ordinary `Paths`), `power`, `response` (with antenna arrays,
+  each element with its true distance, so beams turn with the frequency), `impulse_response`, `receive` (what arrives when any
+  waveform is sent) and `to_channel` for every other part of Propagon: each path becomes as many copies as its changes over
+  the band need, or one (`taps=1`).
+- `BandAntenna`: an antenna with a pattern of its own at every frequency. `BandAntenna.over(band, pattern)` finds out how many
+  solutions of `propagon.fullwave` it takes.
+- Fixed: waves around the corner of a building used wrong angles for its two walls when the scene listed the wall next to
+  the source second. The loss was then different on the way back or for a mirrored building: up to 20 dB in horizontal
+  polarization around metal, 0.5 to 2.5 dB around concrete. Now the same from both sides, also in `propagon.difftrace`.
+- Checks (`tools/check_band.py`, results in `docs/fullwave-band-benchmark.json`): amplitudes over a band agree with one trace per
+  frequency within 0.03 %; pulses from 3.1 to 10.6 GHz around a metal corner agree with the exact solution (Biot and
+  Tolstoy) within 0.3 %. Around corners of concrete, brick and glass the loss is 0.8 to 1.2 dB (rms) from an integral
+  equation solved for the whole block, before the fix 1.9 to 2.3 dB; around dry wood 3 dB.
+- A gypsum board measured from 8 to 12 GHz (Zenodo 15610052): the frequency that it reflects least is found within 0.3 GHz
+  at 30, 40, 50 and 60 degrees. The level is 1.5 to 3.9 dB too high (the size of the board is not published).
+- Example `examples/85_one_trace_for_a_whole_band.py`.
+
 ## 5.0.0 - The network stack: together with ns-3, OMNeT++ and other simulators
 Release 5.0 of the roadmap, the last of seven parts of the full network stack. Another network simulator runs at the
 same time as Propagon, with one clock, and uses its channels and its 5G network.

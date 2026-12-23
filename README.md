@@ -783,6 +783,20 @@ Over 34 rain events of a measured 38 GHz link the loss computed from the counted
 median correlation of 0.90. Checks: `tools/check_volumes.py`, results in `docs/fullwave-volumes-benchmark.json`.
 Example: `examples/84_trees_rain_and_forests.py`.
 
+Walls, edges and antennas change with the frequency (v7.6). One search gives every path over a whole band:
+
+```python
+paths = rt.trace_band(tx_pos, rx_pos, (57e9, 66e9))            # as many frequencies as the amplitudes need
+paths.response(freqs, tx_array=array)                          # beams that turn with the frequency included
+t, h = paths.impulse_response()                                # what a channel sounder of this band records
+channels = paths.to_channel(tx_array=array)                    # several copies per path where one is not enough
+horn = pg.BandAntenna.over((3.1e9, 10.6e9), lambda f: model.solve(f).pattern_array())
+```
+
+In a street at 57 to 66 GHz one amplitude per path misses 12 to 30 % of the channel, the copies 0.5 to 2 %.
+Checks: `tools/check_band.py`, results in `docs/fullwave-band-benchmark.json`.
+Example: `examples/85_one_trace_for_a_whole_band.py`.
+
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
 ```bash
