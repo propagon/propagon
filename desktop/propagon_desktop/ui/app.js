@@ -76,6 +76,7 @@ async function loadScene() {
   const sc = usesMap() ? S.scene : null, key = JSON.stringify(sc);
   if (key === sceneKey) return;
   sceneKey = key;
+  window.dispatchEvent(new Event('results'));
   if (!sc) { scene = null; map.set({ scene }); map.fit(); $('credit').textContent = ''; return; }
   try {
     const got = await api('scene', { scene: sc });
@@ -216,7 +217,7 @@ function legend() {
 function clearResults() {
   if (!last) return;
   last = null; map.set({ rays: [], cover: null, link: null }); $('kpis').textContent = ''; $('split').hidden = true; $('notes').textContent = '';
-  $('empty').hidden = false; $('empty').textContent = 'The setup changed. Press Run to simulate it again.'; $('b-export').disabled = $('b-report').disabled = true; $('t-charts').textContent = '';
+  $('empty').hidden = false; $('empty').textContent = 'The setup changed. Press Run to simulate it again.'; $('b-export').disabled = $('b-report').disabled = true; $('t-charts').textContent = ''; window.dispatchEvent(new Event('results'));
 }
 // the map as it looks now, kept with the run
 function keepPicture(run) {
@@ -227,7 +228,7 @@ function keepPicture(run) {
 }
 const num = (v, d = 1) => v == null ? 'none' : v.toFixed(d);
 function showResults(r) {
-  last = r; link = 0;
+  last = r; link = 0; window.dispatchEvent(new Event('results'));
   $('empty').hidden = true; $('b-export').disabled = r.files === false; $('b-report').disabled = !r.run; $('t-charts').replaceChildren(...r.charts.map(c => { const d = document.createElement('div'); PGChart(d, c); return d; }));
   const s = r.summary, k = [...r.kpis.map(([l, v]) => [v, l]), [r.seconds < 10 ? r.seconds.toFixed(2) + ' s' : r.seconds.toFixed(0) + ' s', 'run time']];
   $('kpis').replaceChildren(...k.map(([v, l]) => { const d = document.createElement('div'); d.append(Object.assign(document.createElement('b'), { textContent: v }), Object.assign(document.createElement('span'), { textContent: l })); return d; }));
@@ -347,7 +348,7 @@ $('b-2d').onclick = () => act('view2'); $('b-3d').onclick = () => act('view3');
 function view(m) { map.view(m); $('b-2d').classList.toggle('on', m === '2d'); $('b-3d').classList.toggle('on', m === '3d'); $('tools').hidden = m === '3d'; }
 function tool(t) { view('2d'); map.set({ tool: t }); document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t)); }
 document.querySelectorAll('[data-tool]').forEach(b => { b.onclick = () => tool(b.dataset.tool); });
-function tab(t) { document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); $('t-res').hidden = t !== 'res'; $('t-toml').hidden = t !== 'toml'; $('t-charts').hidden = t !== 'charts'; $('b-report').hidden = t !== 'res' && t !== 'charts'; $('t-data').hidden = t !== 'data'; $('b-export').hidden = t !== 'res'; if (t === 'data') { if (!sized) $('results').style.height = ''; planDataset(); } }
+function tab(t) { document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); $('t-res').hidden = t !== 'res'; $('t-toml').hidden = t !== 'toml'; $('t-charts').hidden = t !== 'charts'; $('b-report').hidden = t !== 'res' && t !== 'charts'; $('t-data').hidden = t !== 'data'; $('t-field').hidden = t !== 'field'; if (t === 'field' && !sized) $('results').style.height = ''; $('b-export').hidden = t !== 'res'; if (t === 'data') { if (!sized) $('results').style.height = ''; planDataset(); } }
 document.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => tab(b.dataset.tab); });
 $('layer').onchange = () => { map.set({ layer: $('layer').value }); legend(); };
 $('pl-cancel').onclick = () => $('d-place').close();

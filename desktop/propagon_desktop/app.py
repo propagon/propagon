@@ -53,7 +53,7 @@ def _menus(window):
     return [
         Menu("File", [MenuAction("New", do("new")), MenuAction("Open…", do("open")), MenuAction("Open Folder…", do("openfolder")), MenuSeparator(),
                       MenuAction("Save", do("save")), MenuAction("Save As…", do("saveas")), MenuSeparator(),
-                      MenuAction("Open Map File…", do("mapfile")), MenuAction("Download a Place…", do("place")),
+                      MenuAction("Open Map File…", do("mapfile")), MenuAction("Open Measurements…", do("measured")), MenuAction("Download a Place…", do("place")),
                       MenuSeparator(), MenuAction("Save Results…", do("export"))]),
         Menu("Simulation", [MenuAction("Run", do("run")), MenuAction("Stop", do("stop")), MenuSeparator(),
                             MenuAction("Make a Dataset…", do("dataset")), MenuAction("Continue a Dataset…", do("jobopen")),

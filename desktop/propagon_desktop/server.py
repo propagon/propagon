@@ -145,6 +145,26 @@ class Api:
         path = self._dialogs.open_file(MAP_TYPES)
         return engine.scene_from_file(path) if path else None
 
+    # field measurements
+    def measured_open(self, scene):
+        from propagon import config
+
+        from . import measured
+        path = self._dialogs.open_file(("Measurements (*.csv;*.txt;*.tsv)",))
+        return measured.read(path, config._scene({"scene": scene}, os.getcwd()).origin) if path else None
+
+    def measured_compare(self, measured, cover):
+        from .measured import compare
+        return compare(measured, cover)
+
+    def measured_save(self, measured, difference):
+        from .measured import save
+        path = self._dialogs.save_file("comparison.csv", ("Table (*.csv)",))
+        if not path:
+            return None
+        save(path, measured, difference)
+        return dict(path=str(path))
+
     def place(self, lat, lon, radius):
         return engine.download_map(lat, lon, radius, self._maps)
 

@@ -232,8 +232,23 @@ def run(setup: dict, out_dir, report=None, cores=None) -> dict:
                                layers=dict(power=layer(cov.best_rx_dbm), sinr=layer(cov.sinr_db),
                                            server=layer(np.where(cov.best_server < 0, np.nan, cov.best_server)),
                                            delay_spread=layer(ds)))
+        more = _maps(cfg, cov, out_dir)
+        out["files"] += more
+        if more:
+            out["notes"].append("Save results also writes coverage.kmz, which Google Earth opens, and GeoTIFFs for mapping software.")
     out["kpis"], out["charts"] = _kpis(out["summary"]), _charts(out["summary"], out.get("coverage"))
     return out
+
+
+def _maps(cfg, cov, out_dir) -> list:
+    """The coverage map as files for Google Earth and GIS programs, when the scene has a place on Earth."""
+    from .geo import export
+    scene = cfg.get("scene") or {}
+    if not any(k in scene for k in ("geojson", "osm")):
+        return []
+    origin = config._scene(cfg, str(out_dir)).origin
+    chicago = Path(str(scene.get("geojson", ""))).name == CHICAGO.name
+    return export(out_dir, cov, cfg["transmitters"], origin, CREDITS["chicago"] if chicago else CREDITS["osm"] if "osm" in scene else "") if origin else []
 
 
 def _gain(link):

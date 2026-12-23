@@ -113,6 +113,14 @@ const fs = require('fs'), assert = require('assert');
   // an old state of the environments that arrives late changes nothing
   assert.equal(await p.evaluate(async () => { const s = envs; await envShow({ ...s, number: s.number + 1, log: 'new' }); await envShow({ ...s, log: 'old' }); return envs.log; }), 'new');
   await p.click('[data-ws=channel]'); assert(await p.isVisible('#map-canvas'));
+  // field measurements: 6 dB above the simulated map, seen again as a difference, and gone with another map
+  await p.evaluate(() => { S = fresh(); S.simulation.model = 'coverage'; S.receivers = { grid: gridOf(8, 1.5) }; return opened(null); }); await p.click('#b-run'); await p.waitForFunction(() => last && last.coverage && !running, null, { timeout: 120000 });
+  const table = await p.evaluate(() => { const c = last.coverage, out = ['x,y,rsrp']; c.layers.power.forEach((r, j) => r.forEach((v, i) => { if (v != null && v > -110) out.push([c.x[i], c.y[j], (v + 6).toFixed(1)]); })); return out.join('\n'); });
+  require('fs').writeFileSync((await p.evaluate(() => api('save', { setup: S }))).path, table);
+  await p.click('[data-tab=field]'); await p.click('#b-m-open'); await p.waitForFunction(() => fit_ && fit_.charts.length === 2); assert.equal(await p.evaluate(() => fit_.shift), 6); assert.match(await text('#m-kpis'), /−6\.00 dB/);
+  await p.click('#b-m-shift'); assert.equal(await p.evaluate(() => S.transmitters[0].power_dbm), 36); assert.match(await text('#m-text'), /Press Run to compare/);
+  await p.click('#b-run'); await p.waitForFunction(() => fit_ && fit_.shift === 0, null, { timeout: 120000 });
+  await p.selectOption('#map', 'grid'); await p.waitForFunction(() => !field); await p.click('[data-tab=res]');
   // light and dark: the system's at first, then the choice, which stays
   const mode = () => p.evaluate(() => document.documentElement.dataset.mode), ground = () => p.evaluate(() => { map.now(); return document.querySelector('#map-canvas').getContext('2d').getImageData(1, 1, 1, 1).data[0]; });
   await p.emulateMedia({ colorScheme: 'light' }); await p.waitForFunction(() => document.documentElement.dataset.mode === 'light'); assert(await ground() > 200);

@@ -25,7 +25,7 @@ function range(values) {
 
 function PGMap(cv, hooks) {
   const ctx = cv.getContext('2d');
-  const st = { scene: null, tx: [], rx: [], grid: null, rays: [], cover: null, layer: 'power', sel: null, tool: 'move', link: null };
+  const st = { scene: null, tx: [], rx: [], grid: null, rays: [], cover: null, layer: 'power', field: null, sel: null, tool: 'move', link: null };
   const v = { mode: '2d', cx: 0, cy: 0, s: 1, az: -32, el: 38, z3: 1, touched: false };
   let W = 1, H = 1, img = null, raf = 0;
 
@@ -58,9 +58,17 @@ function PGMap(cv, hooks) {
   function legend() {
     if (st.cover && st.layer === 'server') return { items: st.cover.servers.map((n, i) => [n, `rgb(${serverColor(n)})`, true]) };
     if (st.cover && img) return { bar: `linear-gradient(90deg,${T.ramp.map(c => `rgb(${c})`)})`, lo: img.lo, hi: img.hi, unit: { power: 'dBm', sinr: 'dB', delay_spread: 'ns' }[st.layer] };
+    if (st.field && !shownRays().length) { const [lo, hi] = fieldRange(); return { bar: `linear-gradient(90deg,${T.ramp.map(c => `rgb(${c})`)})`, lo, hi, unit: 'dBm, measured' }; }
     const kinds = new Set(shownRays().map(r => r.kind));
     return { items: KINDS.map((k, i) => [k, T.kinds[i], false, i]).filter(k => kinds.has(k[3])) };
   }
+  // field measurements: dots in the colours of the received power, on the scale of the coverage map when there is one
+  let fieldAt = null;
+  function fieldDots(at) {
+    if (!st.field) return; const f = st.field, [lo, hi] = fieldRange(), by = Math.max(1, f.x.length / 4000); ctx.lineWidth = .8; ctx.strokeStyle = T.halo;
+    for (let k = 0; k < f.x.length; k += by) { const i = Math.floor(k), [px, py] = at(f.x[i], f.y[i]); if (px < -5 || py < -5 || px > W + 5 || py > H + 5) continue; ctx.beginPath(); ctx.arc(px, py, 3.4, 0, 7); ctx.fillStyle = `rgb(${ramp((f.dbm[i] - lo) / (hi - lo))})`; ctx.fill(); ctx.stroke(); }
+  }
+  function fieldRange() { if (st.cover && img && st.layer === 'power') return [img.lo, img.hi]; if (!fieldAt || fieldAt.of !== st.field) fieldAt = { of: st.field, r: range(st.field.dbm) }; return fieldAt.r; }
   function shownRays() { return st.link != null && st.rays[st.link] ? st.rays[st.link] : []; }
 
   function tag(x, y, text, on) {
@@ -116,6 +124,7 @@ function PGMap(cv, hooks) {
     }
     ctx.globalAlpha = 1;
     beams((x, y, r, a) => { ctx.beginPath(); ctx.moveTo(X(x), Y(y)); ctx.arc(X(x), Y(y), 34, -a - .55, -a + .55); ctx.closePath(); });
+    fieldDots((x, y) => [X(x), Y(y)]);
     st.rx.forEach((p, i) => rxMark(X(p[0]), Y(p[1]), isSel('rx', i)));
     st.tx.forEach((t, i) => txMark(X(t.position[0]), Y(t.position[1]), isSel('tx', i)));
     if (st.rx.length <= 60) st.rx.forEach((p, i) => tag(X(p[0]), Y(p[1]), 'RX' + (i + 1), isSel('rx', i)));
@@ -172,6 +181,7 @@ function PGMap(cv, hooks) {
     ctx.globalAlpha = 1;
     const far = 0.09 * Math.max(ex1 - ex0, ey1 - ey0);
     beams((x, y, z, a) => { ctx.beginPath(); const q = P(x, y, z); ctx.moveTo(q[0], q[1]); for (let k = -4; k <= 4; k++) { const e = P(x + far * Math.cos(a + k * .137), y + far * Math.sin(a + k * .137), z); ctx.lineTo(e[0], e[1]); } ctx.closePath(); });
+    fieldDots((x, y) => P(x, y, 1.5));
     const mast = (p, f, on, text) => { ctx.strokeStyle = T.text; ctx.lineWidth = 1; line([[p[0], p[1], 0], p]); const q = P(...p); f(q[0], q[1], on); tag(q[0], q[1], text, on); };
     st.rx.slice(0, 300).forEach((p, i) => mast(p, rxMark, isSel('rx', i), st.rx.length <= 60 ? 'RX' + (i + 1) : ''));
     st.tx.forEach((t, i) => mast(t.position, txMark, isSel('tx', i), 'TX' + (i + 1)));
@@ -217,12 +227,13 @@ function PGMap(cv, hooks) {
     const h = hit(px, py); cv.style.cursor = h ? 'pointer' : st.tool !== 'move' && v.mode === '2d' ? 'crosshair' : 'grab';
     if (v.mode !== '2d') return;
     const [x, y] = toMap(px, py); let text = `${x.toFixed(1)}, ${y.toFixed(1)} m`;
+    if (st.field) { let bi = -1, bd = 36; const f = st.field; for (let i = 0; i < f.x.length; i++) { const d = (X(f.x[i]) - px) ** 2 + (Y(f.y[i]) - py) ** 2; if (d < bd) { bd = d; bi = i; } } if (bi >= 0) text = `Measured ${f.dbm[bi]} dBm\n` + text; }
     const c = st.cover;
     if (c && c.nx > 1 && c.ny > 1) {
       const i = Math.round((x - c.x[0]) / (c.x[1] - c.x[0])), j = Math.round((y - c.y[0]) / (c.y[1] - c.y[0]));
       if (i >= 0 && j >= 0 && i < c.nx && j < c.ny) {
         const z = c.layers[st.layer][j][i], u = { power: ' dBm', sinr: ' dB', delay_spread: ' ns' }[st.layer];
-        text = (z == null ? 'No signal or indoors' : st.layer === 'server' ? c.servers[z] : z.toFixed(1) + u) + '\n' + text;
+        text = (z == null ? 'No signal or indoors' : st.layer === 'server' ? c.servers[z] : (st.field ? 'Simulated ' : '') + z.toFixed(1) + u) + '\n' + text;
       }
     }
     hooks.tip(text, px, py);

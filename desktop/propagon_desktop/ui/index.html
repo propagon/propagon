@@ -118,8 +118,13 @@
     </div>
     <div id="splitter" role="separator" aria-orientation="horizontal"></div>
     <div id="results">
-      <div class="tabs"><button type="button" data-tab="res" class="on">Results</button><button type="button" data-tab="charts">Charts</button><button type="button" data-tab="toml">Setup file</button><button type="button" data-tab="data">Dataset</button><span class="grow"></span><button id="b-report" type="button" disabled>Make report</button><button id="b-export" type="button" disabled>Save results</button></div>
+      <div class="tabs"><button type="button" data-tab="res" class="on">Results</button><button type="button" data-tab="charts">Charts</button><button type="button" data-tab="field">Measurements</button><button type="button" data-tab="toml">Setup file</button><button type="button" data-tab="data">Dataset</button><span class="grow"></span><button id="b-report" type="button" disabled>Make report</button><button id="b-export" type="button" disabled>Save results</button></div>
       <div id="t-charts" hidden></div>
+      <div id="t-field" hidden>
+        <p id="m-text" class="note"></p>
+        <div class="row"><button type="button" id="b-m-open">Open measurements</button><button type="button" id="b-m-shift" hidden></button><button type="button" id="b-m-save" hidden>Save comparison</button><button type="button" id="b-m-drop" hidden>Remove</button></div>
+        <div id="m-kpis" class="kpis"></div><div id="m-charts" class="charts"></div><ul id="m-notes" class="note"></ul>
+      </div>
       <div id="t-res">
         <p id="empty" class="note">Press Run to simulate this setup.</p>
         <div id="kpis"></div>
@@ -235,6 +240,7 @@
 <script src="map.js"></script>
 <script src="charts.js"></script>
 <script src="app.js"></script>
+<script src="measured.js"></script>
 <script src="editor.js"></script>
 <script src="lab.js"></script>
 <script src="code.js"></script>
