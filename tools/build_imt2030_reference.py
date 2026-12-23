@@ -49,7 +49,7 @@ def setup(r) -> str:
 
 
 def result_rows(ev) -> list:
-    """(requirement, where, required, result, configuration, met) of every row with a number or a statement."""
+    """(requirement, where, required, result, met, configuration) of every row with a number or a statement."""
     from propagon.imt2030.report import format_required, format_value
     from propagon.imt2030.spec import ENVIRONMENTS, PARTS
     out = []
@@ -64,7 +64,7 @@ def result_rows(ev) -> list:
         if r["op"] is None:
             met = "stated" if r["met"] else met
         out.append((NAMES[r["key"]], ", ".join(where), format_required(r).replace(">=", "≥").replace("<=", "≤") + (f" {unit}" if unit and r["op"] else ""),
-                    format_value(r), setup(r), met + (" (uncertain)" if r["certain"] is False else "")))
+                    format_value(r), met + (" (uncertain)" if r["certain"] is False else ""), setup(r)))
     return out
 
 
@@ -100,8 +100,17 @@ def markdown(rows, head) -> str:
 
 
 def web(rows, head) -> str:
+    marks = {"yes": ("done", "met"), "no": ("wip", "not met"), "stated": ("done", "stated"), "open": ("plan", "open")}
+
+    def cell(c):
+        word = c.removesuffix(" (uncertain)")
+        if word not in marks:
+            return html.escape(c, quote=False)
+        kind, text = marks[word]
+        return f'<span class="pill {kind}">{text}</span>' + ("<br>uncertain" if word != c else "")
+
     def tr(cells, tag):
-        return "<tr>" + "".join(f"<{tag}>{html.escape(c, quote=False)}</{tag}>" for c in cells) + "</tr>"
+        return "<tr>" + "".join(f"<{tag}>{cell(c)}</{tag}>" for c in cells) + "</tr>"
     return ('<div style="overflow-x:auto;margin-bottom:18px"><table><thead>' + tr(head, "th") + "</thead><tbody>\n"
             + "\n".join("  " + tr(r, "td") for r in rows) + "\n</tbody></table></div>")
 
@@ -149,7 +158,7 @@ def tables(html_path=None, json_path=None):
     from propagon.imt2030.report import format_value
     ev = Evaluation.load(SAVED)
     report(ev, DOCS / "imt2030-nr.md")
-    parts = {"reference results": (result_rows(ev), ("Requirement", "Where", "Required", "5G NR", "Configuration", "Met"))}
+    parts = {"reference results": (result_rows(ev), ("Requirement", "Where", "Required", "5G NR", "Met", "Configuration"))}
     companies = DOCS / "imt2030-companies.json"
     if companies.exists():
         parts["companies"] = (company_rows(json.loads(companies.read_text())), ("Uplink of IMT-2020", "Propagon", "Companies"))

@@ -36,6 +36,7 @@ def _num(v) -> str:
         return "no result" if v != v else "above any limit"
     if v == round(v) and abs(v) < 1e5:
         return f"{v:.0f}"
+    v = float(f"{v:.4g}")                                            # four digits, more would claim too much
     return f"{v:,.0f}" if abs(v) >= 1000 else f"{v:.4g}"
 
 
