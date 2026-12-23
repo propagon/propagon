@@ -21,7 +21,7 @@ function go(to) {
 const RUNS = ['channel', 'link', 'system', 'code'];
 function buttons() {
   const on = { channel: !!running, link: labRun === 'link', system: labRun === 'system',  code: !!(codeNow && codeNow.running) || !!(conNow && conNow.busy) }[ws];
-  $('b-run').hidden = on || !RUNS.includes(ws); $('b-stop').hidden = !on;
+  $('b-run').hidden = (on && !(ws === 'code' && dbg)) || !RUNS.includes(ws); $('b-run').textContent = ws === 'code' && dbg && !dbg.error ? 'Continue' : 'Run'; $('b-stop').hidden = !on;
 }
 document.querySelectorAll('[data-ws]').forEach(b => { b.onclick = () => go(b.dataset.ws); });
 const own = { ...actions };

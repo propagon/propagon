@@ -391,7 +391,7 @@ class Api:
         return self._envs.cancel()
 
     # running
-    def code_run(self, name, code, args="", path=None):
+    def code_run(self, name, code, args="", path=None, breaks=None):
         if self._script and self._script.running:
             raise ValueError("a program is already running")
         try:
@@ -400,7 +400,7 @@ class Api:
             raise ValueError(f"line {e.lineno}: {e.msg}") from None
         if path:
             self._files.read(path)                 # refuses what the user did not open
-        new = scripts.Script(tempfile.mkdtemp(prefix="code-", dir=self._tmp), name, code, args, path, self._envs.python())
+        new = scripts.Script(tempfile.mkdtemp(prefix="code-", dir=self._tmp), name, code, args, path, self._envs.python(), breaks)
         self._script, self._old = new, self._script
         if self._old:
             shutil.rmtree(self._old.box.parent, ignore_errors=True)
@@ -413,6 +413,17 @@ class Api:
         p = self._console if console else self._script
         if p and p.running:
             p.send(text=text)
+
+    def code_go(self, how, breaks=None):
+        if how not in ("go", "over", "into", "out"):
+            raise ValueError("unknown step")
+        if self._script and self._script.running:
+            self._script.go(how, breaks)
+
+    def code_look(self, level=None, code=None):
+        """While the program waits: show another level of its calls, or evaluate ``code`` there."""
+        if self._script and self._script.running:
+            self._script.send(**(dict(level=int(level)) if code is None else dict(code=str(code))))
 
     def code_stop(self):
         if self._script:

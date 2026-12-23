@@ -67,8 +67,10 @@ def example(path) -> str:
 class _Program:
     """A process that talks to the window through a folder (see ``ide.runner``)."""
 
-    def _open(self, what, args, python, cwd):
+    def _open(self, what, args, python, cwd, breaks=None):
         self.box.mkdir(parents=True)
+        if breaks:
+            (self.box / "breaks.json").write_text(json.dumps(breaks), encoding="utf-8")
         self.log = self.box / "output.txt"
         self._sent = 0
         env = dict(os.environ, MPLBACKEND="Agg", PYTHONUTF8="1", PYTHONUNBUFFERED="1")
@@ -129,9 +131,10 @@ class _Program:
 
 
 class Script(_Program):
-    """One run of a program: a file of the user in its own folder, or a copy in ``folder``."""
+    """One run of a program: a file of the user in its own folder, or a copy in ``folder``.
+    ``breaks``: where to stop, [[file or None for this one, [lines]]]."""
 
-    def __init__(self, folder, name, code, args="", path=None, python=None):
+    def __init__(self, folder, name, code, args="", path=None, python=None, breaks=None):
         self.folder, self.box = Path(folder) / "work", Path(folder) / "box"
         if path:
             self.file, cwd = Path(path), Path(path).parent
@@ -149,7 +152,14 @@ class Script(_Program):
             cwd = self.folder
         self._cwd = cwd
         self._own = not path
-        self._open("run", [str(self.file), *shlex.split(args)], python, cwd)
+        self._open("run", [str(self.file), *shlex.split(args)], python, cwd, self._marks(breaks))
+
+    def _marks(self, breaks):
+        return [[f or str(self.file), lines] for f, lines in breaks or [] if lines]
+
+    def go(self, how, breaks):
+        """Move on after a stop: ``go``, ``over``, ``into`` or ``out``."""
+        self.send(go=how, breaks=self._marks(breaks))
 
     def files(self) -> dict:
         """What the program wrote: name in the window and place on disk."""
@@ -162,8 +172,8 @@ class Script(_Program):
 
     def state(self) -> dict:
         run = self.running
-        files = list(self.files())
-        return dict(running=run, seconds=round((self._t1 or time.time()) - self._t0, 1), text=self._text(), stopped=self._stopped, asking=self._told().get("asking") if run else None,
+        files, told = list(self.files()), self._told() if run else {}
+        return dict(running=run, seconds=round((self._t1 or time.time()) - self._t0, 1), text=self._text(), stopped=self._stopped, asking=told.get("asking"), paused=told.get("paused"),
                     failed=not run and not self._stopped and self._proc.returncode != 0, files=files, pictures=[f for f in files if f.endswith(".png")][:40])
 
     def picture(self, name) -> str:

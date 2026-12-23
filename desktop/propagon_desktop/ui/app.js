@@ -413,6 +413,7 @@ addEventListener('keydown', ev => {
     const k = ev.key.toLowerCase(), a = { n: 'new', o: 'open', s: ev.shiftKey ? 'saveas' : 'save', r: 'run', enter: 'run', '.': 'stop', w: 'closetab' }[k] || (!typing && { z: ev.shiftKey ? 'redo' : 'undo', y: 'redo' }[k]);
     if (a) { ev.preventDefault(); act(a); }
   } else if (ev.key === 'F5') { ev.preventDefault(); act('run');
+  } else if (ws === 'code' && dbg && (ev.key === 'F10' || ev.key === 'F11')) { ev.preventDefault(); guard(() => stepOn(ev.key === 'F10' ? 'over' : ev.shiftKey ? 'out' : 'into'));
   } else if (ws === 'channel' && !typing && sel && (ev.key === 'Delete' || ev.key === 'Backspace')) { ev.preventDefault(); if (sel.type === 'tx' || !S.receivers.grid) remove(sel); }
   else if (ws === 'channel' && ev.key === 'Escape') tool('move');
 });

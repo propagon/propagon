@@ -15,7 +15,7 @@ It has eight workspaces:
 | Cities | The Propagon Atlas ([DOI 10.5281/zenodo.25509358](https://doi.org/10.5281/zenodo.25509358)): download any of 100 traced cities, look at them, make channel datasets, open their maps in Channel |
 | Twin | A 3D editor for buildings, cells and vehicles with coverage maps, paths and "what if" questions, and a live twin that follows a recording, a UDP port or a practice network ([how it works](https://propagon.github.io/docs/live-twin/)) |
 | Runs | Every finished simulation: open it again, compare up to six, make a report |
-| Code | A Python editor for your programs and projects, with every example of this repository, a console and environments with any package |
+| Code | A Python editor for your programs and projects, with every example of this repository, a debugger, a console and environments with any package |
 
 The Windows installer, or the first start on a Mac, asks which cities to download: 9 starter cities (162 MB), all
 100 (4.8 GB) or none. Downloads run in the background and go on after a restart. They come from the GitHub release

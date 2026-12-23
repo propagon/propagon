@@ -188,11 +188,13 @@
     <div id="x-editor"></div>
     <div id="x-foot"><span id="x-problems"></span><span class="grow"></span><span id="x-pos"></span><button type="button" class="small" id="b-x-format">Format</button><button type="button" class="small" id="b-x-keys">Shortcuts</button></div>
     <div id="x-split" class="splitter" role="separator" aria-orientation="horizontal"></div>
-    <div id="x-res"><div class="tabs" id="x-panes"><button type="button" data-pane="out" class="on">Output</button><button type="button" data-pane="con">Console</button><button type="button" data-pane="var">Variables</button><span id="x-state" class="note">Press Run to start this program.</span><span class="grow"></span>
+    <div id="x-res"><div class="tabs" id="x-panes"><button type="button" data-pane="out" class="on">Output</button><button type="button" data-pane="con">Console</button><button type="button" data-pane="var">Variables</button><button type="button" data-pane="dbg" id="b-x-dbg" hidden>Stopped</button><span id="x-state" class="note">Press Run to start this program.</span><span class="grow"></span>
       <label class="inline" id="x-args-l">Options<input id="x-args" type="text" spellcheck="false" autocomplete="off"></label><button id="b-x-save" type="button" disabled>Save output</button><button id="b-con-restart" type="button" hidden>Restart</button></div>
+      <div id="x-steps" hidden><button type="button" class="small primary" data-go="go">Continue</button><button type="button" class="small" data-go="over">Next line</button><button type="button" class="small" data-go="into">Into the function</button><button type="button" class="small" data-go="out">Out of the function</button><span id="x-where"></span></div>
       <div class="scroll" id="p-out"><pre id="x-out"></pre><form id="x-ask" hidden><input type="text" aria-label="Answer to the program" autocomplete="off" spellcheck="false"><button type="submit">Send</button></form><div id="x-pics"></div></div>
       <div class="scroll" id="p-con" hidden><pre id="con-out"></pre><div id="con-pics"></div><form id="con-form"><span>&gt;&gt;&gt;</span><textarea id="con-in" rows="1" spellcheck="false" autocomplete="off" aria-label="Python to run"></textarea></form></div>
-      <div class="scroll" id="p-var" hidden></div></div>
+      <div class="scroll" id="p-var" hidden></div>
+      <div class="scroll" id="p-dbg" hidden><div id="dbg-stack"></div><div><form id="dbg-form"><input type="text" id="dbg-in" placeholder="Evaluate here, for example x + 1" aria-label="Evaluate at this line" autocomplete="off" spellcheck="false"></form><pre id="dbg-out"></pre><div id="dbg-vars"></div></div></div></div>
   </div>
 </main>
 <dialog id="d-keys"><h2>Shortcuts</h2><div id="keys-list"></div><div class="row end"><button type="button" class="primary" id="keys-close">Close</button></div></dialog>

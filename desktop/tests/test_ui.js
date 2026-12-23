@@ -103,6 +103,12 @@ const fs = require('fs'), assert = require('assert');
   await p.evaluate(() => cur().ed.replace('name = input("Name? ")\nprint("hello", name)\nimport time\ntime.sleep(60)')); await p.click('#b-run');
   await p.waitForSelector('#x-ask input:visible', { timeout: 30000 }); await p.fill('#x-ask input', 'Ada'); await p.press('#x-ask input', 'Enter'); await p.waitForFunction(() => /hello Ada/.test(document.querySelector('#x-out').textContent), null, { timeout: 30000 });
   await p.click('#b-stop'); await finished(); await p.waitForFunction(() => /^Stopped/.test(document.querySelector('#x-state').textContent));
+  // stop at a mark, step, look at a value, go on
+  await p.evaluate(() => { cur().ed.replace('def twice(q):\n    r = 2 * q\n    return r\n\nx = twice(21)\nprint("x is", x)\n'); cur().ed.go(5); }); await p.keyboard.press('F9'); assert.deepEqual(await p.evaluate(() => cur().ed.marks()), [5]);
+  await p.click('#b-run'); await p.waitForFunction(() => dbg && dbg.line === 5, null, { timeout: 30000 }); assert.equal(await p.$$eval('.cm-stopped', e => e.length), 1); assert.equal(await text('#b-run'), 'Continue');
+  await p.keyboard.press('F11'); await p.waitForFunction(() => dbg && dbg.stack.length === 2); while (await p.evaluate(() => dbg.line < 3)) { const n = await p.evaluate(() => dbg.n); await p.click('[data-go=over]'); await p.waitForFunction(k => dbg && dbg.n > k, n); }
+  assert.match(await text('#dbg-vars'), /r\s*int\s*42/); await p.fill('#dbg-in', 'r + 1'); await p.press('#dbg-in', 'Enter'); await p.waitForFunction(() => /43/.test(document.querySelector('#dbg-out').textContent));
+  await p.click('#dbg-stack button >> nth=1'); await p.waitForFunction(() => dbg.level === 1); await p.click('[data-go=go]'); await finished(); assert.match(await text('#x-out'), /x is 42/); assert.equal(await p.$$eval('.cm-stopped', e => e.length), 0); assert.equal(await p.isVisible('#x-steps'), false);
   await p.click('#b-x-env'); await p.waitForSelector('.pack >> text=numpy'); assert.equal(await p.isVisible('#env-install'), false, 'the built-in packages are fixed'); await p.click('#env-close');
   // an old state of the environments that arrives late changes nothing
   assert.equal(await p.evaluate(async () => { const s = envs; await envShow({ ...s, number: s.number + 1, log: 'new' }); await envShow({ ...s, log: 'old' }); return envs.log; }), 'new');

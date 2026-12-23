@@ -15,6 +15,7 @@ import traceback
 import warnings
 
 SHOWN = 200                                        # variables in the window
+HIDDEN = ("module", "function", "type", "builtin_function_or_method", "ABCMeta")      # kinds that are not listed
 
 
 class Box:
@@ -101,9 +102,135 @@ def _own_trace(e):
     traceback.print_exception(type(e), e, tb)
 
 
+def _place(file, _seen={}):
+    """One name for a file, however it is written."""
+    if file not in _seen:
+        _seen[file] = os.path.normcase(os.path.realpath(file)) if not file.startswith("<") else file
+    return _seen[file]
+
+
+def _codes(code):
+    yield code
+    for c in code.co_consts:
+        if hasattr(c, "co_code"):
+            yield from _codes(c)
+
+
+def _lines(code):
+    import dis
+    return {n for _, n in dis.findlinestarts(code) if n}
+
+
+class Debugger:
+    """Stops the main thread at the marked lines, and wherever a step ends. While it waits, the window
+    sees where the program is and its variables; its messages move the program on, look at another level
+    of the calls, or evaluate something there."""
+
+    def __init__(self, box, folder, breaks):
+        self.box, self.folder, self.n = box, _place(folder) + os.sep, 0
+        self.any, self.at = False, frozenset()        # what a step waits for: the next line anywhere, or in these frames
+        self.mark(breaks)
+
+    def mark(self, breaks):
+        """``breaks``: [[file, [lines]]]. A mark on a line without code moves to the next line that has some."""
+        self.breaks, self.inside = {}, {}
+        for file, lines in breaks:
+            try:
+                with open(file, "rb") as f:
+                    real = sorted(set().union(*map(_lines, _codes(compile(f.read(), file, "exec")))))
+            except (OSError, SyntaxError, ValueError):
+                continue
+            got = {next((n for n in real if n >= line), None) for line in lines} - {None}
+            if got:
+                self.breaks[_place(file)] = got
+
+    def _stops(self, code):
+        """Whether there is a mark in this function."""
+        if code not in self.inside:
+            self.inside[code] = bool(self.breaks.get(_place(code.co_filename), frozenset()) & _lines(code))
+        return self.inside[code]
+
+    def _own(self, code):
+        file = _place(code.co_filename)
+        return file in self.breaks or (file.startswith(self.folder) and "site-packages" not in file)
+
+    def trace(self, frame, event, arg):
+        code = frame.f_code
+        return self.line if self._stops(code) or (self.any and self._own(code)) else None
+
+    def line(self, frame, event, arg):
+        if event == "line" and ((self.any and self._own(frame.f_code)) or frame in self.at or frame.f_lineno in self.breaks.get(_place(frame.f_code.co_filename), ())):
+            self.wait(frame)
+        return self.line
+
+    def _stack(self, frame):
+        out = []
+        while frame and frame.f_code is not run.__code__:      # below it is only what started the program
+            if not frame.f_code.co_filename.startswith("<frozen"):
+                out.append(frame)
+            frame = frame.f_back
+        return out
+
+    def wait(self, frame, stack=None, error=None):
+        sys.stdout.flush()
+        stack = stack or self._stack(frame)
+        level, answer = 0, None
+        while True:
+            f, line = stack[level] if isinstance(stack[level], tuple) else (stack[level], stack[level].f_lineno)
+            names = [n for n in list(f.f_locals) if not n.startswith("__") and type(f.f_locals[n]).__name__ not in HIDDEN]
+            self.n += 1
+            self.box.tell(paused=dict(n=self.n, level=level, file=f.f_code.co_filename, line=line, error=error, answer=answer,
+                                      stack=[[q.f_code.co_name, q.f_code.co_filename, k] for q, k in (s if isinstance(s, tuple) else (s, s.f_lineno) for s in stack[:60])],
+                                      variables=[[n, *_describe(f.f_locals[n])] for n in names[:SHOWN]]))
+            m = self.box.read()
+            if "level" in m:
+                level, answer = max(0, min(len(stack) - 1, m["level"])), None
+            elif "code" in m:
+                answer = [m["code"], self._evaluate(m["code"], f)]
+            elif "go" in m:
+                break
+        self.box.tell(paused=None)
+        self.mark(m.get("breaks", []))
+        self.any = m["go"] == "into"
+        frames = [] if error else [f for f in self._stack(frame) if f is frame or self._own(f.f_code)]
+        self.at = frozenset(frames if m["go"] == "over" else frames[1:] if m["go"] == "out" else ())
+        for f in frames:                           # they started before the step or the mark was wanted
+            f.f_trace = self.line if self.any or f in self.at or self._stops(f.f_code) else None
+
+    def _evaluate(self, code, frame):
+        try:
+            try:
+                return repr(eval(compile(code.strip(), "<console>", "eval"), frame.f_globals, frame.f_locals))[:4000]
+            except SyntaxError:
+                exec(compile(code, "<console>", "exec"), frame.f_globals, frame.f_locals)
+                return ""
+        except BaseException as e:
+            return "".join(traceback.format_exception_only(type(e), e)).strip()
+
+
+def _debugger(box, folder, file):
+    """The debugger when the window asked for one: it left the marks in ``breaks.json``."""
+    f = os.path.join(folder, "breaks.json")
+    if not os.path.exists(f):
+        return None
+    with open(f, encoding="utf-8") as h:
+        return Debugger(box, os.path.dirname(os.path.abspath(file)), json.load(h))
+
+
+def _failed_at(e):
+    """The calls that led to an error, the last one first."""
+    out, tb = [], e.__traceback__
+    while tb:
+        if tb.tb_frame.f_code is not run.__code__ and not tb.tb_frame.f_code.co_filename.startswith("<frozen"):
+            out.insert(0, (tb.tb_frame, tb.tb_lineno))
+        tb = tb.tb_next
+    return out
+
+
 def run(file, folder, paths, *args):
     import runpy
     box = Box(folder)
+    debugger = _debugger(box, folder, file)
     _streams(folder)
     _paths(paths)
     builtins.input = _asker(box)
@@ -111,15 +238,22 @@ def run(file, folder, paths, *args):
     sys.path.insert(0, os.path.dirname(os.path.abspath(file)))
     code = 0
     try:
+        if debugger:
+            sys.settrace(debugger.trace)
         runpy.run_path(file, run_name="__main__")
     except SystemExit as e:
         code = e.code if isinstance(e.code, int) else int(bool(e.code))
         if isinstance(e.code, str):
             print(e.code)
     except BaseException as e:
+        sys.settrace(None)
         _own_trace(e)
         _hint(e)
         code = 1
+        if debugger and (stack := _failed_at(e)):
+            level = next((i for i, (f, _) in enumerate(stack) if debugger._own(f.f_code)), 0)
+            debugger.wait(None, stack[level:], error="".join(traceback.format_exception_only(type(e), e)).strip())
+    sys.settrace(None)
     _figures(folder)
     sys.stdout.flush()
     return code
@@ -181,7 +315,7 @@ def console(folder, paths):
     done = 0
 
     def state(**k):
-        names = [n for n, v in space.items() if not n.startswith("_") and type(v).__name__ not in ("module", "function", "type", "builtin_function_or_method", "ABCMeta")]
+        names = [n for n, v in space.items() if not n.startswith("_") and type(v).__name__ not in HIDDEN]
         box.tell(**{**dict(done=done, busy=busy.is_set(), asking=None, figures=figure - 1, variables=[[n, *_describe(space[n])] for n in names[:SHOWN]]), **k})
 
     def ask(prompt=""):
