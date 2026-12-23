@@ -324,16 +324,25 @@ def _reflected(pillar, S, P, k, fc, lit, seen, pre, ground):
     n, a = len(S), pillar.axes
     s, p = pillar.local(S), pillar.local(P)
 
-    def detour(t):
-        r = np.stack([a[0] * np.cos(t), a[1] * np.sin(t)], -1)
-        return np.linalg.norm(r - s, axis=1) + np.linalg.norm(r - p, axis=1)
     lo, hi = np.where(lit, seen[0], 0), np.where(lit, seen[1], 0)
-    g = (np.sqrt(5) - 1) / 2
-    for _ in range(70):                                                          # golden section
-        c, d = hi - g * (hi - lo), lo + g * (hi - lo)
-        less = detour(c) < detour(d)
-        lo, hi = np.where(less, lo, c), np.where(less, d, hi)
     t = 0.5 * (lo + hi)
+    for _ in range(60):                                                          # Newton steps, halving where they leave the rim
+        c, d = np.cos(t), np.sin(t)
+        r, along = np.stack([a[0] * c, a[1] * d], -1), np.stack([-a[0] * d, a[1] * c], -1)
+        slope, bend = np.zeros(n), np.zeros(n)
+        for end in (s, p):
+            v = r - end
+            far = np.maximum(np.sqrt(np.sum(v * v, 1)), 1e-12)
+            up = np.sum(along * v, 1) / far
+            slope += up
+            bend += (np.sum(along * along, 1) - up ** 2 - np.sum(r * v, 1)) / far
+        lo, hi = np.where(slope < 0, t, lo), np.where(slope > 0, t, hi)
+        step = t - slope / np.where(bend > 0, bend, np.inf)
+        new = np.where((bend > 0) & (step >= lo) & (step <= hi), step, 0.5 * (lo + hi))
+        done = np.all(np.abs(new - t) < 1e-13)
+        t = new
+        if done:
+            break
     q = pillar.point(t)
     l1, l2 = np.linalg.norm(q - S[:, :2], axis=1), np.linalg.norm(P[:, :2] - q, axis=1)
     e1, e2 = (q - S[:, :2]) / np.maximum(l1, 1e-12)[:, None], (P[:, :2] - q) / np.maximum(l2, 1e-12)[:, None]
