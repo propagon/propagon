@@ -144,7 +144,8 @@ def _near_column(eps, column: int):
     A, B, X = A[use], B[use], X[use]
     xi, far = NEAR_XI[X], A == n - 1
     a, b = np.where(far, np.inf, NEAR_H[A]), NEAR_H[B]
-    exact = np.array([fock_field(xi, a, b, q), fock_field(xi, a, b, 0.0 if eps is None else q / eps)])
+    near = 1 / (1 + b ** 4 / 4) + np.where(far, 0, 1 / (1 + np.where(far, 0, a) ** 4 / 4))
+    exact = np.array([fock_field(xi, a, b, q), fock_field(xi, a, b, 0.0 if eps is None else q / eps, near * np.clip(xi, 0, 1), m)])
     # the same with the elements: source on the tangent of the edge, circle below it
     l1, l2 = np.where(far, 1e4, NEAR_H[A] * rho / m), b * rho / m
     turn, r = xi / m + np.arctan2(l2, rho), np.hypot(rho, l2)
@@ -297,7 +298,7 @@ def felt_radius(shape, x, d, k, steps: int = 6):
     for _ in range(steps):
         s = rho / np.cbrt(k * rho / 2)
         h = sum((shape.gauge(x + q * s[:, None] * d) - 1) / size for q in (1, -1))
-        rho = np.clip(s ** 2 / np.maximum(h, 1e-12), 1e-3, 1e2)
+        rho = np.clip(s ** 2 / np.maximum(h, 1e-12) - h / 4, 1e-3, 1e2)
     return rho
 
 
@@ -594,6 +595,7 @@ def bent_rays(o: Outline, P, k: float, eps, most: int = 6, plan: list | None = N
         return _no_rays(np.ones(M))
     F, dphi, g = element_fields(o, P, k, eps)
     raw = 1 - dphi.sum(1) / (2 * np.pi)
+    raw = np.where(raw > 1.5, raw - 1, raw)                                  # an antenna on the body that looks away from it: the outline lies behind it
     lit = np.where(raw > 0.5, np.round(raw), 0.0)
     if parts is not None:                                                    # the body begins behind the observer
         near = np.nonzero((lit == 0) & (np.linalg.norm(P - o.source, axis=1) < np.linalg.norm(o.x - o.source, axis=1).max()))[0]
@@ -989,8 +991,16 @@ def _passages(bodies, recs, folds, strong, lam, grounded):
     return found, soft
 
 
+def _close(parts, p, k) -> np.ndarray:
+    """Which points ``(M, 3)`` are so close to a body that waves creep over its skin from there: a height ``m l / rho`` of about 2.6
+    over a radius of 10 cm."""
+    d = np.min([np.abs(shape.gauge((p - c) @ R) - 1) * np.min(shape.semi) for shape, R, c in parts], axis=0)
+    return d < 1.6 * np.cbrt(2 / k) ** 2
+
+
 def _solve(rt, bodies, p: _Passage, split, k, k0):
     """The waves of all passages: for each one its share of straight light and the table of its rays."""
+    from .onbody import find_ways, ways_around
     n = len(p.row)
     lit = np.zeros(n)
     # outlines are seen from the end that more passages share
@@ -1021,10 +1031,23 @@ def _solve(rt, bodies, p: _Passage, split, k, k0):
                                                               body.name, S, image, there[q])
                 r = bent_rays(o, there[q], k, eps, most, plan, parts=parts)
                 lit[q] += w * r.lit
-                A = r.matrix * w[r.observer][:, None, None]
-                turn = swap[q][r.observer]
-                rows.append((q[r.observer], np.where(turn[:, None, None], A.transpose(0, 2, 1), A), r.length,
-                             np.where(turn[:, None], -r.into, r.out), np.where(turn[:, None], -r.out, r.into), r.point))
+                sets = [(r, w, q)]
+                # an antenna close to the body: over the skin into the shadow
+                skin = np.nonzero((r.lit < 0.5) & (_close(parts, S[None], k0)[0] | _close(parts, there[q], k0)))[0]
+                if len(skin):
+                    ways = _keep(rt, "ways", lambda: find_ways(parts, S, there[q][skin], k0), body.name, S, image, there[q][skin])
+                    r2, over = ways_around(ways, S, there[q][skin], k, eps)
+                    if not most:                                             # one matrix with the phase of the straight way
+                        R0 = np.linalg.norm(there[q][skin] - S, axis=1)[r2.observer]
+                        r2.matrix, r2.length = r2.matrix * np.exp(-1j * k * (r2.length - R0))[:, None, None], R0
+                    rest = w.copy()
+                    rest[skin] *= 1 - over
+                    sets = [(r, rest, q), (r2, w[skin] * over, q[skin])]
+                for r, w_, q_ in sets:
+                    A = r.matrix * w_[r.observer][:, None, None]
+                    turn = swap[q_][r.observer]
+                    rows.append((q_[r.observer], np.where(turn[:, None, None], A.transpose(0, 2, 1), A), r.length,
+                                 np.where(turn[:, None], -r.into, r.out), np.where(turn[:, None], -r.out, r.into), r.point))
     table = [np.concatenate(x) for x in zip(*rows)] if rows else None
     return lit, table
 

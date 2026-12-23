@@ -89,7 +89,7 @@ _NODES = {}
 
 def _nodes():
     """Quadrature points of both halves of the contour with their Airy functions."""
-    if not _NODES:
+    if "right" not in _NODES:
         x, w = np.polynomial.legendre.leggauss(24)
         ends = np.array([0, 1, 2.5, 4.5, 7, 10, 14, 19.0])
         s = np.concatenate([(a + b) / 2 + (b - a) / 2 * x for a, b in zip(ends[:-1], ends[1:])])
@@ -100,7 +100,7 @@ def _nodes():
         left = _miller(-s * turn)
         _NODES["right"] = (s[m], ws[m], np.sqrt(np.pi) * ai, np.sqrt(np.pi) * dai) + _miller(s[m])[2:]
         _NODES["left"] = (-s * turn, ws * turn, left[0] / 2j, left[1] / 2j) + left[2:]
-    return _NODES
+    return _NODES["right"], _NODES["left"]
 
 
 def fock_integral(xi, q=0.0):
@@ -116,49 +116,65 @@ def fock_integral(xi, q=0.0):
     hard = np.isfinite(q)
     c = np.where(hard, 1.0, 0.0)[..., None]                      # Q = c d/dt - d
     d = np.where(hard, np.where(hard, q, 0), -1.0)[..., None]
-    for t, w, v, dv, w2, d2 in _nodes().values():
+    for t, w, v, dv, w2, d2 in _nodes():
         out = out + np.sum((c * dv - d * v) / (c * d2 - d * w2) * np.exp(-1j * xi[..., None] * t) * w, -1)
     return out * np.exp(-0.25j * np.pi) / np.sqrt(np.pi)
 
 
-def fock_field(xi, a, b, q=0.0):
+def _field_nodes():
+    """Quadrature points of both halves of the contour of :func:`fock_field`: between the poles and the real axis, and below it."""
+    if "field" not in _NODES:
+        x, w = np.polynomial.legendre.leggauss(16)
+        ends = np.array([0, 1, 2.5, 4.5, 7, 10, 14, 20.0])
+        s = np.concatenate([(p + r) / 2 + (r - p) / 2 * x for p, r in zip(ends[:-1], ends[1:])])
+        ws = np.concatenate([(r - p) / 2 * w for p, r in zip(ends[:-1], ends[1:])])
+        turn, out = np.exp(1j * np.pi / 6), []
+        for t, wt, left in ((s / turn, ws / turn, False), (-s * turn, ws * turn, True)):
+            w1, d1, w2, d2 = _miller(t)
+            v, dv = (w1 / 2j, d1 / 2j) if left else tuple(np.sqrt(np.pi) * f for f in _airy(t))
+            out.append((t, wt, left, v, dv, w2, d2))
+        _NODES["field"] = out
+    return _NODES["field"]
+
+
+def fock_field(xi, a, b, q=0.0, order=0.0, m=np.inf):
     """Field near a smooth convex surface for any heights of the source and the observer above it (Fock's attenuation function),
     relative to the free field and to the phase of the way over the surface: along the tangents and the arc between them.
 
     ``xi (N,)``: Fock parameter of the arc, negative in the light. ``a, b (N,)``: ``m l / rho`` with the length ``l`` of the
     tangent from the source and from the observer, ``np.inf`` far away (then ``b`` or ``a`` alone counts). ``q``: as in
-    :func:`fock_integral`, one number. Needs ``xi + a + b > 0``."""
-    xi, a, b = (np.atleast_1d(x).astype(float) for x in np.broadcast_arrays(xi, a, b))
-    lo, hi = np.minimum(a, b), np.maximum(a, b)
-    c, d = (1.0, complex(q)) if np.isfinite(q) else (0.0, -1.0)              # Q = c d/dt - d
-    x, w = np.polynomial.legendre.leggauss(16)
-    ends = np.array([0, 1, 2.5, 4.5, 7, 10, 14, 20.0])
-    s = np.concatenate([(p + r) / 2 + (r - p) / 2 * x for p, r in zip(ends[:-1], ends[1:])])
-    ws = np.concatenate([(r - p) / 2 * w for p, r in zip(ends[:-1], ends[1:])])
-    out, turn = np.zeros(len(xi), complex), np.exp(1j * np.pi / 6)
-    for t, w, left in ((s / turn, ws / turn, False), (-s * turn, ws * turn, True)):      # between the poles and the real axis, and below it
-        w1, d1, w2, d2 = _miller(t)
-        v, dv = (w1 / 2j, d1 / 2j) if left else tuple(np.sqrt(np.pi) * f for f in _airy(t))
+    :func:`fock_integral`. Needs ``xi + a + b > 0``.
+
+    The theory is the limit of large bodies. ``order`` and ``m = (k rho / 2)^(1/3)`` bring in the next term: waves go
+    around the body with the wavenumber ``k (1 + t / (2 m^2))`` instead of ``k``, and the field has ``order`` factors of it: 1 for
+    every end close to the surface whose electric field is along the normal, and 1/2 for the way that waves spread sideways."""
+    xi, a, b, q, order, m = np.broadcast_arrays(*(np.atleast_1d(x) for x in (xi, a, b, np.asarray(q, complex), order, m)))
+    lo, hi = np.minimum(a, b).astype(float), np.maximum(a, b).astype(float)
+    far, X = np.isinf(hi), xi + lo + np.where(np.isinf(hi), 0, hi)
+    heights, pos = np.unique(np.r_[lo, hi[~far]], return_inverse=True)
+    pos = pos.reshape(-1)
+    il, ih = pos[:len(lo)], np.zeros(len(lo), int)
+    ih[~far] = pos[len(lo):]
+    skins, iq = np.unique(q, return_inverse=True)
+    iq = iq.reshape(-1)
+    hard = np.isfinite(skins)
+    c, d = np.where(hard, 1.0, 0.0)[:, None], np.where(hard, np.where(hard, skins, 0), -1.0)[:, None]          # Q = c d/dt - d
+    small = np.isfinite(m) & (order != 0)
+    out = np.zeros(len(xi), complex)
+    for t, w, left, v, dv, w2, d2 in _field_nodes():
         R = (c * dv - d * v) / (c * d2 - d * w2)
-        up, down = {}, {}
-        for h in np.unique(np.r_[lo, hi[np.isfinite(hi)]]):
-            z = t - h * h
-            f1, _, f2, _ = _miller(z)
-            f = f1 / 2j
-            if not left:
-                near = z.real > 0
-                f = np.where(near, np.sqrt(np.pi) * _airy(np.where(near, z, 1.0))[0], (f1 - f2) / 2j)
-            up[h], down[h] = f2, f - R * f2
-        for p, r in set(zip(lo.tolist(), hi.tolist())):
-            on = (lo == p) & (hi == r)
-            X = xi[on] + p + (0.0 if np.isinf(r) else r)
-            wave = np.exp(-1j * np.outer(X, t))
-            if np.isinf(r):
-                out[on] += wave @ (down[p] * w) / np.sqrt(np.pi) * np.exp(2j / 3 * p ** 3)
-            else:
-                out[on] += (np.sqrt(np.maximum(X, 1e-9) / np.pi) * np.exp(0.25j * np.pi) * (wave @ (down[p] * up[r] * w))
-                            * np.exp(2j / 3 * (p ** 3 + r ** 3)))
-    return out
+        z = t - heights[:, None] ** 2
+        f1, _, f2, _ = _miller(z)
+        f = f1 / 2j
+        if not left:
+            near = z.real > 0
+            f = np.where(near, np.sqrt(np.pi) * _airy(np.where(near, z, 1.0))[0], (f1 - f2) / 2j)
+        wave = np.exp(-1j * X[:, None] * t) * (f[il] - R[iq] * f2[il]) * np.where(far[:, None], 1, f2[ih])
+        if small.any():
+            wave[small] *= (1 + t / (2 * m[small][:, None] ** 2)) ** order[small][:, None]
+        out += wave @ w
+    turn = np.where(far, 1, np.sqrt(np.maximum(X, 1e-9)) * np.exp(0.25j * np.pi))
+    return out * turn / np.sqrt(np.pi) * np.exp(2j / 3 * (lo ** 3 + np.where(far, 0, hi) ** 3))
 
 
 # --------------------------------------------------------------------------- #
