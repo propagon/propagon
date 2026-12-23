@@ -48,6 +48,7 @@ arm that shades the back), are left out.
 """
 from __future__ import annotations
 
+import copy
 import functools
 from dataclasses import dataclass, field
 
@@ -570,17 +571,21 @@ def _windows(x, least: float):
     return W, at
 
 
-def _in_front(parts, S, P) -> np.ndarray:
-    """Which of the straight ways from ``S`` to ``P (M, 3)`` do not touch any part."""
-    free = np.ones(len(P), bool)
-    for shape, R, c in parts:
-        a, d = (S - c) @ R, (P - S) @ R
-        s = _solid(shape)
-        lo, hi = np.zeros(len(P)), np.ones(len(P))
-        t = np.clip(-(d / s) @ (a / s) / np.maximum(np.sum((d / s) ** 2, 1), 1e-30), 0, 1)
-        low = np.full(len(P), np.inf)
+def _blocked(parts, S, P) -> np.ndarray:
+    """Which parts touch the straight ways from ``S`` to ``P (M, 3)``: ``(M, parts)``."""
+    c, d = np.array([c for *_, c in parts]) - S, P - S
+    size = np.array([np.linalg.norm(s.semi) for s, _, _ in parts])
+    t = np.clip(d @ c.T / np.maximum(np.sum(d * d, 1), 1e-30)[:, None], 0, 1)
+    out = np.sum((t[..., None] * d[:, None] - c) ** 2, -1) < size ** 2      # the way comes close enough
+    m, p = np.nonzero(out)
+    if len(m):
+        R, stack = np.array([R for _, R, _ in parts])[p], _Stack([s for s, _, _ in parts], p)
+        a, d = -np.einsum("nji,nj->ni", R, c[p]), np.einsum("nji,nj->ni", R, d[m])
+        s = np.array([_solid(s) for s, _, _ in parts])[p]
+        lo, hi, low = np.zeros(len(m)), np.ones(len(m)), np.full(len(m), np.inf)
+        t = np.clip(-_dot(d / s, a / s) / np.maximum(np.sum((d / s) ** 2, 1), 1e-30), 0, 1)
         for q in range(12):                                                  # lowest value of the gauge function, which is convex, on the way
-            g, dg, H = shape.gauge(a + t[:, None] * d, True)
+            g, dg, H = stack.gauge(a + t[:, None] * d, True)
             low = np.minimum(low, g)
             slope = _dot(dg, d)
             lo, hi = np.where(slope < 0, t, lo), np.where(slope > 0, t, hi)
@@ -589,8 +594,13 @@ def _in_front(parts, S, P) -> np.ndarray:
             if np.all((low < 1) | (np.abs(new - t) < 1e-7)):
                 break
             t = new
-        free &= low > 1
-    return free
+        out[m, p] = low <= 1
+    return out
+
+
+def _in_front(parts, S, P) -> np.ndarray:
+    """Which of the straight ways from ``S`` to ``P (M, 3)`` do not touch any part."""
+    return ~_blocked(parts, S, P).any(1)
 
 
 def bent_rays(o: Outline, P, k: float, eps, most: int = 6, plan: list | None = None, weak: float = 3e-3, parts=None) -> Rays:
@@ -759,8 +769,8 @@ class Body:
     pockets, which weakens reflections. Only its solid round parts count: thin rods, spokes and blades let waves pass."""
 
     def __init__(self, mover: Mover, name: str = "", roughness_m: float = 0.0, time: float = 0.0):
-        self.mover, self.name, self.roughness_m, self.time = mover, str(name or mover.name), float(roughness_m), float(time)
-        self._use = [i for i, p in enumerate(mover.parts) if p.hides and hasattr(p.shape, "gauge")]
+        self.mover, self.name, self.roughness_m, self.time = copy.copy(mover), str(name or mover.name), float(roughness_m), float(time)
+        self._use, self._known = [i for i, p in enumerate(mover.parts) if p.hides and hasattr(p.shape, "gauge")], {}
         if not self._use:
             raise ValueError("the body has no solid round part")
 
@@ -769,9 +779,15 @@ class Body:
 
     def parts(self, time: float | None = None) -> list:
         """``[(shape, R (3, 3), centre (3,)), ...]`` of the solid parts in the scene."""
-        t = np.array([self.time if time is None else time], float)
-        poses = self.mover.poses(t)
-        return [(self.mover.parts[i].shape, poses[i][0][0], poses[i][1][0]) for i in self._use]
+        t = float(self.time if time is None else time)
+        m = self.mover
+        key = (t, id(m.parts), m.position.tobytes(), m.velocity.tobytes(), m.heading)
+        known = self._known.get(key)
+        if known is None:
+            poses = m.poses(np.array([t]))
+            known = [(m.parts[i].shape, poses[i][0][0], poses[i][1][0]) for i in self._use]
+            self._known = {**dict(list(self._known.items())[-3:]), key: known}                          # the last few moments
+        return list(known)
 
     def permittivity(self, fc: float) -> list:
         """Relative permittivity of every solid part (``None``: metal)."""
@@ -789,6 +805,23 @@ class Body:
         lo, hi = (c - half).min(0), (c + half).max(0)
         axis = 0.5 * (lo + hi)[:2]
         return axis, float(max(np.linalg.norm(c[:, :2] - axis, axis=1) + np.linalg.norm(half[:, :2], axis=1) * np.sqrt(0.5))), float(lo[2]), float(hi[2])
+
+    # -------------------------------------------------- antennas on it
+    def wear(self, place: str = "belly", height: float = 0.01, axis: str = "up", toward=None, along: float | None = None):
+        """An antenna fixed to the body: a :class:`~propagon.onbody.Worn` that the ray tracer takes in the place of a position.
+
+        ``place``: ``"chest"``, ``"back"``, ``"belly"``, ``"lower back"``, ``"forehead"``, ``"top of the head"``, or with ``left`` or
+        ``right`` in front ``ear``, ``shoulder``, ``upper arm``, ``wrist``, ``hip``, ``pocket``, ``thigh``, ``knee``, ``ankle``, ``foot``;
+        ``height`` over the skin in metres; ``axis``, along which a dipole lies: ``"up"``, ``"across"`` or ``"out"`` of the skin.
+        See :func:`propagon.onbody.wear`."""
+        from .onbody import wear
+        return wear(self, place, height, axis, toward, along)
+
+    def hold(self, pose: str = "browse", side: str = "right", length: float = 0.15):
+        """Let a person hold a phone in front of the chest (``"browse"``) or at the ear (``"call"``), and get its antenna.
+        See :func:`propagon.onbody.hold`."""
+        from .onbody import hold
+        return hold(self, pose, side, length)
 
     # -------------------------------------------------- motion
     @property
@@ -1034,24 +1067,26 @@ def _solve(rt, bodies, p: _Passage, split, k, k0):
                     continue
                 q, w = mine[on], share[on]
                 parts, eps = (body.both, body.eps * 2) if image else (body.parts, body.eps)
-                step = _spacing(parts, S, there[q], k0)
-                o = _keep(rt, "outline", lambda: outline(parts, S, k0, step), body.name, S, image, step)
-                plan = None if k == k0 or not most else _keep(rt, "rays", lambda: bent_rays(o, there[q], k0, eps, most, parts=parts).plan,
-                                                              body.name, S, image, there[q])
-                r = bent_rays(o, there[q], k, eps, most, plan, parts=parts)
-                lit[q] += w * r.lit
-                sets = [(r, w, q)]
                 # an antenna close to the body: over the skin into the shadow
-                skin = np.nonzero((r.lit < 0.5) & (_close(parts, S[None], k0)[0] | _close(parts, there[q], k0)))[0]
+                sets, rest = [], w.copy()
+                skin = np.nonzero(_close(parts, S[None], k0)[0] | _close(parts, there[q], k0))[0]
+                skin = skin[~_in_front(parts, S, there[q][skin])] if len(skin) else skin
                 if len(skin):
                     ways = _keep(rt, "ways", lambda: find_ways(parts, S, there[q][skin], k0), body.name, S, image, there[q][skin])
-                    r2, over = ways_around(ways, S, there[q][skin], k, eps)
+                    r, over = ways_around(ways, S, there[q][skin], k, eps)
                     if not most:                                             # one matrix with the phase of the straight way
-                        R0 = np.linalg.norm(there[q][skin] - S, axis=1)[r2.observer]
-                        r2.matrix, r2.length = r2.matrix * np.exp(-1j * k * (r2.length - R0))[:, None, None], R0
-                    rest = w.copy()
+                        R0 = np.linalg.norm(there[q][skin] - S, axis=1)[r.observer]
+                        r.matrix, r.length = r.matrix * np.exp(-1j * k * (r.length - R0))[:, None, None], R0
                     rest[skin] *= 1 - over
-                    sets = [(r, rest, q), (r2, w[skin] * over, q[skin])]
+                    sets.append((r, w[skin] * over, q[skin]))
+                if rest.any():
+                    step = _spacing(parts, S, there[q], k0)
+                    o = _keep(rt, "outline", lambda: outline(parts, S, k0, step), body.name, S, image, step)
+                    plan = None if k == k0 or not most else _keep(rt, "rays", lambda: bent_rays(o, there[q], k0, eps, most, parts=parts).plan,
+                                                                  body.name, S, image, there[q])
+                    r = bent_rays(o, there[q], k, eps, most, plan, parts=parts)
+                    lit[q] += rest * r.lit
+                    sets.append((r, rest, q))
                 for r, w_, q_ in sets:
                     A = r.matrix * w_[r.observer][:, None, None]
                     turn = swap[q_][r.observer]

@@ -148,8 +148,19 @@ class Shape:
         around the picture, for the outline of a solid body with ``points`` points."""
         raise NotImplementedError
 
+    def mesh(self, n: int = 24):
+        """The shape as triangles, to draw it: vertices ``(V, 3)`` and faces ``(F, 3)``, ``n`` corners around."""
+        raise NotImplementedError
+
     def _gain(self):
         return 10 ** (-self.loss_db / 20)
+
+
+def _strips(rows: int, n: int):
+    """Triangles between ``rows`` closed rings of ``n`` points each."""
+    i = np.arange((rows - 1) * n).reshape(-1, n)
+    j = np.roll(i, -1, 1)
+    return np.concatenate([np.stack([i, i + n, j + n], -1), np.stack([i, j + n, j], -1)]).reshape(-1, 3)
 
 
 def _pnorm(x, y, p):
@@ -203,6 +214,12 @@ class RoundBox(Shape):
         _, gr, gc, *_ = _pnorm(r, w[..., 2], q)
         x = np.where(m < 0, -1.0, 1.0) * self.semi * np.stack([gr * ra, gr * rb, gc], -1)
         return x / self.gauge(x)[..., None]
+
+    def mesh(self, n=24):
+        t, z = 2 * np.pi * np.arange(n) / n, np.pi * np.arange(n // 2 + 1) / (n // 2)
+        d = np.stack([np.outer(np.sin(z), np.cos(t)), np.outer(np.sin(z), np.sin(t)), np.outer(np.cos(z), np.ones(n))], -1).reshape(-1, 3) * self.semi
+        V, F = d / self.gauge(d)[:, None], _strips(n // 2 + 1, n)
+        return V, F[np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1) > 1e-12]
 
     def lines(self, m, points):
         x = self.support(m)
@@ -400,6 +417,15 @@ class Rods(Shape):
         n = np.cos(ph) * x + np.sin(ph) * np.cross(z, x)
         return self.start[i] + rng.random((m, 1)) * (self.end - self.start)[i] + self.radius * n, n, np.full(m, area / m)
 
+    def mesh(self, n=24):
+        m = max(4, n // 4)
+        z = _unit(self.end - self.start)
+        x = _unit(np.cross(np.where(np.abs(z[:, :1]) < 0.9, [[1.0, 0, 0]], [[0, 1.0, 0]]), z))
+        t = 2 * np.pi * np.arange(m) / m
+        ring = self.radius * (np.cos(t)[:, None] * x[:, None] + np.sin(t)[:, None] * np.cross(z, x)[:, None])
+        V = np.concatenate([self.end[:, None] + ring, self.start[:, None] + ring], 1).reshape(-1, 3)
+        return V, (_strips(2, m) + 2 * m * np.arange(len(z))[:, None, None]).reshape(-1, 3)
+
     def lines(self, m, points):
         return [(np.stack([a, b])[None], False) for a, b in zip(self.start, self.end)]
 
@@ -472,6 +498,9 @@ class Mesh(Shape):
             n = n * rng.choice([-1.0, 1.0], m)[:, None]
         return x, n, np.full(m, A.sum() / m * (2 if self.two_sided else 1))
 
+    def mesh(self, n=24):
+        return self.vertices, self.faces
+
     def lines(self, m, points):
         """The border of every sheet, or the sharp edges of a closed body."""
         e = np.concatenate([self.faces[:, [i, (i + 1) % 3]] for i in range(3)])
@@ -531,7 +560,7 @@ class Mover:
 
     ``position``, ``velocity`` and ``heading`` (degrees, 0 along x, 90 along y)
     at time 0; or ``track = (times, points (N, 3))`` for any way through the
-    scene, heading along it."""
+    scene, heading along it. ``joints(t)``: shoulders, elbows, hips of a person."""
 
     name: str
     parts: list
@@ -540,6 +569,7 @@ class Mover:
     heading: float = 0.0
     track: tuple | None = None
     info: dict = field(default_factory=dict)
+    joints: object = field(default=None, repr=False)
 
     def __post_init__(self):
         self.position, self.velocity = np.asarray(self.position, float), np.asarray(self.velocity, float)
@@ -567,12 +597,12 @@ class Mover:
         a = np.where(np.hypot(v[:, 0], v[:, 1]) > 1e-6, np.arctan2(v[:, 1], v[:, 0]), np.radians(self.heading))
         return _turn("z", a), x
 
-    def poses(self, t):
-        """``[(R (T, 3, 3), centre (T, 3)), ...]`` of all parts in the scene."""
+    def poses(self, t, only=None):
+        """``[(R (T, 3, 3), centre (T, 3)), ...]`` of all parts in the scene, or of the parts with the numbers ``only``."""
         t = np.atleast_1d(np.asarray(t, float))
         R, x = self.frame(t)
         out = []
-        for part in self.parts:
+        for part in self.parts if only is None else [self.parts[i] for i in only]:
             r, c = part.pose(t)
             out.append((R @ r, x + np.einsum("tij,tj->ti", R, c)))
         return out
@@ -596,6 +626,16 @@ class Mover:
                 y = np.einsum("tij,tkj->tki", R, x) + c[:, None]
                 out.append((part.name, y, (np.einsum("tij,tkj->tki", R2, x) + c2[:, None] - y) / dt, closed))
         return out
+
+    def mesh(self, t: float = 0.0, n: int = 24):
+        """All parts at the time ``t`` as triangles in the scene: vertices ``(V, 3)`` and faces ``(F, 3)``."""
+        V, F, m = [], [], 0
+        for part, (R, c) in zip(self.parts, self.poses(np.array([t], float))):
+            v, f = part.shape.mesh(n)
+            V.append(v @ R[0].T + c[0])
+            F.append(f + m)
+            m += len(v)
+        return np.concatenate(V), np.concatenate(F)
 
     def scale_echo(self, db: float, parts: str = "") -> "Mover":
         """A copy whose echo is ``db`` stronger, for instance to reach a measured cross section: all parts, or
@@ -831,7 +871,7 @@ def pedestrian(speed: float = 1.4, height: float = 1.69, position=(0, 0, 0), hea
         parts.append(Part(f"{sn} foot", shapes["foot"], foot))
     vel = (speed * np.cos(v), speed * np.sin(v), 0.0)
     return Mover(name, parts, position, vel, heading, track, dict(kind="pedestrian", speed=speed, style=g.style, strides_per_second=g.rate,
-                                                                  height=height))
+                                                                  height=height), J)
 
 
 # --------------------------------------------------------------------------- #

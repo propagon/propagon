@@ -137,7 +137,7 @@ def _field_nodes():
     return _NODES["field"]
 
 
-def fock_field(xi, a, b, q=0.0, order=0.0, m=np.inf):
+def fock_field(xi, a, b, q=0.0, order=0.0, m=np.inf, slopes: bool = False):
     """Field near a smooth convex surface for any heights of the source and the observer above it (Fock's attenuation function),
     relative to the free field and to the phase of the way over the surface: along the tangents and the arc between them.
 
@@ -147,7 +147,10 @@ def fock_field(xi, a, b, q=0.0, order=0.0, m=np.inf):
 
     The theory is the limit of large bodies. ``order`` and ``m = (k rho / 2)^(1/3)`` bring in the next term: waves go
     around the body with the wavenumber ``k (1 + t / (2 m^2))`` instead of ``k``, and the field has ``order`` factors of it: 1 for
-    every end close to the surface whose electric field is along the normal, and 1/2 for the way that waves spread sideways."""
+    every end close to the surface whose electric field is along the normal, and 1/2 for the way that waves spread sideways.
+
+    ``slopes``: also ``(3, N)``, how fast the logarithm of the field at the points themselves changes with ``a``, with ``b`` and with
+    ``X = xi + a + b``, each with the other two fixed and without the spreading ``1 / sqrt(X)``."""
     xi, a, b, q, order, m = np.broadcast_arrays(*(np.atleast_1d(x) for x in (xi, a, b, np.asarray(q, complex), order, m)))
     lo, hi = np.minimum(a, b).astype(float), np.maximum(a, b).astype(float)
     far, X = np.isinf(hi), xi + lo + np.where(np.isinf(hi), 0, hi)
@@ -160,21 +163,32 @@ def fock_field(xi, a, b, q=0.0, order=0.0, m=np.inf):
     hard = np.isfinite(skins)
     c, d = np.where(hard, 1.0, 0.0)[:, None], np.where(hard, np.where(hard, skins, 0), -1.0)[:, None]          # Q = c d/dt - d
     small = np.isfinite(m) & (order != 0)
-    out = np.zeros(len(xi), complex)
+    out, more = np.zeros(len(xi), complex), np.zeros((3, len(xi)), complex)
     for t, w, left, v, dv, w2, d2 in _field_nodes():
         R = (c * dv - d * v) / (c * d2 - d * w2)
         z = t - heights[:, None] ** 2
-        f1, _, f2, _ = _miller(z)
-        f = f1 / 2j
+        f1, df1, f2, df2 = _miller(z)
+        f, df = f1 / 2j, df1 / 2j
         if not left:
             near = z.real > 0
-            f = np.where(near, np.sqrt(np.pi) * _airy(np.where(near, z, 1.0))[0], (f1 - f2) / 2j)
-        wave = np.exp(-1j * X[:, None] * t) * (f[il] - R[iq] * f2[il]) * np.where(far[:, None], 1, f2[ih])
+            ai, dai = _airy(np.where(near, z, 1.0))
+            f, df = (np.where(near, np.sqrt(np.pi) * g, h) for g, h in ((ai, (f1 - f2) / 2j), (dai, (df1 - df2) / 2j)))
+        wave = np.exp(-1j * X[:, None] * t)
         if small.any():
             wave[small] *= (1 + t / (2 * m[small][:, None] ** 2)) ** order[small][:, None]
-        out += wave @ w
+        low, high = f[il] - R[iq] * f2[il], np.where(far[:, None], 1, f2[ih])
+        out += (wave * low * high) @ w
+        if slopes:
+            more[0] += (wave * (df[il] - R[iq] * df2[il]) * high) @ w * -2 * lo
+            more[1] += np.where(far, 0, (wave * low * df2[ih]) @ w * -2 * np.where(far, 0, hi))
+            more[2] += (wave * low * high * -1j * t) @ w
     turn = np.where(far, 1, np.sqrt(np.maximum(X, 1e-9)) * np.exp(0.25j * np.pi))
-    return out * turn / np.sqrt(np.pi) * np.exp(2j / 3 * (lo ** 3 + np.where(far, 0, hi) ** 3))
+    V = out * turn / np.sqrt(np.pi) * np.exp(2j / 3 * (lo ** 3 + np.where(far, 0, hi) ** 3))
+    if not slopes:
+        return V
+    rate = more / np.where(out == 0, 1, out)
+    rate[0], rate[1] = rate[0] + 2j * lo ** 2, rate[1] + 2j * np.where(far, 0, hi) ** 2
+    return V, np.where(a <= b, rate, rate[[1, 0, 2]])
 
 
 # --------------------------------------------------------------------------- #

@@ -25,29 +25,22 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .bodies import Rays, _in_front, _no_rays, _Stack, turned
+from .bodies import Rays, _blocked, _no_rays, _Stack, turned
 from .fullwave.creeping import fock_field
-from .movers import _dot
+from .movers import Part, _between, _dot, _people, _unit
 
-__all__ = ["Ways", "find_ways", "ways_around"]
+__all__ = ["Ways", "Worn", "find_ways", "hold", "ways_around", "wear"]
 
 PLANES, TURNS = 24, 49                                                       # half planes around the straight line, directions of the band in each
 REACH = (1.9, 2.6)                                                           # height of the lower antenna (m l / rho) between which this method fades out
-
-
-def _roundness(power):
-    """Half axes of the ellipsoid with about the same shadow as a box with round sides, relative to those of the box."""
-    p, q = (1 + 0.5 * (2 ** (0.5 - 1 / np.asarray(e, float)) - 1) for e in power)
-    return np.stack([p, p, q], -1)
 
 
 class _Sections:
     """The sections of all parts with planes through ``S`` that contain the directions ``u (M, 3)`` and ``e (M, J, 3)``."""
 
     def __init__(self, parts, S, u, e):
-        self.box = np.array([np.any(np.abs(np.array(s.power) - 2) > 1e-9) for s, _, _ in parts])
-        p, q = np.array([s.power for s, _, _ in parts], float)[self.box].T
-        self.dual = (p / (p - 1))[:, None], (q / (q - 1))[:, None]
+        self.box = [i for i, (s, _, _) in enumerate(parts) if np.any(np.abs(np.array(s.power) - 2) > 1e-9)]
+        self.dual = {i: tuple(v / (v - 1) for v in parts[i][0].power) for i in self.box}
         B = np.array([R * s.semi for s, R, _ in parts])
         c = np.array([c for *_, c in parts]) - S
         uu = np.broadcast_to(u[:, None], e.shape)
@@ -57,39 +50,52 @@ class _Sections:
         self.off = np.einsum("pk,mjk->mjp", c, N)
         self.nn = np.sum(self.N ** 2, -1)
         reach = np.sqrt(self.nn)
-        if self.box.any():
-            reach[..., self.box] = self._reach(self.N[:, :, self.box][..., None, :])[..., 0]
-        self.hit = np.abs(self.off) < 0.995 * reach
+        for i in self.box:
+            reach[..., i] = self._reach(i, self.N[:, :, i])[0]
+        self.reach, self.hit = reach, np.abs(self.off) < 0.995 * reach
 
-    def _reach(self, m):
-        """How far the boxes with round sides reach along ``m (..., P, K, 3)``, given in units of their half axes."""
-        (p, q), m = self.dual, np.abs(m) + 1e-30
-        return ((m[..., 0] ** p + m[..., 1] ** p) ** (q / p) + m[..., 2] ** q) ** (1 / q)
+    def _reach(self, i, m):
+        """How far box ``i`` with round sides reaches along ``m (..., 3)``, given in units of its half axes, and the gradient."""
+        p, q = self.dual[i]
+        a = np.abs(m) + 1e-30
+        x, y, z = a[..., 0] ** (p - 1), a[..., 1] ** (p - 1), a[..., 2] ** (q - 1)
+        r = (x * a[..., 0] + y * a[..., 1]) ** (1 / p)
+        w = r ** (q - 1)
+        h = (w * r + z * a[..., 2]) ** (1 / q)
+        f = h ** (1 - q)
+        g = w * f * r ** (1 - p)
+        return h, np.stack([g * x, g * y, f * z], -1) * np.where(m < 0, -1.0, 1.0)
 
     def support(self, nu):
         """How far every section ``(M, J, P)`` reaches along the directions ``nu (K, 2)`` in the plane."""
-        def ellipses(u, e, N, nn, off):
-            un, en = np.sum(u * N, -1), np.sum(e * N, -1)
-            f = np.maximum(1 - off * off / nn, 0)[..., None]
-            G = np.stack([np.sum(u * u, -1) - un * un / nn, np.sum(u * e, -1) - un * en / nn, np.sum(e * e, -1) - en * en / nn], -1)
-            wide = np.sqrt(np.maximum(G @ np.stack([nu[:, 0] ** 2, 2 * nu[:, 0] * nu[:, 1], nu[:, 1] ** 2]), 1e-18))
-            along = np.stack([un, en], -1) @ nu.T
-            return wide, along, f
-        wide, along, f = ellipses(self.u, self.e, self.N, self.nn, self.off)
-        h = self.c @ nu.T - (self.off / self.nn)[..., None] * along + np.sqrt(f) * wide
-        b = self.box
-        if b.any():
-            # the lowest value of h(nu + mu N) + mu off over mu, from that of the ellipsoid
-            nn, off = self.nn[..., b, None], self.off[..., b, None]
-            mu = (-off * wide[..., b, :] / np.sqrt(np.maximum(f[..., b, :], 1e-2)) - along[..., b, :]) / nn
-            m = nu[:, 0, None] * self.u[:, :, b][..., None, :] + nu[:, 1, None] * self.e[:, :, b][..., None, :]
-            value = lambda z: self._reach(m + z[..., None] * self.N[:, :, b][..., None, :]) + z * off      # noqa: E731
-            d = 0.2 * wide[..., b, :] / np.sqrt(nn)
-            y0, y1, y2 = value(mu - d), value(mu), value(mu + d)
-            bend = y0 + y2 - 2 * y1
-            v = value(mu + 0.5 * d * np.clip(np.where(bend > 1e-15, (y0 - y2) / np.where(bend > 1e-15, bend, 1), 0), -4, 4))
-            h[..., b, :] = self.c[..., b, :] @ nu.T + np.minimum(np.minimum(y0, y1), np.minimum(y2, v))
-        return np.where(self.hit[..., None], h, -np.inf)
+        u, e, N, nn = self.u, self.e, self.N, self.nn
+        un, en = np.sum(u * N, -1), np.sum(e * N, -1)
+        G = np.stack([np.sum(u * u, -1) - un * un / nn, np.sum(u * e, -1) - un * en / nn, np.sum(e * e, -1) - en * en / nn], -1)
+        wide = np.sqrt(np.maximum(G @ np.stack([nu[:, 0] ** 2, 2 * nu[:, 0] * nu[:, 1], nu[:, 1] ** 2]), 1e-18))
+        h = -(self.off / nn)[..., None] * (np.stack([un, en], -1) @ nu.T) + np.sqrt(np.maximum(1 - self.off ** 2 / nn, 0))[..., None] * wide
+        for i in self.box:
+            # a section reaches as far as the lowest value of reach(m + z N) + z off over z: convex, with bends where a part of m + z N is zero
+            on = self.hit[:, :, i]
+            n, off = N[:, :, i][on][:, None], self.off[:, :, i][on][:, None]
+            m = nu[:, 0, None] * u[:, :, i][on][:, None] + nu[:, 1, None] * e[:, :, i][on][:, None]
+            best = np.full(m.shape[:2], np.inf)
+
+            def slope(z):
+                r, g = self._reach(i, m + z[..., None] * n)
+                np.minimum(best, r + z * off, out=best)
+                return np.sum(g * n, -1) + off
+            far = 2 * self._reach(i, m)[0] / np.maximum(self.reach[:, :, i][on][:, None] - np.abs(off), 1e-9)
+            lo, hi, a, b = -far, far, off - self.reach[:, :, i][on][:, None], off + self.reach[:, :, i][on][:, None]
+            a, b = np.broadcast_to(a, lo.shape), np.broadcast_to(b, lo.shape)
+            for q in range(9):
+                if q < 3:
+                    z = np.clip(-m[..., q] / np.where(np.abs(n[..., q]) > 1e-12, n[..., q], 1e-12), lo, hi)
+                else:
+                    z = np.where(q % 2, lo + a / np.where(a < b, a - b, 1) * (hi - lo), 0.5 * (lo + hi))
+                f = slope(z)
+                lo, a, hi, b = np.where(f < 0, z, lo), np.where(f < 0, f, a), np.where(f < 0, hi, z), np.where(f < 0, b, f)
+            h[:, :, i][on] = best
+        return np.where(self.hit[..., None], h + self.c @ nu.T, -np.inf)
 
 
 def _band(h, D, om):
@@ -127,31 +133,33 @@ class _Bands:
         self.S, self.u, self.e, self.D, self.N = S, u, e, D, np.cross(u, e)
         self.shapes = [s for s, _, _ in parts]
         self.R, self.c = np.array([R for _, R, _ in parts]), np.array([c for *_, c in parts]) - S
-        self.row, self.part = np.nonzero(use)
-        self.slot = np.concatenate([np.arange(n) for n in np.bincount(self.row, minlength=len(u))]).astype(int)
+        row, part = np.nonzero(use)
+        # in units of the half axes, around the deepest point of the section
+        semi = np.array([s.semi for s in self.shapes])[part]
+        n, off = np.einsum("tji,tj->ti", self.R[part], self.N[row]) * semi, -_dot(self.N[row], self.c[part])
+        unit = _Stack(self.shapes, part)
+        unit.semi = np.ones((len(part), 3))
+        top = unit.support(n)
+        deep = off / _dot(top, n)
+        cut = np.abs(deep) < 0.999
+        keep = cut | ~np.isin(row, row[cut])                                 # a plane that just misses the body: it touches it
+        self.row, self.part, semi, n, top, deep = (v[keep] for v in (row, part, semi, n, top, np.clip(deep, -0.999, 0.999)))
+        self.slot = np.concatenate([np.arange(q) for q in np.bincount(self.row, minlength=len(u))]).astype(int)
         T, A = len(self.row), points
-        # in units of the half axes, around the middle of the section of the ellipsoid
-        semi = np.array([s.semi for s in self.shapes])[self.part]
-        N, c = self.N[self.row], self.c[self.part]
-        turn = self.R[self.part]
-        n = np.einsum("tji,tj->ti", turn, N) * semi
-        size = np.linalg.norm(n, axis=1)[:, None]
-        n = n / size
-        mid = -_dot(N, c)[:, None] / size * n
+        turn, c = self.R[self.part], self.c[self.part]
+        n = n / np.linalg.norm(n, axis=1)[:, None]
         e1 = np.cross(n, np.where(np.abs(n[:, 2:]) < 0.9, [0, 0, 1.0], [1.0, 0, 0]))
         e1 /= np.linalg.norm(e1, axis=1)[:, None]
         a = 2 * np.pi * np.arange(A) / A
         d = np.cos(a)[:, None] * e1[:, None] + np.sin(a)[:, None] * np.cross(n, e1)[:, None]
-        r = np.sqrt(np.maximum(1 - np.sum(mid ** 2, 1), 1e-6))[:, None] * np.ones(A)
-        power = np.array([s.power for s in self.shapes], float)[self.part]
         unit = _Stack(self.shapes, np.repeat(self.part, A))
         unit.semi = np.ones((T * A, 3))
-        box = np.any(np.abs(power - 2) > 1e-9, 1)
-        for _ in range(12 if box.any() else 1):
-            y = mid[:, None] + r[..., None] * d
+        r = (1 + np.abs(deep))[:, None] / unit.gauge(d.reshape(-1, 3)).reshape(T, A)                     # outside: Newton's steps go inwards
+        for _ in range(30):
+            y = (deep[:, None] * top)[:, None] + r[..., None] * d
             g, dg, _ = unit.gauge(y.reshape(-1, 3), True)
             g, dg = g.reshape(T, A), dg.reshape(T, A, 3)
-            step = np.where(box[:, None], (g - 1) / np.maximum(np.sum(dg * d, -1), 1e-9), 0)
+            step = (g - 1) / np.maximum(np.sum(dg * d, -1), 1e-9)
             if np.abs(step).max() < 1e-11:
                 break
             r = r - step
@@ -199,6 +207,37 @@ class _Bands:
         X = X[r, top, z]
         return H[r, top, z], X[..., :1] * self.u[:, None] + X[..., 1:] * self.e[:, None], who[r, top]
 
+    def across(self, x, om, use, width):
+        """Mean curvature ``(R, Q)`` of the surface of the parts ``use (R, P)`` together across the band at its points ``x (R, Q, 3)``
+        and angles ``om (R, Q)``, over the ``width (R,)`` to both sides; negative in a waist."""
+        R, Q = om.shape
+        share = np.array([0.5, 0.75, 1.0, -0.5, -0.75, -1.0])
+        y = share * width[:, None, None]                                     # (R, 1, 6) steps along the normal of the plane
+        n = self.along(om)[1]
+        start = x[:, :, None] + (y[..., None] * self.N[:, None, None])
+        row, part = np.nonzero(use)
+        rows = np.repeat(part, Q * len(share))
+        turn = self.R[rows]
+        stack = _Stack(self.shapes, rows)
+        p = np.einsum("nji,nj->ni", turn, start[row].reshape(-1, 3) - self.c[rows])
+        d = np.einsum("nji,nj->ni", turn, np.repeat(n[row], len(share), 1).reshape(-1, 3))
+        z = (1 + stack.gauge(p)) / stack.gauge(d)                            # outside, on the side of the normal: Newton's steps go inwards
+        hit = np.ones(len(z), bool)
+        for _ in range(10):
+            g, dg, _ = stack.gauge(p + z[:, None] * d, True)
+            slope = _dot(dg, d)
+            hit &= (slope > 1e-6) | (g < 1)
+            move = np.where(hit, (g - 1) / np.where(slope > 1e-6, slope, 1), 0)
+            z = z - move
+            if np.abs(move).max() < 1e-7:
+                break
+        slot = np.concatenate([np.arange(q) for q in np.bincount(row, minlength=R)]).astype(int)
+        Z = np.full((R, slot.max() + 1, Q, len(share)), -np.inf)
+        Z[row, slot] = np.where(hit, z, -np.inf).reshape(-1, Q, len(share))
+        y = np.abs(np.broadcast_to(y, (R, Q, len(share))))
+        drop = np.clip(-Z.max(1), -0.5 * y, y)                               # how far the surface lies below its tangent
+        return np.mean(2 * drop / (drop ** 2 + y ** 2), -1)
+
     def pull(self, first, last, steps: int = 5):
         """Exact directions in which the band leaves ``S`` and arrives, from first guesses."""
         for _ in range(steps):
@@ -239,11 +278,24 @@ class _Bands:
         return np.sum(h * half * w, 1) + self.D * np.cos(last)
 
 
+def _normals(parts, X):
+    """Normals ``(N, 3)`` of the surface next to the points ``X (N, 3)``."""
+    gap, out = np.full(len(X), np.inf), np.zeros((len(X), 3))
+    for s, R, c in parts:
+        g, dg, _ = s.gauge((X - c) @ R, True)
+        size = np.linalg.norm(dg, axis=1)
+        near = (g - 1) / size < gap
+        gap[near], out[near] = ((g - 1) / size)[near], (dg / size[:, None] @ R.T)[near]
+    return out
+
+
 @dataclass
 class Ways:
     """Tight bands from ``S`` around a body to points ``P (M, 3)``, one row per way: ``observer``; ``length``; directions ``out`` and ``into`` at the
-    ends, the normals ``n1, n2`` there and the direction ``b`` across the band; ``free (R, 2)``: lengths of its straight ends, ``height (R, 2)`` of
-    the ends over the surface; ``spread``: how far neighbouring rays have come apart per angle, negative behind a focus; the
+    ends, the normals ``n1, n2`` there and the direction ``b`` across the band; ``skin (R, 2, 3)``: normals of the
+    surface below the ends; ``free (R, 2)``: lengths of its straight ends, ``height (R, 2)`` of
+    the ends over the surface and angle ``dip`` between them and the surface; ``spread``: how far neighbouring rays have come apart per angle,
+    negative behind a focus; the
     surface below the band from one foot to the other in pieces: ``step (R, Q)`` long, turning by ``turn``, on the
     ``part``, ``where``: 0 before the band touches, 1 below it, 2 after it has left; ``ring``: number of ways in all directions;
     ``point`` in the middle."""
@@ -255,8 +307,10 @@ class Ways:
     n1: np.ndarray
     n2: np.ndarray
     b: np.ndarray
+    skin: np.ndarray
     free: np.ndarray
     height: np.ndarray
+    dip: np.ndarray
     spread: np.ndarray
     step: np.ndarray
     turn: np.ndarray
@@ -282,7 +336,7 @@ def find_ways(parts, S, P, k: float, most: int = 6) -> Ways | None:
     h = sections.support(nu)                                                 # (M, J, P, K)
     M, J, n, K = h.shape
     # parts in the straight way, then those that the band runs into
-    use = np.repeat(np.stack([~_in_front([p], S, P) for p in parts], 1)[:, None], J, 1) & sections.hit
+    use = np.repeat(_blocked(parts, S, P)[:, None], J, 1) & sections.hit
     DD, ends = np.repeat(D[:, None], J, 1), np.maximum(0, -D[:, None, None] * np.sin(om))
     best = None
     for _ in range(4):
@@ -335,24 +389,31 @@ def find_ways(parts, S, P, k: float, most: int = 6) -> Ways | None:
                          last[:, None] + (down - last)[:, None] * (ramp + 1 / 8)], 1)                    # falling: along the way
     H, x, part = B.support(om)
     tangent, normal = B.along(om)
-    R, Q, f, l_ = *om.shape, len(ramp), len(ramp) + len(t) + 1
-    frame = B.R[part].reshape(-1, 3, 3)
-    local = lambda v: np.einsum("nji,nj->ni", frame, v.reshape(-1, 3))       # noqa: E731
-    _, dg, Hg = _Stack(B.shapes, part.ravel()).gauge(local(x - B.c[part]), True)
-    bb = local(np.repeat(B.N[:, None], Q, 1))
-    across = (np.einsum("ni,nij,nj->n", bb, Hg, bb) / np.linalg.norm(dg, axis=1)).reshape(R, Q)
+    Q, f, l_ = om.shape[1], len(ramp), len(ramp) + len(t) + 1
     step, turn = np.linalg.norm(np.diff(x, axis=1), axis=2), -np.diff(om, axis=1)
     free = np.stack([np.linalg.norm(x[:, f], axis=1), np.linalg.norm(x[:, l_] - D[i][:, None] * u[i], axis=1)], 1)
-    # neighbouring rays: straight at both ends, geodesics on the surface
-    wide, open_ = free[:, 0].copy(), np.ones(R)
-    for q in range(f, l_):
-        s = np.maximum(step[:, q], 1e-9)
-        G = np.where(part[:, q] == part[:, q + 1], 0.5 * (across[:, q] + across[:, q + 1]) * turn[:, q] / s, 0)
-        r = np.sqrt(np.maximum(G, 1e-9))
-        wide, open_ = wide * np.cos(r * s) + open_ * np.sin(r * s) / r, open_ * np.cos(r * s) - wide * r * np.sin(r * s)
+    L = np.sum(H[:, f + 1:l_] * half * w, 1) + D[i] * np.cos(last)
+    # neighbouring rays: straight at both ends, on the surface apart by J'' = -K J with the curvature that the wave feels along the way and
+    # over its width across it, where parts next to the way count as well
+    reach = np.sqrt(np.pi * L / (4 * k))
+    beside = np.any(np.stack([used[i, (j + q) % J] & ok[i, (j + q) % J][:, None] for q in range(-3, 4)]), 0) | use
+    along = _felt(np.maximum(step, 1e-9), turn, k)[:, f:l_]
+    spots = np.round(np.linspace(f + 1, l_ - 1, 6)).astype(int)
+    kappa = B.across(x[:, spots], om[:, spots], beside, reach)
+    t = (np.arange(f, l_) + 0.5 - spots[0]) / (spots[-1] - spots[0]) * 5
+    q = np.clip(t.astype(int), 0, 4)
+    K = along * (kappa[:, q] + (kappa[:, q + 1] - kappa[:, q]) * np.clip(t - q, 0, 1))
+    wide, open_ = free[:, 0].copy(), np.ones(len(i))
+    for q in range(l_ - f):
+        d = step[:, f + q]
+        r = np.sqrt(K[:, q] + 1e-9j)
+        c, z = np.cos(r * d).real, (np.sin(r * d) / r).real
+        wide, open_ = wide * c + open_ * z, open_ * c - wide * K[:, q] * z
+    spread = wide + open_ * free[:, 1]
     where = np.repeat([0, 1, 2], [f, l_ - f, Q - 1 - l_])
-    return Ways(i, np.sum(H[:, f + 1:l_] * half * w, 1) + D[i] * np.cos(last), tangent[:, f], tangent[:, l_], normal[:, f], normal[:, l_], B.N,
-                free, height, wide + open_ * free[:, 1], step, turn, part[:, :-1], np.repeat(where[None], R, 0), ring[i], x[:, (f + l_) // 2] + S)
+    return Ways(i, L, tangent[:, f], tangent[:, l_], normal[:, f], normal[:, l_], B.N,
+                np.stack([np.broadcast_to(_normals(parts, S[None]), (len(i), 3)), _normals(parts, P)[i]], 1), free, height,
+                np.stack([up - first, last - down], 1), spread, step, turn, part[:, :-1], np.repeat(where[None], len(i), 0), ring[i], x[:, (f + l_) // 2] + S)
 
 
 def _felt(d, t, k, width: float = 0.9):
@@ -378,7 +439,7 @@ def ways_around(ways: Ways | None, S, P, k: float, eps, weak: float = 1e-3):
     c, rows = np.cbrt(k / 2), np.arange(len(ways.observer))
     kappa = _felt(np.maximum(w.step, 1e-9), w.turn, k)
     piece = c * kappa ** (2 / 3) * w.step                                    # Fock parameter of every piece
-    xi, ends, bends = np.sum(piece * (w.where == 1), 1), [], []
+    xi, ends, bends, lows = np.sum(piece * (w.where == 1), 1), [], [], []
     for z, foot, tip in ((0, 0, np.argmax(w.where[0] == 1)), (1, -1, len(w.where[0]) - 1 - np.argmax(w.where[0][::-1] == 1))):
         # close to the surface the height counts, far away the length of the straight end
         q, h = kappa[:, foot], w.height[:, z]
@@ -387,6 +448,7 @@ def ways_around(ways: Ways | None, S, P, k: float, eps, weak: float = 1e-3):
         ends.append(low * c * q ** (2 / 3) * l_ + (1 - low) * c * kappa[rows, tip] ** (2 / 3) * w.free[:, z])
         xi = xi + low * (np.sum(piece * (w.where == 2 * z), 1) - c * q ** (-1 / 3) * np.arctan(l_ * q))
         bends.append(q ** low * kappa[rows, tip] ** (1 - low))
+        lows.append((low, q, h, l_))
     (a, b), kk = ends, bends[0] * bends[1]
     xi = np.maximum(xi, 0.05 - a - b)
     m = c * kappa ** (-1 / 3)
@@ -397,15 +459,32 @@ def ways_around(ways: Ways | None, S, P, k: float, eps, weak: float = 1e-3):
     share = np.array([np.sum(piece * (kind == q), 1) for q in range(len(kinds))])
     kind = np.argmax(share, 0)
     D = np.linalg.norm(P[i] - S, axis=1)
+    V, rate = np.zeros((2, len(i)), complex), np.zeros((3, len(i)), complex)
     near = 1 / (1 + a ** 4 / 4), 1 / (1 + b ** 4 / 4)
-    V = np.zeros((2, len(i)), complex)
     for q, e in enumerate(kinds):
         on = kind == q
         if on.any():
             root = np.inf if e is None else np.sqrt(e - 1 + 0j)
             skin = [np.full(on.sum(), np.inf + 0j), np.zeros(on.sum(), complex)] if e is None else [-1j * mean[on] * root, -1j * mean[on] * root / e]
-            for v, q_, order in ((0, skin[0], 0.5), (1, skin[1], 0.5 + near[0][on] + near[1][on])):
-                V[v, on] = fock_field(xi[on], np.where(a > 40, np.inf, a)[on], np.where(b > 40, np.inf, b)[on], q_, order, mean[on])
+            tall = np.where(a > 40, np.inf, a)[on], np.where(b > 40, np.inf, b)[on]
+            V[0, on] = fock_field(xi[on], *tall, skin[0], 0.5, mean[on])
+            V[1, on], rate[:, on] = fock_field(xi[on], *tall, skin[1], 0.5 + near[0][on] + near[1][on], mean[on], slopes=True)
+    # close to the skin the wave leaves and arrives along it: E_t / E_n = tan(dip) + j d(ln V)/dh / (k cos(dip))
+    ends = []
+    for z, (low, q, h, l_) in enumerate(lows):
+        dip = np.arctan(l_ * q)
+        da = c * q ** (2 / 3) * (1 / q + h) / l_                             # of the height parameter with the height, and of xi + a + b
+        grow = rate[z] * da + rate[2] * da * np.sin(dip) ** 2
+        t = np.arctan(np.clip((np.tan(dip) + 1j * grow / (k * np.cos(dip))).real, 0, np.tan(dip)))
+        t = (low * t * np.minimum(w.dip[:, z] / np.maximum(dip, 1e-6), 1) + (1 - low) * w.dip[:, z])[:, None]
+        ray, n = (w.out, w.n1) if z == 0 else (-w.into, w.n2)                # away from the antenna
+        own = np.cos(w.dip[:, z])[:, None] * n - np.sin(w.dip[:, z])[:, None] * ray                      # normal of the surface in the plane of the band
+        n = _unit(low[:, None] * w.skin[:, z] + (1 - low)[:, None] * own)
+        ray = _unit(ray - _dot(ray, n)[:, None] * n)
+        ends.append((np.cos(t) * ray - np.sin(t) * n, np.cos(t) * n + np.sin(t) * ray))
+    (out, n1), (into, n2) = ends
+    into = -into
+    b1, b2 = np.cross(out, n1), np.cross(into, n2)
     high = np.maximum(a, b)
     V = V * np.where(high > 40, np.sqrt((xi + a + b) / high), 1)
     x = 4 / w.ring ** 2 * k * np.abs(w.spread)
@@ -413,8 +492,7 @@ def ways_around(ways: Ways | None, S, P, k: float, eps, weak: float = 1e-3):
     V = V * D * np.sqrt(c * np.cbrt(kk) / (xi + a + b)) * (w.spread ** 2 + (w.ring ** 2 / (2 * np.pi * k)) ** 2) ** -0.25
     V = V * np.exp(0.25j * np.pi * np.where(w.spread >= 0, 1 - s, 1 + s))
     u = (P[i] - S) / D[:, None]
-    A = (V[0][:, None, None] * w.b[:, :, None] * turned(w.out, u, w.b)[:, None]
-         + V[1][:, None, None] * w.n2[:, :, None] * turned(w.out, u, w.n1)[:, None])
+    A = V[0][:, None, None] * b2[:, :, None] * turned(out, u, b1)[:, None] + V[1][:, None, None] * n2[:, :, None] * turned(out, u, n1)[:, None]
     level = np.abs(V).max(0)
     top = np.zeros(M)
     np.maximum.at(top, i, level)
@@ -423,4 +501,196 @@ def ways_around(ways: Ways | None, S, P, k: float, eps, weak: float = 1e-3):
     lead[i[order]] = order
     t = np.clip((REACH[1] - np.minimum(a, b)[lead]) / (REACH[1] - REACH[0]), 0, 1) * np.clip(xi[lead] / 0.4, 0, 1)
     keep = level > weak * top[i]
-    return Rays(np.zeros(M), i[keep], A[keep], w.length[keep], w.out[keep], w.into[keep], w.point[keep]), np.where(top > 0, t * t * (3 - 2 * t), 0)
+    return Rays(np.zeros(M), i[keep], A[keep], w.length[keep], out[keep], into[keep], w.point[keep]), np.where(top > 0, t * t * (3 - 2 * t), 0)
+
+
+# --------------------------------------------------------------------------- #
+# antennas that people wear and hold
+# --------------------------------------------------------------------------- #
+# where: part of the body, direction out of it (x forward, y left, z up), place along it (-1 lower end, 1 upper end)
+_PLACES = {"chest": ("chest", (1, 0, 0), 0.1), "back": ("chest", (-1, 0, 0), 0.1), "belly": ("waist", (1, 0, 0), 0.0),
+           "lower back": ("waist", (-1, 0, 0), 0.0), "forehead": ("head", (1, 0, 0), 0.35), "top of the head": ("head", (0, 0, 1), None)}
+_SIDES = {"ear": ("head", (0, 1, 0), 0.0), "shoulder": ("upper arm", (0, 1, 0), 0.8), "upper arm": ("upper arm", (0, 1, 0), 0.0),
+          "wrist": ("forearm", (0, 1, 0), None), "hip": ("pelvis", (0, 1, 0), 0.4), "pocket": ("thigh", (1, 0, 0), 0.55),
+          "thigh": ("thigh", (0, 1, 0), 0.0), "knee": ("thigh", (1, 0, 0), -0.8), "ankle": ("shank", (0, 1, 0), -0.7), "foot": ("foot", (0, 0, 1), None)}
+_TRUNK = ("pelvis", "waist", "chest", "neck")
+
+
+class Worn:
+    """An antenna that moves with a body. The ray tracer takes it wherever it takes a position, and then knows its velocity
+    and its turn as well: :meth:`Paths.to_channel <propagon.raytrace.Paths.to_channel>` turns the antenna patterns with the body.
+
+    ``pose(times)`` gives its axes ``(T, 3, 3)`` and positions ``(T, 3)`` in the scene. The axes of a worn antenna: x away from
+    the skin (the main direction of patches and panels), z up along the part of the body. For a phone: x out of its back, z towards
+    its upper edge."""
+
+    def __init__(self, body, pose, name: str = "antenna"):
+        self.body, self.pose, self.name = body, pose, name
+
+    def __repr__(self):
+        return f"Worn({self.name!r} of {self.body.name!r}, at {np.round(self.position, 3).tolist()})"
+
+    def __array__(self, dtype=None, copy=None):
+        return np.array(self.position, dtype=dtype or float)
+
+    def at(self, time: float) -> np.ndarray:
+        """Position (3,) at a time of the body's clock."""
+        return self.pose(np.array([time], float))[1][0]
+
+    @property
+    def position(self) -> np.ndarray:
+        """Position (3,) now, at the time of the body's clock."""
+        return self.at(self.body.time)
+
+    @property
+    def orientation(self) -> np.ndarray:
+        """Axes of the antenna now as columns of a rotation matrix ``(3, 3)``, as ``to_channel`` takes them."""
+        return self.pose(np.array([self.body.time]))[0][0]
+
+    @property
+    def velocity(self) -> np.ndarray:
+        """Velocity (3,) in m/s now."""
+        x = self.pose(self.body.time + np.array([-1e-4, 1e-4]))[1]
+        return (x[1] - x[0]) / 2e-4
+
+
+def _lift(parts, x, height, rounds: int = 40):
+    """The point near ``x`` that lies ``height`` above the surface of the parts together, and the normal there."""
+    x = np.array(x, float)
+    for _ in range(rounds):
+        gap, normal = np.inf, None
+        for s, R, c in parts:
+            g, dg, _ = s.gauge(((x - c) @ R)[None], True)
+            size = np.linalg.norm(dg[0])
+            if (g[0] - 1) / size < gap:
+                gap, normal = (g[0] - 1) / size, R @ dg[0] / size
+        x = x + np.clip(height - gap, -0.05, 0.05) * normal
+        if abs(gap - height) < 1e-6:
+            break
+    return x, normal
+
+
+def _frame(out, along, axis: str):
+    """Axes of an antenna on a surface with the normal ``out``, for a part of the body that runs ``along``."""
+    z = along - (along @ out) * out
+    if np.linalg.norm(z) < 0.2:                                              # on top of the head, on a foot: up means forward
+        z = np.array([1.0, 0, 0]) - out[0] * out
+    z = z / np.linalg.norm(z)
+    across = np.cross(z, out)
+    x, z = {"up": (out, z), "across": (out, across), "out": (-z, out)}[axis]
+    return np.stack([x, np.cross(z, x), z], 1)
+
+
+def wear(body, place: str = "belly", height: float = 0.01, axis: str = "up", toward=None, along: float | None = None) -> Worn:
+    """Fix an antenna to a body (:meth:`Body.wear <propagon.bodies.Body.wear>`).
+
+    ``place``: ``"chest"``, ``"back"``, ``"belly"``, ``"lower back"``, ``"forehead"``, ``"top of the head"``, or with ``left`` or
+    ``right`` in front ``ear``, ``shoulder``, ``upper arm``, ``wrist``, ``hip``, ``pocket``, ``thigh``, ``knee``, ``ankle``, ``foot``; or
+    the name of any part, with ``toward`` (direction out of it: x forward, y left, z up) and ``along`` (-1 at its lower end to 1 at its
+    upper end). ``height`` over the skin in metres. ``axis`` of the antenna, along which a dipole lies: ``"up"`` along the limb,
+    ``"across"``, or ``"out"`` of the skin, which reaches the other places of a body best."""
+    side, _, rest = str(place).partition(" ")
+    names = [p.name for p in body.mover.parts]
+    if place in _PLACES:
+        part, way, z = _PLACES[place]
+    elif side in ("left", "right") and rest in _SIDES:
+        part, way, z = _SIDES[rest]
+        way = way if side == "left" else (way[0], -way[1], way[2])
+        part = part if part in _TRUNK + ("head",) else f"{side} {part}"
+    elif place in names:
+        part, way, z = place, (1, 0, 0), 0.0
+    else:
+        raise ValueError(f"no place {place!r}; known are {', '.join(_PLACES)}, left or right {', '.join(_SIDES)}, and the parts of the body")
+    if part not in names or axis not in ("up", "out", "across") or not height > 0:
+        raise ValueError(f"this body has no {part!r}" if part not in names else "axis is 'up', 'out' or 'across', and height is above zero")
+    way = np.asarray(way if toward is None else toward, float)
+    way = way / np.linalg.norm(way)
+    i = names.index(part)
+    shape = body.mover.parts[i].shape
+    if along is not None:
+        z = float(along)
+    elif z is None:
+        z = 0.0
+        if rest == "wrist":                                                  # between the elbow and the middle of the hand, which end the part
+            b = _people()["body"]
+            fore, hand = b["radialestylionlength"], b["handlength"]
+            z = (0.25 * hand - 0.5 * fore) / (0.5 * (fore + 0.8 * hand))
+    poses = body.mover.poses(np.array([body.time]))
+    near = [q for q in _TRUNK if q in names] if part in _TRUNK else [part]
+    parts = [(body.mover.parts[j].shape, poses[j][0][0], poses[j][1][0]) for j in map(names.index, near)]
+    R, c = poses[i][0][0], poses[i][1][0]
+    # from the axis of the part outwards, to the last surface
+    start = np.array([0, 0, z * shape.semi[2]]) * (1 - abs(way[2]))
+    t = np.linspace(0, 1.5 * shape.semi.max(), 400)
+    line = start + t[:, None] * way
+    inside = np.array([s.gauge((c + line @ R.T - q) @ r) <= 1 for s, r, q in parts]).any(0)
+    x, out = _lift(parts, c + R @ line[np.nonzero(inside)[0].max(initial=0)], float(height))
+    spot, turn = R.T @ (x - c), _frame(R.T @ out, np.array([0, 0, 1.0]), axis)
+
+    def pose(times):
+        r, m = body.mover.poses(times, [i])[0]
+        return r @ turn, m + r @ spot
+    return Worn(body, pose, place)
+
+
+def _bend(a, b, upper, fore, pole):
+    """The elbow of an arm from the shoulder ``a (T, 3)`` towards ``b``, bent towards ``pole``, and the hand."""
+    d = b - a
+    D = np.minimum(np.linalg.norm(d, axis=1), 0.999 * (upper + fore))
+    u = _unit(d)
+    c = np.clip((upper ** 2 + D ** 2 - fore ** 2) / (2 * upper * D), -1, 1)
+    w = _unit(pole - _dot(pole, u)[:, None] * u)
+    return a + upper * (c[:, None] * u + np.sqrt(1 - c ** 2)[:, None] * w), a + D[:, None] * u
+
+
+def hold(body, pose: str = "browse", side: str = "right", length: float = 0.15) -> Worn:
+    """Let a person hold a phone (:meth:`Body.hold <propagon.bodies.Body.hold>`): the arm moves there and stays while the person walks.
+
+    ``pose``: ``"browse"``, in front of the chest with the screen towards the eyes, or ``"call"``, at the ear. Returns the
+    antenna at the upper edge of the phone, which is ``length`` metres long."""
+    mover = body.mover
+    joints = mover.joints
+    names = [p.name for p in mover.parts]
+    if joints is None or side not in ("left", "right") or pose not in ("browse", "call"):
+        raise ValueError("only walking or standing people hold phones" if joints is None else "side is 'left' or 'right', pose is 'browse' or 'call'")
+    sn, h, b = (1 if side == "left" else -1), mover.info["height"], _people()["body"]
+    upper, fore = b["acromionradialelength"] * h, (b["radialestylionlength"] + 0.5 * b["handlength"]) * h
+    head, waist = (mover.parts[names.index(n)] for n in ("head", "waist"))
+
+    def phone(times):
+        """Axes and middle of the phone, the hand, the shoulder and the direction of the elbow, in the frame of the person."""
+        J = joints(times)
+        up, st = J["up"], J["shoulders_turn"]
+        left = np.stack([-np.sin(st), np.cos(st), 0 * st], 1)
+        ahead = _unit(np.cross(left, up))
+        R, c = head.pose(times)
+        if pose == "browse":
+            middle = J["neck"] + 0.19 * h * ahead - 0.09 * h * up + sn * 0.02 * h * left
+            back = _unit(middle - (c + 0.05 * h * ahead + 0.01 * h * up))     # away from the eyes
+            z = _unit(up - _dot(up, back)[:, None] * back)
+            hand, pole = middle - 0.25 * length * z + 0.01 * back, -up + sn * 0.35 * left - 0.2 * ahead
+        else:
+            back = sn * R[:, :, 1]
+            ear = c + back * (head.shape.semi[1] + 0.012)
+            z = _unit(0.75 * R[:, :, 2] - 0.65 * R[:, :, 0])                  # from the mouth to the ear and beyond
+            middle = ear - 0.35 * length * z + 0.004 * back
+            hand, pole = middle - 0.1 * length * z + 0.03 * back, -up + sn * 0.6 * left + 0.4 * ahead
+        return np.stack([back, np.cross(z, back), z], -1), middle, hand, J["shoulder", sn], pole
+
+    def arm(which):
+        def pose_(times):
+            _, _, hand, shoulder, pole = phone(times)
+            elbow, end = _bend(shoulder, hand, upper, fore, pole)
+            return _between(shoulder, elbow, turn=joints(times)["shoulders_turn"]) if which == "upper arm" else _between(elbow, end)
+        return pose_
+    parts = list(mover.parts)
+    for n in ("upper arm", "forearm"):
+        i = names.index(f"{side} {n}")
+        parts[i] = Part(parts[i].name, parts[i].shape, arm(n), parts[i].hides)
+    mover.parts = parts
+
+    def antenna(times):
+        A, middle, *_ = phone(times)
+        F, x = mover.frame(times)
+        return F @ A, x + np.einsum("tij,tj->ti", F, middle + (0.5 * length - 0.01) * A[:, :, 2] + 0.003 * A[:, :, 0])
+    return Worn(body, antenna, f"phone in the {side} hand")
