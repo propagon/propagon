@@ -139,6 +139,7 @@ class SiteModel:
         self.settings.update(self._check(_SETTINGS, settings, "settings"))
         self.things = {k: {} for k in KINDS}
         self.version = 0
+        self.file: Path | None = None                       # the saved site that this was loaded from
         self._undo, self._redo, self._scene = [], [], None
 
     def __repr__(self):
@@ -381,15 +382,17 @@ class SiteModel:
 
     @classmethod
     def load(cls, path, **kw) -> SiteModel:
-        """A saved site, or any scene file that :func:`propagon.load_scene`
-        reads (OpenStreetMap, GeoJSON, glTF, Mitsuba, OBJ, PLY, STL)."""
+        """A saved site, whose ``file`` is then this path, or any scene file that
+        :func:`propagon.load_scene` reads (OpenStreetMap, GeoJSON, glTF, Mitsuba, OBJ, PLY, STL)."""
         from ..sceneio import load_scene
         path = Path(path)
         try:
             if path.suffix.lower() == ".json":
                 d = json.loads(path.read_text(encoding="utf-8"))
                 if isinstance(d, dict) and d.get("propagon") == "site":
-                    return cls.from_dict(d)
+                    s = cls.from_dict(d)
+                    s.file = path
+                    return s
             s = cls.from_scene(load_scene(path, **kw))
         except OSError:
             raise

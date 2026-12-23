@@ -5,6 +5,7 @@ import http.client
 import importlib.util
 import json
 import re
+import socket
 import time
 
 import numpy as np
@@ -122,6 +123,54 @@ def test_open_save_and_document(studio, tmp_path):
     assert ok(s.call("save"))["saved"] == str(f)
     kept = SiteModel.load(f).things
     assert set(kept["object"]) == {"van"} and set(s.twin.site.things["object"]) == {"van", "bus 7"}
+
+
+def test_a_map_is_never_overwritten(tmp_path):
+    osm = tmp_path / "chicago.json"                         # what fetch_osm keeps: a map in a .json file
+    osm.write_text(json.dumps(dict(elements=[
+        dict(type="node", id=i, lat=41.8685 + a, lon=-87.6244 + b) for i, (a, b) in enumerate([(0, 0), (0, 3e-4), (2e-4, 3e-4), (2e-4, 0)], 1)]
+        + [dict(type="way", id=9, nodes=[1, 2, 3, 4, 1], tags=dict(building="yes", height="12"))])))
+    before = osm.read_text()
+    s = Studio(str(osm))
+    assert len(s.twin.site.things["building"]) == 1 and s.save()["saved"] is None and osm.read_text() == before
+    f = tmp_path / "mine.json"
+    assert s.save_as(f)["saved"] == str(f) and s.site()["file"] == "mine.json"
+    s.apply([dict(op="settings", value=dict(name="Mine"))])
+    assert s.save()["saved"] == str(f) and SiteModel.load(f).settings["name"] == "Mine" and SiteModel.load(f).file == f
+    assert s.load(osm)["file"] is None and s.save()["saved"] is None and s.load(f)["file"] == "mine.json"
+    assert Studio(LiveTwin(f)).path == f and SiteModel.load(osm).file is None and osm.read_text() == before
+
+
+def test_connect_a_recording_a_port_and_nobody(studio):
+    say = [json.dumps(dict(time=50.0 + i, phone="a", position=[4 * i, 0], levels={"west-1": -80 - i, "east-2": -91})) for i in range(3)]
+    say.insert(1, json.dumps(dict(time=50.5, name="bus 7", position=[0, 0, 0], kind="bus")))
+    for bad, why in (("", "empty"), ("\n".join(say[:2] + ["{"]), "line 3")):
+        assert why in studio.call("connect", dict(recording=bad))["error"]
+    assert not studio.live and ok(studio.call("state"))["feed"] is None
+    s = ok(studio.call("connect", dict(recording="\n".join(say))))
+    assert s["running"] and s["live"] and s["feed"] == dict(kind="recording", over=False)
+    studio.speed = 1000.0
+    while s["running"]:
+        s = ok(studio.call("state"))
+    assert s["feed"]["over"] and s["now"] >= 52 and s["stats"]["used"] == 3 and s["cells"]["west-1"]["measurements"] == 3
+
+    s = ok(studio.call("connect", dict(port=0)))            # what the recording taught and brought is gone
+    port = s["feed"]["port"]
+    assert s["feed"] == dict(kind="port", port=port, taken=0, unread=0) and s["wall"]
+    assert not s["objects"] and s["cells"]["west-1"]["measurements"] == 0
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as out:
+        out.sendto((say[0].replace("50.0", str(time.time())) + "\nnonsense\n").encode(), ("127.0.0.1", port))
+    t0 = time.time()
+    while not s["stats"]["used"] and time.time() - t0 < 20:
+        s = ok(studio.call("state"))
+    assert s["feed"]["taken"] == s["feed"]["unread"] == 1 and s["phones"][0][0] == "a"
+    other = Studio(studio.twin.site.copy(), threaded=False)
+    assert f"port {port} cannot be used" in other.call("connect", dict(port=port))["error"] and not other.live
+    s = ok(studio.call("connect"))
+    assert not s["live"] and not s["running"] and s["feed"] is None and s["cells"]["west-1"]["measurements"] == 0
+    assert ok(other.call("connect", dict(port=port)))["feed"]["port"] == port  # it is free again
+    other.close()
+    assert "place a cell first" in Studio(threaded=False).call("connect", dict(port=0))["error"]
 
 
 def test_reports_from_outside_and_what_a_phone_measured(studio):

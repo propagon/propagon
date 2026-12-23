@@ -120,7 +120,7 @@
     async start() {
       this._frame();
       const hello = await this.backend.call("hello");
-      this.kinds = hello.kinds; this.materials = hello.materials; this.version = hello.version;
+      this.kinds = hello.kinds; this.materials = hello.materials; this.version = hello.version; this.server = hello.server;
       await this.reload(true);
       await this.poll();
       if (Object.keys(this.doc.cell).length) this.setLayer(this.opts.layer || "level");
@@ -143,9 +143,9 @@
       $.clock = h("div.ps-clock", { hidden: true }, $.dot = h("i.ps-dot"), $.time = h("span"), $.play = this._button("Pause", "pause", () => this.call("run", { on: !this.now.running }), ".ps-icon"), $.speed);
       const bar = h("div.ps-bar", {},
         $.name = h("span.ps-name"),
-        h("button", { type: "button", onclick: () => $.file.click(), title: "A site, OpenStreetMap, GeoJSON, glTF, OBJ, PLY, STL" }, "Open"),
-        h("button", { type: "button", onclick: () => this.save() }, "Save"), $.file,
-        h("i.ps-sep"),
+        this.opts.files === false ? null : [                    // the program around this page opens and saves
+          h("button", { type: "button", onclick: () => $.file.click(), title: "A site, OpenStreetMap, GeoJSON, glTF, OBJ, PLY, STL" }, "Open"),
+          h("button", { type: "button", onclick: () => this.save() }, "Save"), $.file, h("i.ps-sep")],
         $.undo = this._button("Undo (Ctrl+Z)", "undo", () => this.back("undo"), ".ps-icon.ps-plain"), $.redo = this._button("Redo (Ctrl+Shift+Z)", "redo", () => this.back("redo"), ".ps-icon.ps-plain"),
         h("i.ps-gap"), $.busy = h("i.ps-busy", { hidden: true, role: "status", "aria-label": "Working" }), $.clock,
         this.opts.expand ? $.expand = this._button("Use the whole window", "expand", () => this.expand(), ".ps-icon.ps-plain") : null);
@@ -202,7 +202,7 @@
       let shown = false;
       try {
         const r = await this.backend.call(name, args || {});
-        if (name === "run" || name === "practice") this._state(r);
+        if (name === "run" || name === "practice" || name === "connect") this._state(r);
         return r;
       } catch (e) {
         if (!quiet) this.say(e.message || String(e), true);
@@ -329,11 +329,16 @@
       let s = "";
       for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768));
       try { await this.call("open", { name: f.name, data: btoa(s) }); } catch (e) { return; }
-      this.tracks.clear(); this.events = []; this.place = null; this.sel = null;
+      await this.renew(f.name);
+    }
+
+    // the twin has another site now
+    async renew(name) {
+      this.tracks.clear(); this.events = []; this.place = null; this.sel = null; this._liveFor = null;
       await this.reload(true);
       await this.poll();
-      this._mapLater();
-      this.say(`${f.name}: ${Object.keys(this.doc.building).length} buildings, ${Object.keys(this.doc.cell).length} cells`);
+      if (this.layer === "none") this.setLayer("level"); else this._mapLater();
+      this.say(`${name}: ${Object.keys(this.doc.building).length} buildings, ${Object.keys(this.doc.cell).length} cells`);
     }
 
     async save() {
@@ -351,7 +356,7 @@
     async _loop() {
       while (this.el.isConnected && !this.closed) {
         await wait(this.now && this.now.running ? (this.opts.pace || 400) : 1500);
-        if (document.hidden || this.pending) continue;
+        if (document.hidden || this.pending || !this.el.getClientRects().length) continue;      // nobody looks
         await this.poll();
       }
     }
@@ -1087,7 +1092,7 @@
       if (cmd && k === "z") { did(); return this.back(e.shiftKey ? "redo" : "undo"); }
       if (cmd && k === "y") { did(); return this.back("redo"); }
       if (cmd && k === "d" && this.sel) { did(); return this.duplicate(); }
-      if (cmd && k === "s") { did(); return this.save(); }
+      if (cmd && k === "s" && this.opts.files !== false) { did(); return this.save(); }
       if (cmd || e.altKey) return;
       if (e.target.tagName === "BUTTON" && (e.key === "Enter" || e.key === " ")) return;
       if (e.key === "Enter" && this.draft && this.draft.corners.length > 2) { did(); return this._finish(this.draft.corners); }
@@ -1311,18 +1316,27 @@
           this._liveFor = "none"; box.textContent = "";
           box.append(h("h3", {}, h("span", {}, "Live network")), h("p.ps-note", {}, "Connect the reports of a real network, and this becomes its twin. To see how that works, follow a practice network: phones and vehicles move about, measure, and report."),
             h("div.ps-row", {}, h("button.ps-main", { type: "button", onclick: () => this.startPractice() }, "Start a practice network")));
+          if (this.server) {                                    // on your own computer
+            const tape = h("input", { type: "file", hidden: true, accept: ".jsonl,.json,.txt,.log", onchange: () => this.play(tape) });
+            const port = h("input", { type: "number", min: 1, max: 65535, step: 1, value: 9000, onkeydown: e => { if (e.key === "Enter") listen(); } });
+            const listen = () => port.reportValidity() && this.follow("connect", { port: +port.value });
+            box.append(h("div.ps-row", {}, h("button", { type: "button", onclick: () => tape.click(), title: "A file with one JSON object per line" }, "Play a recording"), tape),
+              h("div.ps-port", {}, h("label", {}, "UDP port of this computer", h("span.ps-in", {}, port)), h("button", { type: "button", onclick: listen }, "Listen")));
+          }
         }
         return;
       }
       if (this._liveFor !== "live") {
         this._liveFor = "live"; box.textContent = ""; users.textContent = "";
         const t = this.tiles = {}, tile = (k, unit, text) => h("div", {}, h("b", {}, t[k] = h("span", { style: "display:inline;color:inherit;font-size:inherit" }), h("small", {}, unit)), t[k + "Text"] = h("span", {}, text));
-        box.append(h("h3", {}, h("span", {}, "How well the twin follows")), h("div.ps-tiles", {}, tile("rms", "dB", "off, before it learns"), tile("expected", "dB", "off by its own estimate"), tile("reports", "", "reports so far"), tile("ms", "ms", "for the last reports")));
+        box.append(h("h3", {}, h("span", {}, "How well the twin follows")), h("div.ps-tiles", {}, tile("rms", "dB", "off, before it learns"), tile("expected", "dB", "off by its own estimate"), tile("reports", "", "reports so far"), tile("ms", "ms", "for the last reports")),
+          t.feed = h("p.ps-note", { style: "margin:8px 0 6px" }), h("div.ps-row", {}, h("button", { type: "button", onclick: () => this.follow("connect") }, "Stop following")));
         users.append(h("h3", {}, h("span", {}, "Serve everybody")), h("p.ps-note", {}, "Let Propagon System schedule all phones that are there now, each loading as much as it can."), t.users = h("div"), h("div.ps-row", {}, h("button", { type: "button", onclick: () => this.serve() }, "Run 0.1 seconds")));
       }
       box.hidden = false; users.hidden = !s.phones.length;
       const t = this.tiles, a = s.accuracy;
       t.rms.textContent = a.n ? num(a.rms_db, 1) : "–"; t.expected.textContent = a.n ? num(a.expected_db, 1) : "–"; t.reports.textContent = s.stats.used; t.ms.textContent = num(1000 * s.stats.seconds);
+      t.feed.textContent = this._feedText(s.feed); t.feed.hidden = !t.feed.textContent;
       this._practiceRows();
     }
 
@@ -1337,13 +1351,33 @@
       } catch (e) { this.tiles.users.textContent = ""; }
     }
 
-    async startPractice() {
+    // where the reports come from
+    _feedText(f) {
+      if (!f || f.kind === "practice") return "";
+      if (f.kind === "recording") return f.over ? "The recording is over." : "This is a recording.";
+      if (f.taken == null) return "";
+      const from = f.kind === "port" ? `on UDP port ${f.port} of this computer` : "from another program";
+      return (f.taken ? `${f.taken.toLocaleString("en")} records ${from}` : `Waiting for reports ${from}, one JSON object per line`) + (f.unread ? `, ${f.unread.toLocaleString("en")} that could not be read.` : ".");
+    }
+
+    startPractice() { return this.follow("practice", this.opts.practice || {}); }
+
+    async play(input) {
+      const f = input.files[0];
+      input.value = "";
+      if (!f) return;
+      if (f.size > 100e6) return this.say("This file is larger than 100 MB.", true);
+      await this.follow("connect", { recording: await f.text() });
+    }
+
+    // another network, or nobody any more ("connect" with nothing)
+    async follow(name, args) {
       if (this.trial) await this.endTrial(false);
       this.events = []; this.tracks.clear();
-      try { await this.call("practice", this.opts.practice || {}); } catch (e) { return; }
+      try { await this.call(name, args); } catch (e) { return; }
       this._liveFor = null;
       this._panel(); this._legend();
-      if (this.layer === "none") this.setLayer("level");
+      if (this.layer === "none") this.setLayer("level"); else if (!this.now.live) this._mapLater(0);
       this._toMap();
     }
 
