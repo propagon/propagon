@@ -32,6 +32,24 @@ Walls that are not solid, windows and antenna panels (7.2):
   directions).
 - Example `examples/81_walls_with_an_inside.py`.
 
+Antennas on cars, aircraft and towers, edges and round masts (7.3):
+- A fast solver for large metal bodies in `Model.solve` (`method="fast"`, chosen by itself above 6,000 unknowns): only
+  the close couplings are stored, the rest goes through a regular grid and the FFT (adaptive integral method, combined
+  field equation on closed bodies, GMRES). A whole car with its roof antenna at 868 MHz, 97,000 unknowns, takes two
+  minutes on two processor cores. `Model.factor` prepares a system for many excitations.
+- `Installed`: an antenna on a platform of any size by physical optics with waves from the edges, as an antenna for
+  every simulator (`pattern_array()`). Ready-made platforms `car_body` and `aircraft`; `mount` gives a mesh the edge on
+  which an antenna can stand in the exact solution.
+- `radar.rcs(..., edges=True)` adds the diffraction at the edges of a target (physical theory of diffraction with the
+  first-order fringe currents; `propagon.fullwave.edges`).
+- `Scene.add_pillar`: round or elliptic masts, columns and trunks of any material. The ray tracer bends blocked paths
+  around them as creeping waves (kind 9) and adds their reflection, also after a bounce on the ground; pillars move and
+  give Doppler shifts.
+- Fixed: `radar.rcs` returned a scattered field with the opposite sign (a large plate reflected with +1 instead of -1).
+  The cross section was right; the phase of an echo changes by 180 degrees.
+- Checks (`tools/check_platforms.py`, results in `docs/fullwave-platforms-benchmark.json`): @CHECKS@
+- Example `examples/82_cars_aircraft_and_masts.py`.
+
 ## 4.4.0 - The network stack: protocols, connections, applications and O-RAN
 Releases 4.1 to 4.4 of the roadmap in one: the first four parts of the full network stack. The new packages
 `propagon.stack` and `propagon.oran` run the protocols of 5G NR over Propagon's radio, message by message.

@@ -104,6 +104,33 @@ def test_antenna_under_a_round_hull():
     assert 25 < z.real < 60 and abs(z.imag) < 40
 
 
+def test_facets_of_a_round_body_are_not_edges():
+    ball = fw.sphere(1.5, 0.3)
+    a = np.radians(np.arange(0, 181, 10.0))
+    ks = np.c_[np.sin(a), 0 * a, np.cos(a)]
+    S = pg.radar.rcs((ball.vertices, ball.faces), FC, np.broadcast_to([0, 0, 1.0], ks.shape), ks, edges=True, reference=(0, 0, 0))
+    d = 10 * np.log10(np.abs(S[:, 1, 1]) ** 2 / fw.mie.sphere_rcs(1.5, FC, a, None, "H"))
+    assert np.abs(d).mean() < 1.0                                                  # 2.7 dB with an edge between all facets
+    hull = fw.aircraft(12.0, 0.25)[:1]
+    alone = fw.Model(*fw.monopole(0.24, width=0.02, segments=4), ground=True).solve(FC)
+    inst = fw.Installed(alone, hull, position=(0.5, 0, 0.72), gain="gain")
+    assert inst.w is None
+    down = np.radians([85.0, 80, 75])                                              # no false gain along the hull
+    assert 10 * np.log10(np.sum(np.abs(inst.far_field(down, 0.0)[..., 0]) ** 2, -1)).max() < 7
+
+
+@pytest.mark.parametrize("kind", ["sparse", "blocks"])
+def test_solver_on_a_thin_sheet(kind):
+    pytest.importorskip("scipy")
+    from propagon.fullwave.fast import gmres
+    m = fw.Model(fw.plate(3.0, 1.0, 0.1))
+    f = m.factor(FC, method="fast")
+    b = m.tested(fw.mom.plane_wave(2 * np.pi, np.array([0.6, 0, -0.8]), np.array([0.8, 0, 0.6])))
+    x, n = gmres(f.A, b, f.A.preconditioner(kind), 1e-3)
+    ref = m.factor(FC, method="direct").solve(b)
+    assert n < 40 and np.linalg.norm(x - ref) < 0.03 * np.linalg.norm(ref)
+
+
 def test_iterative_solver_says_when_it_stops_early():
     pytest.importorskip("scipy")
     from propagon.fullwave.fast import gmres

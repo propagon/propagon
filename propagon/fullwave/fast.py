@@ -266,18 +266,26 @@ class FastOperator:
         m = self.near
         return m.data.nbytes + m.indices.nbytes + m.indptr.nbytes + self.grid.G.nbytes * (4 if self.curl else 1)
 
-    def preconditioner(self, size: int | None = None, overlap: float | None = None):
-        """Inverse of the close interactions, block by block: a function of a vector.
+    def preconditioner(self, kind: str = "auto", size: int = 600, overlap: float = 2.0):
+        """Approximate inverse from the close interactions: a function of a vector.
 
-        ``size``: unknowns per block; ``overlap``: each block also sees the
-        unknowns within this many mean edges around it. Larger blocks need more
-        memory and fewer steps, above all on thin sheets (default 600 and 2 up
-        to 40,000 unknowns, 300 and 1 above)."""
-        small = self.n <= 40000
-        size = size or (600 if small else 300)
-        overlap = (2.0 if small else 1.0) if overlap is None else overlap
+        ``"sparse"`` factorizes all of them at once: best for thin sheets, where
+        the electric-field equation converges slowly. ``"blocks"`` inverts them
+        block by block, which needs little memory: ``size`` unknowns per block, and
+        each block also sees the unknowns within ``overlap`` mean edges around it.
+        ``"auto"`` factorizes when more than a twentieth of the body is open and
+        there are at most 60,000 unknowns."""
+        S = self.S
+        if kind == "auto":
+            sheet = ~S.solid[S.tp] | ((S.tm >= 0) & ~S.solid[S.tm])
+            kind = "sparse" if sheet.mean() > 0.05 and self.n <= 60000 else "blocks"
+        if kind == "sparse":
+            from scipy.sparse.linalg import splu
+            lu = splu(self.near.tocsc().astype(np.complex64), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01,
+                      options=dict(SymmetricMode=True))
+            return lambda r: lu.solve(r.reshape(len(r), -1).astype(np.complex64)).reshape(r.shape).astype(complex)
         from concurrent.futures import ThreadPoolExecutor
-        sp, S = _need_scipy(), self.S
+        sp = _need_scipy()
         mid = 0.5 * (S.v[S.edge[:, 0]] + S.v[S.edge[:, 1]])
         parts, stack = [], [np.arange(S.N)]
         while stack:

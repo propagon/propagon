@@ -351,10 +351,11 @@ class Installed:
     it and how it is turned. ``fc``: carrier for antennas without their own.
 
     ``facet``: largest facet as a fraction of ``sqrt(lambda R)`` at the distance
-    ``R`` from the antenna."""
+    ``R`` from the antenna. ``min_bend``: the mesh has an edge where it bends by
+    at least this angle (degrees); smaller bends are parts of a round surface."""
 
     def __init__(self, antenna, platform, position=(0.0, 0.0, 0.0), rotation=None, fc: float | None = None, edges: bool = True,
-                 shadowing: bool = True, gain: str = "realized", z0: float = 50.0, facet: float = 0.35):
+                 shadowing: bool = True, gain: str = "realized", z0: float = 50.0, facet: float = 0.35, min_bend: float = 28.0):
         self.position = np.asarray(position, float)
         R = np.eye(3) if rotation is None else np.asarray(rotation, float)
         self.fc = float(getattr(antenna, "fc", None) or fc or 0)
@@ -372,7 +373,7 @@ class Installed:
         self._light()
         self.w = None
         if edges:
-            self._light_edges(wedges(T), facet)
+            self._light_edges(wedges(T, min_bend), facet)
 
     def _size(self, c, facet):
         """Largest piece at the points ``c``: a share of the Fresnel zone, and small next to the antenna."""

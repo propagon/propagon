@@ -657,6 +657,21 @@ fw.Cell((0.043, 0.043), 0.0017, 2.55, backing="metal")         # your own period
 Checks: `tools/check_walls.py`, results in `docs/fullwave-walls-benchmark.json`.
 Example: `examples/81_walls_with_an_inside.py`.
 
+Antennas change when they stand on a car, an aircraft or a tower (v7.3). Metal bodies up to about 100,000 unknowns are
+solved exactly with a fast solver, larger ones by physical optics with waves from their edges. Round masts and columns
+of a scene bend the paths of the ray tracer around them as creeping waves:
+
+```python
+alone = fw.Model(*fw.monopole(0.012, width=0.001), ground=True).solve(5.9e9)
+on_car = fw.Installed(alone, fw.car_body(9.0), position=(-0.45, 0, 1.45))
+tx = pg.Transmitter(position=(0, 0, 1.45), array=on_car.pattern_array())
+scene.add_pillar("lamp post", (12, 3), radius=0.1, height=8)
+pg.radar.rcs(mesh, 5.9e9, incident, edges=True)               # radar targets with their edges
+```
+
+Checks: `tools/check_platforms.py`, results in `docs/fullwave-platforms-benchmark.json`.
+Example: `examples/82_cars_aircraft_and_masts.py`.
+
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
 ```bash

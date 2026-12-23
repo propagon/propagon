@@ -87,7 +87,7 @@ def _fresnel_mag(material, fc, cos_i):
 
 def rcs(triangles, fc: float, incident=None, scattered=None, material=None, shadowing: bool = False,
         two_sided: bool = True, reference=None, source=None, observer=None, chunk: int = 64,
-        edges: bool = False) -> np.ndarray:
+        edges: bool = False, min_bend: float = 28.0) -> np.ndarray:
     """Physical-optics scattering matrix of a mesh.
 
     ``triangles (F, 3, 3)`` in metres (e.g. ``obj.world_triangles()``), or a
@@ -110,7 +110,8 @@ def rcs(triangles, fc: float, incident=None, scattered=None, material=None, shad
     theory of diffraction, :mod:`propagon.fullwave.edges`; metal only). Closed
     meshes are then turned outwards by themselves, and every lit facet
     radiates in all directions, also behind the body, where its field forms the
-    shadow.
+    shadow. ``min_bend``: the mesh has an edge where it bends by at least this
+    angle (degrees); smaller bends are parts of a round surface.
 
     Returns ``S (K, 2, 2)`` complex: rows the scattered polarisation (theta,
     phi of the scattered direction), columns the incident one (theta, phi of
@@ -207,7 +208,7 @@ def rcs(triangles, fc: float, incident=None, scattered=None, material=None, shad
         def blocked(o, d, length):
             t, _ = occl.cast(o, d * np.minimum(size, length)[:, None], t_max=1.0)
             return np.isfinite(t)
-        S = S + edge_fields(wedges(T), fc, ki, ks, ref, src if near else None, obs if near else None,
+        S = S + edge_fields(wedges(T, min_bend), fc, ki, ks, ref, src if near else None, obs if near else None,
                             blocked if shadowing else None, chunk=chunk)
     return S
 
