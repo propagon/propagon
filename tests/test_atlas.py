@@ -269,3 +269,33 @@ def test_city_scene_from_openstreetmap_tiles(tmp_path, monkeypatch):
     assert bases[0][1] < bases[-1][1] - 3.0           # the ground rises 5 m per 100 m east
     for x, base in bases:
         assert abs(base - 0.05 * x) < 2.0
+
+
+def test_snap_to_buildings_and_empty_square(tmp_path, monkeypatch):
+    rng = np.random.default_rng(3)
+    near = rng.normal([900.0, 400.0], 60.0, (50, 2))      # a built-up block 1 km away
+    far = rng.normal([-1500.0, 0.0], 60.0, (30, 2))       # a smaller one further away
+    r = atlas.snap_to_buildings(10.0, 20.0, centres=np.vstack([near, far]))
+    assert r["n_before"] == 0 and r["n_buildings"] >= 20 and 700 < r["moved_m"] < 1200
+    from propagon import scene as S
+    x, y = S.enu_from_latlon(r["lat"], r["lon"], (10.0, 20.0))
+    assert np.hypot(x - 900.0, y - 400.0) < 150.0
+    stay = atlas.snap_to_buildings(10.0, 20.0, centres=rng.normal(0.0, 50.0, (40, 2)))
+    assert stay["moved_m"] == 0.0 and (stay["lat"], stay["lon"]) == (10.0, 20.0)
+    with pytest.raises(ValueError):
+        atlas.snap_to_buildings(10.0, 20.0, centres=np.zeros((0, 2)))
+    # OpenStreetMap centres come from one 'out center' query
+    els = [{"type": "way", "id": i, "center": {"lat": 10.0 + 0.004, "lon": 20.0 + 0.0001 * i}} for i in range(25)]
+    monkeypatch.setattr(S, "overpass_post", lambda q, **kw: json.dumps({"elements": els}))
+    c = atlas.building_centres(10.0, 20.0, 1000.0, source="osm")
+    assert c.shape == (25, 2) and np.allclose(c[:, 1], 0.004 * 110_600, rtol=0.01)
+    # a square with no buildings (they are 350 m away) is an error, not an empty scenario
+    lat0, lon0 = 10.0, 20.0
+    dlat, dlon = 1.0 / 111_000.0, 1.0 / (111_000.0 * np.cos(np.radians(lat0)))
+    ring = [(350, 0), (370, 0), (370, 20), (350, 20), (350, 0)]
+    doc = {"elements": [{"type": "way", "id": 1, "tags": {"building": "yes"},
+                         "geometry": [{"lat": lat0 + y * dlat, "lon": lon0 + x * dlon} for x, y in ring]}]}
+    for t in S.osm_tiles(*atlas.city.bbox_around(lat0, lon0, 120.0)):
+        (tmp_path / f"osm_{t[0]:+.6f}_{t[1]:+.6f}_0.01.json").write_text(json.dumps(doc))
+    with pytest.raises(ValueError, match="no buildings"):
+        atlas.city.city_scene(lat0, lon0, 120.0, source="osm", terrain=False, cache_dir=tmp_path)
