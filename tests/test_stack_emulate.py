@@ -404,9 +404,10 @@ def test_a_space_that_closes_first():
         assert phone.run(["true"]).returncode == 0
         phone.close()
         server.close()
-        t = e.net.now
-        time.sleep(0.2)
-        assert e.net.now > t and e.error is None                      # the clock runs on
+        t, end = e.net.now, time.monotonic() + 20.0
+        while e.net.now < t + 0.1 and time.monotonic() < end:
+            time.sleep(0.01)
+        assert e.net.now >= t + 0.1 and e.error is None               # the clock runs on
 
 
 @spaces
