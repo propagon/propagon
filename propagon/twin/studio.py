@@ -236,10 +236,10 @@ class Studio:
         site.file = None
         return self._take(site)
 
-    def load(self, path) -> dict:
-        """Open a file of this computer (not a call of the page): a site, which
-        :meth:`save` then writes back, or a map."""
-        return self._take(SiteModel.load(path))
+    def load(self, site) -> dict:
+        """Open a :class:`~propagon.twin.SiteModel` or a file of this computer (not
+        a call of the page): a site, which :meth:`save` then writes back, or a map."""
+        return self._take(site if isinstance(site, SiteModel) else SiteModel.load(site))
 
     def save_as(self, path) -> dict:
         """:meth:`save` to another file and from now on to that one (not a call of the page)."""

@@ -59,9 +59,9 @@ def _vector(n):
     return f
 
 
-def _text(v, name):
-    if not isinstance(v, str) or len(v) > 200:
-        raise ValueError(f"{name} is a text of at most 200 characters")
+def _text(v, name, most=200):
+    if not isinstance(v, str) or len(v) > most:
+        raise ValueError(f"{name} is a text of at most {most} characters")
     return v
 
 
@@ -122,15 +122,28 @@ KINDS = {
 }
 _SETTINGS = dict(name=(_text, "site"), fc=(_number(1e8, 1e12), 3.5e9), bandwidth=(_number(1e5, 1e11), 100e6),
                  ground_z=(_number(), 0.0), ground_material=(_material, "medium-dry-ground"),
-                 origin=(lambda v, n: None if v is None else _vector(2)(v, n), None))
+                 origin=(lambda v, n: None if v is None else _vector(2)(v, n), None),
+                 credit=(lambda v, n: _text(v, n, 1000), ""))
+
+
+def _credit(path) -> str:
+    """Whom to name with a map file."""
+    from ..scene import ATTRIBUTION
+    from ..sceneio import _is_osm
+    if _is_osm(path):
+        return ATTRIBUTION["osm"]
+    if path.suffix.lower() not in (".json", ".geojson"):
+        return ""
+    said = json.loads(path.read_text(encoding="utf-8")).get("attribution") or ""
+    return ("; ".join(map(str, said)) if isinstance(said, list) else str(said))[:1000]
 
 
 class SiteModel:
     """A place and its network as an editable document.
 
     ``settings`` (name, carrier ``fc``, ``bandwidth``, ground, geographic
-    ``origin``), and ``things``: ``{"building": {id: {...}}, "object": ...,
-    "cell": ..., "mesh": ...}``. Read them freely; change them with
+    ``origin``, and the ``credit`` that the maker of the map asks for), and
+    ``things``: ``{"building": {id: {...}}, "object": ..., "cell": ..., "mesh": ...}``. Read them freely; change them with
     :meth:`apply` (or its shorthands :meth:`add`, :meth:`set`, :meth:`remove`).
     ``version`` counts the changes."""
 
@@ -398,7 +411,7 @@ class SiteModel:
             raise
         except Exception as e:                              # a file can be broken in any way
             raise ValueError(f"cannot read {path.name}: {e}") from e
-        s.settings["name"] = path.stem[:200]
+        s.settings.update(name=path.stem[:200], credit=_credit(path))
         return s
 
     @classmethod

@@ -332,7 +332,10 @@ $('d-place').querySelector('form').addEventListener('submit', async ev => {
   ev.preventDefault(); const m = $('pl-ll').value.match(/^\s*(-?\d+(?:\.\d+)?)[\s,;]+(-?\d+(?:\.\d+)?)\s*$/), go = $('pl-go');
   if (!m) { $('pl-err').textContent = 'Type two numbers, for example 41.8685, -87.6244.'; return; }
   go.disabled = true; go.textContent = 'Downloading'; $('pl-err').textContent = '';
-  try { const sc = await api('place', { lat: +m[1], lon: +m[2], radius: +$('pl-r').value }); $('d-place').close(); await setScene(sc); }
+  try {
+    const at = { lat: +m[1], lon: +m[2], radius: +$('pl-r').value }, r = await api(ws === 'twin' ? 'twin_place' : 'place', at); $('d-place').close();
+    if (ws === 'twin') await twinNow(r.opened); else await setScene(r);
+  }
   catch (e) { $('pl-err').textContent = e.message; } finally { go.disabled = false; go.textContent = 'Download'; }
 });
 // ------------------------------------------------------------------ datasets
@@ -391,7 +394,7 @@ addEventListener('keydown', ev => {
     if (a) { ev.preventDefault(); act(a); }
   } else if (ev.key === 'F5') { ev.preventDefault(); act('run');
   } else if (ws === 'channel' && !typing && sel && (ev.key === 'Delete' || ev.key === 'Backspace')) { ev.preventDefault(); if (sel.type === 'tx' || !S.receivers.grid) remove(sel); }
-  else if (ev.key === 'Escape') tool('move');
+  else if (ws === 'channel' && ev.key === 'Escape') tool('move');
 });
 addEventListener('contextmenu', ev => { if (!ev.target.closest('input,textarea,pre,#x-editor')) ev.preventDefault(); });
 

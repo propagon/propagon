@@ -1,5 +1,5 @@
 /* The Propagon studio: a 3D editor for buildings, cells and vehicles, and a live
-   view of a digital twin. Written for Propagon (MIT); needs view3d.js and nothing else.
+   view of a digital twin. Written for Propagon (Apache License 2.0); needs view3d.js and nothing else.
 
    PropagonStudio.open(element, backend) starts it. `backend.call(name, args)`
    returns a promise of what propagon.twin.Studio answers to that call: over
@@ -122,6 +122,7 @@
       const hello = await this.backend.call("hello");
       this.kinds = hello.kinds; this.materials = hello.materials; this.version = hello.version; this.server = hello.server;
       await this.reload(true);
+      if (this.opts.credited) { this.credited = this.doc.settings.credit; this._bar(); }     // the page around says it already
       await this.poll();
       if (Object.keys(this.doc.cell).length) this.setLayer(this.opts.layer || "level");
       this._loop();
@@ -143,7 +144,7 @@
       $.clock = h("div.ps-clock", { hidden: true }, $.dot = h("i.ps-dot"), $.time = h("span"), $.play = this._button("Pause", "pause", () => this.call("run", { on: !this.now.running }), ".ps-icon"), $.speed);
       const bar = h("div.ps-bar", {},
         $.name = h("span.ps-name"),
-        this.opts.files === false ? null : [                    // the program around this page opens and saves
+        this.opts.app ? null : [                                // the program around this page opens and saves
           h("button", { type: "button", onclick: () => $.file.click(), title: "A site, OpenStreetMap, GeoJSON, glTF, OBJ, PLY, STL" }, "Open"),
           h("button", { type: "button", onclick: () => this.save() }, "Save"), $.file, h("i.ps-sep")],
         $.undo = this._button("Undo (Ctrl+Z)", "undo", () => this.back("undo"), ".ps-icon.ps-plain"), $.redo = this._button("Redo (Ctrl+Shift+Z)", "redo", () => this.back("redo"), ".ps-icon.ps-plain"),
@@ -165,14 +166,14 @@
         this._button("From above (T)", "top", () => this.fromAbove(), ".ps-icon.ps-plain"), this._button("Show everything (F)", "fit", () => this.fit(), ".ps-icon.ps-plain"));
       $.layer = h("select", { "aria-label": "Map", onchange: () => this.setLayer($.layer.value) });
       $.legend = h("div.ps-card.ps-legend", {}, $.layer, $.scale = h("div"));
-      viewEl.append(this.ui.tools, $.more, $.hint, $.legend, nav);
+      viewEl.append(this.ui.tools, $.more, $.hint, $.legend, nav, $.credit = h("div.ps-credit"));
       $.view = viewEl;
       $.panel = h("div.ps-panel");
       for (const k of ["card", "practice", "events", "live", "trial", "numbers", "cells", "users"]) $.panel.append($[k + "Box"] = h("section", { hidden: true }));
       el.append(h("div.ps-frame", {}, bar, viewEl, $.panel));
       this._layers();
       this._pointer(v.canvas);
-      (this.opts.embedded ? el : document).addEventListener("keydown", e => this._key(e));
+      (this.opts.embedded || this.opts.app ? el : document).addEventListener("keydown", e => this._key(e));
       this.setTool("select");
     }
 
@@ -240,7 +241,7 @@
     }
 
     fit(now) { this._size(); const b = this.bounds; this.view.look([b.x, b.y, this.view.lift], b.r * 0.92, { now, tilt: now ? undefined : Math.min(this.view.tilt, 55 * RAD) }); }
-    fromAbove() { const v = this.view; v.look(v.target, v.size(), v.tilt > 85 * RAD ? { tilt: 48 * RAD } : { tilt: 89.9 * RAD, az: -90 * RAD }); }
+    fromAbove(on = this.view.tilt <= 85 * RAD) { const v = this.view; v.look(v.target, v.size(), on ? { tilt: 89.9 * RAD, az: -90 * RAD } : { tilt: 48 * RAD }); }
 
     _thing(s) {
       if (!s) return null;
@@ -1092,7 +1093,7 @@
       if (cmd && k === "z") { did(); return this.back(e.shiftKey ? "redo" : "undo"); }
       if (cmd && k === "y") { did(); return this.back("redo"); }
       if (cmd && k === "d" && this.sel) { did(); return this.duplicate(); }
-      if (cmd && k === "s" && this.opts.files !== false) { did(); return this.save(); }
+      if (cmd && k === "s" && !this.opts.app) { did(); return this.save(); }
       if (cmd || e.altKey) return;
       if (e.target.tagName === "BUTTON" && (e.key === "Enter" || e.key === " ")) return;
       if (e.key === "Enter" && this.draft && this.draft.corners.length > 2) { did(); return this._finish(this.draft.corners); }
@@ -1120,9 +1121,12 @@
     }
 
     // -------------------------------------------------------------- the panels
+    // whom the maker of the map wants to see named, unless the page around does that
+    _credit() { const c = this.doc.settings.credit || ""; return c === this.credited ? "" : c.replace(/\(c\)/g, "©"); }
+
     _bar() {
       const $ = this.ui, s = this.now;
-      $.name.textContent = this.doc.settings.name || "site"; $.name.title = this.file || "";
+      $.name.textContent = this.doc.settings.name || "site"; $.name.title = this.file || ""; $.credit.textContent = this._credit();
       $.undo.disabled = this.trial ? !this.trial.ops.length : !this.canUndo; $.redo.disabled = !!this.trial || !this.canRedo;
       $.clock.hidden = !(s && s.live);
       if (!s || !s.live) return;
@@ -1195,7 +1199,7 @@
         const d = this.doc.settings, n = k => Object.keys(this.doc[k]).length;
         box.append(this._field("Name", "name", d), h("div.ps-two", {}, this._field("Carrier", "fc", d, { unit: "GHz", scale: 1e-9, min: 0.1, max: 1000, digits: 4 }), this._field("Bandwidth", "bandwidth", d, { unit: "MHz", scale: 1e-6, min: 0.1, max: 100000 })),
           this._field("Ground", "ground_material", d, { choices: this._materials() }),
-          h("p.ps-note", { style: "margin:0" }, `${n("building")} buildings, ${n("cell")} cells${n("object") ? `, ${n("object")} vehicles` : ""}${n("mesh") ? `, ${n("mesh")} other shapes` : ""}. ${n("building") || n("mesh") ? "Click one to change it." : "Draw a building, or open a map."}`));
+          h("p.ps-note", { style: "margin:0" }, `${n("building")} buildings, ${n("cell")} cells${n("object") ? `, ${n("object")} vehicles` : ""}${n("mesh") ? `, ${n("mesh")} other shapes` : ""}. ${n("building") || n("mesh") ? "Click one to change it." : "Draw a building, or open a map."}`), h("p.ps-note.ps-credit-too", {}, this._credit()));
         if (!n("building") && !n("mesh")) box.append(h("div.ps-row", { style: "margin-top:10px" }, h("button", { type: "button", onclick: async () => { await this.call("new", { city: true }); await this.reload(true); this.setLayer("level"); } }, "Start with a sample city")));
         return;
       }
@@ -1330,7 +1334,7 @@
         this._liveFor = "live"; box.textContent = ""; users.textContent = "";
         const t = this.tiles = {}, tile = (k, unit, text) => h("div", {}, h("b", {}, t[k] = h("span", { style: "display:inline;color:inherit;font-size:inherit" }), h("small", {}, unit)), t[k + "Text"] = h("span", {}, text));
         box.append(h("h3", {}, h("span", {}, "How well the twin follows")), h("div.ps-tiles", {}, tile("rms", "dB", "off, before it learns"), tile("expected", "dB", "off by its own estimate"), tile("reports", "", "reports so far"), tile("ms", "ms", "for the last reports")),
-          t.feed = h("p.ps-note", { style: "margin:8px 0 6px" }), h("div.ps-row", {}, h("button", { type: "button", onclick: () => this.follow("connect") }, "Stop following")));
+          t.feed = h("p.ps-note", { style: "margin:8px 0 0" }), h("div.ps-row", { style: "margin-top:10px" }, h("button", { type: "button", onclick: () => this.follow("connect") }, "Stop following")));
         users.append(h("h3", {}, h("span", {}, "Serve everybody")), h("p.ps-note", {}, "Let Propagon System schedule all phones that are there now, each loading as much as it can."), t.users = h("div"), h("div.ps-row", {}, h("button", { type: "button", onclick: () => this.serve() }, "Run 0.1 seconds")));
       }
       box.hidden = false; users.hidden = !s.phones.length;
