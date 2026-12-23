@@ -54,14 +54,13 @@ class _ChannelPack:
                 o = np.argsort(tau, kind="stable")
                 C, tau, nu = C[o], tau[o], nu[o]
                 st = np.r_[0, np.flatnonzero(np.diff(tau)) + 1]
-                Cs.append(C.reshape(len(tau), -1))
+                Cs.append(C.reshape(len(tau), -1).astype(dtype))
                 nus.append(nu)
                 starts.append(st + off)
                 taus_all.append(tau[st])
                 owner.append(np.full(len(st), u * L + l))
                 off += len(tau)
             self.Nr, self.Nt = C.shape[1], C.shape[2]
-        C = np.concatenate(Cs).astype(dtype)
         nu = np.concatenate(nus)
         starts = np.concatenate(starts)
         n_g = np.array([len(t) for t in taus_all])
@@ -74,7 +73,17 @@ class _ChannelPack:
         size = np.diff(np.r_[starts, off])
         go = np.argsort(size, kind="stable")
         ridx = np.concatenate([np.arange(starts[g], starts[g] + size[g]) for g in go])
-        self.C = C[ridx]
+        # the coefficients move to their new places link by link: with 128 ports they fill gigabytes, and a
+        # second copy of all of them would double what the simulation needs
+        place = np.empty(off, int)
+        place[ridx] = np.arange(off)
+        self.C = np.empty((off, self.Nr * self.Nt), dtype)
+        Cs.reverse()
+        r0 = 0
+        while Cs:
+            x = Cs.pop()
+            self.C[place[r0:r0 + len(x)]] = x
+            r0 += len(x)
         self.nu = nu[ridx]
         sz = size[go]
         self.starts = np.r_[0, np.cumsum(sz)[:-1]]
