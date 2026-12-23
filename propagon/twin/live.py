@@ -592,8 +592,7 @@ class LiveTwin:
             new = (new + 180) % 360 - 180
         text = f"{name}: {field_} changed by about {change:+.0f} {unit}"
         if not self.correct:
-            f.t = f.t[:0]                                   # start over, or the same change is found again and again
-            f.xy, f.r, f.s, f.v, f._offset = f.xy[:0], f.r[:0], f.s[:0], f.v[:0], None
+            f.forget()                                      # or the same change is found again and again
             self._recent[name].clear()
             return Event(self.now, what, name, text, since, float(old), float(new), float(evidence), False, float(change))
         f.shift(levels, n)

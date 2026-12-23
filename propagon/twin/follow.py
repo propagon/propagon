@@ -78,12 +78,16 @@ class Follower:
 
     def __init__(self, config: FollowConfig | None = None):
         self.config = config or FollowConfig()
+        self.forget()
+
+    def forget(self):
+        """Start over, without any measurement."""
         self.t = np.zeros(0)
         self.xy = np.zeros((0, 2))
         self.r = np.zeros(0)
         self.s = np.zeros(0)                                # local standard deviation at the point
         self.v = np.zeros(0)                                # noise variance
-        self._offset = None
+        self._offset, self._K, self._new = None, np.zeros((0, 0)), 0
 
     def __len__(self):
         return len(self.t)
@@ -107,6 +111,7 @@ class Follower:
         for k, x in (("t", t), ("xy", xy), ("r", r), ("s", self._local(los, n)), ("v", v)):
             setattr(self, k, np.concatenate([getattr(self, k), x[ok]])[-m:])
         self._offset = None
+        self._new += int(ok.sum())
 
     # ------------------------------------------------------------------ #
     def _k_local(self, xa, ta, sa, xb, tb, sb):
@@ -119,6 +124,20 @@ class Follower:
         c = self.config
         return c.offset_db ** 2 * np.exp(-np.abs(ta[:, None] - tb[None]) / c.offset_time)
 
+    def _covariance(self, m):
+        """Of the newest ``m`` measurements, without their noise. It is kept, and
+        only the rows of new measurements are worked out."""
+        n = min(len(self), max(400, 2 * self.config.window + 300))
+        if self._new or len(self._K) < n:
+            old = min(max(n - self._new, 0), len(self._K))
+            x, t, s = self.xy[-n:], self.t[-n:], self.s[-n:]
+            rows = self._k_local(x[old:], t[old:], s[old:], x, t, s) + self._k_offset(t[old:], t)
+            K = np.empty((n, n))
+            K[:old, :old] = self._K[len(self._K) - old:, len(self._K) - old:]
+            K[old:], K[:, old:] = rows, rows.T
+            self._K, self._new = K, 0
+        return self._K[len(self._K) - m:, len(self._K) - m:].copy()
+
     def _robust(self, i):
         """Noise variances of measurements ``i``, larger for outliers."""
         r = self.r[i]
@@ -128,21 +147,20 @@ class Follower:
         return self.v[i] * np.maximum(1.0, z / 3.0) ** 4
 
     def offset(self, t: float | None = None) -> tuple[float, float]:
-        """The cell's offset at time ``t`` (default: the last measurement) and
-        its standard deviation, dB."""
-        n = len(self)
+        """The cell's offset at time ``t`` (default: the last measurement, and
+        no earlier than that) and its standard deviation, dB."""
+        n = min(len(self), 400)
         if not n:
             return 0.0, self.config.offset_db
-        t = float(self.t[-1]) if t is None else float(t)
         if self._offset is None:
-            i = np.arange(max(0, n - 400), n)
-            K = (self._k_offset(self.t[i], self.t[i]) + np.diag(self._robust(i))
-                 + self._k_local(self.xy[i], self.t[i], self.s[i], self.xy[i], self.t[i], self.s[i]))
-            L = np.linalg.cholesky(K)
-            self._offset = i, L, np.linalg.solve(L, self.r[i])
-        i, L, a = self._offset
-        k = np.linalg.solve(L, self._k_offset(self.t[i], np.array([t])))[:, 0]
-        return float(k @ a), float(np.sqrt(max(self.config.offset_db ** 2 - k @ k, 0.0)))
+            i = np.arange(len(self) - n, len(self))
+            last = float(self.t[i].max())
+            k = self._k_offset(self.t[i], np.array([last]))[:, 0]
+            x = np.linalg.solve(self._covariance(n) + np.diag(self._robust(i)), np.c_[self.r[i], k])
+            self._offset = last, float(k @ x[:, 0]), float(k @ x[:, 1])
+        last, mean, known = self._offset
+        w = 1.0 if t is None else float(np.exp(-max(0.0, float(t) - last) / self.config.offset_time))
+        return w * mean, float(np.sqrt(max(self.config.offset_db ** 2 - w * w * known, 0.0)))
 
     def predict(self, xy, t: float, los=None, chunk: int = 2048) -> tuple[np.ndarray, np.ndarray]:
         """What to add to the model's level at ``xy (N, 2)`` at time ``t``, and
@@ -184,8 +202,7 @@ class Follower:
         turns a change of their levels (dB) into a change of ``z``."""
         n = len(self)
         i = np.arange(max(0, n - W - before), n)
-        K = self._k_offset(self.t[i], self.t[i]) + self._k_local(
-            self.xy[i], self.t[i], self.s[i], self.xy[i], self.t[i], self.s[i])
+        K = self._covariance(len(i))
         K[np.arange(len(i)), np.arange(len(i))] += self.v[i]
         o, r, S = len(i) - W, self.r[i], K[-W:, -W:]
         e = r[o:]
