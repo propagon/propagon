@@ -32,6 +32,18 @@ def network(address, transport="tcp", duration=60.0):
                          rbg_prbs=4, dl_bits=500.0, ric=RemoteRic(address, transport))
 
 
+def run_until(e, seen):
+    """Run an emulation until ``seen()``, however slow this computer is."""
+    def look():
+        if seen():
+            e.stop()
+        else:
+            e.at(e.now + 0.02, look)
+    e.at(0.0, look)
+    e.run(20.0)
+    assert seen()
+
+
 @pytest.mark.parametrize("transport", transports())
 def test_a_loop_through_the_network(transport):
     mon = Monitor({VOLUME: [Label(slice=s) for s in S]}, every=0.25)
@@ -81,8 +93,7 @@ def test_nonsense_on_the_line():
                 s.sendall(data)
                 time.sleep(0.05)
         e = Emulation(network(ric.address))                           # it still works
-        e.run(0.5)
-        assert e.radio.ric.messages["from"] >= 1
+        run_until(e, lambda: e.radio.ric.messages["from"])
 
 
 # ---------------------------------------------------------------------- other people's messages
@@ -128,11 +139,12 @@ def test_broken_messages_from_a_base_station():
     with RicServer([monitor(), SliceAssurance({S[0]: 1e6})], ("127.0.0.1", 0)) as ric:
         with socket.create_connection(ric.address, timeout=10) as s:
             up, _ = talk()
-            s.sendall(frame(up[0]) + changed(up, 400))
-            names = [answer(s).name for _ in range(100)]
-        assert {"E2setupResponse", "ErrorIndication", "RICsubscriptionRequest"} <= set(names)
-        Emulation(network(ric.address)).run(0.3)                      # it still works
-    assert ric.strange > 50
+            s.sendall(frame(up[0]) + changed(up, 400) + frame(up[0]))
+            wanted = {"E2setupResponse", "ErrorIndication", "RICsubscriptionRequest"}
+            while wanted or ric.strange <= 100:                       # in any order, one answer to each
+                wanted.discard(answer(s).name)
+        e = Emulation(network(ric.address))                           # it still works
+        run_until(e, lambda: e.radio.ric.messages["from"])
 
 
 def test_broken_messages_from_a_controller():
