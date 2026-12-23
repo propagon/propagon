@@ -1,0 +1,10 @@
+#!/bin/sh
+# Copyright (c) 2026 JuliaSpace LLC
+# SPDX-License-Identifier: MIT
+#
+# Runs a simulation of INET with the modules of this project, such as
+#   ./run -u Cmdenv -c Download simulations/phones/omnetpp.ini
+# Propagon has to listen, so start it from Python:
+#   CoSimulation(network=...).run(["./run", "-u", "Cmdenv", ...], cwd="propagon")
+here=$(cd "$(dirname "$0")" && pwd)
+exec inet -n "$here/src:$here/simulations" -l "$here/src/propagon" "$@"
