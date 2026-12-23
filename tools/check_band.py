@@ -217,11 +217,13 @@ def block(eps, hard, side, src, obs, per=10):
 
 
 def corners():
-    """Receivers in the shadow of a corner, 8 wavelengths from the source to the corner and 6 behind it."""
+    """Receivers in the shadow of a corner, 8 wavelengths from the source to the corner and 6 behind it.
+
+    The sources stand 10 to 65 degrees from the wall, and in a second set 4 and 7 degrees, where the wave runs along it."""
     from propagon.raytrace import fresnel_coefficients, utd_coefficients
     fc = 5e9
     lam = C / fc
-    a_s, a_r = np.array([10.0, 20, 35, 50, 65]), np.arange(194.0, 264.0, 5.0)
+    a_s, a_r = np.array([10.0, 20, 35, 50, 65, 4, 7]), np.arange(194.0, 264.0, 5.0)
     P = lambda r, a: r * np.stack([np.cos(np.radians(a)), np.sin(np.radians(a))], -1)     # noqa: E731
     out, curves = {}, {}
     k = 2 * np.pi / lam
@@ -245,10 +247,12 @@ def corners():
             r0, rn = fresnel_coefficients(np.array(eps), np.sin(php)), fresnel_coefficients(np.array(eps), np.sin(np.clip(1.5 * np.pi - phi, 0, np.pi)))
             u = utd_coefficients(phi, php, 1.5, k, np.full(len(on), 48 / 14 * lam), np.ones(len(on)), r0=r0, rn=rn)
             old.append(np.stack([db(x * np.sqrt(14 / 48 / lam)) for x in u], 1))
-        now, old, exact = (np.concatenate(x) for x in (now, old, exact))
+        along = np.concatenate([a - e for a, e in zip(now[5:], exact[5:])])
+        now, old, exact = (np.concatenate(x[:5]) for x in (now, old, exact))
         rms = lambda x: np.sqrt(np.mean(x ** 2, 0)).round(2).tolist()     # noqa: E731
         out[name] = dict(permittivity=[eps.real, eps.imag], points=len(exact), median_db=np.median(np.abs(now - exact), 0).round(2).tolist(), rms_db=rms(now - exact),
-                         worst_db=np.abs(now - exact).max(0).round(2).tolist(), rms_before_db=rms(old - exact))
+                         worst_db=np.abs(now - exact).max(0).round(2).tolist(), rms_before_db=rms(old - exact),
+                         along_wall=dict(points=len(along), mean_db=along.mean(0).round(2).tolist(), rms_db=rms(along)))
         print(name, out[name])
         if name == "concrete":
             j = 1

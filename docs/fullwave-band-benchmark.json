@@ -98,7 +98,18 @@
    "rms_before_db": [
     1.93,
     2.04
-   ]
+   ],
+   "along_wall": {
+    "points": 28,
+    "mean_db": [
+     1.91,
+     1.43
+    ],
+    "rms_db": [
+     2.6,
+     2.66
+    ]
+   }
   },
   "brick": {
    "permittivity": [
@@ -121,7 +132,18 @@
    "rms_before_db": [
     1.85,
     2.29
-   ]
+   ],
+   "along_wall": {
+    "points": 28,
+    "mean_db": [
+     2.16,
+     1.01
+    ],
+    "rms_db": [
+     2.71,
+     1.72
+    ]
+   }
   },
   "glass": {
    "permittivity": [
@@ -144,7 +166,18 @@
    "rms_before_db": [
     2.16,
     2.09
-   ]
+   ],
+   "along_wall": {
+    "points": 28,
+    "mean_db": [
+     2.81,
+     1.28
+    ],
+    "rms_db": [
+     3.44,
+     2.11
+    ]
+   }
   },
   "wood": {
    "permittivity": [
@@ -167,7 +200,18 @@
    "rms_before_db": [
     4.28,
     4.77
-   ]
+   ],
+   "along_wall": {
+    "points": 28,
+    "mean_db": [
+     -1.61,
+     -2.07
+    ],
+    "rms_db": [
+     2.12,
+     2.36
+    ]
+   }
   },
   "wet ground": {
    "permittivity": [
@@ -190,7 +234,18 @@
    "rms_before_db": [
     2.32,
     2.63
-   ]
+   ],
+   "along_wall": {
+    "points": 28,
+    "mean_db": [
+     2.68,
+     0.0
+    ],
+    "rms_db": [
+     3.84,
+     1.84
+    ]
+   }
   }
  },
  "copies": {

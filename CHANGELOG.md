@@ -201,10 +201,14 @@ The ray tracer, fixed on the way (`tools/check_ray_tracer.py`, results in `docs/
 - Waves around the corner of a building used wrong angles for its two walls. The loss was then different on the way back or for
   a mirrored building: up to 20 dB in horizontal polarization around metal, 0.5 to 2.5 dB around concrete, and up to 15 dB for
   single paths with both ends on the same side of the corner. Now it is the same, also in `propagon.difftrace`. Behind corners
-  of concrete, brick and glass the loss is 0.8 to 1.2 dB (rms) from an exact solution, before 1.9 to 2.3 dB. The channels of
-  the four-tool comparison contain such corners, thus `docs/cross-tool.json` was computed again: MATLAB decides the same for all
-  4,320 blocks, Sionna for all but one. Its decoder runs all 20 iterations, where Propagon and MATLAB stop at the first valid
-  codeword; that block is right after 17 iterations and has one wrong bit after 20.
+  of concrete, brick and glass the loss is 0.8 to 1.2 dB (rms) from an exact solution, before 1.9 to 2.3 dB. For waves that
+  run within 7 degrees along a wall it is 1 to 3 dB too low on average. The channels of the four-tool comparison contain such
+  corners, thus `docs/cross-tool.json` was computed again: MATLAB decides the same for all 4,320 blocks, Sionna for all but
+  one. Its decoder runs all 20 iterations, where Propagon and MATLAB stop at the first valid codeword; that block is right
+  after 17 iterations and has one wrong bit after 20.
+- The city libraries were traced before this fix. Three places of `atlas-1`, traced again with the corrected corners: links in
+  view stay the same. Of the other links, 2 % in Rome, 4 % in Copenhagen and 26 % in Chicago change by more than 1 dB. Most of
+  them get weaker, by up to 14 dB, where a wave runs close along a wall to its corner. `Scenario.retrace(fc)` traces a place again.
 - `refraction=True` missed most pairs of reflections behind a wall, because the rays that look for them stopped at the first
   wall. In random towns, half of the links into a house lacked more than 0.1 dB of their power, and 5 to 11 % more than 1 dB.
   The rays now go on behind up to `max_transmissions` walls, and with up to about 60 houses every pair of faces is tried, thus
