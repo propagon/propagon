@@ -230,7 +230,7 @@ def _read_block(s: _Source, info, offset: int, count: int, w: int, h: int):
 
 def read_window(src, r0: int, r1: int, c0: int, c1: int, info=None, cache_dir=None, threads: int = 16, spans=None):
     """Samples of rows ``r0`` to ``r1`` and columns ``c0`` to ``c1`` (ends not
-    included) as floats, NaN without data. Tiles are cached in ``cache_dir``. Of
+    included) as floats, NaN without data. What was read is kept in ``cache_dir``. Of
     uncompressed strips only the columns needed are read, on several connections.
     ``spans (rows, 2)``: read only these columns of each row, for a line across a
     large map; the rest stays NaN."""
@@ -256,6 +256,17 @@ def read_window(src, r0: int, r1: int, c0: int, c1: int, info=None, cache_dir=No
             cache.mkdir(parents=True, exist_ok=True)
             np.save(f, block)
         return block
+
+    def run(jobs):
+        if s.http and threads > 1 and len(jobs) > 1:
+            from concurrent.futures import ThreadPoolExecutor
+
+            with ThreadPoolExecutor(threads) as pool:
+                for done in [pool.submit(*job) for job in jobs]:
+                    done.result()
+        else:
+            for job in jobs:
+                job[0](*job[1:])
     try:
         jobs = []
         if info["tile"]:
@@ -275,12 +286,21 @@ def read_window(src, r0: int, r1: int, c0: int, c1: int, info=None, cache_dir=No
             rps, offsets, counts = info["rows_per_strip"], tags[273], tags[279]
             if info["compression"] == 1 and info["predictor"] == 1:
                 size, kind = info["dtype"].itemsize, info["end"] + info["dtype"].str[1:]
+                use = np.nonzero(spans[:, 1] > spans[:, 0])[0]
+                ends = np.r_[0, np.cumsum(spans[use, 1] - spans[use, 0])]
 
-                def row(r):
-                    a, b = spans[r - r0]
-                    at = offsets[r // rps] + ((r % rps) * W + a) * size
-                    out[r - r0, a - c0:b - c0] = np.frombuffer(s.read_piece(at, (b - a) * size), kind)
-                jobs = [(row, r) for r in range(r0, r1) if spans[r - r0, 1] > spans[r - r0, 0]]
+                def rows():
+                    line = np.empty(ends[-1], kind)
+
+                    def row(n):
+                        r, a = r0 + use[n], spans[use[n], 0]
+                        at = offsets[r // rps] + ((r % rps) * W + a) * size
+                        line[ends[n]:ends[n + 1]] = np.frombuffer(s.read_piece(int(at), int(ends[n + 1] - ends[n]) * size), kind)
+                    run([(row, n) for n in range(len(use))])
+                    return line
+                line = kept(f"rows_{zlib.crc32(np.r_[r0, spans.ravel()].astype('<i8').tobytes()):08x}", rows)
+                for n, i in enumerate(use):
+                    out[i, spans[i, 0] - c0:spans[i, 1] - c0] = line[ends[n]:ends[n + 1]]
             else:
                 def strip(k):
                     h = min(rps, H - k * rps)
@@ -288,15 +308,7 @@ def read_window(src, r0: int, r1: int, c0: int, c1: int, info=None, cache_dir=No
                     ya, yb = max(r0, k * rps), min(r1, k * rps + h)
                     out[ya - r0:yb - r0] = blk[ya - k * rps:yb - k * rps, c0:c1]
                 jobs = [(strip, k) for k in range(r0 // rps, (r1 - 1) // rps + 1)]
-        if s.http and threads > 1 and len(jobs) > 1:
-            from concurrent.futures import ThreadPoolExecutor
-
-            with ThreadPoolExecutor(threads) as pool:
-                for done in [pool.submit(*job) for job in jobs]:
-                    done.result()
-        else:
-            for job in jobs:
-                job[0](*job[1:])
+        run(jobs)
     finally:
         s.close()
     if info["nodata"] is not None:

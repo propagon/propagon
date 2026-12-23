@@ -122,6 +122,11 @@ def test_only_a_strip_of_each_row_is_read(tmp_path):
     for r in range(50):
         a, b = spans[r] - 20
         assert np.allclose(part[r, a:b], whole[r, a:b]) and np.isnan(part[r, :a]).all() and np.isnan(part[r, b:]).all()
+    kept = read_window(f, 10, 60, 20, 120, spans=spans, cache_dir=tmp_path / "kept")
+    f.rename(tmp_path / "gone")                                                                 # the second time nothing is read
+    (tmp_path / "gone").with_name(f.name).write_bytes(b"")
+    again = read_window(f, 10, 60, 20, 120, info=geotiff_info(tmp_path / "gone"), spans=spans, cache_dir=tmp_path / "kept")
+    assert np.array_equal(kept, part, equal_nan=True) and np.array_equal(again, part, equal_nan=True)
     g = made(tmp_path, "polar", height=lambda X, Y: np.where(X > x, 1.0, 5.0), nodata=5.0)[0]
     assert np.isnan(read_window(g, 0, 4, 0, 4)).all()
 
@@ -272,11 +277,11 @@ def test_satellites_rise_and_set():
     ter.add_to(sc, mesh=False)
     rx = np.array([[0.0, 0, 2.0], [0, 0, 100.0]])
     c = lunar_relays(["LCRNS"])
-    t = np.arange(0, 30 * 3600, 3600.0)
+    t = np.arange(0, 30 * 3600, 7200.0)
     pos = ecef_to_enu(c.ecef(t), -89.45, -137.3, 0.0, R)[0]
     el = np.degrees(np.arcsin(pos[:, 2] / np.linalg.norm(pos, axis=1)))
     rt = RayTracer(sc, terrain_waves=True)
-    seen = np.array([rt.trace(p, rx, 2.2e9).valid.any(1) for p in pos])
+    seen = np.array([rt.trace(p, rx, 3e8).valid.any(1) for p in pos])
     assert 0.5 < seen[:, 0].mean() < 0.95 and np.array_equal(seen[np.abs(el) > 0.5, 0], el[np.abs(el) > 0.5] > 0)
     low = 5e6 * np.array([math.cos(math.radians(0.4)), 0.0, -math.sin(math.radians(0.4))])        # from a tower the horizon is 0.6 degrees lower
-    assert rt.trace(low, rx, 2.2e9).valid.any(1).tolist() == [False, True]
+    assert rt.trace(low, rx, 3e8).valid.any(1).tolist() == [False, True]

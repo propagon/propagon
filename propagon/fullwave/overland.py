@@ -222,6 +222,40 @@ def _last(k, X, Z, NX, NZ, s, ds, turn, imp, i):
     return 0.25 * own * i0, slope + f1 * i0 * first, f2 * i0 * older, 0.25 * own * i1, slope + f1 * i1 * first, f2 * i1 * older
 
 
+def _nearest(k, X, Z, NX, NZ, s, ds, turn, imp):
+    """:func:`_last` for all points at once: three arrays ``(2, N)``."""
+    def turned(x, g):
+        h0, h1 = _hankel(x)
+        u, v = x * (h1 + 1j * h0), x * h1
+        A, B, c, p = u / 1j - 2 / np.pi, 0j, 1.0 + 0j, 1.0
+        r0, r1 = A, 0j
+        for m in range(1, 9):
+            p, n = p * x, m - 1
+            B = (x * p * (h1 + 1j * h0) - 1j * (n + 2) * (p * h1 - (2j / np.pi if n == 0 else 0.0)) + 1j * n * (n + 2) * B) / (2 * n + 3)
+            A = (x * p * (h1 + 1j * h0) - m * B) / (1j * (m + 1))
+            r1 = r1 + c * A
+            c = c * (-1j * g) / m
+            r0 = r0 + c * A
+        return r0, r1
+    i, j, h = slice(2, None), slice(1, -1), slice(0, -2)
+    dx, dz, t1, t2, t3 = X[i] - X[j], Z[i] - Z[j], k * (s[i] - s[j]), k * (s[i] - s[j] + ds[j] / 2), k * (s[i] - s[h])
+    R, R2 = np.hypot(dx, dz), np.hypot(X[i] - X[h], Z[i] - Z[h])
+    f1, f2 = 0.25 * np.exp(-1j * k * (R + s[j])), 0.25 * np.exp(-1j * k * (R2 + s[h]))
+    g = 0.5 * (turn[i] + turn[j]) / k
+    p0, p1 = turned(t1, g)
+    own, first = p0 - p1 / t1, np.exp(1j * g * t1) * p1 / t1
+    g = turn[j] / k
+    (q0, q1), (p0, p1), e = turned(t2, g), turned(t1, g), np.exp(1j * g * t1)
+    m0, m1 = e * (q0 - p0), e * (q1 - p1 - t1 * (q0 - p0))
+    older = m1 / (t3 - t1)
+    first = first + m0 - older
+    older = older * np.exp(1j * g * (t3 - t1))
+    slope = f1 * 1j * k * ds[j] * _hankel(k * R)[1] * (NX[j] * dx + NZ[j] * dz) / R
+    mean, out = 0.5 * (imp[:, i] + imp[:, j]), np.zeros((3, 2, len(X)), complex)
+    out[0][:, i], out[1][:, i], out[2][:, i] = 0.25 * own * mean, slope + f1 * mean * first, f2 * mean * older
+    return out
+
+
 @_fast
 def _bow(s, ds, turn, U, V, W, j):
     """The parabola ``U + V t + W t^2`` (``t`` from -1 to 1) on panel ``j`` from its neighbours."""
@@ -242,32 +276,79 @@ def _moments(a):
     return m0, m1, np.where(small, 1 / 3 - a2 / 10 * (1 - a2 / 16.8), m0 - 2 * m1 / b)
 
 
-def _sum(k, dx, dz, along, NX, NZ, bend, s, ds, turn, imp, U, V, W, weight=1.0):
-    """Sum over panels (columns) at points further on (rows)."""
+def _shares(k, dx, dz, along, NX, NZ, bend, s, ds, turn, imp):
+    """How much each panel (column) adds at points further on (rows), for the three
+    numbers ``U, V, W`` of its parabola and both polarizations: ``(2, 3, M, n)``."""
     R, half = np.sqrt(dx * dx + dz * dz), 0.5 * ds
     h0, h1 = _hankel(k * R)
     cos_a, rise = (NZ * dx - NX * dz) / R, -(NX * dx + NZ * dz) / R              # n' . (r' - r) / R
     m0, m1, m2 = _moments(half * (k * (1 - cos_a) - turn))
-    g = 0.25 * k * ds * np.exp(-1j * k * (R + s)) * weight
+    g = 0.25 * k * ds * np.exp(-1j * k * (R + s))
     grow, veer = half * cos_a / R, 0.5j * k * half ** 2 * ((1 - cos_a ** 2) / R - bend * rise)
     tip = half * cos_a * (rise / R - bend)                                       # how much n' . (r' - r) / R changes
+    f = np.stack([m0 - 0.5j * grow * m1 + (0.375 * grow ** 2 - veer) * m2, 0.5 * grow * m2 - 1j * m1, m2 + 0j])
+    h1 = -1j * g * h1
+    bent = h1 * rise * f
+    bent[0] += h1 * tip * (0.5 * grow * m2 - 1j * m1)
+    bent[1] += h1 * tip * m2
+    f *= g * h0
     row, col = np.nonzero((along < 4 * ds) & (R < 5 * ds))
     if len(row):                                                                 # next to the point: exact mean and slope of the kernel
-        t, d = along[row, col], ds[col]
+        t, d, v = along[row, col], ds[col], veer[row, col]
         (F1, G1), (F0, G0) = _along(k * (t + d / 2)), _along(k * (t - d / 2))
         mean = (F1 - F0) / (k * d)
         lean = 6 / d * (t * mean - (G1 - G0) / (k * k * d))
         n0, n1, n2 = _moments(-0.5 * d * turn[col])
-    out = []
-    for p in range(2):
-        u, v, w = U[p], V[p], W[p]
-        slant = v + 0.5 * grow * u
-        f = u * m0 - 1j * slant * m1 + (w + 0.5 * grow * v + (0.375 * grow ** 2 - veer) * u) * m2
-        q = imp[p] * h0 * f
-        if len(row):
-            u1, v1, w1 = U[p, col], V[p, col], W[p, col] - veer[row, col] * U[p, col]
-            q[row, col] = imp[p, col] * (mean * (u1 * n0 - 1j * v1 * n1 + w1 * n2) + lean * (v1 * n2 - 1j * u1 * n1))
-        out.append((g * (q - 1j * h1 * (rise * f + tip * (slant * m2 - 1j * u * m1)))).sum(1))
+        f[:, row, col] = g[row, col] * np.stack([mean * (n0 - v * n2) - 1j * lean * n1, lean * n2 - 1j * mean * n1, mean * n2])
+    return np.stack([imp[0] * f + bent, imp[1] * f + bent])
+
+
+def _sum(k, dx, dz, along, NX, NZ, bend, s, ds, turn, imp, U, V, W, weight=1.0):
+    """Sum over panels (columns) at points further on (rows)."""
+    K = _shares(k, dx, dz, along, NX, NZ, bend, s, ds, turn, imp)
+    return np.stack([((K[p, 0] * U[p] + K[p, 1] * V[p] + K[p, 2] * W[p]) * weight).sum(1) for p in (0, 1)])
+
+
+def _reals(U, V, W):
+    """Real and imaginary parts of the three numbers of every panel, upright and level."""
+    return np.stack([part for p in (0, 1) for f in (U, V, W) for part in (f[p].real, f[p].imag)])
+
+
+def _distant(k, x, z, geo, I, P, weight=None):
+    """:func:`_sum` for points ``x, z (M,)`` more than four wavelengths from all panels, with real numbers only."""
+    X, Z, NX, NZ, bend, s, ds, turn = geo
+    dx, dz, half = x[:, None] - X, z[:, None] - Z, 0.5 * ds
+    R = np.maximum(np.sqrt(dx * dx + dz * dz), 8 / k)                            # nearer panels come with weight 0
+    y = 1 / R
+    c, rise = (NZ * dx - NX * dz) * y, (NX * dx + NZ * dz) * -y
+    a = half * (k * (1 - c) - turn)
+    if np.abs(a).max() < 1.7:
+        q = a * a
+        m0 = 1 + q * (-1 / 6 + q * (1 / 120 + q * (-1 / 5040 + q * (1 / 362880 - q / 39916800))))
+        m1 = a * (1 / 3 + q * (-1 / 30 + q * (1 / 840 + q * (-1 / 45360 + q * (1 / 3991680 - q / 518918400)))))
+        m2 = 1 / 3 + q * (-1 / 10 + q * (1 / 168 + q * (-1 / 6480 + q * (1 / 443520 - q / 47174400))))
+    else:
+        m0, m1, m2 = _moments(a)
+    t = y / k                                                                    # Hankel's series
+    q = t * t
+    h0, g0 = 1 - q * (_A0[2] - q * _A0[4]), -t * (_A0[1] - q * (_A0[3] - q * _A0[5]))
+    h1, g1 = 1 - q * (_A1[2] - q * _A1[4]), -t * (_A1[1] - q * (_A1[3] - q * _A1[5]))
+    phase, amp = k * (R + s), 0.25 * k * ds * np.sqrt(t / np.pi)
+    if weight is not None:
+        amp *= weight
+    co, si = np.cos(phase), np.sin(phase)
+    gr, gi = amp * (co + si), amp * (co - si)
+    grow, veer, tip = 0.5 * half * c * y, 0.5 * k * half * half * ((1 - c * c) * y - bend * rise), half * c * (rise * y - bend)
+    more, out = 1.5 * grow * grow, []
+    for p, (zr, zi) in enumerate(((I[0], I[1]), (I[2], I[3]))):
+        u0, u1, v0, v1, w0, w1 = P[6 * p:6 * p + 6]
+        lr, li = v0 + grow * u0, v1 + grow * u1
+        fr = u0 * m0 + li * m1 + (w0 + grow * v0 + more * u0 + veer * u1) * m2
+        fi = u1 * m0 - lr * m1 + (w1 + grow * v1 + more * u1 - veer * u0) * m2
+        er, ei = rise * fr + tip * (lr * m2 + u1 * m1), rise * fi + tip * (li * m2 - u0 * m1)
+        ar, ai = zr * h0 - zi * g0, zr * g0 + zi * h0
+        tr, ti = h1 * er - g1 * ei + ar * fr - ai * fi, h1 * ei + g1 * er + ar * fi + ai * fr
+        out.append(np.einsum("ij,ij->i", gr, tr) - np.einsum("ij,ij->i", gi, ti) + 1j * (np.einsum("ij,ij->i", gr, ti) + np.einsum("ij,ij->i", gi, tr)))
     return np.array(out)
 
 
@@ -275,23 +356,43 @@ def _march_numpy(k, X, Z, NX, NZ, bend, s, ds, turn, inc, imp, diag, start, firs
     """Field on the ground, panel by panel from the mast outward: ``U, V, W (2, N)``."""
     N, e = len(X), np.exp(1j * k * s)
     U, V, W = start * e, np.zeros((2, N), complex), np.zeros((2, N), complex)
+    U[:, first:] = 0
+    geo, I = np.stack([X, Z, NX, NZ, bend, s, ds, turn]), np.stack([imp[0].real, imp[0].imag, imp[1].real, imp[1].imag])
+    gap = np.diff(s)                                                             # turns of the field from panel to panel
+    ahead, behind = np.exp(1j * turn[1:] * gap), np.exp(-1j * turn[:-1] * gap)
+
+    def bow(j):
+        a, b = gap[j - 1], gap[j]
+        before, after = (U[:, j] - U[:, j - 1] * ahead[j - 1]) / a, (U[:, j + 1] * behind[j] - U[:, j]) / b
+        V[:, j] = (b * before + a * after) / (a + b) * ds[j] / 2
+        W[:, j] = (after - before) / (a + b) * ds[j] * ds[j] / 4
     for j in range(1, first - 1):
-        _bow(s, ds, turn, U, V, W, j)
+        bow(j)
+    own, last, older = _nearest(k, X, Z, NX, NZ, s, ds, turn, imp)
     for a in range(first, N, block):
         b, old = min(a + block, N), a - 1                                        # panels before a - 1 have both neighbours
+        away = min(int(np.searchsorted(X[:old], X[a] - 25.0 / k)), old)
+        known, P = np.zeros((2, b - a), complex), _reals(U[:, :old], V[:, :old], W[:, :old])
+        for c in range(0, away, 512):                                            # pieces that fit in the cache
+            j = slice(c, min(c + 512, away))
+            for i in range(a, b, 32):
+                i = slice(i, min(i + 32, b))
+                known[:, i.start - a:i.stop - a] += _distant(k, X[i], Z[i], geo[:, j], I[:, j], P[:, j])
 
-        def far(i, j):
-            return _sum(k, X[i, None] - X[None, j], Z[i, None] - Z[None, j], s[i, None] - s[None, j], NX[j], NZ[j], bend[j], s[j], ds[j],
-                        turn[j], imp[:, j], U[:, j], V[:, j], W[:, j])
-        known = far(slice(a, b), slice(0, old))
+        def pairs(i, j):
+            return (k, X[i, None] - X[None, j], Z[i, None] - Z[None, j], s[i, None] - s[None, j], NX[j], NZ[j], bend[j], s[j], ds[j], turn[j], imp[:, j])
+        i, j = slice(a, b), slice(away, old)
+        if away < old:
+            known += _sum(*pairs(i, j), U[:, j], V[:, j], W[:, j])
+        with np.errstate(all="ignore"):                                          # only the panels before each point are used
+            K = _shares(*pairs(i, slice(old, b)))
         for i in range(a, b):
             total = known[:, i - a]
             if i - 1 > old:
-                total = total + far(slice(i, i + 1), slice(old, i - 1))[:, 0]
-            a0, a1, a2, b0, b1, b2 = _last(k, X, Z, NX, NZ, s, ds, turn, imp, i)
-            total = inc[:, i] - total - np.array([a1 * U[0, i - 1] + a2 * U[0, i - 2], b1 * U[1, i - 1] + b2 * U[1, i - 2]])
-            U[:, i] = total / (diag[:, i] + np.array([a0, b0])) * e[i]
-            _bow(s, ds, turn, U, V, W, i - 1)
+                j, share = slice(old, i - 1), K[:, :, i - a, :i - 1 - old]
+                total = total + [share[p, 0] @ U[p, j] + share[p, 1] @ V[p, j] + share[p, 2] @ W[p, j] for p in (0, 1)]
+            U[:, i] = (inc[:, i] - total - last[:, i] * U[:, i - 1] - older[:, i] * U[:, i - 2]) / (diag[:, i] + own[:, i]) * e[i]
+            bow(i - 1)
     return U, V, W
 
 
@@ -721,12 +822,27 @@ class TerrainWave:
         self._U, self._V, self._W = march(k, self.X, self.Z, self.NX, self.NZ, self.bend, self.s, self.ds, self.turn, inc, self.imp, diag, start, first, 128)
 
     def _radiate_numpy(self, xr, zr, reach, foot, taper, fine):
-        """The same sum as the compiled one, one point at a time."""
+        """The same sum as the compiled one: far panels for many points at once, the others one point at a time."""
         k, s, ds, out = self.k, self.s, self.ds, np.zeros((2, len(xr)), complex)
-        TX, TZ = self.NZ, -self.NX
-        for m in range(len(xr)):
+        TX, TZ, start = self.NZ, -self.NX, s - ds / 2
+        geo, I = np.stack([self.X, self.Z, self.NX, self.NZ, self.bend, s, ds, self.turn]), np.stack([q for p in self.imp for q in (p.real, p.imag)])
+        P, order, left = _reals(self._U, self._V, self._W), np.argsort(foot, kind="stable"), {}
+        for a in range(0, len(xr), 32):
+            m = order[a:a + 32]
+            count, rest = int(np.searchsorted(start, foot[m].max() + taper)), []
+            for c in range(0, count, 512):
+                j = slice(c, min(c + 512, count))
+                dx, dz, d = xr[m, None] - self.X[j], zr[m, None] - self.Z[j], ds[j]
+                R = np.sqrt(dx * dx + dz * dz)
+                far = (k * R > 25) & (R > 2 * d) & (s[j] + d / 2 <= foot[m, None]) & (k * d * d * np.abs(self.NX[j] * dx + self.NZ[j] * dz) <= fine * R * (R - d / 2))
+                weight = np.where(far, np.where(reach[m, None] > 0, np.sqrt(reach[m, None] / (self.r1[j] + R)), 1.0), 0.0)
+                out[:, m] += _distant(k, xr[m], zr[m], geo[:, j], I[:, j], P[:, j], weight)
+                rest.append(~far & (start[j] < foot[m, None] + taper))
+            left.update(zip(m.tolist(), (np.nonzero(q)[0] for q in np.concatenate(rest, 1))))
+        for m, use in left.items():
             end = foot[m] + taper
-            use = np.nonzero(s - ds / 2 < end)[0]
+            if not len(use):
+                continue
             d, dx, dz = ds[use], xr[m] - self.X[use], zr[m] - self.Z[use]
             R = np.hypot(dx, dz) + 1e-300
             veer = d * np.abs(self.NX[use] * dx + self.NZ[use] * dz) / R / np.maximum(R - d / 2, 1e-3 * d)
@@ -744,9 +860,9 @@ class TerrainWave:
             f = np.where(one, self._U[:, j], _between(self._U, s, self.turn, j, at)) * win
             e = win * np.exp(1j * self.turn[j] * t) / parts
             ca, sa, drop = 1 - 0.5 * (b * t) ** 2, b * t, b * t * t / 2                    # the ground bends
-            out[:, m] = _sum(k, (xr[m] - self.X[j] - TX[j] * t + self.NX[j] * drop)[None], (zr[m] - self.Z[j] - TZ[j] * t + self.NZ[j] * drop)[None],
-                             np.full((1, len(j)), np.inf), self.NX[j] * ca + TX[j] * sa, self.NZ[j] * ca + TZ[j] * sa, b, at, h, self.turn[j],
-                             self.imp[:, j], f, (self._V[:, j] + 2 * self._W[:, j] * o) * e, self._W[:, j] / parts * e, spread)[:, 0]
+            out[:, m] += _sum(k, (xr[m] - self.X[j] - TX[j] * t + self.NX[j] * drop)[None], (zr[m] - self.Z[j] - TZ[j] * t + self.NZ[j] * drop)[None],
+                              np.full((1, len(j)), np.inf), self.NX[j] * ca + TX[j] * sa, self.NZ[j] * ca + TZ[j] * sa, b, at, h, self.turn[j],
+                              self.imp[:, j], f, (self._V[:, j] + 2 * self._W[:, j] * o) * e, self._W[:, j] / parts * e, spread)[:, 0]
         return out
 
     def field(self, x, height, pol: str = "vertical", above: str = "ground"):
