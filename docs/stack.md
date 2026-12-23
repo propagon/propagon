@@ -18,8 +18,8 @@ handover and lost links. v4.3 adds the [Internet and applications](stack-interne
 calls, games and downloads over TCP and UDP, with the way to their servers. v4.4 adds
 [O-RAN](stack-oran.md): network slices, measurements, and controllers that steer the network over the E2
 interface. v4.5 adds [two base stations at once](stack-dual.md), [direct links](stack-sidelink.md) between devices
-and [servers at the edge](stack-edge.md). Later releases add real-time emulation (v4.6) and live co-simulation
-(v5.0).
+and [servers at the edge](stack-edge.md). v4.6 runs [in real time](stack-emulation.md) and carries the packets of real
+programs. Live co-simulation follows with v5.0.
 
 ## Quick start
 
