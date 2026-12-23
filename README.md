@@ -535,7 +535,7 @@ print(mm.catalog_table())                             # all of them (docs/scenar
 
 See `examples/50_multimodal.py`.
 
-## Network stack (v4.1 to v4.4)
+## Network stack (v4.1 to v4.5)
 
 `propagon.stack` runs the user-plane protocols of 5G NR (SDAP, PDCP, RLC, MAC) over a simulated radio, byte for byte: real
 IP packets in, transport blocks over the channel, IP packets out with the delay and the losses that the protocols cause.
@@ -622,6 +622,49 @@ There are 106 measurements as 3GPP defines them, ready-made xApps for slices, lo
 policies of the operator. The messages are the same as those of two independent ASN.1 programs, and Wireshark reads them
 without a difference. Guide: [docs/stack-oran.md](docs/stack-oran.md), example:
 [examples/66_oran_xapps.py](examples/66_oran_xapps.py).
+
+A phone can use two base stations at the same time. Its data takes the faster way or both, and the second base station
+comes and goes with the messages of TS 38.331:
+
+```python
+from propagon.stack import BearerPath, Download, DualConnectivity, ProtocolBench, XnLink
+
+wide = ProtocolBench(apps=[Download()], duration=3.0, dl_bits=1500.0)
+small = ProtocolBench(duration=3.0, dl_bits=4000.0)            # the second radio: also a DriveTest, at any frequency
+r = DualConnectivity(wide, small, path=BearerPath("split"), xn=XnLink(delay=0.005)).run()
+r.apps["download"].goodput(1.0), r.ways(), r.xn()              # bit/s; bytes on each way; what crossed the link
+```
+
+Devices also talk to each other directly, without a base station: cars on a highway, groups, and two phones that share
+files, calls or an Internet connection:
+
+```python
+from propagon.stack import DeviceChannel, HighwayChannel, Messages, Sidelink
+
+r = Sidelink(HighwayChannel(), Messages(size=300, period=0.1)).run(2.0)       # 150 cars that warn each other
+r.prr_at(310), r.losses(320)                                   # share that arrives 310 m away; why the rest does not
+r = Sidelink(DeviceChannel([0, 40]), apps=[Download(size=5e6, user=0, peer=1)]).run(4.0)      # from phone to phone
+r.apps["download"].goodput()
+```
+
+And servers stand next to the cells. They follow a phone that drives away, their computers have queues, and a phone can
+share a neural network with them:
+
+```python
+from propagon.stack import EdgeNetwork, EdgeSite, Offload, Processor, network_splits
+
+edge = EdgeNetwork([EdgeSite("west", computer=Processor(1e12, load=0.5)), EdgeSite("east", cells=(1,))],
+                   between=0.010, follow="replace")            # sites 10 ms apart; with DriveTest the server moves
+camera = Offload(splits=network_splits("AlexNet"), use="auto", period=0.1, device=Processor(1e10))
+r = ProtocolBench(apps=[camera], duration=3.0, internet=edge).run()
+r.apps["offload"].quality(1.0), r.apps["offload"].parts(1.0)   # how fast, who computed; where the time went
+```
+
+The highway lies on average within 0.06 of eight company simulations in the 3GPP study on V2X (share of messages that
+arrive). Pictures take as long to a near and a far server as in a measured private 5G network, within 0.3 ms. Guides:
+[docs/stack-dual.md](docs/stack-dual.md), [docs/stack-sidelink.md](docs/stack-sidelink.md) and
+[docs/stack-edge.md](docs/stack-edge.md), examples: [67](examples/67_two_base_stations.py),
+[68](examples/68_direct_links.py) and [69](examples/69_edge_servers.py).
 
 ## Full-wave solver (v7.1)
 
