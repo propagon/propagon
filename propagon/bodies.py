@@ -161,11 +161,10 @@ def _near_column(eps, column: int):
             continue
         S, Q = np.array([-l1[on[0]], 0, 0]), P[on]
         reach = 2.2 * max(np.linalg.norm(Q, axis=1).max(), 1.0 if far[on[0]] else l1[on[0]], 1.0)
-        y = np.sinh(np.linspace(0, np.arcsinh(reach / 0.05), 50)) * 0.05
-        y = np.r_[-y[:0:-1], y]
+        y = np.sinh(np.linspace(0, np.arcsinh(reach / 0.05), 50)) * 0.05     # half of the edge, the other half gives the same
         e = np.arange(len(y) - 1)
         o = Outline(S, np.c_[0 * y, 0 * y, y], np.tile([0, 1.0, 0], (len(y), 1)), np.full(len(y), rho), np.zeros(len(y), int), e, e + 1)
-        F = element_fields(o, Q, k, [eps], near=False)[0].sum(2)
+        F = 2 * element_fields(o, Q, k, [eps], near=False)[0].sum(2)
         R0 = np.linalg.norm(Q - S, axis=1)
         T = lit[on] + F
         # reflection: the shortest way over the circle
