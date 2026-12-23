@@ -7,9 +7,19 @@
   to 60,000 people, chosen from Natural Earth's populated places. Each is ray traced like
   library 1: 3.5, 7, 15, 28, 60 and 140 GHz, three rooftop base stations, a user grid at 1.5 m
   (5 m spacing over a 400 m square), up to two bounces with diffraction and diffuse scattering,
-  the 32 strongest paths per link. 2.56 million users and 706 million paths in 38.4 GB,
+  the 32 strongest paths per link. 2.51 million users and 634 million paths in 35.4 GB,
   published as GitHub release `atlas-2` and on Zenodo (DOI 10.5281/zenodo.25550774) as the
   second version of the library 1 record.
+- Every place stands on built-up ground: at least 10 buildings in its square and less than
+  95 % of its users in line of sight. 64 points of the list were moved: 16 suburbs and towns
+  whose first point fell in the sea or had no buildings (moved inland, to the same city's
+  suburbs), 11 places outside Overture's coverage (their buildings come from OpenStreetMap) and
+  37 points on a park, a square or open land (each moved less than 3 km).
+- Known limit of both libraries: they were traced before 8.0.0, which corrects the loss of
+  paths that bend around the corners of buildings. Links in line of sight are not affected
+  (within 0.1 dB). In three library 1 cities traced again with 8.0.0, 2 % (Rome), 4 %
+  (Copenhagen) and 26 % (Chicago) of the other links changed by more than 1 dB, most of them
+  weaker, by up to 14 dB. `Scenario.retrace()` with 8.0.0 or later gives the corrected paths.
 - The index ships with the package next to library 1's
   (`propagon/atlas/data/library_atlas-2.json`): `atlas.search(library="atlas-2",
   environment="rural")`, `atlas.load("macau")`. `library_index()` lists each library once,

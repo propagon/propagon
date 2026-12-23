@@ -255,8 +255,9 @@ def test_bundled_library_2_index():
     assert {h["continent"] for h in hits} == {"Africa", "Asia", "Europe", "North America", "Oceania", "South America"}
     assert {h["environment"] for h in hits} == {"dense-urban", "urban", "suburban", "rural"}
     for h in hits:
-        assert len(h["sha256"]) == 64 and h["bytes"] > 0 and h["n_buildings"] >= 1
+        assert len(h["sha256"]) == 64 and h["bytes"] > 0
         assert h["carriers_ghz"] == [3.5, 7.0, 15.0, 28.0, 60.0, 140.0]
+        assert h["n_buildings"] >= 10 and h["los_share"]["28GHz"] < 0.95, h["name"]   # no place on empty ground
     assert len(atlas.search(library="atlas-1")) == 100            # nothing of library 1 was replaced
     assert library.scenario_url("macau").endswith("/atlas-2/macau.pgs")
     assert {h["library"] for h in atlas.search(city="Chicago")} == {"atlas-1", "atlas-2"}
