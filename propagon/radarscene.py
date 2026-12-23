@@ -43,7 +43,7 @@ import numpy as np
 
 from .geometry import SPEED_OF_LIGHT, angles_of, phi_hat, rotation_matrix, theta_hat
 from .kernels import HAVE_NUMBA
-from .movers import Mover, _dot, _fresnel, _permittivity, _unit
+from .movers import Mover, _dot, _fresnel, _permittivity, _turn, _unit
 
 __all__ = ["Radar", "RadarData", "RangeDoppler", "Spectrogram", "radar_cross_section"]
 
@@ -68,27 +68,34 @@ class RangeDoppler:
 
 @dataclass
 class Spectrogram:
-    """Power (W) over ``time (T,)`` and ``speed (V,)`` (m/s, positive towards the radar)."""
+    """Power (W) over ``time (T,)`` and ``speed (V,)`` (positive towards the radar); ``noise`` is the mean power of an
+    empty cell, a sum over ``looks`` independent range cells and antennas."""
 
     power: np.ndarray
     time: np.ndarray
     speed: np.ndarray
     noise: float
+    looks: int = 1
 
     def db(self, floor: float = -10.0) -> np.ndarray:
-        """Signal-to-noise ratio in dB, not below ``floor``."""
+        """Power over the noise in dB, not less than ``floor``."""
         return 10 * np.log10(np.maximum(self.power / self.noise, 10 ** (floor / 10)))
+
+    def signal(self) -> np.ndarray:
+        """Power without the noise; zero where a cell does not stand out of it."""
+        least = self.noise * (1 + 5 / np.sqrt(self.looks) + 12 / self.looks)
+        return np.where(self.power > least, self.power - self.noise, 0.0)
 
     def edges(self, share: float = 0.01) -> np.ndarray:
         """Lowest and highest speed ``(T, 2)`` of each column that leave ``share`` of its power outside on each side."""
-        p = np.maximum(self.power - self.noise, 0)
+        p = self.signal()
         c = np.cumsum(p, 1) / np.maximum(p.sum(1, keepdims=True), 1e-300)
         at = lambda q: np.array([np.interp(q, row, self.speed) for row in c + 1e-12 * np.arange(c.shape[1])])       # noqa: E731
         return np.stack([at(share), at(1 - share)], 1)
 
     def mean_speed(self) -> np.ndarray:
         """Mean speed of the power in each column, ``(T,)``."""
-        p = np.maximum(self.power - self.noise, 0)
+        p = self.signal()
         return (p @ self.speed) / np.maximum(p.sum(1), 1e-300)
 
 
@@ -344,11 +351,14 @@ class Radar:
                 src, obs = (np.einsum("tji,tj->ti", Ru, x[z] - cu) for z in key)
                 xl, F = shape.glints(src, obs, np.einsum("tji,tj->ti", Ru, fields[key[0]]), self.fc, self.range_resolution)
                 amp = np.einsum("tpi,ti->tp", F, np.einsum("tji,tj->ti", Ru, fields[key[1]])) * np.sqrt(1 - shape.roughness ** 2)
-                if not full:
-                    xl, amp = _cubic(t[tv], xl, t), _cubic(t[tv], amp, t)
+                shadow = 1.0
                 for z in key:
-                    v = shade[z] if turning else self._visible(target, q, at_tv, None, xl[tv], way["ends"][z]["position"][tv])
-                    amp = amp * _between_times(t, tv, v)
+                    v = shade[z] if turning else self._visible(target, q, at_tv, None, xl[tv] if full else xl, way["ends"][z]["position"][tv])
+                    shadow = shadow * v
+                if full:
+                    amp = amp * (_cubic(t[tv], shadow, t) if len(tv) < len(t) else shadow)
+                else:
+                    xl, amp = _cubic(t[tv], xl, t), _cubic(t[tv], amp * shadow, t)
                 done[key] = (amp, c[:, None] + np.einsum("tij,tpj->tpi", R, xl), dc[:, None] + np.einsum("tij,tpj->tpi", dR, xl))
             amp, xx, vv = done[key]
             a1, a2 = way["ends"][ia]["position"][:, None] - xx, way["ends"][ib]["position"][:, None] - xx
@@ -770,7 +780,10 @@ class RadarData:
                 else:
                     P.append(np.mean(np.abs(X) ** 2, axis=(1, 2)).sum(1))
                 tt.append(t[f, s:s + W].mean())
-        return Spectrogram(np.array(P), np.array(tt), 2 * self.radar.max_speed * fd, self.radar.noise_power * ok.sum())
+        pairs = 1 if azimuth_deg is not None else self.samples.shape[2] * self.samples.shape[3]
+        n = int(ok.sum())
+        alone = n / (1 + 17 / 18 * (n - 1) / max(n, 1))                      # neighbours share noise through the Hann window
+        return Spectrogram(np.array(P), np.array(tt), 2 * self.radar.max_speed * fd, self.radar.noise_power * n, max(1, int(alone * pairs)))
 
     def range_angle(self, frame: int = 0, azimuths_deg=None, remove_static: bool = False) -> tuple:
         """``(power (A, R), azimuths, ranges)``: beams of all antenna pairs over the azimuth, power summed over speed."""
@@ -805,19 +818,28 @@ class RadarData:
         return out
 
 
+class _Swaying(Mover):
+    """A body on the spot whose heading differs from look to look."""
+
+    def frame(self, t):
+        i = np.floor(np.atleast_1d(np.asarray(t, float)) / 0.037 + 0.5)
+        return _turn("z", np.radians(self.info["sway"] * (2 * (i * 0.6180339887498949 % 1) - 1))), np.zeros((len(i), 3))
+
+
 def radar_cross_section(target: Mover, fc: float = 77e9, azimuth_deg=0.0, elevation_deg: float = 0.0, distance: float = 30.0,
-                        looks: int = 200, polarization: str = "V", rx_polarization: str | None = None, seed: int = 0) -> np.ndarray:
+                        looks: int = 200, polarization: str = "V", rx_polarization: str | None = None, sway_deg: float = 1.0,
+                        seed: int = 0) -> np.ndarray:
     """Radar cross section (m^2) of a moving body for ``looks`` moments ``(azimuths, looks)``.
 
     ``azimuth_deg``: direction to the radar from the body's own x axis (0:
     seen from the front). The looks are spread over the motion, 37 ms apart,
-    with the body held at its place; take the mean for the average."""
-    body = copy.copy(target)
-    body.position, body.velocity, body.heading, body.track = np.zeros(3), np.zeros(3), 0.0, None
+    with the body held at its place, and over ``sway_deg`` to both sides of the
+    direction; take the mean for the average."""
+    body = _Swaying(target.name, target.parts, info=dict(sway=sway_deg))
     out = []
+    mid = body.centre(np.zeros(1))[0]
     for i, az in enumerate(np.atleast_1d(np.asarray(azimuth_deg, float))):
         e, a = np.radians(elevation_deg), np.radians(az)
-        mid = body.centre(np.zeros(1))[0]
         p = mid + distance * np.array([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)])
         r = Radar(fc=fc, bandwidth=1e6, n_samples=8, chirp_period=0.037, n_chirps=looks, power_dbm=30.0, position=p,
                   polarization=polarization, rx_polarization=rx_polarization, sampling_share=1e-3)

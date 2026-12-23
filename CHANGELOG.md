@@ -56,6 +56,28 @@ Antennas on cars, aircraft and towers, edges and round masts (7.3):
   exact series in the shadow.
 - Example `examples/82_cars_aircraft_and_masts.py`.
 
+Radar scenes with moving people, wheels and rotors (7.4):
+- `propagon.movers`: bodies made of rigid parts that move. `pedestrian` walks and runs with joint angles averaged over 34
+  recordings of the Carnegie Mellon motion capture database and the body sizes of the survey ANSUR II; `cyclist`, `car`
+  with rolling wheels, `multirotor`; `Part` and `Mover` for your own. Shapes answer with their exact highlight (round
+  bodies, rods of any thickness, meshes) and with scattering from rough surfaces; skin has published properties.
+- `propagon.radarscene`: `Radar` sends chirps and records raw samples of every chirp and antenna pair. Every part has its
+  own distance at every chirp, parts hide each other, and echoes also come over the ground and walls of a ray-traced
+  scene. Moving and bistatic radars, several transmitters in turn, beams, noise and the scene's own echoes.
+  `RadarData` gives range-Doppler maps, speed over time (micro-Doppler), range over time, angle, and detections, for
+  recordings of real radars too (`from_samples`). `radar_cross_section` gives the cross section of a moving body.
+- Fixed: `radar.rcs` and `radar_echoes` let the far side of a closed body or an extruded object reflect as if the wave
+  passed through it (up to 12 dB for a round body, 3 dB for a car seen from the front). Closed bodies now reflect from their
+  outside only. `rcs` also takes a scene object, which is solid and has a floor.
+- Checks (`tools/check_radarscene.py`, results in `docs/fullwave-radar-benchmark.json`): a metal ball follows the radar
+  equation within 0.001 dB, its distance is found within 4 cm and its speed within 0.01 m/s; the four echoes over a floor
+  agree with `radar_echoes` within 0.2 dB and 1 degree. In nine walks recorded at 60 GHz (Konya Technical University) the
+  fastest foot moves 2.32 times as fast as the body, simulated 2.31 times; the spread of the speeds is 0.33 and 0.34 of
+  the speed of the body, the steps 1.85 and 1.82 per second. The recorded echo is deeper (0.15 and 0.07 m). For drones and
+  people recorded at 77 GHz (Saab) the speeds of motors and propellers agree; the echo of a person is 3 dB weaker than
+  recorded, of three drones 1 dB stronger to 8 dB weaker.
+- Example `examples/83_radar_sees_people_and_wheels.py`.
+
 ## 4.5.0 - The network stack: two base stations, direct links and servers at the edge
 Release 4.5 of the roadmap, the fifth part of the full network stack.
 

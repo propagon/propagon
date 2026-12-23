@@ -890,7 +890,7 @@ def car(speed: float = 10.0, position=(0, 0, 0), heading: float = 0.0, size=(4.5
         x = s * (L / 2 + 0.005)
         V = np.array([[0, -w / 2, -h / 2], [0, w / 2, -h / 2], [0, w / 2, h / 2], [0, -w / 2, h / 2]])
         nx = _grid_plate(V, 6, 2)
-        parts.append(Part("number plate", Mesh(*nx, edges=False), fixed((x, 0, 0.32 * H)), hides=False))
+        parts.append(Part("number plate", Mesh(*nx, edges=False), fixed((x, 0, 0.32 * H), _turn("y", np.array(-s * np.radians(5.0)))), hides=False))
     R, rim = 0.32, 0.21
     for ax, xc in (("front", 0.30 * L), ("rear", -0.30 * L)):
         for s, sn in ((1, "left"), (-1, "right")):
@@ -903,8 +903,8 @@ def car(speed: float = 10.0, position=(0, 0, 0), heading: float = 0.0, size=(4.5
                 F.append(f + sum(map(len, V)))
                 V.append(x)
             ring = _circle(rim, 16) + [0, s * 0.1, 0]
-            parts.append(_rolling(f"{ax} {sn} spokes", Mesh(np.concatenate(V), np.concatenate(F), edges=False), c, R, speed))
-            parts.append(_rolling(f"{ax} {sn} rim", Rods(ring[:-1], ring[1:], 0.006), c, R, speed))
+            parts.append(_rolling(f"{ax} {sn} spokes", Mesh(np.concatenate(V), np.concatenate(F), edges=False, roughness=0.5), c, R, speed))
+            parts.append(_rolling(f"{ax} {sn} rim", Rods(ring[:-1], ring[1:], 0.006, roughness=0.5), c, R, speed))
             # the tyre itself: black rubber, its outline does not change when it turns
             parts.append(Part(f"{ax} {sn} tyre", RoundBox((2 * R, 0.2, 2 * R), (2.0, 2.0), material=4.0 - 0.4j, roughness=0.9),
                               fixed((xc, s * (W / 2 - 0.12), R)), hides=False))

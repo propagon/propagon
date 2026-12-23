@@ -715,6 +715,22 @@ pg.radar.rcs(mesh, 5.9e9, incident, edges=True)               # radar targets wi
 Checks: `tools/check_platforms.py`, results in `docs/fullwave-platforms-benchmark.json`.
 Example: `examples/82_cars_aircraft_and_masts.py`.
 
+A chirp radar in the same scene (v7.4) sees every moving part of a body with its own speed: swinging legs, spokes,
+motors and propellers. It records raw samples, so that any processing for a real radar works on them:
+
+```python
+from propagon import movers, radarscene
+radar = radarscene.Radar.automotive(position=(0, 0, 0.7))      # 77 GHz, 3 x 4 antennas
+walker = movers.pedestrian(speed=1.4, position=(12, 1, 0), heading=180)      # also cyclist, car, multirotor, your own parts
+data = radar.record(walker, duration=1.0, tracer=rt)           # echoes over the ground and the walls included
+data.range_doppler(frame=5); data.spectrogram(); data.detections(frame=5)
+radarscene.radar_cross_section(walker, fc=77e9, azimuth_deg=[0, 90])
+```
+
+In nine recorded walks at 60 GHz the fastest foot moves 2.32 times as fast as the body, simulated 2.31 times.
+Checks: `tools/check_radarscene.py`, results in `docs/fullwave-radar-benchmark.json`.
+Example: `examples/83_radar_sees_people_and_wheels.py`.
+
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
 ```bash
