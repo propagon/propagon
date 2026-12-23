@@ -1,9 +1,11 @@
 """Co-simulation: messages, channels, a network that another simulator leads."""
 import math
+import os
 import sys
 import textwrap
 import threading
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -264,6 +266,16 @@ def test_a_partner_that_goes_away_while_propagon_works():
     cosim = CoSimulation(FunctionChannel(lambda *_: time.sleep(0.5) or 0.0))
     with pytest.raises(RuntimeError, match="code 4"):
         cosim.run([sys.executable, "-c", code], timeout=60)
+
+
+@pytest.mark.skipif(not hasattr(os, "killpg"), reason="Windows has no groups of processes")
+def test_a_program_that_has_just_ended_needs_no_stop(monkeypatch):
+    def refuse(*_):                                                     # as macOS does when all of a group have ended
+        raise PermissionError
+    monkeypatch.setattr(os, "killpg", refuse)
+    CoSimulation._stop(SimpleNamespace(pid=4321, poll=lambda: 0))
+    with pytest.raises(PermissionError):
+        CoSimulation._stop(SimpleNamespace(pid=4321, poll=lambda: None))
 
 
 def test_marks_lost_and_dropped_packets():
