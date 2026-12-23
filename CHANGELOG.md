@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased - Full-wave accuracy (7.1 to 8.0)
-Maxwell's equations solved where the ray tracer's assumptions end: antennas, and objects about as large as the
-wavelength (7.1):
+## 8.0.0 - Full-wave accuracy
+Releases 7.1 to 8.0 of the roadmap in one: Maxwell's equations solved where the assumptions of a ray tracer end, and the
+rays joined to the results. Every part is compared with exact solutions or public measurements, and its limits are named.
+Three older errors are fixed: the sign of radar echoes (7.3), echoes from the far side of closed radar targets (7.4), and the
+angles of waves around the corners of buildings (7.6).
+
+Antennas, and objects about as large as the wavelength (7.1):
 - New package `propagon.fullwave`: a method of moments with triangles (`Model`, `Body`, `Port`). It solves metal
   sheets, closed metal bodies, wires as narrow strips, closed dielectric bodies with losses, and an infinite metal
   ground plane, all together in one system.
@@ -191,8 +195,10 @@ Radio on the Moon and Mars, and over hills on Earth (8.0):
   radiates like a body of 234 K at 1.4 GHz, measured 233 K.
 - Against ITU-R P.526 at 2.4 GHz, at hidden places that lose less than 60 dB beyond free space (medians): the formula gives 10 dB
   less loss than the wave at the lunar south pole, 2 dB less in the Apollo 17 valley, and 3 dB more in Gale crater on Mars.
-- Limits: a wave travels in the vertical slice between two antennas, waves around the side of a hill are missing. Losses of
-  more than about 70 dB beyond free space are uncertain by several dB (`detail=0.075` helps), and there other ways would win.
+- Limits: over farm land on Earth the loss comes out too low, by 9.5 dB on average in the Danish measurement, probably because
+  height maps show no trees, hedges and houses. A wave travels in the vertical slice between two antennas, waves around the
+  side of a hill are missing. Losses of more than about 70 dB beyond free space are uncertain by several dB (`detail=0.075`
+  helps), and there other ways would win.
 - Example `examples/87_moon_and_mars.py`.
 
 ## 7.0.0 - Hardware in the loop
