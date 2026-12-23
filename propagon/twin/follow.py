@@ -39,7 +39,9 @@ class FollowConfig:
     sight), alike within ``distance`` metres and for ``local_time`` seconds.
     ``noise_db``: what is left, fading and measurement error. ``memory``:
     measurements kept. ``near``: how many of them a prediction uses.
-    ``window``: how many of the newest :meth:`Follower.test` looks at."""
+    ``window``: how many of the newest :meth:`Follower.test` looks at, and
+    ``evidence``: how sure it must be that a cell changed. A lower value finds
+    smaller changes with fewer phones, and raises false alarms sooner."""
     offset_db: float = 4.0
     offset_time: float = 7 * 86400.0
     local_db: float = 7.0
@@ -50,6 +52,7 @@ class FollowConfig:
     memory: int = 4000
     near: int = 40
     window: int = 80
+    evidence: float = 25.0
 
 
 @dataclass
@@ -175,63 +178,87 @@ class Follower:
         return mean, np.sqrt(var)
 
     # ------------------------------------------------------------------ #
-    def test(self, shifts=None, min_power_db: float = 3.0, evidence: float = 25.0, likely: str | None = None,
-             likely_evidence: float = 6.0) -> Finding | None:
+    def _surprise(self, W, before: int = 300):
+        """The newest ``W`` measurements as independent standard normal
+        surprises ``z``, given up to ``before`` earlier ones, and the matrix that
+        turns a change of their levels (dB) into a change of ``z``."""
+        n = len(self)
+        i = np.arange(max(0, n - W - before), n)
+        K = self._k_offset(self.t[i], self.t[i]) + self._k_local(
+            self.xy[i], self.t[i], self.s[i], self.xy[i], self.t[i], self.s[i])
+        K[np.arange(len(i)), np.arange(len(i))] += self.v[i]
+        o, r, S = len(i) - W, self.r[i], K[-W:, -W:]
+        e = r[o:]
+        if o:
+            known = np.linalg.solve(K[:o, :o], np.c_[K[:o, o:], r[:o]])
+            S, e = S - K[o:, :o] @ known[:, :-1], e - K[o:, :o] @ known[:, -1]
+        white = np.linalg.inv(np.linalg.cholesky(S))
+        return np.clip(white @ e, -4, 4), white             # one wild value convinces nobody
+
+    def _starts(self, W, least: int = 8, step: float = 1.2) -> list:
+        """Where among the newest ``W`` measurements a change may have begun:
+        between two of different times, the last stretch ``least`` or more long
+        and each ``step`` times the one before."""
+        sizes = W - np.r_[0, np.flatnonzero(np.diff(self.t[-W:])) + 1]
+        out, last = [], 0
+        for k in sizes[::-1]:
+            if k >= max(least, step * last) or k == W and k > last:
+                out.append(int(W - k))
+                last = k
+        return out
+
+    def test(self, shifts=None, min_power_db: float = 3.0) -> Finding | None:
         """Has the cell changed? Looks at the newest ``window`` measurements,
-        given all earlier ones.
+        given all earlier ones. While there are no more than that, a data sheet
+        that was wrong from the beginning shows as well.
 
         ``shifts``: other explanations, ``{what: (values, D)}`` with ``D (V,
         W)`` the change (dB) of the model's level at the last ``W``
         measurements for each value (an antenna turned by 5, 10, ...
         degrees), or a function that returns this dict, called only when the
         measurements do look odd. Returns the best :class:`Finding` whose evidence exceeds
-        ``evidence``, or ``None``. ``likely`` names an explanation for which
-        ``likely_evidence`` is enough: a cell that was just found turned has
-        probably not been estimated to the degree."""
-        c, n = self.config, len(self)
-        W = min(c.window, n // 2)
-        if W < 8:
+        that of the configuration, or ``None``."""
+        W, evidence = min(self.config.window, len(self)), self.config.evidence
+        starts = self._starts(W) if W >= 8 else []
+        if not starts:
             return None
-        w = np.arange(n - W, n)
-        o = np.arange(max(0, n - W - 300), n - W)           # what was known before
-        i = np.r_[o, w]
-        K = self._k_offset(self.t[i], self.t[i]) + self._k_local(
-            self.xy[i], self.t[i], self.s[i], self.xy[i], self.t[i], self.s[i])
-        K[np.arange(len(i)), np.arange(len(i))] += self.v[i]
-        L = np.linalg.cholesky(K)
-        m = len(o)
-        # rows m: of the inverse factor whiten the window given the past
-        rw = np.linalg.solve(L, np.r_[self.r[o], self.r[w]])[m:]
-        inv = np.linalg.inv(L[m:, m:])
-        z = np.clip(rw, -4, 4)                              # one wild value convinces nobody
-        starts = [W - k for k in sorted({8, 12, 18, 27, 40, 60, W}) if k <= W]
+        z, white = self._surprise(W)
         best = None
         if callable(shifts):
             # whatever explains a change well also makes the unexplained rest large
-            least = evidence if likely is None else min(evidence, likely_evidence)
-            odd = any(z[a:] @ z[a:] > (W - a) + 0.4 * least for a in starts)
-            shifts = shifts() if odd else None
+            shifts = shifts() if any(z[a:] @ z[a:] > (W - a) + 0.4 * evidence for a in starts) else None
 
-        def judge(what, value, gain, k, params):
+        def judge(what, value, gain, a, params):
             nonlocal best
-            e = gain - params * np.log(max(k, 2)) * 1.0 - 2 * np.log(len(starts))
-            if e > (likely_evidence if what == likely else evidence) and (best is None or e > best.evidence):
-                best = Finding(what, float(value), float(self.t[w[W - k]]), int(k), float(e))
+            e = gain - params * np.log(W - a) - 2 * np.log(len(starts))
+            if e > evidence and (best is None or e > best.evidence):
+                best = Finding(what, float(value), float(self.t[len(self) - W + a]), W - a, float(e))
         for a in starts:
-            u = inv[:, a:].sum(1)                           # a step of 1 dB from measurement a on
-            uu = u @ u
-            d = (u @ z) / uu
-            if abs(d) >= (1.0 if likely == "power" else min_power_db):
-                judge("power", d, d * d * uu, W - a, 1)
+            u = white[:, a:].sum(1)                         # a step of 1 dB from measurement a on
+            d = (u @ z) / (u @ u)
+            if abs(d) >= min_power_db:
+                judge("power", d, d * d * (u @ u), a, 1)
             for what, (values, D) in (shifts or {}).items():
                 D = np.asarray(D, float)[:, a - W:]
                 if D.shape[1] < W - a:                      # directions are not known that far back
                     continue
-                G = D @ inv[:, a:].T                        # (V, W)
-                gain = 2 * G @ z - np.sum(G * G, 1)
+                gain = self._gain(z, white[:, a:], D)
                 j = int(np.argmax(gain))
-                judge(what, np.asarray(values)[j], gain[j], W - a, 1.5)
+                judge(what, np.asarray(values)[j], gain[j], a, 1.5)
         return best
+
+    @staticmethod
+    def _gain(z, white, D):
+        G = D @ white.T
+        return 2 * G @ z - np.sum(G * G, 1)
+
+    def gain(self, D) -> np.ndarray:
+        """How much better the newest ``W`` measurements would fit all earlier
+        ones if the model's levels there were ``D (V, W)`` dB higher: twice the
+        log-likelihood ratio for each of the ``V`` rows."""
+        D = np.atleast_2d(np.asarray(D, float))
+        z, white = self._surprise(D.shape[1])
+        return self._gain(z, white, D)
 
     def shift(self, change, last: int):
         """The model's level at the last ``last`` measurements went up by

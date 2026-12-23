@@ -179,8 +179,8 @@ class LiveTwin:
         self._untested: dict[str, int] = {}
         self._missed: dict[str, deque] = {}
         self._silent: set[str] = set()                      # reported as silent, and not heard since
-        self._fresh: dict[str, list] = {}                   # [event, measurements left] of cells found changed just now
-        self.revised = 0                                    # how often an event was made more precise
+        self._fresh: dict[str, dict] = {}                   # cells found changed just now: event, values before and after, measurements since
+        self.revised = 0                                    # how often a change got a better explanation
         self._tracked: dict[str, float] = {}
         self._rate = self._diffuse = None
 
@@ -471,12 +471,14 @@ class LiveTwin:
             if not len(m):
                 continue
             self.followers[c].add(t[m], P[m, :2], y[i, m] - bias[m] - level[i, m], los[i, m])
-            q = self._recent.setdefault(c, deque(maxlen=self.follow.window))
+            q = self._recent.setdefault(c, deque(maxlen=2 * self.follow.window))
             p = paths[mast_of[i]]
             for j in m:
                 v = p.valid[j]
                 q.append((p.dod[j, v], p.path_gain()[j, v] if len(m) < 3 else None, p, j, back[mast_of[i]][j]))
             self._untested[c] = self._untested.get(c, 0) + len(m)
+            if c in self._fresh:
+                self._fresh[c]["n"] += len(m)
         events = self._silence(reports, names, y, expected, sd)
         for c in names:
             if self._untested.get(c, 0) >= 8 and self.site.things["cell"][c]["on"]:
@@ -516,76 +518,95 @@ class LiveTwin:
             self.site.apply(dict(op="set", what="cell", id=cell, value={what: new}), undoable=False)
         return Event(self.now, kind, cell, text, since, float(old), float(new), float(evidence), self.correct, change)
 
+    def _explanations(self, cell, origin, q) -> dict:
+        """What the levels (dB, against ``cell``) would be at the recent
+        measurements ``q``, had ``origin`` been turned or tilted, or sent more or
+        less: ``{what: (values, D (V, W))}``."""
+        fc, W = self.site.settings["fc"], len(q)
+        n = np.array([len(x[0]) for x in q])
+        D = np.concatenate([x[0] for x in q]) if n.sum() else np.zeros((0, 3))
+        G = np.concatenate([x[1] if x[1] is not None else x[2].path_gain()[x[3], x[2].valid[x[3]]] for x in q]) \
+            if n.sum() else np.zeros(0)
+        at = np.repeat(np.arange(W), n)
+        floor, places = 10 ** (np.array([x[4] for x in q]) / 10), np.array([x[2].rx[x[3]] for x in q])
+
+        def level(c):
+            return c.power_dbm + 10 * np.log10(np.bincount(at, G * 10 ** (c.antenna_gain_db(D, fc) / 10), W)
+                                               + floor * self.diffuse.antenna_gain(c, places))
+        now, out, a = level(cell), {}, origin.antenna
+        dB = np.arange(-40.0, 40.5, 0.5)
+        out["power"] = dB, level(origin) - now + dB[:, None]
+        if a is not None and not (a.element == "omni" and a.rows * a.cols == 1):
+            az = np.array([v for v in range(-175, 181, 5) if v])
+            out["azimuth"] = az, np.array([level(replace(origin, azimuth_deg=origin.azimuth_deg + v)) for v in az]) - now
+            tl = np.array([v for v in range(-14, 15) if v and -20 <= origin.downtilt_deg + v <= 40])
+            out["tilt"] = tl, np.array([level(replace(origin, downtilt_deg=origin.downtilt_deg + v)) for v in tl]) - now
+        return out
+
     def _changed(self, name, cell) -> Event | None:
         """Ask the follower whether the cell changed, with every other direction
-        of its antenna as an explanation."""
-        f, q = self.followers[name], self._recent[name]
+        of its antenna as an explanation. A change that was found just now is
+        looked at again first: more measurements may explain it better."""
+        f, q = self.followers[name], list(self._recent[name])
+        fresh = self._fresh.get(name)
+        if fresh is not None:
+            now = {k: self.site.things["cell"][name][k] for k in fresh["old"]}
+            k = min(fresh["n"], len(q), len(f))
+            if now != fresh["set"] or k < fresh["n"] or k > 2 * self.follow.window:
+                del self._fresh[name]                       # somebody changed the cell, or it is long ago
+            else:
+                others = self._explanations(cell, replace(cell, **fresh["old"]), q[-k:])
+                cost = {w: (1.0 if w == "power" else 1.5) * np.log(k) for w in others}
+                gains = {w: f.gain(D) - cost[w] for w, (_, D) in others.items()}
+                what = max(gains, key=lambda w: gains[w].max())
+                j = int(np.argmax(gains[what]))
+                better = gains[what][j] + cost[fresh["event"].kind]
+                if better > 6:
+                    self._correct(name, what, float(others[what][0][j]), others[what][1][j], k, better, fresh)
+                    return None
         W = min(len(q), len(f), self.follow.window)
         if W < 8 or len(f) < 2 * 8:
             return None
-        q = list(q)[-W:]
         shifts = {}
-
-        def directions():
-            a = cell.antenna
-            if a is None or (a.element == "omni" and a.rows * a.cols == 1):
-                return {}
-            fc = self.site.settings["fc"]
-            n = np.array([len(x[0]) for x in q])
-            D = np.concatenate([x[0] for x in q]) if n.sum() else np.zeros((0, 3))
-            G = np.concatenate([x[1] if x[1] is not None else x[2].path_gain()[x[3], x[2].valid[x[3]]] for x in q]) \
-                if n.sum() else np.zeros(0)
-            at = np.repeat(np.arange(W), n)
-            floor, places = 10 ** (np.array([x[4] for x in q]) / 10), np.array([x[2].rx[x[3]] for x in q])
-
-            def level(c):
-                return 10 * np.log10(np.bincount(at, G * 10 ** (c.antenna_gain_db(D, fc) / 10), W)
-                                     + floor * self.diffuse.antenna_gain(c, places))
-            now = level(cell)
-            az = np.r_[-180:180:10, -5, 5, -15, 15]
-            az = az[az != 0]
-            shifts["azimuth"] = az, np.array([level(replace(cell, azimuth_deg=cell.azimuth_deg + a)) for a in az]) - now
-            tl = np.array([v for v in range(-14, 15, 2) if v and -20 <= cell.downtilt_deg + v <= 40])
-            shifts["tilt"] = tl, np.array([level(replace(cell, downtilt_deg=cell.downtilt_deg + a)) for a in tl]) - now
-            return shifts
-        fresh = self._fresh.get(name)
-        found = f.test(directions, likely=fresh[0].kind if fresh else None)
-        if fresh:
-            fresh[1] -= 8
-            if fresh[1] <= 0:
-                del self._fresh[name]
+        found = f.test(lambda: shifts.update(self._explanations(cell, cell, q[-W:])) or
+                       {w: x for w, x in shifts.items() if w != "power"})
         if found is None:
             return None
-        key, unit, field_ = dict(power=("power_dbm", "dB", "power"), azimuth=("azimuth_deg", "degrees", "antenna direction"),
-                                 tilt=("downtilt_deg", "degrees", "downtilt"))[found.what]
-        old = self.site.things["cell"][name][key]
-        new = old + found.change
-
-        def turn(a):
-            return (a + 180) % 360 - 180 if found.what == "azimuth" else a
-        new = turn(new)
-        text = f"{name}: {field_} changed by about {{:+.0f}} {unit}"
-        if self.correct:
-            if found.what == "power":
-                change = found.change
-            else:
-                values, D_ = shifts[found.what]
-                change = D_[int(np.argmin(np.abs(values - found.change)))][W - found.n:]
-            f.shift(change, found.n)
+        if found.what == "power":
+            change = np.full(found.n, found.change)
         else:
+            values, D = shifts[found.what]
+            change = D[int(np.argmin(np.abs(values - found.change)))][W - found.n:]
+        return self._correct(name, found.what, found.change, change, found.n, found.evidence, since=found.since)
+
+    def _correct(self, name, what, change, levels, n, evidence, fresh=None, since=None) -> Event | None:
+        """Take over that ``name`` changed, which made its last ``n`` levels go
+        up by ``levels``: a new event, or a better explanation of ``fresh``."""
+        key, unit, field_ = dict(power=("power_dbm", "dB", "power"), azimuth=("azimuth_deg", "degrees", "antenna direction"),
+                                 tilt=("downtilt_deg", "degrees", "downtilt"))[what]
+        f, v = self.followers[name], self.site.things["cell"][name]
+        origin = fresh["old"] if fresh else {k: v[k] for k in ("power_dbm", "azimuth_deg", "downtilt_deg")}
+        old = origin[key]
+        new = old + change
+        if what == "azimuth":
+            new = (new + 180) % 360 - 180
+        text = f"{name}: {field_} changed by about {change:+.0f} {unit}"
+        if not self.correct:
             f.t = f.t[:0]                                   # start over, or the same change is found again and again
             f.xy, f.r, f.s, f.v, f._offset = f.xy[:0], f.r[:0], f.s[:0], f.v[:0], None
             self._recent[name].clear()
-        if fresh and fresh[0].kind == found.what:           # the same change, now better known
-            e = fresh[0]
-            self.site.apply(dict(op="set", what="cell", id=name, value={key: new}), undoable=False)
-            e.new, e.change, e.evidence = new, turn(e.change + found.change), e.evidence + found.evidence
-            e.text = text.format(e.change)
+            return Event(self.now, what, name, text, since, float(old), float(new), float(evidence), False, float(change))
+        f.shift(levels, n)
+        now = dict(origin, **{key: float(new)})
+        self.site.apply(dict(op="set", what="cell", id=name, value=now), undoable=False)
+        if fresh:                                           # the same change, now better known
+            e = fresh["event"]
+            e.kind, e.old, e.new, e.change, e.text, e.evidence = what, float(old), float(new), float(change), text, e.evidence + float(evidence)
+            fresh["set"] = now
             self.revised += 1
             return None
-        e = self._take(name, found.what, key, old, new, found.since, found.evidence, text.format(found.change), found.change)
-        if self.correct:
-            self._fresh[name] = [e, 3 * self.follow.window]
+        e = Event(self.now, what, name, text, since, float(old), float(new), float(evidence), True, float(change))
+        self._fresh[name] = dict(event=e, old=origin, set=now, n=n)
         return e
 
     def accuracy(self, last: int | None = None) -> dict:

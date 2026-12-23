@@ -44,7 +44,9 @@ class PracticeNetwork:
     and ``shadow_distance``: shadowing without line of sight (a quarter of its
     variance with); ``fading_db``: error of a single level; ``phone_sd_db``:
     differences between phones; ``best``: cells per report; ``weakest_dbm``:
-    what a phone still hears."""
+    what a phone still hears. Its clock starts at 0."""
+
+    start = 0.0
 
     def __init__(self, site, phones: int = 20, vehicles: int = 0, area=None, interval: float = 2.0, seed: int = 0,
                  cell_sd_db: float = 3.0, shadow_sd_db: float = 6.0, shadow_distance: float = 40.0,
