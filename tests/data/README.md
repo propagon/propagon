@@ -8,3 +8,6 @@
   150 m of 1130 S Michigan Ave, Chicago. Buildings (c) OpenStreetMap contributors, Overture
   Maps Foundation, available under the Open Database License (ODbL); includes Microsoft Global
   ML Building Footprints (ODbL) and USGS 3DEP heights.
+- `person_exact.npz`: fields behind a person of metal, and fields of small antennas 1 to 2 cm above
+  limbs, a chest, a trunk and a person of metal, computed with the method of moments of
+  `propagon.fullwave`. `python tools/check_people.py --solve` computes them again.
