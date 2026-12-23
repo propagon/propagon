@@ -59,7 +59,7 @@ async function guard(fn) { const where = ws; try { return await fn(); } catch (e
 const map = PGMap($('map-canvas'), {
   add(type, [x, y]) {
     change(() => {
-      if (type === 'tx') { const h = S.transmitters.length ? S.transmitters.at(-1).position[2] : 10; S.transmitters.push({ position: [r1(x), r1(y), h] }); sel = { type, i: S.transmitters.length - 1 }; }
+      if (type === 'tx') { const h = S.transmitters.length ? S.transmitters.at(-1).position[2] : 10; S.transmitters.push({ ...S.transmitters.at(-1), position: [r1(x), r1(y), h] }); sel = { type, i: S.transmitters.length - 1 }; }
       else { usePoints(); const p = S.receivers.positions; p.push([r1(x), r1(y), p.length ? p.at(-1)[2] : 1.5]); sel = { type, i: p.length - 1 }; }
     });
   },
@@ -126,6 +126,11 @@ const FORM = {
 };
 function rt(k, v) { S.raytrace = { ...S.raytrace, [k]: v }; }
 function cityField(k, def) { return [() => ((S.scene || {}).city_grid || {})[k] ?? def, v => { S.scene.city_grid[k] = v; }]; }
+// power and antenna of the chosen transmitter; coverage maps use them
+const mastAt = () => sel && sel.type === 'tx' && S.transmitters[sel.i] ? sel.i : 0, mast = () => S.transmitters[mastAt()];
+const mastField = (k, def, as = v => v) => [() => String(mast()[k] ?? def), v => { mast()[k] = as(v); }];
+Object.assign(FORM, { 'tx-power': mastField('power_dbm', 30), 'tx-azimuth': mastField('azimuth_deg', 0), 'tx-tilt': mastField('downtilt_deg', 0), 'tx-sectors': mastField('sectors', 1, Number), 'tx-antenna': mastField('antenna', 'omni', v => { if (v === 'omni') delete mast().sectors; return v; }) });
+$('b-tx-all').onclick = () => change(() => { const { position, ...rest } = mast(); S.transmitters = S.transmitters.map(t => ({ position: t.position, ...rest })); });
 for (const [id, [, set]] of Object.entries(FORM)) $(id).addEventListener('change', () => {
   const el = $(id); if (el.type === 'number' && (el.value === '' || !el.checkValidity())) { status('That value is out of range.', true); render(); return; }
   status(''); change(() => set(el.type === 'checkbox' ? el.checked : el.type === 'number' ? +el.value : el.value)); loadScene();
@@ -164,6 +169,13 @@ function remove(h) {
   change(() => { (h.type === 'tx' ? S.transmitters : points()).splice(h.i, 1); sel = null; });
 }
 
+function indoors([x, y, z]) {
+  return !!scene && scene.buildings.some(b => {
+    if (z >= b.h || z < b.b) return false; let odd = false;
+    for (let i = 0, j = b.x.length - 1; i < b.x.length; j = i++) if ((b.y[i] > y) !== (b.y[j] > y) && x < (b.x[j] - b.x[i]) * (y - b.y[i]) / (b.y[j] - b.y[i]) + b.x[i]) odd = !odd;
+    return odd;
+  });
+}
 function render() {
   for (const [id, [get]] of Object.entries(FORM)) if (id !== 'scenario') { const el = $(id), v = get(); if (el.type === 'checkbox') el.checked = v; else if (el !== document.activeElement || el.tagName === 'SELECT' || String(v) !== el.value) el.value = v; }
   const names = [...(SCENARIOS[model()] || SCENARIOS['3gpp'])]; if (!names.includes(S.simulation.scenario)) names.push(S.simulation.scenario);
@@ -176,13 +188,17 @@ function render() {
   const opt = $('map').querySelector('[value=file]'); opt.hidden = !file || isChicago; if (!opt.hidden) opt.textContent = base(file);
   $('map').value = sc.city_grid ? 'grid' : isChicago ? 'chicago' : 'file'; $('grid-opts').hidden = !sc.city_grid;
   $('f-rxmode').hidden = m === 'coverage'; $('rx-grid').hidden = !isGrid; $('rxs').hidden = isGrid; $('b-addrx').hidden = m === 'coverage';
+  const lost = usesMap() ? S.transmitters.map((t, i) => indoors(t.position) ? 'TX' + (i + 1) : '').filter(Boolean) : [];
+  $('tx-note').textContent = lost.length ? `${lost.join(', ')} ${lost.length > 1 ? 'are' : 'is'} inside a building, where the walls block the signal. Move or raise ${lost.length > 1 ? 'them' : 'it'}.` : '';
+  $('tx-more').hidden = m !== 'coverage'; $('tx-name').textContent = 'TX' + (mastAt() + 1); $('b-tx-all').parentNode.hidden = S.transmitters.length < 2;
+  for (const id of ['tx-sectors', 'tx-azimuth', 'tx-tilt']) $(id).closest('label').hidden = (mast().antenna || 'omni') === 'omni';
   const n = isGrid ? S.receivers.grid.x[2] * S.receivers.grid.y[2] : 0;
   $('grid-note').textContent = isGrid ? `${n.toLocaleString('en')} receivers${n > 40000 ? '. A grid this large can take minutes and a lot of memory.' : ''}` : '';
   const f = (S.output || {}).formats || ['json']; document.querySelectorAll('[data-format]').forEach(b => { b.checked = f.includes(b.dataset.format); });
   pointRows($('txs'), S.transmitters, 'tx', 'TX'); pointRows($('rxs'), points(), 'rx', 'RX');
   $('tools').querySelector('[data-tool=rx]').hidden = m === 'coverage';
   $('layer').hidden = !(last && last.coverage);
-  map.set({ tx: S.transmitters, rx: isGrid ? [] : points(), grid: S.receivers.grid || null, sel });
+  map.set({ sectors: m === 'coverage', tx: S.transmitters, rx: isGrid ? [] : points(), grid: S.receivers.grid || null, sel });
   legend(); refreshToml(); planDataset();
 }
 let tomlTimer = 0;

@@ -4,15 +4,17 @@ The simulator in a window for macOS and Windows: place transmitters and receiver
 paths, delay profiles and coverage in 2D and 3D, and save the results. Simulations run on your computer with
 the same Python code as `propagon run setup.toml`; only "Download a place" and downloading cities use the internet.
 
-It has six workspaces:
+It has eight workspaces:
 
 | Workspace | What it does |
 |---|---|
-| Channel | One scene on a map: ray tracing, coverage maps, ray tracing with 3GPP clusters, 3GPP TR 38.901, the measurement-based model |
+| Home | Nine examples that start with one click, and your recent runs |
+| Channel | One scene on a map: ray tracing, coverage maps with sector antennas, ray tracing with 3GPP clusters, 3GPP TR 38.901, the measurement-based model |
 | Link | 19 studies of the physical layer: the coded 5G NR chain, codes, estimation, MIMO, beams, HARQ, hardware, 6G waveforms, sensing, neural receivers, conformance, satellites, surfaces |
 | System | 19 studies of whole networks: coverage, scheduling, XR, massive and cell-free MIMO, handover, duplex, energy, satellites, drones, the IMT-2030 scorecard, 3GPP calibration, ray-traced cities, planning, sidelink |
 | Cities | The Propagon Atlas ([DOI 10.5281/zenodo.25509358](https://doi.org/10.5281/zenodo.25509358)): download any of 100 traced cities, look at them, make channel datasets, open their maps in Channel |
 | Twin | A 3D editor for buildings, cells and vehicles with coverage maps, paths and "what if" questions, and a live twin that follows a recording, a UDP port or a practice network ([how it works](https://propagon.github.io/docs/live-twin/)) |
+| Runs | Every finished simulation: open it again, compare up to six, make a report |
 | Code | A Python editor for your programs and projects, with every example of this repository, a console and environments with any package |
 
 The Windows installer, or the first start on a Mac, asks which cities to download: 9 starter cities (162 MB), all

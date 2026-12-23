@@ -13,7 +13,7 @@ const EXAMPLES = [
   { pic: 'rays', ws: 'channel', title: 'Rays through a city street', about: 'Every path from a mast to four phones in Chicago at 28 GHz.', view: '3d', set: () => ({}),
     tip: 'Click a row of the table to see one link. Drag a phone or the mast on the 2D map, then run again.' },
   { pic: 'coverage', ws: 'channel', title: 'Coverage of three masts', about: 'Received power and signal quality over the same blocks at 3.5 GHz.', view: '2d',
-    set: () => ({ simulation: { model: 'coverage', scenario: 'UMi', fc: 3.5e9, bandwidth: 100e6, seed: 1 }, transmitters: [[12, -20, 25], [-95, 70, 25], [95, 95, 25]].map(position => ({ position })), receivers: null }),
+    set: () => ({ simulation: { model: 'coverage', scenario: 'UMi', fc: 3.5e9, bandwidth: 100e6, seed: 1 }, transmitters: [[12, -20, 25], [-112, 78, 25], [95, 95, 25]].map(position => ({ position })), receivers: null }),
     tip: 'Choose signal quality at the top right of the map. Drag a mast to the darkest corner and run again.' },
   { pic: 'twin', ws: 'twin', title: 'Live twin of a network', about: 'Edit a city and its cells in 3D and follow a practice network.', tip: 'Pick a cell in the list and turn it. Start a practice network to see measurements arrive.' },
   { pic: 'coded', ws: 'link', key: 'coded', title: 'How fast is a 5G link?', about: 'Error rate and throughput against signal quality.', tip: 'Raise the bandwidth or change the channel on the left, then run again.' },
@@ -98,6 +98,7 @@ function flat(o, at = '', out = {}) {
   return out;
 }
 const WORDS = { 'simulation.model': 'Model', 'simulation.scenario': 'Scenario', 'simulation.fc': 'Carrier (GHz)', 'simulation.bandwidth': 'Bandwidth (MHz)', 'simulation.seed': 'Random seed', 'raytrace.max_depth': 'Reflections', 'raytrace.diffraction': 'Diffraction at edges', 'raytrace.refraction': 'Transmission through walls', 'raytrace.scattering': 'Diffuse scattering', 'coverage.method': 'Coverage from', 'scene.geojson': 'Map', 'scene.osm': 'Map', 'scene.mesh': 'Map', 'receivers.grid.z': 'Receiver height (m)' };
+const mastText = t => `${t.power_dbm ?? 30} dBm` + (!t.antenna || t.antenna === 'omni' ? ', all directions' : `, ${t.sectors > 1 ? t.sectors + ' sectors' : 'one sector'}${t.antenna === 'column' ? ' (column of 8)' : ''}, ${t.azimuth_deg || 0}°, downtilt ${t.downtilt_deg || 0}°`);
 // the settings as people read them: [name, value]
 function settings(r) {
   if (r.group !== 'channel') {
@@ -106,7 +107,7 @@ function settings(r) {
   }
   const { output, transmitters = [], receivers = {}, ...rest } = r.settings, out = [];
   for (const [k, v] of Object.entries(flat(rest))) out.push([WORDS[k] || k, k.endsWith('.fc') ? String(v / 1e9) : k.endsWith('.bandwidth') ? String(v / 1e6) : /^scene\.(geojson|osm|mesh)$/.test(k) ? base(v) : v === true ? 'Yes' : v === false ? 'No' : k === 'simulation.model' ? r.title : String(v)]);
-  transmitters.forEach((t, i) => out.push([`TX${i + 1} (m)`, t.position.join(', ')]));
+  transmitters.forEach((t, i) => { out.push([`TX${i + 1} (m)`, t.position.join(', ')]); if (r.key === 'coverage') out.push([`TX${i + 1} antenna`, mastText(t)]); });
   if (receivers.positions) receivers.positions.slice(0, 40).forEach((p, i) => out.push([`RX${i + 1} (m)`, p.join(', ')]));
   if (receivers.grid) out.push(['Receiver grid', `${receivers.grid.x[2]} by ${receivers.grid.y[2]} points`]);
   return out;

@@ -50,7 +50,7 @@ input:invalid{border-color:var(--red)}
 .row{display:flex;gap:8px}.row+.row{margin-top:8px}.row button{flex:1;padding:0 8px}
 .row.end{justify-content:flex-end;margin-top:16px}.row.end button{flex:none;padding:0 14px}
 .note{color:var(--mute);font-size:13px;margin:0 0 10px}
-.note:empty{display:none}
+.note:empty{display:none}.note.warn{color:#f0b957;margin:8px 0 0}
 .err{color:var(--red);font-size:13px;margin:0}
 .pt{display:grid;grid-template-columns:34px 1fr 1fr 1fr 24px;gap:4px;align-items:center;margin-bottom:4px;border-radius:6px}
 .pts .pt.head{color:var(--mute);font-size:12px;margin:0}
@@ -66,9 +66,9 @@ aside footer{padding:14px 16px;color:var(--mute);font-size:12px;display:flex;jus
 .float{position:absolute;display:flex;gap:8px;align-items:center}
 .tl{left:12px;top:12px}.tr{right:12px;top:12px}
 .bl{left:12px;bottom:10px;pointer-events:none;flex-wrap:wrap;gap:4px 14px;max-width:70%}
-.br{right:12px;bottom:8px;color:#b9c0ca;text-shadow:0 0 3px #000,0 0 3px #000;font-size:11px;max-width:44%;text-align:right;pointer-events:none}
+.br{right:12px;bottom:8px;color:#b9c0ca;background:rgba(0,0,0,.62);padding:2px 6px;border-radius:4px;font-size:11px;max-width:44%;text-align:right;pointer-events:none}
 #layer{width:240px}
-#legend{font-size:12px;color:#d5dae1}
+#legend{font-size:12px;color:#d5dae1;max-width:52%}#legend:not(:empty){background:rgba(0,0,0,.62);padding:3px 8px;border-radius:4px}#credit:empty{display:none}
 #legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
 #legend i.sq{height:11px;width:11px}
 #legend .bar{width:180px;height:9px;border-radius:2px;margin:0 8px;vertical-align:-1px}
@@ -201,3 +201,4 @@ h1{font-size:26px;font-weight:600;line-height:1.2;margin:0 0 4px}h1+.note{font-s
 .pics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:14px;margin-bottom:16px}.pics figure{margin:0}.pics img{width:100%;max-height:420px;object-fit:contain;background:#000;border:1px solid var(--line);border-radius:8px;display:block}.pics figcaption{color:var(--mute);font-size:13px;margin-top:5px}
 #t-charts{flex:1;min-height:0;overflow:auto;padding:12px 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px}#t-charts .chart{height:100%;min-height:210px}#t-charts .chart.big{height:max(100%,300px)}
 .list>input[type=search]{margin-bottom:4px}
+#tx-more{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}

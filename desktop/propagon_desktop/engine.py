@@ -228,7 +228,7 @@ def run(setup: dict, out_dir, report=None, cores=None) -> dict:
         ny, nx = cov.best_rx_dbm.shape
         layer = lambda a: [_r(row, 1) for row in np.asarray(a, float)]          # noqa: E731
         ds = np.where(cov.best_server >= 0, cov.serving("delay_spread") * 1e9, np.nan)
-        out["coverage"] = dict(x=_r(cov.x, 1), y=_r(cov.y, 1), nx=nx, ny=ny,
+        out["coverage"] = dict(servers=[s.name for s in cov.sites], x=_r(cov.x, 1), y=_r(cov.y, 1), nx=nx, ny=ny,
                                layers=dict(power=layer(cov.best_rx_dbm), sinr=layer(cov.sinr_db),
                                            server=layer(np.where(cov.best_server < 0, np.nan, cov.best_server)),
                                            delay_spread=layer(ds)))

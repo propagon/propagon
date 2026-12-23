@@ -166,7 +166,7 @@ def test_coverage_on_all_cores_gives_the_same_map(rt, monkeypatch):
     from propagon_desktop.studies import pool
     monkeypatch.setattr(parallel, "WORTH_IT", 0)
     setup = {"simulation": {"model": "coverage", "fc": 28e9, "seed": 1}, "scene": engine.sample_scene(), "raytrace": rt,
-             "transmitters": [{"position": [12, -20, 10]}, {"position": [-60, 89, 20]}],
+             "transmitters": [{"position": [12, -20, 10], "antenna": "sector", "sectors": 3}, {"position": [-60, 89, 20]}],
              "receivers": {"grid": {"x": [-160, 160, 41], "y": [-150, 150, 37], "z": 1.5}}}
     one = config.run_config(setup, write=False)["coverage"]
     shares = []

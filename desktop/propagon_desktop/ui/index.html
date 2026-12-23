@@ -77,6 +77,12 @@
     <section>
       <h2>Transmitters <button id="b-addtx" type="button" class="small">Add</button></h2>
       <div id="txs" class="pts"></div>
+      <p id="tx-note" class="note warn"></p>
+      <div id="tx-more" hidden><h3 id="tx-name"></h3>
+        <div class="two"><label>Power<span class="unit" data-u="dBm"><input id="tx-power" type="number" min="-30" max="90" step="any"></span></label><label>Sectors<select id="tx-sectors"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="6">6</option></select></label></div>
+        <label>Antenna<select id="tx-antenna"><option value="omni">Same in all directions</option><option value="sector">Sector, wide beam (8 dBi)</option><option value="column">Sector, column of 8 (17 dBi)</option></select></label>
+        <div class="two"><label>Direction<span class="unit" data-u="°"><input id="tx-azimuth" type="number" min="-360" max="360" step="any" title="From east, counter-clockwise: 90 is north"></span></label><label>Downtilt<span class="unit" data-u="°"><input id="tx-tilt" type="number" min="-90" max="90" step="any"></span></label></div>
+        <div class="row"><button id="b-tx-all" type="button">Use for every transmitter</button></div></div>
     </section>
     <section>
       <h2>Receivers <button id="b-addrx" type="button" class="small">Add</button></h2>

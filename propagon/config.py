@@ -23,6 +23,12 @@ Example (TOML)::
 
     [[transmitters]]
     position = [40, -40, 10]
+    # for model "coverage": the power, and an antenna that points somewhere
+    # power_dbm = 46.0            # default 30, per sector
+    # antenna = "sector"          # "omni" (default), "sector" (TR 38.901 element, 8 dBi) or "column" (8 of them, narrow in elevation)
+    # azimuth_deg = 90.0          # from east, counter-clockwise
+    # downtilt_deg = 6.0
+    # sectors = 3                 # this many, evenly spread over the circle
 
     [receivers]
     positions = [[40, 80, 1.5], [0, -40, 1.5]]
@@ -44,6 +50,7 @@ import sys
 import numpy as np
 
 MODELS = ("3gpp", "raytrace", "hybrid", "tcsl", "coverage")
+ANTENNAS = ("omni", "sector", "column")
 FORMATS = ("json", "csv", "npz", "ns3-qd")
 
 EXAMPLE = """# Propagon simulation setup
@@ -129,6 +136,10 @@ def validate(cfg: dict) -> dict:
     for t in txs:
         if len(t.get("position", [])) != 3:
             raise ValueError("every transmitter needs position = [x, y, z]")
+        if t.get("antenna", "omni") not in ANTENNAS:
+            raise ValueError(f"transmitters.antenna must be one of {ANTENNAS}, not {t['antenna']!r}")
+        if t.get("sectors", 1) not in range(1, 13):
+            raise ValueError("transmitters.sectors must be a whole number from 1 to 12")
     cfg["transmitters"] = txs
     rx = cfg.get("receivers") or {}
     if "positions" not in rx and "grid" not in rx:
@@ -207,6 +218,19 @@ def _receivers(cfg):
     return np.column_stack([X.ravel(), Y.ravel(), np.full(X.size, float(g.get("z", 1.5)))]), (x, y)
 
 
+def _sites(t, name):
+    """The coverage sites of one ``[[transmitters]]`` entry: one, or one per sector."""
+    from .antenna import AntennaArray
+    from .coverage import Site
+    kind, n = t.get("antenna", "omni"), int(t.get("sectors", 1))
+    pos, power = np.asarray(t["position"], float), float(t.get("power_dbm", 30.0))
+    if kind == "omni":
+        return [Site(pos, power_dbm=power, name=name)]
+    ant = AntennaArray(rows=8, element="3gpp", electrical_tilt=90.0) if kind == "column" else AntennaArray(element="3gpp")
+    return [Site(pos, power, ant, (float(t.get("azimuth_deg", 0.0)) + 360.0 * k / n) % 360.0, float(t.get("downtilt_deg", 0.0)),
+                 name if n == 1 else f"{name}-{k + 1}") for k in range(n)]
+
+
 def run_config(src, base_dir=None, write: bool = True) -> dict:
     """Run a setup (path, string or dict). Returns ``{"config", "summary",
     "paths" | "channels" | "coverage", "files"}``; with ``write`` the outputs
@@ -221,11 +245,10 @@ def run_config(src, base_dir=None, write: bool = True) -> dict:
     res = dict(config=cfg, files=[])
     summary = dict(propagon=__version__, model=model, fc=fc, n_tx=len(cfg["transmitters"]), n_rx=len(rx))
     if model == "coverage":
-        from .coverage import Site, coverage_map
+        from .coverage import coverage_map
         if grid is None:
             raise ValueError("model 'coverage' needs receivers.grid")
-        sites = [Site(np.asarray(t["position"], float), power_dbm=float(t.get("power_dbm", 30.0)))
-                 for t in cfg["transmitters"]]
+        sites = [s for k, t in enumerate(cfg["transmitters"]) for s in _sites(t, f"TX{k + 1}")]
         scene = _scene(cfg, base) if "scene" in cfg else None
         cov = coverage_map(sites, grid[0], grid[1], z=float(cfg["receivers"]["grid"].get("z", 1.5)), fc=fc,
                            scene=scene, method=cfg.get("coverage", {}).get("method", "raytrace" if scene else "3gpp"),

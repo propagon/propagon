@@ -34,6 +34,11 @@ function PGMap(cv, hooks) {
   }
   function draw() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; v.mode === '2d' ? draw2() : draw3(); }); }
 
+  // a hue for each mast, a shade for each of its sectors
+  function serverColor(name) {
+    const [, t, k] = /(\d+)(?:-(\d+))?$/.exec(name), f = [0, .38, -.38, .62, -.58, .2][((k || 1) - 1) % 6];
+    return hex(SERVERS[(t - 1) % SERVERS.length]).map(c => Math.round(f > 0 ? c + (255 - c) * f : c * (1 + f)));
+  }
   function coverImage() {
     img = null;
     const c = st.cover; if (!c) return;
@@ -41,13 +46,13 @@ function PGMap(cv, hooks) {
     const g = o.getContext('2d'), d = g.createImageData(c.nx, c.ny), [lo, hi] = range(z.flat());
     z.forEach((row, r) => row.forEach((val, k) => {
       if (val == null) return;
-      const rgb = st.layer === 'server' ? hex(SERVERS[val % SERVERS.length]) : ramp((val - lo) / (hi - lo));
+      const rgb = st.layer === 'server' ? serverColor(c.servers[val]) : ramp((val - lo) / (hi - lo));
       d.data.set([...rgb, 255], ((c.ny - 1 - r) * c.nx + k) * 4);
     }));
     g.putImageData(d, 0, 0); img = { o, lo, hi };
   }
   function legend() {
-    if (st.cover && st.layer === 'server') return { items: st.tx.map((_, i) => ['TX' + (i + 1), SERVERS[i % SERVERS.length], true]) };
+    if (st.cover && st.layer === 'server') return { items: st.cover.servers.map((n, i) => [n, `rgb(${serverColor(n)})`, true]) };
     if (st.cover && img) return { bar: `linear-gradient(90deg,${RAMP.map(c => `rgb(${c})`)})`, lo: img.lo, hi: img.hi, unit: { power: 'dBm', sinr: 'dB', delay_spread: 'ns' }[st.layer] };
     const kinds = new Set(shownRays().map(r => r.kind));
     return { items: KINDS.map((k, i) => [k[0], k[1], false, i]).filter(k => kinds.has(k[3])) };
@@ -68,6 +73,11 @@ function PGMap(cv, hooks) {
   }
   const isSel = (t, i) => st.sel && st.sel.type === t && st.sel.i === i;
 
+  // where the sectors of a mast point, drawn as wedges; only coverage maps use antennas
+  function beams(path) {
+    if (!st.sectors) return; ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1;
+    for (const t of st.tx) if (t.antenna && t.antenna !== 'omni') for (let k = 0, n = t.sectors || 1; k < n; k++) { path(t.position[0], t.position[1], t.position[2], ((t.azimuth_deg || 0) + 360 * k / n) * Math.PI / 180); ctx.fill(); ctx.stroke(); }
+  }
   function draw2() {
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
     const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].find(q => q * v.s >= 70) || 5000;
@@ -101,6 +111,7 @@ function PGMap(cv, hooks) {
       ctx.beginPath(); r.pts.forEach((p, i) => i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1]))); ctx.stroke();
     }
     ctx.globalAlpha = 1;
+    beams((x, y, r, a) => { ctx.beginPath(); ctx.moveTo(X(x), Y(y)); ctx.arc(X(x), Y(y), 34, -a - .55, -a + .55); ctx.closePath(); });
     st.rx.forEach((p, i) => rxMark(X(p[0]), Y(p[1]), isSel('rx', i)));
     st.tx.forEach((t, i) => txMark(X(t.position[0]), Y(t.position[1]), isSel('tx', i)));
     if (st.rx.length <= 60) st.rx.forEach((p, i) => tag(X(p[0]), Y(p[1]), 'RX' + (i + 1), isSel('rx', i)));
@@ -155,6 +166,8 @@ function PGMap(cv, hooks) {
     for (const m of st.scene ? st.scene.mesh : []) line([...m, m[0]].map(q => [q[0], q[1], 0]));
     for (const r of shownRays().slice().reverse()) { ctx.strokeStyle = KINDS[r.kind][1]; ctx.lineWidth = r.kind === 0 ? 2.6 : 1.3; ctx.globalAlpha = r.kind === 0 ? 1 : .75; line(r.pts); }
     ctx.globalAlpha = 1;
+    const far = 0.09 * Math.max(ex1 - ex0, ey1 - ey0);
+    beams((x, y, z, a) => { ctx.beginPath(); const q = P(x, y, z); ctx.moveTo(q[0], q[1]); for (let k = -4; k <= 4; k++) { const e = P(x + far * Math.cos(a + k * .137), y + far * Math.sin(a + k * .137), z); ctx.lineTo(e[0], e[1]); } ctx.closePath(); });
     const mast = (p, f, on, text) => { ctx.strokeStyle = '#d5dae1'; ctx.lineWidth = 1; line([[p[0], p[1], 0], p]); const q = P(...p); f(q[0], q[1], on); tag(q[0], q[1], text, on); };
     st.rx.slice(0, 300).forEach((p, i) => mast(p, rxMark, isSel('rx', i), st.rx.length <= 60 ? 'RX' + (i + 1) : ''));
     st.tx.forEach((t, i) => mast(t.position, txMark, isSel('tx', i), 'TX' + (i + 1)));
@@ -205,7 +218,7 @@ function PGMap(cv, hooks) {
       const i = Math.round((x - c.x[0]) / (c.x[1] - c.x[0])), j = Math.round((y - c.y[0]) / (c.y[1] - c.y[0]));
       if (i >= 0 && j >= 0 && i < c.nx && j < c.ny) {
         const z = c.layers[st.layer][j][i], u = { power: ' dBm', sinr: ' dB', delay_spread: ' ns' }[st.layer];
-        text = (z == null ? 'No signal or indoors' : st.layer === 'server' ? 'TX' + (z + 1) : z.toFixed(1) + u) + '\n' + text;
+        text = (z == null ? 'No signal or indoors' : st.layer === 'server' ? c.servers[z] : z.toFixed(1) + u) + '\n' + text;
       }
     }
     hooks.tip(text, px, py);

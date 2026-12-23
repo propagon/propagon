@@ -35,7 +35,10 @@ const fs = require('fs'), assert = require('assert');
   // every model
   for (const m of ['hybrid', 'tcsl', '3gpp', 'coverage']) { await p.selectOption('#model', m); await run(); }
   for (const l of ['sinr', 'server', 'delay_spread']) await p.selectOption('#layer', l);
-  await p.click('#b-3d'); await p.click('#b-2d');
+  await p.evaluate(() => change(() => { S.transmitters[0].position = [-95, 70, 25]; })); assert.match(await text('#tx-note'), /^TX1 is inside/); await p.evaluate(() => act('undo')); assert.equal(await text('#tx-note'), ''); await run();
+  // three sectors on the mast: named one by one
+  await p.selectOption('#tx-antenna', 'sector'); await p.selectOption('#tx-sectors', '3'); await run(); await p.selectOption('#layer', 'server'); assert.match(await text('#legend'), /TX1-1.*TX1-3/);
+  await p.selectOption('#tx-antenna', 'omni'); assert.equal(await p.isVisible('#tx-tilt'), false); assert.equal((await S()).transmitters[0].sectors, undefined); await p.click('#b-3d'); await p.click('#b-2d');
   await p.selectOption('#map', 'grid'); await p.waitForFunction(() => scene && scene.buildings.length === 9); await run();
   await p.selectOption('#model', 'raytrace'); assert((await S()).receivers.positions.length === 4, 'points come back after a coverage run'); await run();
   await p.click('#b-export'); await p.waitForFunction(() => /^Saved \d+ files/.test(document.querySelector('#status').textContent));

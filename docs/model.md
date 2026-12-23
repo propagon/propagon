@@ -905,6 +905,9 @@ NLOS 16.4 vs 16.7 ns, 140 GHz LOS 3.0 vs 2.6 ns, NLOS 6.0 vs 6.7 ns (the 140 GHz
 `[tcsl]`), `[[transmitters]]`, `[receivers]` (`positions` or `grid`) and `[output]` (`dir`,
 `formats`). Paths in the file are relative to it. `propagon run` writes `summary.json` and a
 normalised `setup.toml` next to the results, so every result folder carries its own setup.
+For `coverage`, a transmitter also takes `power_dbm`, `antenna` (`omni`, `sector`: the TR 38.901 element of
+8 dBi, or `column`: eight of them on top of each other, 17 dBi), `azimuth_deg` (from east, counter-clockwise),
+`downtilt_deg` and `sectors` (that many, evenly spread, each with the full power).
 
 `export_ns3_qd` writes the quasi-deterministic trace layout that the ns-3 `QdChannelModel`
 reads (described from the reader's behaviour; no code from it is used):
