@@ -33,6 +33,7 @@ async function phone(name, opt = {}) {
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => m.type() === 'error' && errors.push(m.text()));
   await ctx.route(u => !u.href.startsWith(url) && u.protocol.startsWith('http'), r => {
     outside.push(r.request().url());
+    if (r.request().url().startsWith('https://photon.komoot.io/')) return r.fulfill({ json: { features: [{ geometry: { coordinates: [ref.overpass.lon + 2e-4, ref.overpass.lat] }, properties: { name: 'West Oakland', city: 'Oakland', state: 'California', country: 'United States' } }] }, headers: { 'access-control-allow-origin': '*' } });
     return r.fulfill({ body: ref.overpass.text, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' } });
   });
   const shot = n => shots && page.screenshot({ path: path.join(shots, `${name.replace(/\W+/g, '-').toLowerCase()}-${n}.png`) });
@@ -65,8 +66,25 @@ async function phone(name, opt = {}) {
   await page.click('#tilt'); check(await page.waitForFunction(() => document.querySelector('#map').cityMap.view.tilt === 0, null, { timeout: 8000 }).then(() => true, () => false), `${name}: looks straight down`); await shot('flat'); await page.click('#tilt');
   await page.click('[data-mode=coverage]'); await page.click('#run'); await page.waitForSelector('#out .bar'); await idle(); await page.waitForTimeout(1000); await shot('coverage');
   await tap(...street);
-  check(/dBm here|building|No signal/.test(await page.textContent('#hint')), `${name}: reading the coverage`, await page.textContent('#hint'));
+  check(/bit\/s, .*dBm, |building|No signal/.test(await page.textContent('#hint')), `${name}: reading the coverage`, await page.textContent('#hint'));
   await page.click('#set'); await shot('settings'); await wide('settings'); await page.click('#sheet-x');
+
+  // several antennas, the layers of the map and the best spot
+  const mean = () => page.evaluate(() => { const v = document.querySelector('#map').cityMap.cov.mbps.flat().filter(x => x != null); return v.reduce((a, b) => a + b, 0) / v.length; });
+  await page.click('[aria-label="Add an antenna"]'); check(await page.locator('#ants .chip:not(.best)').count() === 3 && await page.locator('#out').isHidden(), `${name}: a second antenna`);
+  await page.click('#run'); await page.waitForSelector('#out [data-layer=server]'); await idle(); await wide('two antennas');
+  await page.click('[data-layer=speed]'); check(/100 Mbit/.test(await page.textContent('#out .hero')), `${name}: speed map`); await shot('speed');
+  await page.click('[data-layer=server]'); check(/served by antenna [AB]/.test(await page.textContent('#out .hero')), `${name}: map of the antennas`); await shot('antennas'); await page.click('[data-layer=signal]');
+  const m0 = await mean(); await page.click('.best'); await page.waitForFunction(() => document.querySelector('#run').textContent === 'Stop'); await idle(); await page.waitForSelector('#out [data-layer]'); const m1 = await mean();
+  check(m1 >= m0 - 0.01, `${name}: the best spot is no worse`, `${m0.toFixed(0)} to ${m1.toFixed(0)} Mbit/s`); await shot('best-spot');
+  // the walk plays, stops and follows the slider
+  await page.click('[data-mode=walk]'); check(/m on foot/.test(await page.textContent('#hint')), `${name}: a way for the walk`); await page.click('#run'); await page.waitForSelector('#out .play'); await idle();
+  const step = () => page.evaluate(() => document.querySelector('#map').cityMap.walker?.n);
+  check(await page.waitForFunction(() => document.querySelector('#map').cityMap.walker?.n > 3).then(() => true, () => false), `${name}: the walk plays`); await shot('walk');
+  await page.click('.round'); const s0 = await step(); await page.waitForTimeout(400); check(await step() === s0, `${name}: the walk pauses`);
+  await page.evaluate(() => { const r = document.querySelector('.play input'); r.value = 10; r.dispatchEvent(new Event('input')); }); check(await step() === 11, `${name}: the slider moves the phone`); await wide('the walk');
+  await page.click('#grab'); await page.waitForTimeout(500); await shot('walk-open'); check(!/\[object|undefined|NaN/.test(await page.textContent('#out')), `${name}: the walk reads well`); await page.click('#grab');
+  await page.click('#set'); await page.click('text=Remove antenna B'); check(!(await page.locator('text=Remove antenna').count()), `${name}: an antenna can be removed`); await page.click('#sheet-x'); await page.click('[data-mode=coverage]');
 
   if (!opt.small) {
     await page.click('#place'); await shot('places'); await wide('places'); await page.click('text=Use my location');
@@ -75,10 +93,19 @@ async function phone(name, opt = {}) {
     check(outside.length === 1 && outside[0].startsWith('https://overpass-api.de/'), `${name}: only the map download leaves the phone`, outside.join(' '));
     const [dl] = await Promise.all([page.waitForEvent('download').catch(() => null), page.evaluate(() => { navigator.canShare = () => false; }).then(() => page.click('text=Share results'))]);
     const zip = path.join(root, '.cache', `shared-${name}.zip`); await dl.saveAs(zip);
-    await page.click('nav [data-v=runs]'); await page.waitForSelector('.run'); check(await page.locator('.run').count() === 4, `${name}: four saved runs`); await shot('runs'); await wide('runs');
+    await page.click('nav [data-v=runs]'); await page.waitForSelector('.run'); check(await page.locator('.run').count() === 7, `${name}: seven saved runs`); await shot('runs'); await wide('runs');
     await page.setInputFiles('#file', zip); await page.waitForFunction(() => document.querySelector('#v-map').classList.contains('on') && document.querySelector('#place-n').textContent === 'Opened map');
     await idle(); check(true, `${name}: a shared file opens again`);
     await page.click('nav [data-v=runs]'); await page.locator('.run .row').last().click(); await page.waitForSelector('#out .kpis'); check(await page.textContent('#place-n') === 'City grid', `${name}: a saved run opens`);
+  }
+  if (!opt.small) {                               // search by name, then the same map again without a connection
+    await page.click('#place'); await page.fill('#q', 'west oakland'); await page.press('#q', 'Enter'); await page.click('text=Oakland, California'); await page.waitForFunction(() => document.querySelector('#place-n').textContent === 'West Oakland', null, { timeout: 60000 });
+    const asked = outside.length; check(asked === 3 && outside[1].endsWith('q=west%20oakland') && outside[2].startsWith('https://overpass-api.de/'), `${name}: one search, one map download`, outside.slice(1).join(' '));
+    await page.click('#place'); await page.click('#sheet >> text=City grid'); await page.waitForFunction(() => document.querySelector('#place-n').textContent === 'City grid');
+    await page.click('#place'); await shot('saved-places'); await wide('saved places'); check(await page.locator('.keep').count() === 2, `${name}: two saved places`); await page.locator('.keep .open', { hasText: 'West Oakland' }).click();
+    await page.waitForFunction(() => document.querySelector('#place-n').textContent === 'West Oakland'); check(outside.length === asked, `${name}: a saved place needs no internet`);
+    await page.click('#place'); await page.locator('.keep .x').first().click(); await page.waitForTimeout(300); check(await page.locator('.keep').count() === 1, `${name}: a saved place can be removed`); await page.click('#sheet-x');
+    await page.click('nav [data-v=runs]'); await page.locator('.run .row', { hasText: 'walk of' }).click(); await page.waitForSelector('#out .play'); check(await page.locator('[data-mode=walk]').getAttribute('aria-pressed') === 'true', `${name}: a saved walk opens`); await page.click('[data-mode=paths]');
   }
   await page.click('nav [data-v=lab]'); await shot('lab'); await wide('the lab');
   for (let i = 0; i < 8; i++) {

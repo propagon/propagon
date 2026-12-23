@@ -4,12 +4,20 @@ The Propagon simulator as a phone app, one code base for both. The whole Python 
 phone (Pyodide and NumPy in a background worker), so it works without internet and gives the same
 numbers as on a computer.
 
-- **Map:** a city in 3D. Place an antenna and receivers, trace the signal paths or map the coverage. Two
-  maps are built in; others are downloaded from OpenStreetMap around you or around coordinates.
+- **Map:** a city in 3D, with up to four antennas that interfere with each other.
+  - *Paths:* the signal paths to each receiver and the download speed there.
+  - *Coverage:* signal, speed or serving antenna in every street. *Best spot* tries masts and roofs for
+    the selected antenna and moves it only when the mean speed rises by 2 % or more.
+  - *Walk:* the way between two points around the buildings, played with the paths and speed at each step.
+  - Two maps are built in. Others are downloaded from OpenStreetMap by name (Photon search), around you or
+    around coordinates; the last 12 are kept and open offline.
 - **Lab:** eight experiments that need no map (path loss, fading, beams, smart surfaces, satellites,
   air and rain, sensing, MIMO).
 - **Runs:** the last 30 runs, kept on the phone. Share the results as a zip; its `setup.toml` runs
   unchanged with `propagon run setup.toml`.
+
+Speed is that of one 5G phone with the whole carrier and one data stream, from
+`propagon.link.abstraction`. The build stores that curve in `data/rate.json`, so the phone does not compute it.
 
 ## Files
 

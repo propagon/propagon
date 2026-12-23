@@ -25,9 +25,10 @@
     <div class="tools glass"><button id="tilt" type="button" aria-label="Look straight down">2D</button><button id="fit" type="button" aria-label="Show the whole map"><i data-i="fit"></i></button></div>
     <div class="panel glass" id="panel">
       <button id="grab" type="button" aria-label="Show more or less of the results"><i></i></button>
-      <div class="seg" role="group" aria-label="What to compute"><button type="button" data-mode="paths" aria-pressed="true">Signal paths</button><button type="button" data-mode="coverage" aria-pressed="false">Coverage</button></div>
+      <div class="seg" role="group" aria-label="What to compute"><button type="button" data-mode="paths" aria-pressed="true">Paths</button><button type="button" data-mode="coverage" aria-pressed="false">Coverage</button><button type="button" data-mode="walk" aria-pressed="false">Walk</button></div>
       <p id="hint"></p>
       <div id="out" hidden></div>
+      <div id="ants" class="who" role="group" aria-label="Antennas" hidden></div>
       <div class="acts"><button id="set" type="button" aria-haspopup="dialog"><i data-i="tune"></i><span id="set-t"></span></button><button id="run" class="btn go" type="button" disabled>Run</button></div>
     </div>
   </section>

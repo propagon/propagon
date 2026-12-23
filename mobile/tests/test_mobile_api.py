@@ -78,6 +78,63 @@ def test_link_numbers_are_those_of_the_package():
             assert ray["pts"][0][:2] == m["tx"] and ray["pts"][-1] == [*m["rx"][q["rx"]], 1.5]
 
 
+def two(m, model="raytrace"):
+    """The setup with a second antenna next to the third receiver."""
+    s = setup(m, model)
+    s["transmitters"].append(dict(position=[*np.round(np.add(m["rx"][2], [2.0, 2.0]), 2).tolist(), 10], power_dbm=30))
+    return s
+
+
+def test_speed_counts_the_other_antenna():
+    from propagon.coverage import noise_dbm
+    m = api.load_builtin("city")
+    s = two(m)
+    s["scene"] = m["scene"]
+    r = strict(api.run(s))
+    n = len(m["rx"])
+    assert len(r["links"]) == 2 * n and [q["rx"] for q in r["links"]] == [*range(n)] * 2
+    assert r["users"][0]["tx"] == 0 and r["users"][2]["tx"] == 1                  # each phone takes the strongest antenna
+    noise = 10 ** (noise_dbm(400e6) / 10)
+    for i, u in enumerate(r["users"]):
+        p = [10 ** ((30 + r["links"][t * n + i]["gain_db"]) / 10) for t in (0, 1)]
+        assert abs(u["dbm"] - 10 * np.log10(max(p))) < 0.11
+        assert abs(u["sinr_db"] - 10 * np.log10(max(p) / (min(p) + noise))) < 0.21
+    x = np.array([-30.0, -5.0, 3.0, 12.5, 24.0, 60.0])
+    y = api._mbps(x, 400e6)
+    assert y[0] == 0 and (np.diff(y) >= 0).all() and 1000 < y[-1] < 3000
+
+
+def test_coverage_of_two_antennas():
+    m = api.load_builtin("city")
+    one, both = (strict(api.run(s(m, "coverage")))["coverage"] for s in (setup, two))
+    z1, z2 = (np.array(c["z"], float) for c in (one, both))
+    out = ~np.isnan(z1)
+    assert (z2[out] >= z1[out] - 0.11).all()                                     # never weaker than with one
+    assert abs(sum(both["share"]) - 100) < 1.1 and min(both["share"]) > 0 and one["share"] == [100.0]
+    assert {v for row in both["server"] for v in row if v is not None} <= {-1, 0, 1}
+
+
+def test_best_spot_is_no_worse():
+    m = api.load_builtin("city")
+    s = two(m, "coverage")
+    b = strict(api.best_spot(s, move=1))
+    assert b["stay"] or b["mbps"] >= 1.02 * b["before"]
+    before = strict(api.run(s))["coverage"]
+    s["transmitters"][1]["position"] = b["position"]
+    after = strict(api.run(s))["coverage"]
+    mean = [np.nanmean(np.array(c["mbps"], float)) for c in (before, after)]
+    assert b["stay"] or mean[1] > mean[0], mean
+
+
+def test_walk():
+    m = api.load_builtin("chicago")
+    s = setup(m)
+    a, b = np.array(m["rx"][0], float), np.array(m["tx"], float)
+    s["receivers"]["positions"] = [[*(a + (b - a) * f).round(2).tolist(), 1.5] for f in np.linspace(0, 0.95, 60)]
+    r = strict(api.run(s))
+    assert len(r["users"]) == 60 and max(len(q["rays"]) for q in r["links"]) <= api.MAX_PATHS_WALK
+
+
 def test_downloaded_map_survives_sharing():
     o = overpass_json()
     m = strict(api.load_osm(o["text"], o["lat"], o["lon"]))
@@ -125,7 +182,7 @@ if __name__ == "__main__" and "--reference" in sys.argv:
     for key in api.BUILTIN:
         m = api.load_builtin(key)
         for model in ("raytrace", "hybrid", "3gpp", "tcsl", "coverage"):
-            s = setup(m, model)
+            s = setup(m, model) if key == "city" else two(m, model)
             r = api.run(s)
             for k in ("zip", "ms", "toml"):        # the file text writes 125 or 125.0 for the same number
                 r.pop(k)
