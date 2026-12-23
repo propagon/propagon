@@ -147,14 +147,14 @@ People and other moving bodies in a link, antennas that people wear and hold (7.
   2.4 dB (rms) from the method of moments at 1.2 and 2.45 GHz. A published simulation of a person at 2.49 GHz (Zenodo
   11243471, exact shape not published) differs by 0.8 to 3.3 dB.
 - Antennas 1 cm to 1 m from a ball of skin that stand up on it are 0.2 to 0.5 dB (rms) from the exact series between 2.45 and
-  60 GHz. On a metal forearm, forearm and shank, chest, trunk and whole person the method of moments differs by 0.3 to 2.7 dB
-  where the antennas see each other, by 2.5 to 2.8 dB behind the chest and the trunk, by 2.4 to 7.4 dB behind arms and legs
-  and by 6.0 dB behind the whole person at 1.2 GHz.
+  60 GHz. On a metal forearm, forearm and shank, chest, trunk and whole person the method of moments differs by 0.3 to 2.4 dB
+  where the antennas see each other, by 2.2 to 2.7 dB behind the chest and the trunk, by 2.4 to 7.4 dB behind arms and legs
+  and by 5.8 dB behind the whole person at 1.2 GHz.
 - People who walk through a link at 73 GHz take 29 to 49 dB at the deepest and stay 3 dB below the free field for 250 to 265 ms;
   published measurements say more than 30 dB and 200 to 300 ms. Between 75 and 215 GHz the deepest level in links of 1.75
   and 2.5 m is on average 3.2 and 1.7 dB above the published fit of measurements, whose spread is 6.2 dB.
 - Limits: antennas that lie flat on the skin send much weaker waves over it, and these come out with larger errors: 1.1 to 4.6
-  dB in view, 1.9 to 9.3 dB behind a limb or trunk, 15 dB behind the whole person at 1.2 GHz. Waves that bounce between two
+  dB in view, 1.9 to 9.4 dB behind a limb or trunk, 15 dB behind the whole person at 1.2 GHz. Waves that bounce between two
   parts of a body are left out. In a link of 1 m a person who walks sideways
   casts a shadow 19 to 37 dB deeper than measured.
 - Example `examples/86_people_and_worn_antennas.py`.

@@ -25,7 +25,8 @@ Method
   far more into it than one that lies flat.
 * **In view.** The straight wave stays, and a second one comes off the skin next to an antenna. High over the horizon of the skin
   that is the reflection in a curved mirror. Towards the horizon Fock's field for the heights of both ends tells how much is left of the sum,
-  and there it meets the waves in the shadow without a step.
+  and there it meets the waves in the shadow without a step. Next to several parts, as at an ear over head and neck, the
+  waves off all of them add up along the normal of the skin.
 * **Narrow limbs.** A wave passes an arm on all sides at once. Where the wave beside a way is wider than the body below it, the
   integral over the outline (:mod:`propagon.bodies`) takes over from single ways.
 
@@ -403,27 +404,43 @@ def over_skin(parts, which, X, Q, k: float, eps, at=None) -> Mirrored:
     return Mirrored(T, R1 + R2 - D, x + c, n, d1, d2)
 
 
-def _over_nearest(parts, share, X, Q, k, eps):
-    """:func:`over_skin` for the part next to ``X`` whose mirrored way is the shortest, among those with ``share (M, parts) > 0``:
-    ``(waves, part or -1, its share)``. The effect grows with that share."""
+def _off_parts(parts, share, X, Q, k, eps, upright=None, least: float = 0.02):
+    """:func:`over_skin` for all parts next to ``X`` with ``share (M, parts) > 0``: ``(rows of X, parts, waves)``. A wave grows with that share.
+
+    The field along the normal of the skin next to ``X`` is the sum of the waves off all parts, each with the free part of its first Fresnel zone.
+    Along the skin the shortest wave cancels the straight one, and the others find nothing left. ``upright (M, 3, 3)``: takes the field along the
+    normal at ``Q`` if that is next to skin as well."""
     M, (i, j) = len(X), np.nonzero(share > 0)
-    z = np.zeros((M, 3))
-    out, which, much = Mirrored(np.zeros((M, 3, 3), complex), np.zeros(M), z, z.copy(), z.copy(), z.copy()), np.full(M, -1), np.zeros(M)
-    if not len(i):
-        return out, which, much
     at = _mirrors(parts, j, X[i], Q[i])
-    x, inside = np.einsum("mij,mj->mi", np.array([R for _, R, _ in parts])[j], at[0]) + np.array([c for *_, c in parts])[j], np.zeros(len(i), bool)
-    for q, (shape, R, c) in enumerate(parts):                                # a point of the mirror below another part is none
-        inside |= (j != q) & (shape.gauge((x - c) @ R) < 0.999)
+    R, c = np.array([R for _, R, _ in parts])[j], np.array([c for *_, c in parts])[j]
+    x, n = np.einsum("mij,mj->mi", R, at[0]) + c, np.einsum("mij,mj->mi", R, at[1])
+    zone, open_, inside = np.sqrt(np.pi / k * at[4] * at[5] / (at[4] + at[5])), np.ones(len(i)), np.zeros(len(i), bool)
+    for q, (shape, R, c) in enumerate(parts):
+        g, dg = shape.gauge((x - c) @ R, slope=True)
+        size = np.linalg.norm(dg, axis=1)
+        slant = np.linalg.norm(np.cross(n, dg @ R.T / size[:, None]), axis=1)
+        v = (g - 1) / size / np.maximum(slant, 0.05) / np.maximum(zone, 1e-6)                            # way along the skin to where both parts meet
+        open_ = open_ * np.where(j == q, 1, 0.5 * (1 + v / np.sqrt(1 + v * v)))
+        inside |= (j != q) & (g < 0.999)
     order = np.lexsort((at[4] + at[5], inside, i))
-    first = order[np.r_[True, np.diff(i[order]) > 0]]
-    i, j = i[first], j[first]
-    w = over_skin(parts, j, X[i], Q[i], k, eps, tuple(q[first] for q in at))
-    which[i], much[i] = j, share[i, j]
-    w.matrix = w.matrix * much[i][:, None, None]
-    for q in ("matrix", "extra", "point", "normal", "to_x", "to_q"):
-        getattr(out, q)[i] = getattr(w, q)
-    return out, which, much
+    lead = np.zeros(len(i), bool)
+    lead[order[np.r_[True, np.diff(i[order]) > 0]] if len(i) else order] = True
+    on = lead | (share[i, j] * open_ > least)
+    i, j = i[on], j[on]
+    w = over_skin(parts, j, X[i], Q[i], k, eps, tuple(q[on] for q in at))
+    n = _normals(parts, X)
+    up = n[i, :, None] * np.einsum("mi,mij->mj", n[i], w.matrix)[:, None]
+    if upright is not None:
+        up = up @ upright[i]
+    w.matrix = share[i, j][:, None, None] * (open_[on][:, None, None] * up + lead[on][:, None, None] * (w.matrix - up))
+    return i, j, w
+
+
+def _pairs(a, b):
+    """Rows of the sorted ``a`` and ``b`` with equal values, all combinations."""
+    low, high = np.searchsorted(b, a), np.searchsorted(b, a, "right")
+    n = high - low
+    return np.repeat(np.arange(len(a)), n), np.repeat(low - np.cumsum(n) + n, n) + np.arange(n.sum())
 
 
 def _tilt(W, u, n):
@@ -444,21 +461,30 @@ def in_view(parts, S, P, k: float, eps, at_s, at_p):
 
     ``at_s (M, parts)``, ``at_p (M, parts)``: from :func:`close_to`."""
     M, S = len(P), np.broadcast_to(np.asarray(S, float), P.shape)
-    u, table = _unit(P - S), []
-    one, i1, w1 = _over_nearest(parts, at_s, S, P, k, eps)
-    two, i2, w2 = _over_nearest(parts, at_p, P, S, k, eps)
-    same = (i1 == i2) & (i1 >= 0)                                            # both ends over the same part: one wave with the heights of both
-    i1[same & (w1 < w2)], i2[same & (w1 >= w2)] = -1, -1
-    one.matrix[i1 < 0], two.matrix[i2 < 0] = 0, 0
+    u, table, free = _unit(P - S), [], np.zeros((M, 3, 3))
+    free[:] = np.eye(3) - u[:, :, None] * u[:, None]
+    up_s, up_p = (np.eye(3) - close.max(1)[:, None, None] * (np.eye(3) - n[:, :, None] * n[:, None]) for close, n in
+                  ((at_s, np.broadcast_to(_normals(parts, S[:1]), S.shape)), (at_p, _normals(parts, P))))
+    i1, j1, one = _off_parts(parts, at_s, S, P, k, eps, up_p)
+    i2, j2, two = _off_parts(parts, at_p, P, S, k, eps, up_s)
+    # both ends over the same part: one wave with the heights of both, which counts for the end next to it
+    a, b = _pairs(i1 * len(parts) + j1, i2 * len(parts) + j2)
+    first = np.linalg.norm(one.point[a] - S[i1[a]], axis=1) <= np.linalg.norm(two.point[b] - P[i2[b]], axis=1)
+    use1, use2 = np.ones(len(i1), bool), np.ones(len(i2), bool)
+    use1[a[~first]], use2[b[first]] = False, False
     T1, T2 = one.matrix.transpose(0, 2, 1), two.matrix
-    for on, T, extra, out, into, point in ((i1 >= 0, T1, one.extra, -one.to_x, one.to_q, one.point), (i2 >= 0, T2, two.extra, -two.to_q, two.to_x, two.point),
-                                           ((i1 >= 0) & (i2 >= 0), T2 @ T1, one.extra + two.extra, -one.to_x, two.to_x, one.point)):
-        on = np.nonzero(on)[0]
-        if len(on):
-            A = T[on] * np.exp(1j * k * extra[on])[:, None, None] @ _turn(u[on], out[on])
-            table.append((on, A, extra[on], out[on], into[on], point[on]))
-    free = np.eye(3) - u[:, :, None] * u[:, None]
-    return [np.concatenate(x) for x in zip(*table)], free + T1, free + T2
+    start, end = free.astype(complex), free.astype(complex)
+    np.add.at(start, i1[use1], T1[use1])
+    np.add.at(end, i2[use2], T2[use2])
+    a, b = _pairs(i1, i2)                                                    # off the skin at both ends
+    on = use1[a] & use2[b] & (j1[a] != j2[b])
+    a, b = a[on], b[on]
+    for i, T, extra, out, into, point in ((i1[use1], T1[use1], one.extra[use1], -one.to_x[use1], one.to_q[use1], one.point[use1]),
+                                          (i2[use2], T2[use2], two.extra[use2], -two.to_q[use2], two.to_x[use2], two.point[use2]),
+                                          (i1[a], T2[b] @ T1[a], one.extra[a] + two.extra[b], -one.to_x[a], two.to_x[b], one.point[a])):
+        A = T * np.exp(1j * k * extra)[:, None, None] @ _turn(u[i], out)
+        table.append((i, A, extra, out, into, point))
+    return [np.concatenate(x) for x in zip(*table)], start, end
 
 
 @dataclass
@@ -569,6 +595,9 @@ def find_ways(parts, S, P, k: float, most: int = 6) -> Ways | None:
     tangent, normal = B.along(om)
     Q, f, l_ = om.shape[1], len(ramp), len(ramp) + len(t) + 1
     step, turn = np.linalg.norm(np.diff(x, axis=1), axis=2), -np.diff(om, axis=1)
+    # over a hollow place between two parts the band is straight: an antenna there has its foot between two of the points
+    step[:, 0] = np.maximum(step[:, 0] + _dot(x[:, 0], tangent[:, 0]), 1e-9)
+    step[:, -1] = np.maximum(step[:, -1] + _dot(D[i][:, None] * u[i] - x[:, -1], tangent[:, -1]), 1e-9)
     free = np.stack([np.linalg.norm(x[:, f], axis=1), np.linalg.norm(x[:, l_] - D[i][:, None] * u[i], axis=1)], 1)
     L = np.sum(H[:, f + 1:l_] * half * w, 1) + D[i] * np.cos(last)
     # neighbouring rays: straight at both ends, on the surface apart by J'' = -K J with the curvature that the wave feels along the way and
@@ -716,9 +745,11 @@ def ways_around(ways: Ways | None, S, P, k: float, eps, weak: float = 1e-3, part
                 continue
             d = -into[on] if z else out[on]                                  # from the antenna to where the band touches the body
             X = P[i[on]] if z else np.broadcast_to(np.asarray(S, float), (len(on), 3))
-            skin = _over_nearest(parts, np.where(touched, 0, close)[on], X, X + np.maximum(w.free[keep][on, z], 0.03)[:, None] * d, k, eps)[0]
-            G = np.eye(3) - d[:, :, None] * d[:, None] + skin.matrix
-            new = _tilt((G.conj() @ G.transpose(0, 2, 1)).real, d, skin.normal)
+            row, _, skin = _off_parts(parts, np.where(touched, 0, close)[on], X, X + np.maximum(w.free[keep][on, z], 0.03)[:, None] * d, k, eps)
+            G, normal = np.eye(3) - d[:, :, None] * d[:, None] + 0j, np.zeros((len(on), 3))
+            np.add.at(G, row, skin.matrix)
+            np.add.at(normal, row, skin.normal * np.linalg.norm(skin.matrix, axis=(1, 2))[:, None])
+            new = _tilt((G.conj() @ G.transpose(0, 2, 1)).real, d, normal / np.maximum(np.linalg.norm(normal, axis=1), 1e-12)[:, None])
             if z:
                 A[on], into[on] = G @ A[on], -new
             else:

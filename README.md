@@ -834,7 +834,7 @@ rt.trace_series(watch, anna.wear("belly"), 2.45e9, times)      # over the skin f
 ```
 
 Behind a person the field is 1.2 to 2.4 dB (rms) from an exact solution of the same body. Between two antennas that stand
-up on the skin and see each other it is 0.3 to 2.7 dB from exact solutions, behind a chest or trunk 2.5 to 2.8 dB, behind arms
+up on the skin and see each other it is 0.3 to 2.4 dB from exact solutions, behind a chest or trunk 2.2 to 2.7 dB, behind arms
 and legs 2.4 to 7.4 dB.
 Checks: `tools/check_people.py`, results in `docs/fullwave-people-benchmark.json`.
 Example: `examples/86_people_and_worn_antennas.py`.

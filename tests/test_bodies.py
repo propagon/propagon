@@ -206,7 +206,7 @@ def test_antennas_on_a_ball_of_skin(fc):
         assert np.abs(model - exact).max() < 1.8
 
 
-@pytest.mark.parametrize("name, parts, median, rms", [("chest", ("chest",), 1.4, 2.6), ("trunk", ("pelvis", "waist", "chest"), 2.5, 3.8)])
+@pytest.mark.parametrize("name, parts, median, rms", [("chest", ("chest",), 1.3, 2.2), ("trunk", ("pelvis", "waist", "chest"), 2.3, 2.9)])
 def test_antennas_on_a_trunk_against_the_exact_solver(name, parts, median, rms):
     scene = open_air()
     scene.add_body(metal_person(UP, names=parts))
@@ -438,7 +438,7 @@ def test_worn_antennas_take_their_motion_and_turn_along():
     # a patch on the chest looks ahead, one on the back does not
     patch = pg.AntennaArray()
     front, back = (np.abs(rt.trace(anna.wear(q), (0, 50, 1.3), 28e9).to_channel(tx_array=patch)[0].coeff.sum()) for q in ("chest", "back"))
-    assert dB(front / back) > 25
+    assert front > 18 * back
     same = rt.trace(chest.position, (0, 50, 1.3), 2.45e9)
     np.testing.assert_allclose(same.to_channel(tx_array=patch, tx_orientation=chest.orientation)[0].coeff, p.to_channel(tx_array=patch)[0].coeff)
     # a list of worn and fixed antennas
@@ -446,6 +446,17 @@ def test_worn_antennas_take_their_motion_and_turn_along():
     np.testing.assert_allclose(p.rx, [chest.position, (1, 1, 1), belly.position])
     assert len(p.rx_axes) == 3
     assert len(rt.trace_many([(0, 5, 2), chest], belly, 2.45e9)) == 2
+
+
+def test_no_jumps_between_worn_antennas():
+    # from the chest and the belt to the ear, over the shoulder and past the neck: the body turns slowly, thus the field changes slowly
+    scene, up = open_air(), pg.AntennaArray(element="dipole")
+    anna = scene.add_person("anna", position=(0, 0), speed=1.3, height=1.75)
+    ear, times = anna.wear("right ear", axis="out"), np.arange(0, 1.1, 0.03)
+    for place, largest in (("chest", 2.0), ("belly", 3.5)):
+        series = RayTracer(scene, max_depth=0).trace_series(anna.wear(place, axis="out"), ear, 2.45e9, times)
+        level = dB(np.array([p.to_channel(up, up)[0].coeff.sum() for p in series]))
+        assert np.abs(np.diff(level)).max() < largest and -80 < level.min() < level.max() < -40
 
 
 def test_series_moves_worn_antennas():
