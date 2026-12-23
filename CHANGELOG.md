@@ -108,6 +108,34 @@ Trees, forests, rain, snow, fog and air that waves pass through (7.5):
   behind single trees spread over 0.3 to 3.9 ns at 3.5 GHz, measured ones over 2.6 to 8.2 ns.
 - Example `examples/84_trees_rain_and_forests.py`.
 
+## 5.0.0 - The network stack: together with ns-3, OMNeT++ and other simulators
+Release 5.0 of the roadmap, the last of seven parts of the full network stack. Another network simulator runs at the
+same time as Propagon, with one clock, and uses its channels and its 5G network.
+
+- New package `propagon.cosim`. `CoSimulation(channel=..., network=...)` starts the other simulator (`run`) or waits for
+  one (`serve`). The other simulator leads: Propagon tells it when something can come out of the network next, and is
+  asked again at exactly that time. Where a phone goes can therefore depend on what the network does.
+- Channels between nodes that move while it runs: `RayTracedChannel`, `StatisticalChannel` (TR 38.901 and every other
+  scenario, with spatial consistency) and `FunctionChannel`. They give path gains, or all rays for antenna arrays and
+  wide bands.
+- 5G networks: `LiveCells`, a `DriveTest` whose phones are where the other simulator moves them, also with
+  ray-traced cells (`RayTracedCells`), and `ProtocolBench` and `DriveTest` as they are.
+- `propagon cosim ns3 FOLDER` writes a module for ns-3 3.49: loss, delay and wideband models, channel matrices for
+  5G-LENA, and phones and a gateway of Propagon's 5G network as network devices.
+- `propagon cosim omnetpp FOLDER` writes a project for OMNeT++ 6 and INET 4.8: path loss, fading and delay for its
+  radios, and 5G interfaces for its hosts and routers.
+- `propagon cosim cpp FOLDER` writes a client in one C++ header. `Client` and `LiveNetwork` are for simulators in
+  Python, such as SimPy. `propagon.cosim.wire` describes the messages for every other language.
+- Checks against Propagon alone (`tools/check_ns3.py`, `tools/check_omnetpp.py`, on GitHub with every release): signal
+  levels within 0.003 dB in ns-3 and 1e-13 dB in INET, the SINR of 5G-LENA within 0.001 dB, 28,439 packets that leave
+  the 5G network at the same times to the last digit of the other clock, downloads within 1 %.
+- Licences: the files for the other simulators are under the MIT licence, so they may be built together with the
+  GPL code of ns-3 and with OMNeT++. No code of ns-3, 5G-LENA, INET or OMNeT++ is in Propagon. OMNeT++ is free for use
+  that is not commercial; companies need OMNEST.
+- Limits: IPv4 only. A `CoSimulation` is one run. The parts for ns-3 and OMNeT++ were built on Linux; Windows needs WSL.
+
+Guides `docs/cosim.md`, `docs/cosim-ns3.md` and `docs/cosim-omnetpp.md`; example 71.
+
 ## 4.6.0 - The network stack: real programs in real time
 Release 4.6 of the roadmap, the sixth part of the full network stack. The simulated network runs at the speed of the
 clock, and real programs use it.
