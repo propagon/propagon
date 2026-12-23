@@ -245,12 +245,21 @@ while True:
     c.gains([(0, (0, 0, 0), 1, (1, 0, 0))])
 """
 
+HALF = """
+import os, socket, time
+host, port = os.environ["PROPAGON_COSIM"].split(":")
+s = socket.create_connection((host, int(port)))
+s.sendall(bytes([100, 0, 0, 0]) + b"half a message")
+time.sleep(60)
+"""
+
 
 @pytest.mark.parametrize("code, error, match, timeout", [
     ("import sys; print('no'); sys.exit(3)", RuntimeError, "code 3", 60),
     ("print('hello')", RuntimeError, "without asking", 60),
     ("import time; time.sleep(60)", TimeoutError, "stopped after", 2),
     (f"import subprocess, sys; subprocess.run([sys.executable, '-c', {ENDLESS!r}])", TimeoutError, "stopped after", 8),
+    (HALF, TimeoutError, "stopped after", 2),
     ("from propagon.cosim import Client; Client().rays(0, (0, 0, 0), 1, (1, 0, 0))", ValueError, "no rays", 60),
     ("from propagon.cosim import Client; Client().close(); Client()", RuntimeError, "code 1", 60)])
 def test_what_can_go_wrong(code, error, match, timeout):
@@ -258,6 +267,18 @@ def test_what_can_go_wrong(code, error, match, timeout):
     with pytest.raises(error, match=match):
         CoSimulation(FunctionChannel(lambda *_: 0.0)).run([sys.executable, "-c", code], timeout=timeout)
     assert time.perf_counter() - start < 30 + timeout
+
+
+@pytest.mark.parametrize("timeout, error, match", [(2, TimeoutError, "stopped after"), (None, OSError, "wrong argument")])
+def test_a_connection_that_the_time_limit_cuts(monkeypatch, timeout, error, match):
+    def work(_, sock):                                                  # Windows, in the middle of an answer
+        while sock.recv(4096):
+            pass
+        raise OSError(22, "a wrong argument")
+    monkeypatch.setattr(CoSimulation, "_work", work)
+    code = HALF if timeout else HALF.replace("time.sleep(60)", "")
+    with pytest.raises(error, match=match):
+        CoSimulation(FunctionChannel(lambda *_: 0.0)).run([sys.executable, "-c", code], timeout=timeout)
 
 
 def test_a_partner_that_goes_away_while_propagon_works():

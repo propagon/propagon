@@ -84,6 +84,8 @@ const fs = require('fs'), assert = require('assert');
   await p.waitForSelector('#x-ask input:visible', { timeout: 30000 }); await p.fill('#x-ask input', 'Ada'); await p.press('#x-ask input', 'Enter'); await p.waitForFunction(() => /hello Ada/.test(document.querySelector('#x-out').textContent), null, { timeout: 30000 });
   await p.click('#b-stop'); await finished(); await p.waitForFunction(() => /^Stopped/.test(document.querySelector('#x-state').textContent));
   await p.click('#b-x-env'); await p.waitForSelector('.pack >> text=numpy'); assert.equal(await p.isVisible('#env-install'), false, 'the built-in packages are fixed'); await p.click('#env-close');
+  // an old state of the environments that arrives late changes nothing
+  assert.equal(await p.evaluate(async () => { const s = envs; await envShow({ ...s, number: s.number + 1, log: 'new' }); await envShow({ ...s, log: 'old' }); return envs.log; }), 'new');
   await p.click('[data-ws=channel]'); assert(await p.isVisible('#map-canvas'));
   assert.deepEqual(errors, []); assert.deepEqual(outside, [], 'the app must work offline');
   console.log('ok'); await b.close();
