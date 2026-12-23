@@ -219,7 +219,7 @@ def spectral_efficiency(environment: str = "DU-IC", config: str = "A", direction
         per_drop, user, cells, runs = [], [], [], []
         chains = 2 * math.prod(c["txru"])
         mu = dict(max_layers=min(12, chains // 2), max_rank=1 if math.prod(c["ue"]) <= 2 else 2, snapshots=2,
-                  slots=(slots or 40) // 2, warmup=30, n_sites=_SITES[environment])
+                  slots=(slots or 40) // 2, warmup=16, n_sites=_SITES[environment])
         mu.update(kw)
         for j, lb in enumerate(_drops(c, drops, ues_per_trxp, seed)):
             u = _uplink(c, lb, seed + 1000 + j, **mu)
@@ -259,7 +259,7 @@ def uplink_user_rate(config: str = "A", candidate: Candidate | None = None, band
     bw = float(bandwidth_hz or x["bandwidth_hz"])
     n_prb = peak_rate(1, 2, bw, x["scs_hz"], "UL", x["fr"])["n_prb"]
     frame = cand.frame.upper()
-    mu = dict(max_layers=min(12, math.prod(c["txru"])), snapshots=2, slots=max(1, slots // 2), warmup=30,
+    mu = dict(max_layers=min(12, math.prod(c["txru"])), snapshots=2, slots=max(1, slots // 2), warmup=16,
               n_sites=_SITES["DU-IC"], n_prb=int(n_prb), scs=float(x["scs_hz"]), prb_per_rbg=max(4, int(round(n_prb / 17))))
     mu.update(kw)
     rate = []

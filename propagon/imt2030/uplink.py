@@ -228,24 +228,34 @@ class UplinkMIMO:
         return 0.5 * (Q + np.swapaxes(Q.conj(), -1, -2)).astype(np.complex128)
 
     def _estimate(self, R, samples):
-        """Covariance that a receiver measures over ``samples`` resource elements
-        when ``R`` (C, F, Nb, Nb) is the true one: the sample covariance,
-        shrunk towards a multiple of the identity with the weight that
-        minimizes the expected squared error for complex Gaussian samples (its
-        two unknown traces are estimated from the sample covariance)."""
+        """What a receiver measures over ``samples`` resource elements when
+        ``R`` (C, F, Nb, Nb) is the true covariance: (Y, d) with the estimate
+        Y Y^H + d I. It is the sample covariance, shrunk towards a multiple of
+        the identity with the weight that minimizes the expected squared error
+        for complex Gaussian samples (the two unknown traces in it are
+        estimated from the sample covariance)."""
         Nb, K = self.Nb, int(samples)
-        Z = self.rng.standard_normal(R.shape[:-1] + (K, 2)).astype(np.float32)
-        X = np.linalg.cholesky(R) @ (Z[..., 0] + 1j * Z[..., 1]) / math.sqrt(2 * K)
-        S = X @ np.swapaxes(X.conj(), -1, -2)
-        a = np.real(np.einsum("cfii->cf", S)) ** 2
-        b = (np.abs(S) ** 2).sum((-1, -2))
+        Z = self.rng.standard_normal(R.shape[:-1] + (K, 2), dtype=np.float32)
+        Y = np.linalg.cholesky(R) @ (Z[..., 0] + 1j * Z[..., 1]) * np.float32(1 / math.sqrt(2 * K))
+        a = (np.abs(Y) ** 2).sum((-1, -2), dtype=float) ** 2                        # squared trace
+        YH = np.swapaxes(Y.conj(), -1, -2)
+        b = (np.abs(Y @ YH if K >= Nb else YH @ Y) ** 2).sum((-1, -2), dtype=float)           # trace of the square
         a0, b0 = np.maximum(a - b / K, 0.0) / (1 - K ** -2.0), np.maximum(b - a / K, a / Nb) / (1 - K ** -2.0)
         num = a0 - b0 / Nb
-        w = np.clip(num / np.maximum(num + K * (b0 - a0 / Nb), 1e-30), 0.0, 1.0)
-        S = S * (1.0 - w)[..., None, None].astype(np.float32)
-        idx = np.arange(Nb)
-        S[..., idx, idx] += (w * np.sqrt(a) / Nb)[..., None].astype(np.float32)
-        return S
+        w = np.clip(num / np.maximum(num + K * (b0 - a0 / Nb), 1e-30), 1e-6, 1.0)
+        return Y * np.sqrt(1.0 - w)[..., None, None].astype(np.float32), (w * np.sqrt(a) / Nb).astype(np.float32)
+
+    @staticmethod
+    def _whiten(Y, d, X):
+        """(Y Y^H + d I)^-1 X, by the smaller of the two possible systems"""
+        YH = np.swapaxes(Y.conj(), -1, -2)
+        wide = Y.shape[-1] >= Y.shape[-2]
+        G = Y @ YH if wide else YH @ Y
+        idx = np.arange(G.shape[-1])
+        G[..., idx, idx] += d[..., None]
+        if wide:
+            return np.linalg.solve(G, X)
+        return (X - Y @ np.linalg.solve(G, YH @ X)) / d[..., None, None]
 
     def _greedy(self, Q, allowed, w, olla, layers_guess):
         """Greedy proportional fair pairing of every cell and RBG at once:
@@ -354,7 +364,7 @@ class UplinkMIMO:
             K = self.prb_per_rbg * (self.dmrs - 12 * CP_FRACTION * float(np.mean(layers[layers > 0]) if (layers > 0).any() else 0))
         if not math.isfinite(K):
             return self._sinr(self._gram(X, R), sel, layers)
-        A = np.linalg.solve(self._estimate(R, max(int(K), 2)), X)
+        A = self._whiten(*self._estimate(R, max(int(K), 2)), X)
         XH = np.swapaxes(X.conj(), -1, -2)
         Q = (XH @ A).astype(np.complex128)
         P0 = (np.swapaxes(A.conj(), -1, -2) @ (R @ A)).astype(np.complex128)

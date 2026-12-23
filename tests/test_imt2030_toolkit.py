@@ -238,10 +238,11 @@ def test_uplink_receiver_estimates_interference():
     for k, m in enumerate(u.members):
         u.on_c[k, :len(m)] = True
     R = u._covariance(0, np.ones((u.U, u.F), bool))
-    X, Rh = u._own(0), u._estimate(R, 100)
+    X, (Y, d) = u._own(0), u._estimate(R, 100)
+    Rh = Y @ np.swapaxes(Y.conj(), -1, -2) + d[..., None, None] * np.eye(u.Nb)
     sel = np.repeat(u.on_c[:, None, :, 0], u.F, 1)
     L = sel.sum(2)
-    A = np.linalg.solve(Rh, X)
+    A = u._whiten(Y, d, X)
     Q, P0 = np.swapaxes(X.conj(), -1, -2) @ A, np.swapaxes(A.conj(), -1, -2) @ R @ A
     got = u._sinr(Q.astype(complex), sel, L, P0.astype(complex))
     f = next(k for k in range(u.C) if L[k, 0] > 1)
