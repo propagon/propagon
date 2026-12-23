@@ -78,6 +78,34 @@ Radar scenes with moving people, wheels and rotors (7.4):
   recorded, of three drones 1 dB stronger to 8 dB weaker.
 - Example `examples/83_radar_sees_people_and_wheels.py`.
 
+## 4.6.0 - The network stack: real programs in real time
+Release 4.6 of the roadmap, the sixth part of the full network stack. The simulated network runs at the speed of the
+clock, and real programs use it.
+
+- `Emulation`: a `ProtocolBench` or `DriveTest` in real time, with packets from outside. A browser, `ping` or a program of
+  your own notices what the user of a phone would: the delay, the queue behind a download, the gap of a handover.
+  What the radio simulates by itself goes on next to it.
+- Ways in: `Proxy` (SOCKS5 and HTTP) for a browser on any system, `NetworkSpace` for whole programs on Linux, and
+  `TunPort`, `UdpPort` and `Port` for a network device, another program or functions of your own.
+- `PacketFilter` gives a service a bearer of its own (TS 23.501 Clause 5.7.6).
+- On the command line: `propagon emulate --proxy 1080 --down 20 --up 5`, or
+  `propagon emulate --server "iperf3 -s" --phone "iperf3 -c 10.45.0.1"`.
+- `RemoteRic`, `RicServer`: an O-RAN controller in a program of its own, with E2AP over TCP or SCTP. Neither end stops when
+  the other one sends something that makes no sense.
+- `Outside`: the simulation step by step, with packets from another program or simulator. `propagon.realtime` has the
+  clock, the pacing and the record of delays for loops of your own.
+- An E2 message that lacks a mandatory element is now an error, and everything that cannot be read is one kind of
+  error, `Unreadable`.
+- Checks (`tools/check_emulation.py`): 9,223 packets of an `iperf3` run, sent once more through a simulation without a
+  clock, come out with the same bytes at the same times. `ping` takes 16.2 ms and 16.3 ms in the simulation. The TCP of
+  Linux reaches 4.19, 17.0 and 42.6 Mbit/s in cells with a peak of 5, 20 and 50 Mbit/s, the simulation alone 4.17, 16.9
+  and 42.2. Above that, the speed of the computer decides.
+- `RemoteRic` over SCTP was tried with Linux 6.8 in a virtual machine: 1,513 messages of up to 200,000 bytes arrive
+  unchanged, and the loop of a controller works as over TCP.
+- Limits: IPv4 only, and TCP only through the proxy. No controller other than Propagon's has been tried.
+
+Guide `docs/stack-emulation.md`, example 70.
+
 ## 4.5.0 - The network stack: two base stations, direct links and servers at the edge
 Release 4.5 of the roadmap, the fifth part of the full network stack.
 

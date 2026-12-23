@@ -285,8 +285,8 @@ cell sleeps, and the balancer no longer counts on it.
 
 ## Limits
 
-- The controller is part of the simulation. A real SCTP connection to a RIC outside of it comes with the
-  real-time emulation (v4.6).
+- `Ric` is part of the simulation. A controller in a program of its own connects over TCP or SCTP with `RemoteRic`, in
+  real time: [stack-emulation.md](stack-emulation.md).
 - E2 works with `ProtocolBench` and `DriveTest`, not with `StackSimulation`.
 - Not implemented in E2AP: changing a subscription, start and end times, updates of the functions, several
   transport links, removal of the interface. Such a request gets an error indication. In KPM: labels for

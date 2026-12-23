@@ -535,7 +535,7 @@ print(mm.catalog_table())                             # all of them (docs/scenar
 
 See `examples/50_multimodal.py`.
 
-## Network stack (v4.1 to v4.5)
+## Network stack (v4.1 to v4.6)
 
 `propagon.stack` runs the user-plane protocols of 5G NR (SDAP, PDCP, RLC, MAC) over a simulated radio, byte for byte: real
 IP packets in, transport blocks over the channel, IP packets out with the delay and the losses that the protocols cause.
@@ -665,6 +665,18 @@ arrive). Pictures take as long to a near and a far server as in a measured priva
 [docs/stack-dual.md](docs/stack-dual.md), [docs/stack-sidelink.md](docs/stack-sidelink.md) and
 [docs/stack-edge.md](docs/stack-edge.md), examples: [67](examples/67_two_base_stations.py),
 [68](examples/68_direct_links.py) and [69](examples/69_edge_servers.py).
+
+Real programs use the simulated network live, at the speed of your clock. A browser goes through a proxy on any
+system; on Linux every program can run on the simulated phone:
+
+```bash
+propagon emulate --proxy 1080 --down 20 --up 5               # then set the proxy of the browser to 127.0.0.1:1080
+propagon emulate --server "iperf3 -s" --phone "iperf3 -c 10.45.0.1 -R" --pcap phone.pcap
+```
+
+`Emulation` does the same from Python with any `ProtocolBench` or `DriveTest`, so a call notices a handover, and
+`RicServer` is an O-RAN controller in a program of its own. All packets come out at the times of the exact simulation.
+Guide: [docs/stack-emulation.md](docs/stack-emulation.md), example: [70](examples/70_real_time_emulation.py).
 
 ## Full-wave solver (v7.1)
 
