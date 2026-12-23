@@ -236,6 +236,90 @@ class AntennaArray:
         return new
 
 
+class PatternFile:
+    """A measured antenna pattern from an MSI Planet file (``.msi``, ``.pln``), as antenna manufacturers publish it.
+
+    Such a file holds the gain and two cuts of the attenuation: the horizontal one (0 is ahead, angles run clockwise
+    seen from above) and the vertical one (0 is the horizon ahead, 90 the ground, 180 the horizon behind). Between the
+    cuts, the attenuation is interpolated from the front to the back half of the vertical cut (horizontal projection
+    interpolation), which gives both cuts back. A gain without a unit is in dBd, as the format says.
+
+    ``array()`` is the antenna for :class:`~propagon.coverage.Site` and the other models. An electrical tilt in the
+    file is already in its vertical cut.
+    """
+
+    def __init__(self, name, gain_dbi, horizontal, vertical, frequency_hz=None, info=None):
+        self.name, self.gain_dbi, self.frequency_hz, self.info = name, float(gain_dbi), frequency_hz, info or {}
+        self.horizontal, self.vertical = (self._cut(c) for c in (horizontal, vertical))
+
+    @staticmethod
+    def _cut(rows):
+        rows = np.asarray(rows, float).reshape(-1, 2)
+        a, first = np.unique(rows[:, 0] % 360.0, return_index=True)
+        return a, rows[first, 1]
+
+    @classmethod
+    def read(cls, path) -> "PatternFile":
+        """Read an MSI Planet file; raises ``ValueError`` that says what is wrong with it."""
+        import os
+        import re
+        with open(path, encoding="utf-8", errors="replace") as f:
+            lines = [s.strip() for s in f if s.strip()]
+        info, cuts, i = {}, {}, 0
+        while i < len(lines):
+            key, _, value = lines[i].partition(" ") if " " in lines[i] else lines[i].partition("\t")
+            key, value, i = key.upper(), value.strip(), i + 1
+            if key not in ("HORIZONTAL", "VERTICAL"):
+                info.setdefault(key, value)
+                continue
+            rows = []
+            while i < len(lines) and re.match(r"[-+.\d]", lines[i]):
+                try:
+                    rows.append([float(v) for v in re.split(r"[\s;,]+", lines[i])[:2]])
+                except ValueError:
+                    raise ValueError(f"{os.path.basename(path)}: cannot read the line {lines[i]!r}") from None
+                i += 1
+            if len(rows) < 4 or any(len(r) != 2 or not np.isfinite(r).all() for r in rows):
+                raise ValueError(f"{os.path.basename(path)}: the {key.lower()} pattern needs an angle and an attenuation in every line")
+            cuts[key] = np.array(rows)
+        gain = re.match(r"([-+]?[\d.]+)\s*(\w*)", info.get("GAIN", ""))
+        if len(cuts) < 2 or not gain:
+            raise ValueError(f"{os.path.basename(path)} is not an MSI antenna file: it needs GAIN, HORIZONTAL and VERTICAL")
+        for key, c in cuts.items():
+            if c[:, 1].max() <= 0:                       # some programs write the attenuation with a minus sign
+                c[:, 1] *= -1
+            if c[:, 1].min() < 0:
+                raise ValueError(f"{os.path.basename(path)}: the {key.lower()} pattern mixes positive and negative attenuations")
+        mhz = re.match(r"[\d.]+", info.get("FREQUENCY", ""))
+        return cls(info.get("NAME") or os.path.basename(path), float(gain[1]) + (0.0 if gain[2].lower() in ("dbi", "db") else 2.15),
+                   cuts["HORIZONTAL"], cuts["VERTICAL"], float(mhz[0]) * 1e6 if mhz else None, info)
+
+    def attenuation_db(self, theta, phi):
+        """Attenuation below the gain towards local angles in radians (``theta`` from the zenith, ``phi`` counter-clockwise)."""
+        down = np.rad2deg(theta) - 90.0
+        side = (np.rad2deg(phi) + 180.0) % 360.0 - 180.0
+
+        def at(cut, angle):
+            return np.interp(np.mod(angle, 360.0), *cut, period=360.0)
+        w = np.abs(side) / 180.0
+        return np.maximum(at(self.horizontal, -side) + (1 - w) * (at(self.vertical, down) - at(self.horizontal, 0.0))
+                          + w * (at(self.vertical, 180.0 - down) - at(self.horizontal, 180.0)), 0.0)
+
+    def __call__(self, theta, phi):
+        return 10.0 ** ((self.gain_dbi - self.attenuation_db(theta, phi)) / 10.0)
+
+    def beamwidth_deg(self, cut="horizontal") -> float:
+        """Width of the main beam where it is 3 dB below its peak, of the ``"horizontal"`` or ``"vertical"`` cut."""
+        a = np.arange(0.0, 360.0, 0.1)
+        z = np.interp(a, *getattr(self, cut), period=360.0)
+        low = np.roll(z - z.min() > 3.0, -int(np.argmin(z)))
+        return 360.0 if not low.any() else round(0.1 * float(np.argmax(low) + np.argmax(low[::-1])), 1)
+
+    def array(self, polarization="V") -> AntennaArray:
+        """One element with this pattern."""
+        return AntennaArray(polarization=polarization, element="file", _custom_gain=self)
+
+
 def _as_rotation(orientation):
     o = np.asarray(orientation, dtype=float)
     if o.shape[-2:] == (3, 3):

@@ -2,7 +2,7 @@
 
 Powered by JuliaSpace LLC.
 """
-from .antenna import AntennaArray, array_gain_db  # noqa: F401
+from .antenna import AntennaArray, PatternFile, array_gain_db  # noqa: F401
 from .geometry import SPEED_OF_LIGHT, wavelength  # noqa: F401
 from .layout import Receiver, Track, Transmitter, hex_sites  # noqa: F401
 from .scenarios import SCENARIOS, get_scenario  # noqa: F401

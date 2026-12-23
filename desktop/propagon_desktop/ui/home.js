@@ -98,7 +98,7 @@ function flat(o, at = '', out = {}) {
   return out;
 }
 const WORDS = { 'simulation.model': 'Model', 'simulation.scenario': 'Scenario', 'simulation.fc': 'Carrier (GHz)', 'simulation.bandwidth': 'Bandwidth (MHz)', 'simulation.seed': 'Random seed', 'raytrace.max_depth': 'Reflections', 'raytrace.diffraction': 'Diffraction at edges', 'raytrace.refraction': 'Transmission through walls', 'raytrace.scattering': 'Diffuse scattering', 'coverage.method': 'Coverage from', 'scene.geojson': 'Map', 'scene.osm': 'Map', 'scene.mesh': 'Map', 'receivers.grid.z': 'Receiver height (m)' };
-const mastText = t => `${t.power_dbm ?? 30} dBm` + (!t.antenna || t.antenna === 'omni' ? ', all directions' : `, ${t.sectors > 1 ? t.sectors + ' sectors' : 'one sector'}${t.antenna === 'column' ? ' (column of 8)' : ''}, ${t.azimuth_deg || 0}°, downtilt ${t.downtilt_deg || 0}°`);
+const mastText = t => `${t.power_dbm ?? 30} dBm` + (!t.antenna || t.antenna === 'omni' ? ', all directions' : `, ${t.sectors > 1 ? t.sectors + ' sectors' : 'one sector'}${t.antenna === 'column' ? ' (column of 8)' : t.antenna === 'file' ? ` (${base(t.pattern || '')})` : ''}, ${t.azimuth_deg || 0}°, downtilt ${t.downtilt_deg || 0}°`);
 // the settings as people read them: [name, value]
 function settings(r) {
   if (r.group !== 'channel') {

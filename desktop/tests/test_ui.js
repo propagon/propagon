@@ -121,6 +121,11 @@ const fs = require('fs'), assert = require('assert');
   await p.click('#b-m-shift'); assert.equal(await p.evaluate(() => S.transmitters[0].power_dbm), 36); assert.match(await text('#m-text'), /Press Run to compare/);
   await p.click('#b-run'); await p.waitForFunction(() => fit_ && fit_.shift === 0, null, { timeout: 120000 });
   await p.selectOption('#map', 'grid'); await p.waitForFunction(() => !field); await p.click('[data-tab=res]');
+  // the antenna file of a manufacturer, with its numbers, in the setup
+  const msi = ['NAME Panel', 'FREQUENCY 3500', 'GAIN 15.85 dBd', ...['HORIZONTAL 360', 'VERTICAL 360'].flatMap((h, k) => [h, ...Array.from({ length: 360 }, (_, a) => `${a} ${Math.min(12 * ((a > 180 ? a - 360 : a) / [65, 10][k]) ** 2, 30).toFixed(2)}`)])].join('\n');
+  require('fs').writeFileSync((await p.evaluate(() => api('save', { setup: S }))).path, msi);
+  await p.click('#b-antenna'); await p.waitForFunction(() => S.transmitters[0].antenna === 'file'); await p.waitForFunction(() => /Panel: 18 dBi, beam 65/.test(document.querySelector('#tx-file').textContent)); assert(await p.isVisible('#tx-azimuth'));
+  await p.selectOption('#tx-antenna', 'omni'); assert.equal(await text('#tx-file'), '');
   // light and dark: the system's at first, then the choice, which stays
   const mode = () => p.evaluate(() => document.documentElement.dataset.mode), ground = () => p.evaluate(() => { map.now(); return document.querySelector('#map-canvas').getContext('2d').getImageData(1, 1, 1, 1).data[0]; });
   await p.emulateMedia({ colorScheme: 'light' }); await p.waitForFunction(() => document.documentElement.dataset.mode === 'light'); assert(await ground() > 200);

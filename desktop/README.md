@@ -9,7 +9,7 @@ It has eight workspaces:
 | Workspace | What it does |
 |---|---|
 | Home | Nine examples that start with one click, and your recent runs |
-| Channel | One scene on a map: ray tracing, coverage maps with sector antennas, ray tracing with 3GPP clusters, 3GPP TR 38.901, the measurement-based model. Compares coverage maps with your own field measurements (CSV) and saves them for Google Earth (KMZ) and mapping software (GeoTIFF) |
+| Channel | One scene on a map: ray tracing, coverage maps with sector antennas or the antenna files of manufacturers (MSI), ray tracing with 3GPP clusters, 3GPP TR 38.901, the measurement-based model. Compares coverage maps with your own field measurements (CSV) and saves them for Google Earth (KMZ) and mapping software (GeoTIFF) |
 | Link | 19 studies of the physical layer: the coded 5G NR chain, codes, estimation, MIMO, beams, HARQ, hardware, 6G waveforms, sensing, neural receivers, conformance, satellites, surfaces |
 | System | 32 studies of whole networks: coverage, scheduling, XR, massive and cell-free MIMO, handover, duplex, energy, satellites, drones, the IMT-2030 scorecard, 3GPP calibration, ray-traced cities, planning, sidelink; phones with every protocol from the radio to the app: web pages, video, calls, games, queues, handovers, sleep, connecting, network slices with an O-RAN controller; recordings of streets with camera, LiDAR and radio, datasets of more than 90 scenarios, and the AI benchmarks with a ranking of your own predictions |
 | Cities | The Propagon Atlas ([DOI 10.5281/zenodo.25509358](https://doi.org/10.5281/zenodo.25509358)): download any of 100 traced cities, look at them, make channel datasets, open their maps in Channel |

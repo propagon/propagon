@@ -131,6 +131,16 @@ function cityField(k, def) { return [() => ((S.scene || {}).city_grid || {})[k] 
 const mastAt = () => sel && sel.type === 'tx' && S.transmitters[sel.i] ? sel.i : 0, mast = () => S.transmitters[mastAt()];
 const mastField = (k, def, as = v => v) => [() => String(mast()[k] ?? def), v => { mast()[k] = as(v); }];
 Object.assign(FORM, { 'tx-power': mastField('power_dbm', 30), 'tx-azimuth': mastField('azimuth_deg', 0), 'tx-tilt': mastField('downtilt_deg', 0), 'tx-sectors': mastField('sectors', 1, Number), 'tx-antenna': mastField('antenna', 'omni', v => { if (v === 'omni') delete mast().sectors; return v; }) });
+// antenna files of manufacturers: what is known of each, by path
+const antennas = {};
+$('b-antenna').onclick = async () => { try { const a = await api('antenna'); if (!a) return; antennas[a.path] = a; change(() => Object.assign(mast(), { antenna: 'file', pattern: a.path })); status('Loaded ' + a.name); } catch (e) { status(e.message, true); } };
+function antennaNote() {
+  const t = mast(), a = antennas[t.pattern], opt = $('tx-antenna').querySelector('[value=file]'); opt.hidden = !t.pattern; opt.textContent = t.pattern ? 'File: ' + base(t.pattern) : '';
+  if (t.pattern && !a) { antennas[t.pattern] = {}; api('antenna', { path: t.pattern }).then(r => { antennas[t.pattern] = r; }, e => { antennas[t.pattern] = { error: e.message }; }).then(antennaNote); }
+  const off = a && a.mhz && Math.abs(S.simulation.fc / 1e6 / a.mhz - 1) > .1;
+  $('tx-file').textContent = t.antenna !== 'file' || !a ? '' : a.error || (a.name ? `${a.name}: ${a.gain} dBi, beam ${a.width}° wide and ${a.height}° high${a.mhz ? `, measured at ${a.mhz} MHz` : ''}.${off ? ' The carrier is different, so the real pattern is too.' : ''}` : '');
+  $('tx-file').classList.toggle('warn', !!(a && a.error) || !!off);
+}
 $('b-tx-all').onclick = () => change(() => { const { position, ...rest } = mast(); S.transmitters = S.transmitters.map(t => ({ position: t.position, ...rest })); });
 for (const [id, [, set]] of Object.entries(FORM)) $(id).addEventListener('change', () => {
   const el = $(id); if (el.type === 'number' && (el.value === '' || !el.checkValidity())) { status('That value is out of range.', true); render(); return; }
@@ -193,6 +203,7 @@ function render() {
   $('tx-note').textContent = lost.length ? `${lost.join(', ')} ${lost.length > 1 ? 'are' : 'is'} inside a building, where the walls block the signal. Move or raise ${lost.length > 1 ? 'them' : 'it'}.` : '';
   $('tx-more').hidden = m !== 'coverage'; $('tx-name').textContent = 'TX' + (mastAt() + 1); $('b-tx-all').parentNode.hidden = S.transmitters.length < 2;
   for (const id of ['tx-sectors', 'tx-azimuth', 'tx-tilt']) $(id).closest('label').hidden = (mast().antenna || 'omni') === 'omni';
+  antennaNote();
   const n = isGrid ? S.receivers.grid.x[2] * S.receivers.grid.y[2] : 0;
   $('grid-note').textContent = isGrid ? `${n.toLocaleString('en')} receivers${n > 40000 ? '. A grid this large can take minutes and a lot of memory.' : ''}` : '';
   const f = (S.output || {}).formats || ['json']; document.querySelectorAll('[data-format]').forEach(b => { b.checked = f.includes(b.dataset.format); });

@@ -906,7 +906,8 @@ NLOS 16.4 vs 16.7 ns, 140 GHz LOS 3.0 vs 2.6 ns, NLOS 6.0 vs 6.7 ns (the 140 GHz
 `formats`). Paths in the file are relative to it. `propagon run` writes `summary.json` and a
 normalised `setup.toml` next to the results, so every result folder carries its own setup.
 For `coverage`, a transmitter also takes `power_dbm`, `antenna` (`omni`, `sector`: the TR 38.901 element of
-8 dBi, or `column`: eight of them on top of each other, 17 dBi), `azimuth_deg` (from east, counter-clockwise),
+8 dBi, `column`: eight of them on top of each other, 17 dBi, or `file` with `pattern = "panel.msi"`: the MSI Planet
+file that a manufacturer publishes, read by `PatternFile`), `azimuth_deg` (from east, counter-clockwise),
 `downtilt_deg` and `sectors` (that many, evenly spread, each with the full power).
 
 `export_ns3_qd` writes the quasi-deterministic trace layout that the ns-3 `QdChannelModel`

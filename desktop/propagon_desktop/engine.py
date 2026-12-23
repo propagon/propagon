@@ -126,15 +126,24 @@ def resolve_paths(cfg: dict, base) -> dict:
     for k in MAP_KEYS:
         if k in s and not os.path.isabs(s[k]):
             s[k] = os.path.normpath(os.path.join(str(base), s[k]))
+    for t in cfg.get("transmitters") or []:
+        if t.get("pattern"):
+            t["pattern"] = os.path.normpath(os.path.join(str(base), t["pattern"]))
     return cfg
+
+
+def antenna_file(path) -> dict:
+    """What the window shows of a manufacturer's antenna file."""
+    f = propagon.PatternFile.read(path)
+    return dict(path=str(path), name=f.name, gain=round(f.gain_dbi, 2), mhz=f.frequency_hz and f.frequency_hz / 1e6,
+                width=f.beamwidth_deg(), height=f.beamwidth_deg("vertical"))
 
 
 def relative_paths(cfg: dict, folder) -> dict:
     """The opposite, for saving: maps beside or below the setup get a relative path,
     so that a folder can be moved or shared."""
     cfg = json.loads(json.dumps(cfg))
-    s = cfg.get("scene") or {}
-    for k in MAP_KEYS:
+    for s, k in [(cfg.get("scene") or {}, k) for k in MAP_KEYS] + [(t, "pattern") for t in cfg.get("transmitters") or []]:
         if k in s and os.path.isabs(s[k]):
             try:
                 rel = os.path.relpath(s[k], folder)

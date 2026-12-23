@@ -145,6 +145,10 @@ class Api:
         path = self._dialogs.open_file(MAP_TYPES)
         return engine.scene_from_file(path) if path else None
 
+    def antenna(self, path=None):
+        path = path or self._dialogs.open_file(("Antenna pattern (*.msi;*.pln;*.txt)",))
+        return engine.antenna_file(path) if path else None
+
     # field measurements
     def measured_open(self, scene):
         from propagon import config
