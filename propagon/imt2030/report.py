@@ -88,8 +88,10 @@ def _markdown(ev, link_budgets: bool) -> str:
         out += [f"Evaluator: {ev.evaluator}", ""]
     if ev.candidate.description:
         out += [ev.candidate.description, ""]
-    out += [f"Of {s['total']} assessed requirement rows, {s['met']} are met, {s['not_met']} are not met and {s['open']} have no "
-            "result yet. The methods are those of Report ITU-R M.2577-0, the requirements those of M.2576-0.", "",
+    count = f"{s['met']} are met, {s['not_met']} are not met and {s['open']} have no result yet" if s["open"] else \
+        f"{s['met']} are met and {s['not_met']} are not met"
+    out += [f"Of {s['total']} assessed requirement rows, {count}. The methods are those of Report ITU-R M.2577-0, the "
+            "requirements those of M.2576-0.", "",
             "This is an evaluation made with Propagon. It is not a decision of the ITU-R, which takes that decision itself.",
             "", "## Compliance", ""]
     mark = {True: "yes", False: "no", None: "open"}
