@@ -221,6 +221,8 @@ The ray tracer, fixed on the way (`tools/check_ray_tracer.py`, results in `docs/
 - In scenes of 10 to 60 houses, where all pairs are tried, `trace` takes 1 to 1.9 times as long as before. In towns of 1,000
   houses it takes half the time, and `mixed=True` is 1.7 to 2.5 times faster with up to about 10 houses.
 
+Also fixed: `ai.hub.load_file` opens saved neural radio maps and neural receivers. It knew only the CSI models.
+
 ## 7.0.0 - Hardware in the loop
 The new package `propagon.hil` connects Propagon's channels and receivers with radios, lab equipment and the programs of
 real base stations and phones. It was tested with software radios, OpenAirInterface and srsRAN, not yet with a real radio.
