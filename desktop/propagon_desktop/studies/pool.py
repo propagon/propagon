@@ -112,4 +112,5 @@ def run(key: str, values: dict, report=None, cores=None, setup=None, base=None) 
         raise
     return dict(study=key, group=s.group, title=s.title, settings=p, version=propagon.__version__, cores=ctx.cores,
                 seconds=round(time.perf_counter() - t0, 1), kpis=[[a, b if isinstance(b, str) else str(b)] for a, b in r.get("kpis", [])],
-                charts=r.get("charts", []), tables=r.get("tables", []), notes=[n for n in r.get("notes", []) if n])
+                charts=r.get("charts", []), tables=r.get("tables", []), notes=[n for n in r.get("notes", []) if n] + [f"Save results also writes {f['name']}, which Wireshark opens." for f in r.get("files", [])],
+                files=r.get("files", []))

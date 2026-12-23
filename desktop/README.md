@@ -11,7 +11,7 @@ It has eight workspaces:
 | Home | Nine examples that start with one click, and your recent runs |
 | Channel | One scene on a map: ray tracing, coverage maps with sector antennas, ray tracing with 3GPP clusters, 3GPP TR 38.901, the measurement-based model |
 | Link | 19 studies of the physical layer: the coded 5G NR chain, codes, estimation, MIMO, beams, HARQ, hardware, 6G waveforms, sensing, neural receivers, conformance, satellites, surfaces |
-| System | 19 studies of whole networks: coverage, scheduling, XR, massive and cell-free MIMO, handover, duplex, energy, satellites, drones, the IMT-2030 scorecard, 3GPP calibration, ray-traced cities, planning, sidelink |
+| System | 29 studies of whole networks: coverage, scheduling, XR, massive and cell-free MIMO, handover, duplex, energy, satellites, drones, the IMT-2030 scorecard, 3GPP calibration, ray-traced cities, planning, sidelink; phones with every protocol from the radio to the app: web pages, video, calls, games, queues, handovers, sleep, connecting, network slices with an O-RAN controller |
 | Cities | The Propagon Atlas ([DOI 10.5281/zenodo.25509358](https://doi.org/10.5281/zenodo.25509358)): download any of 100 traced cities, look at them, make channel datasets, open their maps in Channel |
 | Twin | A 3D editor for buildings, cells and vehicles with coverage maps, paths and "what if" questions, and a live twin that follows a recording, a UDP port or a practice network ([how it works](https://propagon.github.io/docs/live-twin/)) |
 | Runs | Every finished simulation: open it again, compare up to six, make a report |

@@ -113,7 +113,7 @@ def _test_workspaces(window, result, wait):
     """One study of Link and of System, a downloaded city, a twin that follows its practice network, and a program."""
     hold = float(os.environ.get("PROPAGON_TEST_HOLD", "0"))
     result["studies"] = {}
-    for ws, key, values in (("link", "modulation", {"drops": 2}), ("system", "city", {"slots": 60})):
+    for ws, key, values in (("link", "modulation", {"drops": 2}), ("system", "city", {"slots": 60}), ("system", "connect", {}), ("system", "slices", {"seconds": 4})):
         window.evaluate_js(f"act('workspace', '{ws}'); 1")
         wait("!!studies", 60)
         window.evaluate_js(f"labKey['{ws}'] = '{key}'; openLab('{ws}').then(() => {{ Object.assign(labValues['{key}'], {json.dumps(values)}); return act('run'); }}); 1")

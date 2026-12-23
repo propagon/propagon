@@ -3,10 +3,11 @@
 A study is a function ``(p, ctx) -> result`` with a form. ``p`` holds the values of
 the form; ``ctx.map`` spreads work over the processor cores and moves the progress
 bar. The result is plain data that the window draws: ``kpis``, ``charts``,
-``tables`` and ``notes``. Every number comes from the public ``propagon`` package.
+``tables``, ``notes`` and ``files``. Every number comes from the public ``propagon`` package.
 """
 from __future__ import annotations
 
+import base64
 import csv
 import importlib
 import json
@@ -16,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-GROUPS = {"link": ("link",), "system": ("system",)}
+GROUPS = {"link": ("link",), "system": ("system", "stack")}
 # how the list on the left is grouped
 SECTIONS = {
     "link": {"Performance": ("coded", "adaptation", "harq", "conformance"),
@@ -28,7 +29,9 @@ SECTIONS = {
                "Capacity and traffic": ("scheduling", "xr", "carriers", "edge"),
                "Antennas and spectrum": ("mumimo", "cellfree", "beamai", "duplex"),
                "Movement and satellites": ("mobility", "sidelink", "satellites", "drones"),
-               "Energy and 6G": ("energy", "imt2030")},
+               "Energy and 6G": ("energy", "imt2030"),
+               "Phones and apps": ("apps", "webpage", "queues", "drive", "sleep"),
+               "Protocols and control": ("latency", "connect", "rush", "slices", "protocols")},
 }
 _CATALOG: dict[str, "Study"] = {}
 
@@ -223,11 +226,14 @@ def fmt(v, digits=3) -> str:
 
 
 def save(result: dict, folder) -> list[str]:
-    """Write a result as ``result.json`` and one CSV per chart and table."""
+    """Write a result as ``result.json``, one CSV per chart and table, and its files such as captures for Wireshark."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "result.json").write_text(json.dumps(result, indent=1, allow_nan=False), encoding="utf-8")
+    (folder / "result.json").write_text(json.dumps({k: v for k, v in result.items() if k != "files"}, indent=1, allow_nan=False), encoding="utf-8")
     names = ["result.json"]
+    for f in result.get("files", []):
+        (folder / Path(f["name"]).name).write_bytes(base64.b64decode(f["data"]))
+        names.append(f["name"])
 
     def write(title, rows):
         base = re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_") or "data"

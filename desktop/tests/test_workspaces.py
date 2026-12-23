@@ -60,6 +60,13 @@ def test_study_uses_the_map_of_the_channel_workspace(api):
     assert saved["files"] >= 2 and Path(saved["path"]).exists()
 
 
+def test_study_saves_a_capture_for_wireshark(api):
+    api.study("connect", {})
+    folder = Path(api.study_save("connect")["path"])
+    assert (folder / "connections.pcap").read_bytes()[:4] in (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x0a\x0d\x0d\x0a", b"\x4d\x3c\xb2\xa1")
+    assert "files" not in json.loads((folder / "result.json").read_text(encoding="utf-8"))
+
+
 def test_study_refuses_bad_settings_in_plain_words(api):
     with pytest.raises(Exception, match="SNR"):
         api.study("coded", {"snr": "abc"})
