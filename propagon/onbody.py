@@ -13,10 +13,11 @@ Method
 ------
 * **Ways.** In every plane through both antennas the tight band around the sections of the parts follows from their
   support functions. Where its length over the angle of the plane is shortest or longest there is a ray.
-* **Strength.** Fock's field for the heights of both ends (:func:`~propagon.fullwave.creeping.fock_field`), with the curvature
-  along the way: ``xi = int (k / 2)^(1/3) rho^(-2/3) ds``. Rays spread sideways like geodesics, with the Gaussian curvature
-  ``K`` of the surface: ``J'' = -K J``. Where many ways meet, as behind a sphere, the infinite value of a single ray gives way to
-  its share of the whole ring of rays.
+* **Strength.** Fock's field for the heights of both ends (:func:`~propagon.fullwave.creeping.fock_field`), with the curvature ``kappa``
+  along the way: ``xi = int (k / 2)^(1/3) kappa^(2/3) ds``. A wave does not notice how fast the curvature changes within
+  ``(2 / (k kappa^2))^(1/3)``, 10 cm on a chest at 2.45 GHz, thus it is averaged over that length. Rays spread
+  sideways like geodesics, with the Gaussian curvature ``K`` of the surface: ``J'' = -K J``. Where many ways meet, as behind a
+  sphere, the infinite value of a single ray gives way to its share of the whole ring of rays.
 """
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .bodies import Rays, _no_rays, _Stack, felt_radius, turned
+from .bodies import Rays, _in_front, _no_rays, _Stack, turned
 from .fullwave.creeping import fock_field
 from .movers import _dot
 
@@ -41,32 +42,60 @@ def _roundness(power):
 
 
 class _Sections:
-    """The sections of all parts with planes through ``S``, as if they were ellipsoids: ellipses with the centres ``g`` and matrices
-    ``G`` in the coordinates along ``u (M, 3)`` and ``e (M, J, 3)``."""
+    """The sections of all parts with planes through ``S`` that contain the directions ``u (M, 3)`` and ``e (M, J, 3)``."""
 
     def __init__(self, parts, S, u, e):
-        B = np.array([R * (s.semi * _roundness(s.power)) for s, R, _ in parts])
+        self.box = np.array([np.any(np.abs(np.array(s.power) - 2) > 1e-9) for s, _, _ in parts])
+        p, q = np.array([s.power for s, _, _ in parts], float)[self.box].T
+        self.dual = (p / (p - 1))[:, None], (q / (q - 1))[:, None]
+        B = np.array([R * s.semi for s, R, _ in parts])
         c = np.array([c for *_, c in parts]) - S
         uu = np.broadcast_to(u[:, None], e.shape)
         N = np.cross(uu, e)
-        Bu, Be, BN = (np.einsum("pki,mjk->mjpi", B, v) for v in (uu, e, N))
-        cu, ce, cN = (np.einsum("pk,mjk->mjp", c, v) for v in (uu, e, N))
-        n2, uN, eN = np.sum(BN * BN, -1), np.sum(Bu * BN, -1), np.sum(Be * BN, -1)
-        self.hit = cN * cN < 0.999 * n2
-        self.g = np.stack([cu - cN * uN / n2, ce - cN * eN / n2], -1)
-        self.G = np.maximum(1 - cN * cN / n2, 0)[..., None] * np.stack(
-            [np.sum(Bu * Bu, -1) - uN * uN / n2, np.sum(Bu * Be, -1) - uN * eN / n2, np.sum(Be * Be, -1) - eN * eN / n2], -1)
+        self.u, self.e, self.N = (np.einsum("pki,mjk->mjpi", B, v) for v in (uu, e, N))
+        self.c = np.stack([np.einsum("pk,mjk->mjp", c, v) for v in (uu, e)], -1)
+        self.off = np.einsum("pk,mjk->mjp", c, N)
+        self.nn = np.sum(self.N ** 2, -1)
+        reach = np.sqrt(self.nn)
+        if self.box.any():
+            reach[..., self.box] = self._reach(self.N[:, :, self.box][..., None, :])[..., 0]
+        self.hit = np.abs(self.off) < 0.995 * reach
+
+    def _reach(self, m):
+        """How far the boxes with round sides reach along ``m (..., P, K, 3)``, given in units of their half axes."""
+        (p, q), m = self.dual, np.abs(m) + 1e-30
+        return ((m[..., 0] ** p + m[..., 1] ** p) ** (q / p) + m[..., 2] ** q) ** (1 / q)
 
     def support(self, nu):
-        """How far every section ``(M, J, P)`` reaches along the directions ``nu (K, 2)``."""
-        h = self.g @ nu.T + np.sqrt(np.maximum(self.G @ np.stack([nu[:, 0] ** 2, 2 * nu[:, 0] * nu[:, 1], nu[:, 1] ** 2]), 0))
+        """How far every section ``(M, J, P)`` reaches along the directions ``nu (K, 2)`` in the plane."""
+        def ellipses(u, e, N, nn, off):
+            un, en = np.sum(u * N, -1), np.sum(e * N, -1)
+            f = np.maximum(1 - off * off / nn, 0)[..., None]
+            G = np.stack([np.sum(u * u, -1) - un * un / nn, np.sum(u * e, -1) - un * en / nn, np.sum(e * e, -1) - en * en / nn], -1)
+            wide = np.sqrt(np.maximum(G @ np.stack([nu[:, 0] ** 2, 2 * nu[:, 0] * nu[:, 1], nu[:, 1] ** 2]), 1e-18))
+            along = np.stack([un, en], -1) @ nu.T
+            return wide, along, f
+        wide, along, f = ellipses(self.u, self.e, self.N, self.nn, self.off)
+        h = self.c @ nu.T - (self.off / self.nn)[..., None] * along + np.sqrt(f) * wide
+        b = self.box
+        if b.any():
+            # the lowest value of h(nu + mu N) + mu off over mu, from that of the ellipsoid
+            nn, off = self.nn[..., b, None], self.off[..., b, None]
+            mu = (-off * wide[..., b, :] / np.sqrt(np.maximum(f[..., b, :], 1e-2)) - along[..., b, :]) / nn
+            m = nu[:, 0, None] * self.u[:, :, b][..., None, :] + nu[:, 1, None] * self.e[:, :, b][..., None, :]
+            value = lambda z: self._reach(m + z[..., None] * self.N[:, :, b][..., None, :]) + z * off      # noqa: E731
+            d = 0.2 * wide[..., b, :] / np.sqrt(nn)
+            y0, y1, y2 = value(mu - d), value(mu), value(mu + d)
+            bend = y0 + y2 - 2 * y1
+            v = value(mu + 0.5 * d * np.clip(np.where(bend > 1e-15, (y0 - y2) / np.where(bend > 1e-15, bend, 1), 0), -4, 4))
+            h[..., b, :] = self.c[..., b, :] @ nu.T + np.minimum(np.minimum(y0, y1), np.minimum(y2, v))
         return np.where(self.hit[..., None], h, -np.inf)
 
 
 def _band(h, D, om):
     """The tight band around a body with the support function ``h (..., K)`` over the directions ``om`` of the band (falling, evenly spaced), from
     the origin to the point at the distance ``D`` along the first axis: ``(ok, direction where it meets the body, direction
-    where it leaves it, length, which directions touch the body)``."""
+    where it leaves it, length, which directions touch the body, directions of the surface below both ends)``."""
     K, w = len(om), om[0] - om[1]
     far = D[..., None] * np.sin(om)
     idx, at = np.arange(K), lambda f, q: np.take_along_axis(f, q[..., None], -1)[..., 0]
@@ -86,46 +115,61 @@ def _band(h, D, om):
     on = (idx >= i[..., None]) & (idx <= j[..., None])
     share = on * 1.0 - 0.5 * (idx == i[..., None]) * (1 - ti[..., None]) - 0.5 * (idx == j[..., None]) * (1 - tj[..., None])
     length = np.sum(h * share, -1) * w - 0.5 * tj * w * D * np.sin(last) + D * np.cos(last)
-    return ok, first, last, length, on
-
-
-def _touch(shapes, nu, N, off, steps: int = 9):
-    """Points of the sections of ``shapes`` with the planes ``N . x = off`` that lie farthest along ``nu (n, 3)``; one shape per row, in its own frame.
-    Rows without a section give points at minus infinity."""
-    A = shapes.semi * _roundness(shapes.power)
-    a, b = nu * A, N * A
-    n2, ab = _dot(b, b), _dot(a, b)
-    hit = np.abs(off) < 0.999 * _dot(N, shapes.support(N))
-    f = np.sqrt(np.maximum(1 - off * off / n2, 1e-3))
-    mu = (off * np.sqrt(np.maximum(_dot(a, a) - ab * ab / n2, 1e-18)) / f - ab) / n2       # exact for an ellipsoid
-    lo, hi, old = np.full(len(mu), -np.inf), np.full(len(mu), np.inf), None
-    for _ in range(steps):
-        F = _dot(N, shapes.support(nu + mu[:, None] * N)) - off              # grows with mu
-        if np.abs(F[hit]).max(initial=0) < 1e-7:
-            break
-        lo, hi = np.where(F < 0, mu, lo), np.where(F >= 0, mu, hi)
-        m = a + mu[:, None] * b
-        s = np.linalg.norm(m, axis=1)
-        slope = np.maximum(n2 * s * s - _dot(m, b) ** 2, 1e-18) / s ** 3
-        if old is not None:
-            step = np.where(np.abs(mu - old[0]) > 1e-13, mu - old[0], 1)
-            secant = (F - old[1]) / step
-            slope = np.where(secant > 0.03 * slope, secant, slope)
-        old, new = (mu, F), mu - F / slope
-        both = np.isfinite(lo) & np.isfinite(hi)
-        mu = np.where(both & ~((new > lo) & (new < hi)), 0.5 * (np.where(both, lo, 0) + np.where(both, hi, 0)), new)
-    return np.where(hit[:, None], shapes.support(nu + mu[:, None] * N), -np.inf)
+    return ok, first, last, length, on, om[ks], om[kp]
 
 
 class _Bands:
-    """Tight bands around the true shapes: one row per plane, with the parts ``use (R, P)`` that they touch."""
+    """Tight bands around the true shapes: one row per plane, with the parts ``use (R, P)`` that they touch.
 
-    def __init__(self, parts, S, u, e, D, use):
+    Every section is a closed line of ``points`` with the direction of its tangent; between them it is an arc."""
+
+    def __init__(self, parts, S, u, e, D, use, points: int = 96):
         self.S, self.u, self.e, self.D, self.N = S, u, e, D, np.cross(u, e)
         self.shapes = [s for s, _, _ in parts]
         self.R, self.c = np.array([R for _, R, _ in parts]), np.array([c for *_, c in parts]) - S
         self.row, self.part = np.nonzero(use)
         self.slot = np.concatenate([np.arange(n) for n in np.bincount(self.row, minlength=len(u))]).astype(int)
+        T, A = len(self.row), points
+        # in units of the half axes, around the middle of the section of the ellipsoid
+        semi = np.array([s.semi for s in self.shapes])[self.part]
+        N, c = self.N[self.row], self.c[self.part]
+        turn = self.R[self.part]
+        n = np.einsum("tji,tj->ti", turn, N) * semi
+        size = np.linalg.norm(n, axis=1)[:, None]
+        n = n / size
+        mid = -_dot(N, c)[:, None] / size * n
+        e1 = np.cross(n, np.where(np.abs(n[:, 2:]) < 0.9, [0, 0, 1.0], [1.0, 0, 0]))
+        e1 /= np.linalg.norm(e1, axis=1)[:, None]
+        a = 2 * np.pi * np.arange(A) / A
+        d = np.cos(a)[:, None] * e1[:, None] + np.sin(a)[:, None] * np.cross(n, e1)[:, None]
+        r = np.sqrt(np.maximum(1 - np.sum(mid ** 2, 1), 1e-6))[:, None] * np.ones(A)
+        power = np.array([s.power for s in self.shapes], float)[self.part]
+        unit = _Stack(self.shapes, np.repeat(self.part, A))
+        unit.semi = np.ones((T * A, 3))
+        box = np.any(np.abs(power - 2) > 1e-9, 1)
+        for _ in range(12 if box.any() else 1):
+            y = mid[:, None] + r[..., None] * d
+            g, dg, _ = unit.gauge(y.reshape(-1, 3), True)
+            g, dg = g.reshape(T, A), dg.reshape(T, A, 3)
+            step = np.where(box[:, None], (g - 1) / np.maximum(np.sum(dg * d, -1), 1e-9), 0)
+            if np.abs(step).max() < 1e-11:
+                break
+            r = r - step
+        x = np.einsum("tij,taj->tai", turn, y * semi[:, None]) + c[:, None]
+        g = np.einsum("tij,taj->tai", turn, dg / semi[:, None])
+        uu, ee = u[self.row][:, None], e[self.row][:, None]
+        gu, ge = np.sum(g * uu, -1), np.sum(g * ee, -1)
+        self.x = np.stack([np.sum(x * uu, -1), np.sum(x * ee, -1)], -1)       # in the plane
+        w = np.unwrap(np.arctan2(-gu, ge), axis=1)                            # direction of the band that touches there, growing
+        down = w[:, -1] < w[:, 0]
+        self.x[down], w[down] = self.x[down, ::-1], w[down, ::-1]
+        w = np.maximum.accumulate(w, 1) + 1e-12 * np.arange(A)
+        lift = 2 * np.pi * np.floor((w[:, :1] + np.pi) / (2 * np.pi))
+        w = w - lift                                                         # the first one between -pi and pi
+        self.w = np.concatenate([w, w[:, :1] + 2 * np.pi], 1)
+        self.x = np.concatenate([self.x, self.x[:, :1]], 1)
+        self.rows = np.arange(T)[:, None] * 100.0
+        self.flat = (self.w + self.rows).ravel()
 
     def along(self, om):
         """Direction of the band and its outward normal for the angles ``om (R, Q)``."""
@@ -134,20 +178,26 @@ class _Bands:
 
     def support(self, om):
         """``(h (R, Q), points (R, Q, 3) relative to S, part (R, Q))`` for the angles ``om (R, Q)`` of the band."""
-        Q, T = om.shape[1], len(self.row)
-        nu = self.along(om)[1][self.row]                                     # (T, Q, 3)
-        R, c, N = self.R[self.part], self.c[self.part], self.N[self.row]
-        x = _touch(_Stack(self.shapes, np.repeat(self.part, Q)), np.einsum("tji,tqj->tqi", R, nu).reshape(-1, 3),
-                   np.repeat(np.einsum("tji,tj->ti", R, N), Q, 0), np.repeat(-_dot(N, c), Q)).reshape(T, Q, 3)
-        miss = ~np.isfinite(x[..., 0])
-        x = np.einsum("tij,tqj->tqi", R, np.where(miss[..., None], 0, x)) + c[:, None]
+        T, A, Q = len(self.row), self.w.shape[1], om.shape[1]
+        q = om[self.row]
+        q = self.w[:, :1] + np.mod(q - self.w[:, :1], 2 * np.pi)
+        i = np.clip(np.searchsorted(self.flat, (q + self.rows).ravel(), side="right").reshape(T, Q) - np.arange(T)[:, None] * A - 1, 0, A - 2)
+        t = np.arange(T)[:, None]
+        w0, w1, x0, x1 = self.w[t, i], self.w[t, i + 1], self.x[t, i], self.x[t, i + 1]
+        # an arc from x0 to x1 whose tangent turns from w0 to w1; the way along the growing angle runs against the band
+        f = lambda b: np.stack([np.sin(b) - np.sin(w0), np.cos(w0) - np.cos(b)], -1)      # noqa: E731
+        whole = f(w1)
+        rho = np.sum((x1 - x0) * whole, -1) / np.maximum(np.sum(whole * whole, -1), 1e-30)
+        share = (q - w0) / np.maximum(w1 - w0, 1e-15)
+        p = x0 + rho[..., None] * f(q) + share[..., None] * (x1 - x0 - rho[..., None] * whole)
+        h = -np.sin(q) * p[..., 0] + np.cos(q) * p[..., 1]
         n = self.slot.max() + 1
-        h, X, who = np.full((len(om), n, Q), -np.inf), np.zeros((len(om), n, Q, 3)), np.zeros((len(om), n), int)
-        h[self.row, self.slot] = np.where(miss, -np.inf, np.sum(x * nu, -1))
-        X[self.row, self.slot], who[self.row, self.slot] = x, self.part
-        top = np.argmax(h, 1)                                                # (R, Q)
-        r, q = np.arange(len(om))[:, None], np.arange(Q)
-        return h[r, top, q], X[r, top, q], who[r, top]
+        H, X, who = np.full((len(om), n, Q), -np.inf), np.zeros((len(om), n, Q, 2)), np.zeros((len(om), n), int)
+        H[self.row, self.slot], X[self.row, self.slot], who[self.row, self.slot] = h, p, self.part
+        top = np.argmax(H, 1)                                                # (R, Q)
+        r, z = np.arange(len(om))[:, None], np.arange(Q)
+        X = X[r, top, z]
+        return H[r, top, z], X[..., :1] * self.u[:, None] + X[..., 1:] * self.e[:, None], who[r, top]
 
     def pull(self, first, last, steps: int = 5):
         """Exact directions in which the band leaves ``S`` and arrives, from first guesses."""
@@ -161,6 +211,27 @@ class _Bands:
                 break
         return first, last
 
+    def feet(self, up, down, step, rounds: int = 9):
+        """Directions of the surface right below ``S`` and right below the other end, near the guesses ``up`` and ``down``, and the heights over it."""
+        def way(om):                                                         # how far the point of the surface lies ahead of the end
+            h, x, _ = self.support(om)
+            x = x - np.stack([0 * self.u, self.D[:, None] * self.u], 1)
+            return np.sum(x * self.along(om)[0], -1), np.stack([-h[:, 0], -h[:, 1] - self.D * np.sin(om[:, 1])], 1)
+        mid = np.stack([up, down], 1)
+        lo, hi = mid - step, mid + step                                      # the point moves ahead as the direction turns, from hi to lo
+        f, g = way(lo)[0], way(hi)[0]
+        for _ in range(rounds):
+            t = np.where(f * g < 0, f / np.where(f != g, f - g, 1), np.where(np.abs(f) < np.abs(g), 0.0, 1.0))
+            new = lo + t * (hi - lo)
+            q, height = way(new)
+            left = q * f > 0
+            g = np.where(left, 0.5 * g, q)
+            f = np.where(left, q, 0.5 * f)
+            lo, hi = np.where(left, new, lo), np.where(left, hi, new)
+            if np.abs(q).max() < 1e-4:
+                break
+        return new[:, 0], new[:, 1], np.maximum(height, 1e-5)
+
     def length(self, first, last, nodes: int = 14):
         t, w = np.polynomial.legendre.leggauss(nodes)
         half = 0.5 * (first - last)[:, None]
@@ -171,9 +242,11 @@ class _Bands:
 @dataclass
 class Ways:
     """Tight bands from ``S`` around a body to points ``P (M, 3)``, one row per way: ``observer``; ``length``; directions ``out`` and ``into`` at the
-    ends, the normals ``n1, n2`` and the direction ``b`` across the band; lengths ``l1, l2`` of the straight ends and curvature radii
-    ``r1, r2`` there; ``spread``: how far neighbouring rays have come apart per angle, negative behind a focus; ``turn (R, Q)``, ``rho`` and
-    ``part``: the pieces of the arc; ``ring``: number of ways in all directions; ``point`` in the middle of the arc."""
+    ends, the normals ``n1, n2`` there and the direction ``b`` across the band; ``free (R, 2)``: lengths of its straight ends, ``height (R, 2)`` of
+    the ends over the surface; ``spread``: how far neighbouring rays have come apart per angle, negative behind a focus; the
+    surface below the band from one foot to the other in pieces: ``step (R, Q)`` long, turning by ``turn``, on the
+    ``part``, ``where``: 0 before the band touches, 1 below it, 2 after it has left; ``ring``: number of ways in all directions;
+    ``point`` in the middle."""
 
     observer: np.ndarray
     length: np.ndarray
@@ -182,31 +255,15 @@ class Ways:
     n1: np.ndarray
     n2: np.ndarray
     b: np.ndarray
-    l1: np.ndarray
-    l2: np.ndarray
-    r1: np.ndarray
-    r2: np.ndarray
+    free: np.ndarray
+    height: np.ndarray
     spread: np.ndarray
+    step: np.ndarray
     turn: np.ndarray
-    rho: np.ndarray
     part: np.ndarray
+    where: np.ndarray
     ring: np.ndarray
     point: np.ndarray
-
-
-def _height(shape, R, c, p):
-    """Distance of the point ``p`` from the surface of a part."""
-    y = (p - c) @ R
-    n = y / np.linalg.norm(y)
-    for _ in range(12):                                                      # the normal of the nearest point: x + h n = y
-        x = shape.support(n[None])[0]
-        new = y - x
-        new = new / max(np.linalg.norm(new), 1e-12)
-        if np.linalg.norm(new - n) < 1e-6:
-            break
-        n = n + 0.5 * (new - n)
-        n = n / np.linalg.norm(n)
-    return max(float(n @ (y - x)), 0.0)
 
 
 def find_ways(parts, S, P, k: float, most: int = 6) -> Ways | None:
@@ -225,12 +282,7 @@ def find_ways(parts, S, P, k: float, most: int = 6) -> Ways | None:
     h = sections.support(nu)                                                 # (M, J, P, K)
     M, J, n, K = h.shape
     # parts in the straight way, then those that the band runs into
-    a, d = np.einsum("pij,pi->pj", np.array([R for _, R, _ in parts]), S - np.array([c for *_, c in parts])), None
-    semi = np.array([s.semi * _roundness(s.power) for s, _, _ in parts])
-    d = np.einsum("pij,mi->mpj", np.array([R for _, R, _ in parts]), P - S) / semi
-    a = a / semi
-    t = np.clip(-np.sum(a * d, -1) / np.maximum(np.sum(d * d, -1), 1e-30), 0, 1)
-    use = np.repeat((np.linalg.norm(a + t[..., None] * d, axis=-1) < 1)[:, None], J, 1) & sections.hit
+    use = np.repeat(np.stack([~_in_front([p], S, P) for p in parts], 1)[:, None], J, 1) & sections.hit
     DD, ends = np.repeat(D[:, None], J, 1), np.maximum(0, -D[:, None, None] * np.sin(om))
     best = None
     for _ in range(4):
@@ -248,7 +300,7 @@ def find_ways(parts, S, P, k: float, most: int = 6) -> Ways | None:
         if not more.any():
             break
         use = use | more
-    ok, first, last, L, _ = best
+    ok, first, last, L, _, up, down = best
     L = np.where(ok, L, np.inf)
     before, after = np.roll(L, 1, 1), np.roll(L, -1, 1)
     with np.errstate(invalid="ignore"):
@@ -275,37 +327,44 @@ def find_ways(parts, S, P, k: float, most: int = 6) -> Ways | None:
     at = at + 0.5 * du * np.clip(np.where(good, -slope / np.where(good, bend, 1), 0), -1, 1)
     B = _Bands(parts, S, u[i], ei(at), D[i], use)
     first, last = B.pull(first, last)
+    up, down, height = B.feet(up[i, j], down[i, j], om[0] - om[1])
+    up, down = np.clip(up, first + 1e-4, first + 1.4), np.clip(down, last - 1.4, last - 1e-4)
     t, w = np.polynomial.legendre.leggauss(20)
-    half = 0.5 * (first - last)[:, None]
-    om = np.c_[first, 0.5 * (first + last)[:, None] - half * t, last]         # falling: along the way
+    half, ramp = 0.5 * (first - last)[:, None], np.arange(8) / 8
+    om = np.concatenate([up[:, None] + (first - up)[:, None] * ramp, first[:, None], 0.5 * (first + last)[:, None] - half * t, last[:, None],
+                         last[:, None] + (down - last)[:, None] * (ramp + 1 / 8)], 1)                    # falling: along the way
     H, x, part = B.support(om)
     tangent, normal = B.along(om)
-    R, Q = om.shape
-    stack = _Stack(B.shapes, part.ravel())
-    turnback = B.R[part].reshape(-1, 3, 3)
-    loc = lambda v: np.einsum("nji,nj->ni", turnback, v.reshape(-1, 3))      # noqa: E731
-    y, tt, bb = loc(x - B.c[part]), loc(tangent), loc(np.repeat(B.N[:, None], Q, 1))
-    _, dg, Hg = stack.gauge(y, True)
-    size = np.linalg.norm(dg, axis=1)
-    k1, k2, k12 = (np.einsum("ni,nij,nj->n", p, Hg, q).reshape(R, Q) / size.reshape(R, Q) for p, q in ((tt, tt), (bb, bb), (tt, bb)))
-    rho = felt_radius(stack, y, tt, k).reshape(R, Q)
-    l1, l2 = np.linalg.norm(x[:, 0], axis=1), np.linalg.norm(x[:, -1] - D[i][:, None] * u[i], axis=1)
+    R, Q, f, l_ = *om.shape, len(ramp), len(ramp) + len(t) + 1
+    frame = B.R[part].reshape(-1, 3, 3)
+    local = lambda v: np.einsum("nji,nj->ni", frame, v.reshape(-1, 3))       # noqa: E731
+    _, dg, Hg = _Stack(B.shapes, part.ravel()).gauge(local(x - B.c[part]), True)
+    bb = local(np.repeat(B.N[:, None], Q, 1))
+    across = (np.einsum("ni,nij,nj->n", bb, Hg, bb) / np.linalg.norm(dg, axis=1)).reshape(R, Q)
+    step, turn = np.linalg.norm(np.diff(x, axis=1), axis=2), -np.diff(om, axis=1)
+    free = np.stack([np.linalg.norm(x[:, f], axis=1), np.linalg.norm(x[:, l_] - D[i][:, None] * u[i], axis=1)], 1)
     # neighbouring rays: straight at both ends, geodesics on the surface
-    gauss, wide, open_ = k1 * k2 - k12 ** 2, l1.copy(), np.ones(R)
-    for q in range(Q - 1):
-        s = np.linalg.norm(x[:, q + 1] - x[:, q], axis=1)
-        G = np.where(part[:, q] == part[:, q + 1], 0.5 * (gauss[:, q] + gauss[:, q + 1]), 0)
+    wide, open_ = free[:, 0].copy(), np.ones(R)
+    for q in range(f, l_):
+        s = np.maximum(step[:, q], 1e-9)
+        G = np.where(part[:, q] == part[:, q + 1], 0.5 * (across[:, q] + across[:, q + 1]) * turn[:, q] / s, 0)
         r = np.sqrt(np.maximum(G, 1e-9))
         wide, open_ = wide * np.cos(r * s) + open_ * np.sin(r * s) / r, open_ * np.cos(r * s) - wide * r * np.sin(r * s)
-    wide = wide + open_ * l2
-    r1, r2 = rho[:, 0].copy(), rho[:, -1].copy()
-    for r, l_, end, p in ((r1, l1, 0, np.repeat(S[None], R, 0)), (r2, l2, -1, P[i])):
-        for z in range(R):                                                   # flat ground below an antenna: the circle through it and the tangent point
-            g = min(_height(*parts[v], p[z]) for v in np.nonzero(use[z])[0])
-            r[z] = np.clip((l_[z] ** 2 - g * g) / (2 * max(g, 1e-4)), r[z], 1e2)
-    m = Q // 2
-    return Ways(i, np.sum(H[:, 1:-1] * half * w, 1) + D[i] * np.cos(last), tangent[:, 0], tangent[:, -1], normal[:, 0], normal[:, -1], B.N,
-                l1, l2, r1, r2, wide, half * w, rho[:, 1:-1], part[:, 1:-1], ring[i], x[:, m] + S)
+    where = np.repeat([0, 1, 2], [f, l_ - f, Q - 1 - l_])
+    return Ways(i, np.sum(H[:, f + 1:l_] * half * w, 1) + D[i] * np.cos(last), tangent[:, f], tangent[:, l_], normal[:, f], normal[:, l_], B.N,
+                free, height, wide + open_ * free[:, 1], step, turn, part[:, :-1], np.repeat(where[None], R, 0), ring[i], x[:, (f + l_) // 2] + S)
+
+
+def _felt(d, t, k, width: float = 0.9):
+    """The curvature that a wave feels along pieces of the lengths ``d (R, Q)`` which turn by ``t``: averaged over the length in which waves
+    adapt to a round surface."""
+    s = np.cumsum(d, 1) - d / 2
+    kappa = np.repeat((t.sum(1) / d.sum(1))[:, None], d.shape[1], 1)
+    for _ in range(4):
+        far = width * np.cbrt(2 / (k * np.maximum(kappa, 1e-3) ** 2))
+        K = np.exp(-0.5 * ((s[:, :, None] - s[:, None]) / far[:, :, None]) ** 2)
+        kappa = np.einsum("rij,rj->ri", K, t) / np.einsum("rij,rj->ri", K, d)
+    return np.maximum(kappa, 1e-3)
 
 
 def ways_around(ways: Ways | None, S, P, k: float, eps, weak: float = 1e-3):
@@ -316,12 +375,22 @@ def ways_around(ways: Ways | None, S, P, k: float, eps, weak: float = 1e-3):
     if ways is None:
         return _no_rays(np.zeros(M)), np.zeros(M)
     w, i = ways, ways.observer
-    c = np.cbrt(k / 2)
-    piece = c * np.cbrt(w.rho) * w.turn                                      # Fock parameter of every piece
-    xi = piece.sum(1)
-    a, b = c * w.r1 ** (-2 / 3) * w.l1, c * w.r2 ** (-2 / 3) * w.l2
-    m = c * np.cbrt(w.rho)
-    mean = np.sum(m * piece, 1) / np.maximum(xi, 1e-12)
+    c, rows = np.cbrt(k / 2), np.arange(len(ways.observer))
+    kappa = _felt(np.maximum(w.step, 1e-9), w.turn, k)
+    piece = c * kappa ** (2 / 3) * w.step                                    # Fock parameter of every piece
+    xi, ends, bends = np.sum(piece * (w.where == 1), 1), [], []
+    for z, foot, tip in ((0, 0, np.argmax(w.where[0] == 1)), (1, -1, len(w.where[0]) - 1 - np.argmax(w.where[0][::-1] == 1))):
+        # close to the surface the height counts, far away the length of the straight end
+        q, h = kappa[:, foot], w.height[:, z]
+        l_ = np.sqrt(2 * h / q + h * h)
+        low = 1 / (1 + (4 * h * q) ** 4)
+        ends.append(low * c * q ** (2 / 3) * l_ + (1 - low) * c * kappa[rows, tip] ** (2 / 3) * w.free[:, z])
+        xi = xi + low * (np.sum(piece * (w.where == 2 * z), 1) - c * q ** (-1 / 3) * np.arctan(l_ * q))
+        bends.append(q ** low * kappa[rows, tip] ** (1 - low))
+    (a, b), kk = ends, bends[0] * bends[1]
+    xi = np.maximum(xi, 0.05 - a - b)
+    m = c * kappa ** (-1 / 3)
+    mean = np.sum(m * piece, 1) / piece.sum(1)
     # the material with the largest share of the way
     kinds = sorted(set(eps), key=str)
     kind = np.array([kinds.index(q) for q in eps])[w.part]
@@ -341,7 +410,7 @@ def ways_around(ways: Ways | None, S, P, k: float, eps, weak: float = 1e-3):
     V = V * np.where(high > 40, np.sqrt((xi + a + b) / high), 1)
     x = 4 / w.ring ** 2 * k * np.abs(w.spread)
     s = 1 - np.exp(-2 * x)
-    V = V * D * np.sqrt(c / np.cbrt(w.r1 * w.r2) / (xi + a + b)) * (w.spread ** 2 + (w.ring ** 2 / (2 * np.pi * k)) ** 2) ** -0.25
+    V = V * D * np.sqrt(c * np.cbrt(kk) / (xi + a + b)) * (w.spread ** 2 + (w.ring ** 2 / (2 * np.pi * k)) ** 2) ** -0.25
     V = V * np.exp(0.25j * np.pi * np.where(w.spread >= 0, 1 - s, 1 + s))
     u = (P[i] - S) / D[:, None]
     A = (V[0][:, None, None] * w.b[:, :, None] * turned(w.out, u, w.b)[:, None]

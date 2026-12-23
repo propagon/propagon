@@ -576,11 +576,20 @@ def _in_front(parts, S, P) -> np.ndarray:
     for shape, R, c in parts:
         a, d = (S - c) @ R, (P - S) @ R
         s = _solid(shape)
+        lo, hi = np.zeros(len(P)), np.ones(len(P))
         t = np.clip(-(d / s) @ (a / s) / np.maximum(np.sum((d / s) ** 2, 1), 1e-30), 0, 1)
-        for _ in range(6):                                                   # lowest value of the gauge function on the way
-            _, dg, H = shape.gauge(a + t[:, None] * d, True)
-            t = np.clip(t - _dot(dg, d) / np.maximum(np.einsum("ni,nij,nj->n", d, H, d), 1e-12), 0, 1)
-        free &= shape.gauge(a + t[:, None] * d) > 1
+        low = np.full(len(P), np.inf)
+        for q in range(12):                                                  # lowest value of the gauge function, which is convex, on the way
+            g, dg, H = shape.gauge(a + t[:, None] * d, True)
+            low = np.minimum(low, g)
+            slope = _dot(dg, d)
+            lo, hi = np.where(slope < 0, t, lo), np.where(slope > 0, t, hi)
+            new = t - slope / np.maximum(np.einsum("ni,nij,nj->n", d, H, d), 1e-12)
+            new = np.where((new >= lo) & (new <= hi) & (q % 3 < 2), new, 0.5 * (lo + hi))
+            if np.all((low < 1) | (np.abs(new - t) < 1e-7)):
+                break
+            t = new
+        free &= low > 1
     return free
 
 
