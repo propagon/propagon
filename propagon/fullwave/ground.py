@@ -323,6 +323,7 @@ class GroundSurface:
     """What layered ground does to rays (used by the ray tracer)."""
 
     orders = False
+    always = True                                                     # also with wall_model="half-space"
 
     class _Cell:
         period, thickness = (None, None), 0.0

@@ -231,6 +231,8 @@ def get_material(m) -> Material:
     or pass a :class:`Material` through."""
     if isinstance(m, Material):
         return m
+    if m in MATERIALS:
+        return MATERIALS[m]
     key = str(m).strip().lower().replace(" ", "-").replace("_", "-")
     if key not in MATERIALS:
         raise KeyError(f"unknown material {m!r}; known: {', '.join(MATERIALS)}")

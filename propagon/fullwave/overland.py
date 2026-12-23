@@ -553,15 +553,18 @@ class TerrainWave:
     ``detail``: step per period of the interference on the ground, smaller is
     finer. ``elements``: ``(height, weight)`` of several sources around the
     antenna's middle, for an upright array. ``length``: solve only up to this distance.
+    ``roughness``: standard deviation in m of the height of stones and ripples too
+    small for the profile; they weaken the wave that the ground mirrors (Rayleigh).
     """
 
     def __init__(self, x, z, fc: float, height: float, ground="medium-dry-ground", radius: float | None = None,
-                 position: float = 0.0, smooth: bool = True, detail: float = 0.2, elements=((0.0, 1.0),), length: float | None = None):
+                 position: float = 0.0, smooth: bool = True, detail: float = 0.2, elements=((0.0, 1.0),), length: float | None = None,
+                 roughness: float = 0.0):
         self.fc, self.height = float(fc), float(height)
         self.k = 2 * np.pi * self.fc / SPEED_OF_LIGHT
         self.wavelength = SPEED_OF_LIGHT / self.fc
         self.radius, self.position, self.detail = radius, float(position), float(detail)
-        self.elements = tuple(elements)
+        self.elements, self.roughness = tuple(elements), float(roughness)
         x, z = np.asarray(x, float), np.asarray(z, float)
         if x.ndim != 1 or x.shape != z.shape or len(x) < 2 or np.any(np.diff(x) <= 0):
             raise ValueError("x and z are lists of the same length, x increasing")
@@ -681,6 +684,10 @@ class TerrainWave:
             if sel.any():
                 deg = np.linspace(0.02, 90, 46)
                 v, h = g.impedance(self.fc, deg)
+                if self.roughness > 0:                                             # the mirrored wave loses exp(-2 (k sigma sin)^2)
+                    up = np.sin(np.radians(deg))
+                    weak = np.exp(-2 * (self.k * self.roughness * up) ** 2)
+                    v, h = (up * (y + up - (up - y) * weak) / (y + up + (up - y) * weak) for y in (v, h))
                 a = np.degrees(np.clip(np.minimum(self.arrive[sel], np.pi - self.arrive[sel]), np.radians(0.02), np.pi / 2))
                 for row, y in zip(out, (v, h)):
                     row[sel] = np.interp(a, deg, y.real) + 1j * np.interp(a, deg, y.imag)

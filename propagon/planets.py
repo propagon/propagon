@@ -204,6 +204,5 @@ def fetch_heights(world, lat: float, lon: float, size, spacing: float | None = N
     else:
         z = z - z0
     credit = HEIGHT_MAPS[source].credit if source in HEIGHT_MAPS else str(source)
-    t = Terrain(x, y, z, origin=(lat, lon), material=material, elevation_at_origin=z0, source=credit)
-    t.radius = None if flat else w.radius + z0
-    return t
+    return Terrain(x, y, z, origin=(lat, lon), material=material, elevation_at_origin=z0, source=credit,
+                   radius=None if flat else w.effective_radius + z0)

@@ -250,6 +250,11 @@ def read_window(src, r0: int, r1: int, c0: int, c1: int, info=None, cache_dir=No
     return out * info["z_scale"] + info["z_offset"]
 
 
+def _cubic(t):
+    """Weights of the four samples around a place, ``t`` after the second (Keys' cubic convolution)."""
+    return np.stack([((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t])
+
+
 def sample_map(src, lat, lon, info=None, cache_dir=None):
     """Heights of a projected GeoTIFF (path or URL) at any places, by cubic
     interpolation. Only the parts of the file around the places are read."""
@@ -270,9 +275,7 @@ def sample_map(src, lat, lon, info=None, cache_dir=None):
         np.maximum.at(spans[:, 1], i + m - r0, j + 4)
     z = read_window(src, r0, r1, c0, c1, info, cache_dir, spans=spans)
 
-    def cubic(t):                                       # Keys' cubic convolution
-        return np.stack([((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t])
-    wr, wc = cubic(r - i - 1), cubic(c - j - 1)
+    wr, wc = _cubic(r - i - 1), _cubic(c - j - 1)
     out = sum(wr[a] * wc[b] * z[i - r0 + a, j - c0 + b] for a in range(4) for b in range(4))
     return out.reshape(lat.shape)
 
@@ -368,7 +371,9 @@ def morphological_opening(z, k: int):
 class Terrain:
     """Heights ``z (ny, nx)`` in metres on the grid ``x (nx,)`` east, ``y (ny,)``
     north (local metres, increasing). ``origin`` (lat, lon) ties it to a scene;
-    ``z`` is relative to the ground at the origin."""
+    ``z`` is relative to the ground at the origin. ``radius``: (8.0) set when ``z``
+    counts from the level surface of a round planet of that radius in m; ``None``
+    when ``x``, ``y``, ``z`` are plain straight coordinates."""
 
     x: np.ndarray
     y: np.ndarray
@@ -377,6 +382,7 @@ class Terrain:
     material: str = "medium-dry-ground"
     elevation_at_origin: float = 0.0
     source: str = ""
+    radius: float | None = None
 
     def __post_init__(self):
         self.x = np.asarray(self.x, float)
@@ -387,8 +393,9 @@ class Terrain:
         if np.isnan(self.z).any():
             self.z = np.where(np.isnan(self.z), np.nanmin(self.z) if np.isfinite(self.z).any() else 0.0, self.z)
 
-    def height(self, x, y):
-        """Bilinear terrain height at local points (clamped at the edges)."""
+    def height(self, x, y, smooth: bool = False):
+        """Terrain height at local points (clamped at the edges): bilinear, as the
+        triangles of a scene, or with ``smooth=True`` cubic, without kinks (8.0)."""
         x = np.asarray(x, float)
         y = np.asarray(y, float)
         fx = np.clip(np.interp(x, self.x, np.arange(len(self.x))), 0, len(self.x) - 1 - 1e-9)
@@ -397,6 +404,10 @@ class Terrain:
         i1, j1 = np.minimum(i + 1, len(self.y) - 1), np.minimum(j + 1, len(self.x) - 1)
         ty, tx = fy - i, fx - j
         z = self.z
+        if smooth:
+            rows, cols = (np.clip(np.stack([q - 1, q, q + 1, q + 2]), 0, n - 1) for q, n in ((i, len(self.y)), (j, len(self.x))))
+            wy, wx = _cubic(ty), _cubic(tx)
+            return sum(wy[a] * wx[b] * z[rows[a], cols[b]] for a in range(4) for b in range(4))
         return ((1 - ty) * ((1 - tx) * z[i, j] + tx * z[i, j1]) + ty * ((1 - tx) * z[i1, j] + tx * z[i1, j1]))
 
     def mesh(self, step: int = 1):
@@ -412,12 +423,21 @@ class Terrain:
         F = np.r_[np.c_[a, b, d], np.c_[a, d, c]]
         return V, F
 
-    def add_to(self, scene, step: int = 1, group_size: int = 64):
+    def add_to(self, scene, step: int = 1, group_size: int = 64, mesh: bool = True):
         """Add the surface to ``scene`` as ground triangles and attach it as
-        ``scene.terrain`` (the ray tracer then uses it instead of the flat ground)."""
-        V, F = self.mesh(step)
-        scene.add_mesh(V, F, material=self.material, group_size=group_size)
-        scene.terrain = self
+        ``scene.terrain`` (the ray tracer then uses it instead of the flat ground).
+        ``mesh=False`` (8.0) leaves out the triangles: enough for
+        ``RayTracer(scene, terrain_waves=True)`` where nothing but the ground reflects."""
+        if mesh:
+            V, F = self.mesh(step)
+            before = len(scene._blocks)
+            scene.add_mesh(V, F, material=self.material, group_size=group_size)
+            for b in scene._blocks[before:]:
+                b["terrain"] = True
+        else:
+            scene._mat(self.material)
+            scene._touch()
+        scene.terrain, scene.terrain_mesh = self, mesh
         scene.ground_z = float(np.min(self.z)) - 1.0     # flat ground plane below everything
         return scene
 
