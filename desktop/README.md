@@ -22,6 +22,7 @@ The Windows installer, or the first start on a Mac, asks which cities to downloa
 `atlas-1`, which holds the same files as Zenodo, and are kept in `~/.cache/propagon/atlas`, shared with
 `propagon.atlas` in Python. For a silent install on Windows: `Propagon-<version>-windows-setup.exe /VERYSILENT /CITIES=starter`.
 
+Every study can run for several values of one setting and compares the results.
 The studies start small, so that a first result takes seconds to about two minutes; raise blocks, drops or slots for
 smooth curves. The four examples that need PyTorch or pyarrow say so; create an
 environment with them in the Code workspace.

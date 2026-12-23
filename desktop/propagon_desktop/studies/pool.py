@@ -93,24 +93,35 @@ class Context:
 
 
 def run(key: str, values: dict, report=None, cores=None, setup=None, base=None) -> dict:
-    """Run one study and return its result."""
+    """Run one study and return its result. ``values["sweep"] = {"field": ..., "values": ...}``
+    runs it once for each value of one field and compares the results."""
     import time
 
     import propagon
 
-    from . import catalog
+    from . import catalog, sweeps
     s = catalog()[key]
-    p = s.check(values)
-    ctx = Context(report, cores, s.memory, setup, base)
-    t0 = time.perf_counter()
+    values = dict(values)
+    steps = sweeps.steps(s, values, values.pop("sweep", None))
+    forms = [s.check(v) for _, v in steps]                                # all of them before the first one runs
+    report = report or (lambda share, text: None)
+    t0, results = time.perf_counter(), []
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            r = s.fn(p, ctx)
+        for i, ((name, _), p) in enumerate(zip(steps, forms)):
+            ctx = Context(lambda share, text, i=i, name=name: report((i + share) / len(steps), f"{name}: {text}" if name and text else text or name),
+                          cores, s.memory, setup, base)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                try:
+                    results.append(s.fn(p, ctx))
+                except ValueError as e:
+                    raise ValueError(f"{name}: {e}" if name else str(e)) from e
     except BaseException:
         close()                                    # stops what still waits, and replaces a broken pool
         raise
-    return dict(study=key, group=s.group, title=s.title, settings=p, version=propagon.__version__, cores=ctx.cores,
+    r = results[0] if steps[0][0] == "" else sweeps.joined(s, steps, results)
+    return dict(study=key, group=s.group, title=s.title, settings=forms[0], version=propagon.__version__, cores=ctx.cores,
                 seconds=round(time.perf_counter() - t0, 1), kpis=[[a, b if isinstance(b, str) else str(b)] for a, b in r.get("kpis", [])],
-                charts=r.get("charts", []), tables=r.get("tables", []), notes=[n for n in r.get("notes", []) if n] + [f"Save results also writes {f['name']}, which Wireshark opens." for f in r.get("files", [])],
+                charts=r.get("charts", []), tables=r.get("tables", []),
+                notes=[n for n in r.get("notes", []) if n] + [f"Save results also writes {f['name']}, which Wireshark opens." for f in r.get("files", [])],
                 files=r.get("files", []))

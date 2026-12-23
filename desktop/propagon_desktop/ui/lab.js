@@ -93,8 +93,25 @@ function labForm(s) {
     const inner = f.unit ? mk('span', { className: 'unit' }, el) : el; if (f.unit) { inner.dataset.u = f.unit; el.style.paddingRight = 16 + 8 * f.unit.length + 'px'; }
     return mk('label', {}, f.label, inner);
   });
-  const visible = () => s.fields.forEach((f, i) => { rows[i].hidden = !!f.when && !Object.entries(f.when).every(([k, list]) => list.includes(V[k])); });
-  visible(); $('l-form').replaceChildren(...rows);
+  // one setting over several values
+  const many = mk('select', { id: 'l-sweep' }), list = mk('input', { type: 'text', id: 'l-sweep-values', spellcheck: false, autocomplete: 'off', title: 'Numbers like 1, 2, 5 or a range like 0:2:10 (from:step:to)' }), listRow = mk('label', {}, 'Its values', list), can = f => (f.type === 'number' || f.type === 'choice') && shows(f);
+  const shows = f => !f.when || Object.entries(f.when).every(([k, l]) => l.includes(V[k]));
+  const visible = () => {
+    s.fields.forEach((f, i) => { rows[i].hidden = !shows(f); });
+    many.replaceChildren(new Option('No setting', ''), ...s.fields.filter(can).map(f => new Option(f.label, f.key)));
+    if (V.sweep && !s.fields.some(f => f.key === V.sweep.field && can(f))) delete V.sweep;
+    many.value = V.sweep ? V.sweep.field : ''; const f = s.fields.find(q => V.sweep && q.key === V.sweep.field); listRow.hidden = !f || f.type === 'choice';
+    s.fields.forEach((q, i) => rows[i].classList.toggle('swept', q === f)); if (document.activeElement !== list) list.value = V.sweep ? V.sweep.values : '';
+  };
+  many.onchange = () => { const f = s.fields.find(q => q.key === many.value); if (f) V.sweep = { field: f.key, values: f.type === 'choice' ? '' : around(f) }; else delete V.sweep; visible(); ran(s); };
+  list.oninput = () => { V.sweep.values = list.value; ran(s); };
+  visible(); $('l-form').replaceChildren(...rows, mk('div', { className: 'sweep' }, mk('label', {}, 'Repeat for several values of', many), listRow));
+}
+// a first suggestion: half, once, one and a half times and twice the value, as far as they are allowed
+function around(f) {
+  const v = +f.value, fits = q => (f.min == null || q >= f.min) && (f.max == null || q <= f.max), step = v || Math.min(10, f.max ?? 10) / 4;
+  let out = [...new Set((v ? [0.5, 1, 1.5, 2] : [0, 1, 2, 3]).map(k => +(f.integer ? Math.round(k * step) : k * step).toPrecision(6)))].filter(fits); if (f.key === 'seed') out = [1, 2, 3, 4];
+  return out.join(', ');
 }
 function ran(s) {
   const r = labResults[s.key]; $('b-l-save').disabled = !r; $('b-l-report').disabled = !(r && r.run);

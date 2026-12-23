@@ -57,6 +57,10 @@ const fs = require('fs'), assert = require('assert');
   await p.waitForFunction(() => !labRun, null, { timeout: 60000 }); assert.equal(await text('#status'), 'Finished');
   assert.equal(await p.$$eval('#l-out .chart', c => c.length), await p.$$eval('#l-out .chart svg[role=img]', c => c.length));
   await p.click('#b-l-save'); await p.waitForFunction(() => /^Saved \d+ files/.test(document.querySelector('#status').textContent));
+  // one setting over several values
+  await p.selectOption('#l-sweep', 'drops'); assert.equal(await p.inputValue('#l-sweep-values'), await p.evaluate(() => labValues.modulation.sweep.values)); await p.fill('#l-sweep-values', '1, 2');
+  await p.click('#b-run'); await p.waitForFunction(() => labRun); await p.waitForFunction(() => !labRun, null, { timeout: 60000 }); assert.equal(await text('#status'), 'Finished'); assert.match(await text('#l-out .sheet'), /drops[^\n]* 1[\s\S]*drops[^\n]* 2/);
+  await p.selectOption('#l-sweep', ''); assert.equal(await p.isVisible('#l-sweep-values'), false);
   await p.fill('#l-find', 'beam'); assert(await p.$$eval('#l-list button', b => b.length) < 12); await p.fill('#l-find', '');
   // runs: compare two of a kind, name, report, delete, and bring one back
   await p.click('[data-ws=runs]'); await p.waitForSelector('.runrow'); await p.selectOption('#r-group', 'channel'); const rows = p.locator('.runrow'), kept = await rows.count(); assert(kept >= 6, 'runs ' + kept);

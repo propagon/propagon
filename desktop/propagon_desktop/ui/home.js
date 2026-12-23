@@ -55,7 +55,7 @@ async function reopen(id) {
     go('channel'); S = r.settings; await opened(null); showResults({ ...r.result, run: id, files: r.files }); map.fit(); status(`Run of ${when(r.time)}`);
   } else {
     if (!studies) { labKey[r.group] = r.key; await openLab(r.group); }
-    labKey[r.group] = r.key; labValues[r.key] = { ...labValues[r.key], ...r.settings }; labResults[r.key] = { ...r.result, run: id, sent: JSON.stringify(labValues[r.key]) };
+    labKey[r.group] = r.key; labValues[r.key] = { ...labValues[r.key], sweep: undefined, ...r.settings }; labResults[r.key] = { ...r.result, run: id, sent: JSON.stringify(labValues[r.key]) };
     $('l-find').value = ''; await go(r.group); sayAt(r.group, `Run of ${when(r.time)}`);
   }
 }
@@ -102,8 +102,8 @@ const mastText = t => `${t.power_dbm ?? 30} dBm` + (!t.antenna || t.antenna === 
 // the settings as people read them: [name, value]
 function settings(r) {
   if (r.group !== 'channel') {
-    const s = studies.find(q => q.key === r.key), V = r.settings; if (!s) return Object.entries(V).map(([k, v]) => [k, String(v)]);
-    return s.fields.filter(f => !f.when || Object.entries(f.when).every(([k, l]) => l.includes(V[k]))).map(f => { const name = o => (f.options.find(q => String(q[0]) === String(o)) || [0, o])[1]; return [f.label + (f.unit ? ` (${f.unit})` : ''), f.type === 'several' ? V[f.key].map(name).join(', ') : f.type === 'choice' ? name(V[f.key]) : String(V[f.key])]; });
+    const s = studies.find(q => q.key === r.key), V = r.settings, W = V.sweep && s && s.fields.find(q => q.key === V.sweep.field); if (!s) return Object.entries(V).map(([k, v]) => [k, String(v)]);
+    return s.fields.filter(f => f !== W).filter(f => !f.when || Object.entries(f.when).every(([k, l]) => l.includes(V[k]))).map(f => { const name = o => (f.options.find(q => String(q[0]) === String(o)) || [0, o])[1]; return [f.label + (f.unit ? ` (${f.unit})` : ''), f.type === 'several' ? V[f.key].map(name).join(', ') : f.type === 'choice' ? name(V[f.key]) : String(V[f.key])]; }).concat(W ? [[`${W.label}, several${W.unit ? ` (${W.unit})` : ''}`, W.type === 'choice' ? 'All' : String(V.sweep.values)]] : []);
   }
   const { output, transmitters = [], receivers = {}, ...rest } = r.settings, out = [];
   for (const [k, v] of Object.entries(flat(rest))) out.push([WORDS[k] || k, k.endsWith('.fc') ? String(v / 1e9) : k.endsWith('.bandwidth') ? String(v / 1e6) : /^scene\.(geojson|osm|mesh)$/.test(k) ? base(v) : v === true ? 'Yes' : v === false ? 'No' : k === 'simulation.model' ? r.title : String(v)]);

@@ -202,3 +202,5 @@ h1{font-size:26px;font-weight:600;line-height:1.2;margin:0 0 4px}h1+.note{font-s
 #t-charts{flex:1;min-height:0;overflow:auto;padding:12px 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px}#t-charts .chart{height:100%;min-height:210px}#t-charts .chart.big{height:max(100%,300px)}
 .list>input[type=search]{margin-bottom:4px}
 #tx-more{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+#w-lab .sweep { display: grid; gap: 12px; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--line); }
+#w-lab .swept > :is(select, .unit, input) { opacity: .4; }

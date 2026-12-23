@@ -60,6 +60,20 @@ def test_study_uses_the_map_of_the_channel_workspace(api):
     assert saved["files"] >= 2 and Path(saved["path"]).exists()
 
 
+def test_sweep_compares_the_runs_of_one_setting():
+    r = pool.run("webpage", {"sweep": {"field": "km", "values": "4000, 0"}}, cores=1)
+    alone = pool.run("webpage", {"km": 4000}, cores=1)
+    assert r["tables"][0]["rows"][0] == ["4000 km", *(v for _, v in alone["kpis"])]
+    time_of = next(c for c in r["charts"] if c["title"] == "Page complete")
+    assert time_of["series"][0]["x"] == [0, 4000] and time_of["series"][0]["y"][0] < time_of["series"][0]["y"][1]
+    assert [s["name"] for s in next(c for c in r["charts"] if c["title"] == "Parts that have arrived")["series"]] == ["4000 km", "0 km"]
+    http = pool.run("webpage", {"km": 4000, "sweep": {"field": "http"}}, cores=1)
+    assert len(http["tables"][0]["rows"]) == 2 and any(c["kind"] == "bars" for c in http["charts"])
+    for bad in ({"field": "km", "values": "5"}, {"field": "km", "values": "x"}, {"field": "km", "values": "0, 90000"}, {"field": "nothing"}):
+        with pytest.raises(ValueError):
+            pool.run("webpage", {"sweep": bad}, cores=1)
+
+
 def test_study_saves_a_capture_for_wireshark(api):
     api.study("connect", {})
     folder = Path(api.study_save("connect")["path"])
