@@ -4,14 +4,17 @@
     python tools/check_planets.py hills        # rugged ground, against an integral equation with waves in all directions
     python tools/check_planets.py joined       # the ray tracer over hills: from either end, and against plain rays
     python tools/check_planets.py sites        # real hills of the Moon and Mars, against the formula of ITU-R P.526
+    python tools/check_planets.py coverage     # maps of 8 x 8 km around a mast at the south pole and in the Apollo 17 valley
     python tools/check_planets.py maps         # independent height maps of the same places
     python tools/check_planets.py warmth       # the Moon as radio telescopes see it
+    python tools/check_planets.py air          # what the air and the dust of Mars take
     python tools/check_planets.py relays       # planned relay satellites over the south pole of the Moon
     python tools/check_planets.py apollo --data a17.json     # measured: the radio experiment of Apollo 17 (1972)
     python tools/check_planets.py denmark --data hills.json  # measured: 10 km of road in Denmark at 970 MHz
 
 Each prints a table and, with ``--json FILE``, updates its entry in the file; ``--web FILE`` does
-the same with the curves for the website. ``sites`` and ``maps`` download parts of public height maps.
+the same with the curves for the website. ``sites``, ``coverage``, ``maps`` and ``relays`` download parts
+of public height maps.
 
 The two sets of measurements are not part of the package, because the papers that print them do
 not allow copies. ``a17.json``: ``{"4.0V": [[distance in m, level in dB, 1.0], ...], ...}`` with the
@@ -309,13 +312,28 @@ def sites(ht=5.0, hr=1.5):
     return dict(tx_m=ht, rx_m=hr, places=out, _web=web)
 
 
+def coverage(fc=2.4e9):
+    """Received power from 1 W on a mast of 10 m, at 1.5 m above the ground, in 100 x 100 places with the average over 40 m."""
+    grid, out = np.arange(-3960, 3961, 80.0), dict(fc_ghz=fc / 1e9, places=10000)
+    for name, at, step in (("a ridge near the south pole", (-89.45, -137.3), 5.0), ("the Apollo 17 valley", (20.19, 30.77), 6.0)):
+        ground, scene = pp.fetch_heights("moon", *at, 8000, spacing=step), pg.Scene()
+        ground.add_to(scene, mesh=False)
+        t = time.time()
+        m = pg.RayTracer(scene, terrain_waves=dict(average=40.0, detail=0.2)).coverage((0, 0, float(ground.height(0, 0)) + 10), grid, grid, 1.5, fc)
+        out[name] = dict(in_view=round(float(m["los"].mean()), 3), above_minus_110_dbm=round(float(np.mean(30 + m["gain_db"] > -110)), 3), seconds=round(time.time() - t))
+        print(f"{name:28s}", out[name])
+    return out
+
+
 def maps():
     """Heights of the same places from maps of different missions and methods."""
     out = {}
     for name, world, at, a, b, size, step in (
             ("Apollo 17 valley", "moon", (20.19, 30.77), "apollo17-1.5m", "moon-59m", 3000.0, 60.0),
             ("Haworth crater", "moon", (-86.88, -21.0), "haworth-1m", "moon-south-5m", 1000.0, 20.0),
-            ("Gale crater", "mars", (-4.59, 137.44), "gale-1m", "mars-463m", 4000.0, 200.0)):
+            ("Gale crater", "mars", (-4.59, 137.44), "gale-1m", "mars-200m", 4000.0, 200.0),
+            ("Jezero crater", "mars", (18.4447, 77.4508), "jezero-1m", "mars-200m", 1500.0, 100.0),
+            ("Valles Marineris", "mars", (-14.0, -59.0), "mars-200m", "mars-463m", 40000.0, 500.0)):
         x = [pp.fetch_profile(world, at, azimuth=az, length=size, spacing=step, source=s)[1] for az in (30.0, 210.0) for s in (a, b)]
         e = np.r_[x[0] - x[1], x[2] - x[3]]
         out[name] = dict(maps=[a, b], mean_m=round(float(e.mean()), 1), spread_m=round(float(e.std()), 1), heights_spread_m=round(float(np.r_[x[0], x[2]].std()), 1))
@@ -345,6 +363,16 @@ def warmth():
                whip_antenna_k={f"{f:g} GHz": round(pp.antenna_temperature(f * 1e9, "moon"), 1) for f in (0.45, 2.4, 8.4, 26.0)})
     for k_, v in out.items():
         print(f"{k_:28s}", v)
+    return out
+
+
+def air(fc=32e9):
+    """Loss of the air and the dust of Mars in dB per km."""
+    cases = {"air": pp.mars_air(), "dust of a normal day": pp.mars_dust(0.5), "storm of 2018": pp.mars_dust(8.5, 4.1),
+             "storm of 2018, grains as lossy as the worst published value": pp.mars_dust(8.5, 4.1, permittivity=1.55 - 6.3j)}
+    out = dict(fc_ghz=fc / 1e9, db_per_km={k: float(f"{1000 * float(m.loss_db(fc)):.2g}") for k, m in cases.items()})
+    for k, v in out["db_per_km"].items():
+        print(f"{k:62s} {v:.1e} dB per km")
     return out
 
 
@@ -442,7 +470,7 @@ def denmark(data, ht=10.4, hr=2.4, fc=970e6):
 
 # --------------------------------------------------------------------------- #
 def main():
-    parts = {f.__name__: f for f in (exact, hills, joined, sites, maps, warmth, relays, apollo, denmark)}
+    parts = {f.__name__: f for f in (exact, hills, joined, sites, coverage, maps, warmth, air, relays, apollo, denmark)}
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("part", nargs="*", default=[], help=", ".join(parts))
     p.add_argument("--data", type=Path, help="the file with the measurements of apollo or denmark")

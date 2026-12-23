@@ -155,6 +155,20 @@ def test_coarse_samples_come_from_a_smaller_copy(tmp_path, more):
         assert np.allclose(sample_map(f, *P.to_latlon(X, Y), spacing=spacing, cache_dir=tmp_path / "kept"), height(X, Y), atol=2e-3)
 
 
+def test_a_map_in_degrees(tmp_path):
+    n, step = 160, math.degrees(20 / R)                                                         # pixels of 20 m
+    west, north = 30.7 - n / 2 * step, 20.2 + n / 2 * step
+    lon, lat = np.meshgrid(west + (np.arange(n) + 0.5) * step, north - (np.arange(n) + 0.5) * step)
+
+    def height(lat, lon):
+        return 50 + 800 * (lat - 20.2) - 500 * (lon - 30.7)
+    f = write_map(tmp_path / "degrees.tif", height(lat, lon), west, north, step, {1024: 2, 2057: R})
+    info = geotiff_info(f)
+    assert abs(info["dx"] * info["metres"] - 20) < 1e-6 and coarser_copy(f, info, 100.0)["height"] == 32
+    x, z = pp.fetch_profile("moon", (20.2, 30.7), azimuth=40.0, length=900, source=str(f))
+    assert len(x) == 46 and np.allclose(z, height(*pp.travel("moon", (20.2, 30.7), 40.0, x)), atol=1e-3)
+
+
 def test_the_line_of_hills_around_a_place(tmp_path):
     P = MapProjection(dict(keys=MAPS["polar"]))
     here = PLACE["polar"]
