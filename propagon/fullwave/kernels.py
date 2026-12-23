@@ -11,7 +11,7 @@ import numpy as np
 
 from ..kernels import HAVE_NUMBA
 
-__all__ = ["HAVE_NUMBA", "far_rows"]
+__all__ = ["HAVE_NUMBA", "far_rows", "near_blocks", "close_blocks", "convolve_x", "spread", "interpolate", "far_sum"]
 
 if HAVE_NUMBA:
     from numba import njit, prange
@@ -99,3 +99,259 @@ if HAVE_NUMBA:
                             z = sc * (cc[i] - (D[i, 0] * w0 + D[i, 1] * w1 + D[i, 2] * w2))
                             for n in range(start[r], start[r + 1]):
                                 outK[3 * p + i, col[n]] += sgn[n] * z
+
+    @njit(cache=True, fastmath=True)
+    def _pair(out, r, s, TA, TB, la, lb, n, g, I0, I1, I2, jk, c, weight):
+        """Add one test point ``r`` and one source point ``s`` to a block:
+        ``(1 - c) (jk f . f' + 4 / jk) g - c (f x n) . (I x f')`` with a weight ``c`` for each test edge."""
+        for i in range(3):
+            cc, ce = c[i], 1.0 - c[i]
+            ax, ay, az = r[0] - TA[i, 0], r[1] - TA[i, 1], r[2] - TA[i, 2]
+            nx = ay * n[2] - az * n[1]
+            ny = az * n[0] - ax * n[2]
+            nz = ax * n[1] - ay * n[0]
+            for j in range(3):
+                bx, by, bz = s[0] - TB[j, 0], s[1] - TB[j, 1], s[2] - TB[j, 2]
+                z = ce * g * (jk * (ax * bx + ay * by + az * bz) + 4.0 / jk)
+                z -= cc * (nx * (I1 * bz - I2 * by) + ny * (I2 * bx - I0 * bz) + nz * (I0 * by - I1 * bx))
+                out[i, j] += z * la[i] * lb[j] * weight
+
+    @njit(cache=True, parallel=True, fastmath=True)
+    def near_blocks(ii, jj, close, a, b, TA, TB, ln, nA, c, base, w, base2, w2, tG, tD, k):
+        """Blocks ``(pairs, 3, 3)`` of close triangle pairs for
+        :class:`propagon.fullwave.fast.FastOperator`: the plain three-point rule
+        (left out where ``close``) minus what the grid gives.
+
+        ``a``, ``b (F, 3, 3)`` test and source points; ``base``, ``w`` their grid
+        points and weights; ``c (F, 3)`` weight of the magnetic part for every
+        test edge; ``tG``, ``tD`` the grid's Green's function and gradient factor
+        by offset."""
+        P, n, m0 = len(ii), w.shape[2], tG.shape[0] - 1
+        out = np.zeros((P, 3, 3), np.complex128)
+        nd = 2 * n - 1
+        jk = 1j * k
+        full = 2 * m0 + 1                                  # flat tables for offsets of both signs, contiguous along z
+        T0, T1, T2, T3 = np.empty(full ** 3), np.empty(full ** 3), np.empty(full ** 3), np.empty(full ** 3)
+        for x in prange(full):
+            for y in range(full):
+                for z in range(full):
+                    g, d = tG[abs(x - m0), abs(y - m0), abs(z - m0)], tD[abs(x - m0), abs(y - m0), abs(z - m0)]
+                    h = (x * full + y) * full + z
+                    T0[h], T1[h], T2[h], T3[h] = g.real, g.imag, d.real, d.imag
+        c4 = 1.0 / (4.0 * math.pi)
+        for e in prange(P):
+            i, j = ii[e], jj[e]
+            corr = np.zeros((3, nd))
+            cz, czo = corr[2], np.zeros(nd)
+            for m in range(3):
+                p = 3 * i + m
+                for u in range(3):
+                    q = 3 * j + u
+                    for d in range(3):
+                        for x in range(nd):
+                            corr[d, x] = 0.0
+                        for x in range(n):
+                            for y in range(n):
+                                corr[d, x - y + n - 1] += w[p, d, x] * w2[q, d, y]
+                    o0, o1, o2 = (base[p, 0] - base2[q, 0] - (n - 1), base[p, 1] - base2[q, 1] - (n - 1), base[p, 2] - base2[q, 2] - (n - 1))
+                    for z in range(nd):
+                        czo[z] = corr[2, z] * (o2 + z)
+                    gr = gi = i0r = i0i = i1r = i1i = i2r = i2i = 0.0
+                    for x in range(nd):
+                        ox = o0 + x
+                        for y in range(nd):
+                            oy = o1 + y
+                            f = corr[0, x] * corr[1, y]
+                            s0 = s1 = s2 = s3 = s4 = s5 = 0.0
+                            at = np.uint64(((ox + m0) * full + oy + m0) * full + o2 + m0)       # unsigned: no check for negative numbers
+                            for z in range(nd):
+                                h = at + np.uint64(z)
+                                v, o = cz[z], czo[z]
+                                s0 += v * T0[h]
+                                s1 += v * T1[h]
+                                s2 += v * T2[h]
+                                s3 += v * T3[h]
+                                s4 += o * T2[h]
+                                s5 += o * T3[h]
+                            gr += f * s0
+                            gi += f * s1
+                            i0r += f * ox * s2
+                            i0i += f * ox * s3
+                            i1r += f * oy * s2
+                            i1i += f * oy * s3
+                            i2r += f * s4
+                            i2i += f * s5
+                    g = -complex(gr, gi)
+                    I0, I1, I2 = -complex(i0r, i0i), -complex(i1r, i1i), -complex(i2r, i2i)
+                    if not close[e]:
+                        dx, dy, dz = a[i, m, 0] - b[j, u, 0], a[i, m, 1] - b[j, u, 1], a[i, m, 2] - b[j, u, 2]
+                        R2 = dx * dx + dy * dy + dz * dz
+                        R = math.sqrt(R2)
+                        G = c4 / R * complex(math.cos(k * R), -math.sin(k * R))
+                        g += G
+                        f1 = -G * (1.0 + jk * R) / R2
+                        I0 += f1 * dx
+                        I1 += f1 * dy
+                        I2 += f1 * dz
+                    _pair(out[e], a[i, m], b[j, u], TA[i], TB[j], ln[i], ln[j], nA[i], g, I0, I1, I2, jk, c[i], 1.0 / 36.0)
+        return out
+
+    @njit(cache=True, parallel=True, fastmath=True)
+    def close_blocks(out, at, ii, jj, a, wa, b, wb, TA, TB, areaB, ln, nA, c, k):
+        """Add the blocks of touching and nearly touching pairs ``at`` to ``out``: the
+        static part of the inner integral in closed form (see
+        :func:`propagon.fullwave.integrals.static_integrals`), the rest by the
+        points ``b`` with weights ``wb``."""
+        c4 = 1.0 / (4.0 * math.pi)
+        jk = 1j * k
+        for h in prange(len(at)):
+            e = at[h]
+            i, j = ii[e], jj[e]
+            v = TB[j]
+            ex, ey, ez = v[1, 0] - v[0, 0], v[1, 1] - v[0, 1], v[1, 2] - v[0, 2]
+            fx, fy, fz = v[2, 0] - v[0, 0], v[2, 1] - v[0, 1], v[2, 2] - v[0, 2]
+            n0, n1, n2 = ey * fz - ez * fy, ez * fx - ex * fz, ex * fy - ey * fx
+            a2 = math.sqrt(n0 * n0 + n1 * n1 + n2 * n2)
+            n0, n1, n2 = n0 / a2, n1 / a2, n2 / a2
+            tol = 1e-9 * math.sqrt(a2)
+            for m in range(a.shape[1]):
+                r0, r1, r2 = a[i, m, 0], a[i, m, 1], a[i, m, 2]
+                d = n0 * (r0 - v[0, 0]) + n1 * (r1 - v[0, 1]) + n2 * (r2 - v[0, 2])
+                if abs(d) < tol:
+                    d = 0.0
+                q0, q1, q2, ad = r0 - d * n0, r1 - d * n1, r2 - d * n2, abs(d)
+                I = beta = 0.0
+                J0 = J1 = J2 = K0 = K1 = K2 = 0.0
+                for s in range(3):
+                    A, B = v[s], v[(s + 1) % 3]
+                    lx, ly, lz = B[0] - A[0], B[1] - A[1], B[2] - A[2]
+                    le = math.sqrt(lx * lx + ly * ly + lz * lz)
+                    lx, ly, lz = lx / le, ly / le, lz / le
+                    ux, uy, uz = ly * n2 - lz * n1, lz * n0 - lx * n2, lx * n1 - ly * n0
+                    gx, gy, gz = A[0] - q0, A[1] - q1, A[2] - q2
+                    lm = gx * lx + gy * ly + gz * lz
+                    lp = lm + le
+                    p = gx * ux + gy * uy + gz * uz
+                    if abs(p) < 1e-12 * le:
+                        p = 0.0
+                    R02 = p * p + d * d
+                    Rm, Rp = math.sqrt(R02 + lm * lm), math.sqrt(R02 + lp * lp)
+                    if lp + lm < 0:
+                        num, den = Rm - lm, Rp - lp
+                    else:
+                        num, den = Rp + lp, Rm + lm
+                    tiny = 1e-14 * le
+                    f = math.log(max(num, tiny) / max(den, tiny))
+                    if p != 0.0:
+                        beta += math.atan2(p * lp, R02 + ad * Rp) - math.atan2(p * lm, R02 + ad * Rm)
+                    I += p * f
+                    t = 0.5 * (R02 * f + lp * Rp - lm * Rm)
+                    J0 += ux * t
+                    J1 += uy * t
+                    J2 += uz * t
+                    K0 -= ux * f
+                    K1 -= uy * f
+                    K2 -= uz * f
+                I -= ad * beta
+                t = beta if d > 0 else (-beta if d < 0 else 0.0)
+                g0 = complex(I * c4, 0.0)                    # int G, int G r', int grad G
+                h0, h1, h2 = complex((J0 + q0 * I) * c4), complex((J1 + q1 * I) * c4), complex((J2 + q2 * I) * c4)
+                G0, G1, G2 = complex((K0 - n0 * t) * c4), complex((K1 - n1 * t) * c4), complex((K2 - n2 * t) * c4)
+                for u in range(b.shape[1]):
+                    s0, s1, s2 = b[j, u, 0], b[j, u, 1], b[j, u, 2]
+                    dx, dy, dz = r0 - s0, r1 - s1, r2 - s2
+                    R = math.sqrt(dx * dx + dy * dy + dz * dz)
+                    x = k * R
+                    W = wb[u] * areaB[j] * c4
+                    if x < 1e-3:
+                        z = W * k * complex(-x / 2, -1.0 + x * x / 6)
+                        y = 0j if R < 1e-300 else -W * k * k * complex(0.5, -x / 3) / R
+                    else:
+                        E = complex(math.cos(x), -math.sin(x))
+                        z = W * (E - 1.0) / R
+                        y = -W * (complex(1.0, x) * E - 1.0) / (R * R * R)
+                    g0 += z
+                    h0 += z * s0
+                    h1 += z * s1
+                    h2 += z * s2
+                    G0 += y * dx
+                    G1 += y * dy
+                    G2 += y * dz
+                w0 = wa[m] * 0.25 / areaB[j]
+                for p1 in range(3):
+                    cc, ce = c[i, p1], 1.0 - c[i, p1]
+                    ax, ay, az = r0 - TA[i, p1, 0], r1 - TA[i, p1, 1], r2 - TA[i, p1, 2]
+                    mx = ay * nA[i, 2] - az * nA[i, 1]
+                    my = az * nA[i, 0] - ax * nA[i, 2]
+                    mz = ax * nA[i, 1] - ay * nA[i, 0]
+                    for s in range(3):
+                        # int G (r' - v), grad G x (r' - v) with r' = r - (r - r'): grad G is along r - r'
+                        bx, by, bz = r0 - v[s, 0], r1 - v[s, 1], r2 - v[s, 2]
+                        z = ce * (jk * (ax * (h0 - g0 * v[s, 0]) + ay * (h1 - g0 * v[s, 1]) + az * (h2 - g0 * v[s, 2])) + 4.0 / jk * g0)
+                        z -= cc * (mx * (G1 * bz - G2 * by) + my * (G2 * bx - G0 * bz) + mz * (G0 * by - G1 * bx))
+                        out[e, p1, s] += z * ln[i, p1] * ln[j, s] * w0
+
+    @njit(cache=True, parallel=True, fastmath=True)
+    def convolve_x(f, G, X, Y, Z, out, curl):
+        """Products with the transformed kernels: ``f (4, K, nx, ny, nz)`` to ``out (4 or 7, K, ...)``."""
+        _, K, nx, ny, nz = f.shape
+        for x in prange(nx):
+            for m in range(K):
+                for y in range(ny):
+                    for z in range(nz):
+                        g = G[x, y, z]
+                        a, b, c, q = f[0, m, x, y, z], f[1, m, x, y, z], f[2, m, x, y, z], f[3, m, x, y, z]
+                        out[0, m, x, y, z] = a * g
+                        out[1, m, x, y, z] = b * g
+                        out[2, m, x, y, z] = c * g
+                        out[3, m, x, y, z] = q * g
+                        if curl:
+                            u, v, w = X[x, y, z], Y[x, y, z], Z[x, y, z]
+                            out[4, m, x, y, z] = v * c - w * b
+                            out[5, m, x, y, z] = w * a - u * c
+                            out[6, m, x, y, z] = u * b - v * a
+
+    @njit(cache=True, parallel=True, fastmath=True)
+    def spread(grid, base, w, src):
+        """Add point sources ``src (C, P)`` to the grids ``(C, nx, ny, nz)``."""
+        n = w.shape[2]
+        for c in prange(grid.shape[0]):
+            for p in range(base.shape[0]):
+                bx, by, bz, v = base[p, 0], base[p, 1], base[p, 2], src[c, p]
+                for i in range(n):
+                    for j in range(n):
+                        f = v * np.float32(w[p, 0, i] * w[p, 1, j])
+                        for m in range(n):
+                            grid[c, bx + i, by + j, bz + m] += f * np.float32(w[p, 2, m])
+
+    @njit(cache=True, parallel=True, fastmath=True)
+    def interpolate(out, base, w, grid):
+        """Values ``out (C, P)`` of the grids at the points."""
+        n = w.shape[2]
+        for c in prange(grid.shape[0]):
+            for p in range(base.shape[0]):
+                bx, by, bz = base[p, 0], base[p, 1], base[p, 2]
+                s = 0j
+                for i in range(n):
+                    for j in range(n):
+                        t = 0j
+                        for m in range(n):
+                            t += grid[c, bx + i, by + j, bz + m] * w[p, 2, m]
+                        s += t * (w[p, 0, i] * w[p, 1, j])
+                out[c, p] = s
+
+    @njit(cache=True, parallel=True, fastmath=True)
+    def far_sum(d, p, cur, k):
+        """``sum_p cur (P, 3, K) exp(j k d . p)`` for directions ``d (D, 3)``: ``(D, 3, K)``."""
+        D, P, K = d.shape[0], p.shape[0], cur.shape[2]
+        out = np.zeros((D, 3, K), np.complex128)
+        for i in prange(D):
+            acc = np.zeros((3, K), np.complex128)
+            for q in range(P):
+                x = k * (d[i, 0] * p[q, 0] + d[i, 1] * p[q, 1] + d[i, 2] * p[q, 2])
+                e = complex(math.cos(x), math.sin(x))
+                for c in range(3):
+                    for m in range(K):
+                        acc[c, m] += e * cur[q, c, m]
+            out[i] = acc
+        return out

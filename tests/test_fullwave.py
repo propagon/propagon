@@ -241,3 +241,51 @@ def test_errors():
         fw.Model(b).solve(FC)
     with pytest.raises(MemoryError, match="unknowns"):
         fw.Model(b, p).solve(FC, max_unknowns=3)
+
+
+def _body_with_monopole():
+    """Closed box with a strip that stands on its roof, and the port at the foot."""
+    w = 0.02
+    body = fw.box((0.6, 0.4, 0.2), 0.12, through_x=(-w / 2, w / 2), through_y=(0.0,))
+    return fw.Model([body, *fw.monopole(0.24, width=w, segments=6, base=(0, 0, 0.1))[:1]],
+                    fw.monopole(0.24, width=w, segments=6, base=(0, 0, 0.1))[1])
+
+
+@pytest.mark.parametrize("compiled", [True, False])
+def test_fast_method_agrees_with_the_full_matrix(compiled):
+    pytest.importorskip("scipy")
+    if compiled and not fw.kernels.HAVE_NUMBA:
+        pytest.skip("numba is not installed")
+    m = _body_with_monopole()
+    full = m.solve(FC, formulation="mixed", alpha=0.6, method="direct")
+    old = rtcore.USE_KERNELS
+    try:
+        rtcore.USE_KERNELS = compiled
+        fast = m.solve(FC, method="fast", tol=1e-4)
+    finally:
+        rtcore.USE_KERNELS = old
+    assert m.metal.solid.sum() == len(m.metal.f) - 12 and not m.metal.closed
+    assert abs(fast.impedance() / full.impedance() - 1) < 3e-3
+    ang = np.linspace(0, np.pi, 19)
+    a, b = fast.far_field(ang, 0.4), full.far_field(ang, 0.4)
+    assert np.abs(a - b).max() < 3e-3 * np.abs(b).max()
+    # the electric-field equation alone gives the same antenna
+    efie = m.solve(FC, formulation="efie", method="direct")
+    assert abs(fast.impedance() / efie.impedance() - 1) < 0.03
+
+
+def test_fast_method_radar_picture_and_ground_plane():
+    pytest.importorskip("scipy")
+    m = fw.Model(fw.sphere(0.3, 0.12))
+    phi = np.radians(np.arange(0, 180, 15))
+    ki = -np.c_[np.cos(phi), np.sin(phi), 0 * phi]
+    fac = m.factor(FC, method="fast", tol=1e-4)
+    a = m.solve(FC, ki, factor=fac).monostatic()
+    b = m.solve(FC, ki, formulation="cfie", alpha=0.6, method="direct").monostatic()
+    assert fac.steps < 25 and np.abs(a - b).max() < 3e-3 * np.abs(b).max()
+    d, p = fw.dipole(0.47, 0.004, segments=16, center=(0, 0, 0.4))
+    g = fw.Model([d, fw.plate(0.3, 0.3, 0.1, z=0.1, center=(0.2, 0))], p, ground=True)
+    a, b = (g.solve(FC, method=x, tol=1e-5) for x in ("fast", "direct"))
+    assert abs(a.impedance() / b.impedance() - 1) < 2e-3
+    with pytest.raises(ValueError, match="conductors"):
+        fw.Model(fw.sphere(0.1, 0.1, material=3 - 1j)).solve(FC, [[0, 0, 1.0]], method="fast")
