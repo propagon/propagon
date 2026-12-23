@@ -121,6 +121,11 @@ const fs = require('fs'), assert = require('assert');
   await p.click('#b-m-shift'); assert.equal(await p.evaluate(() => S.transmitters[0].power_dbm), 36); assert.match(await text('#m-text'), /Press Run to compare/);
   await p.click('#b-run'); await p.waitForFunction(() => fit_ && fit_.shift === 0, null, { timeout: 120000 });
   await p.selectOption('#map', 'grid'); await p.waitForFunction(() => !field); await p.click('[data-tab=res]');
+  // the material of all buildings, and of one that is chosen on the map
+  await p.waitForFunction(() => scene && scene.buildings.length === 9); assert.equal(await p.isVisible('#bld'), false); await p.evaluate(() => map.fit()); const roofAt = await p.evaluate(() => { const b = scene.buildings[8], m = v => (Math.min(...v) + Math.max(...v)) / 2, c = document.querySelector('#map-canvas').getBoundingClientRect(), q = map.screen([m(b.x), m(b.y)]); return [c.x + q[0], c.y + q[1]]; });
+  await p.selectOption('#material', 'itu-brick'); await p.mouse.click(...roofAt); assert.equal(await p.evaluate(() => sel.i), 8); assert.equal(await p.inputValue('#bld-walls'), 'itu-brick');
+  await p.selectOption('#bld-walls', 'itu-glass'); assert.deepEqual((await S()).scene.materials, [{ building: 8, walls: 'itu-glass', roof: 'itu-glass' }]); await p.selectOption('#bld-roof', 'itu-metal'); assert.match(await text('#bld-note'), /1 building has its own/);
+  await p.mouse.move(roofAt[0] + 3, roofAt[1]); assert.match(await text('#tip'), /Glass, roof metal/); await run(); await p.fill('#g-nx', '4'); await p.press('#g-nx', 'Tab'); assert.equal((await S()).scene.materials, undefined);
   // the antenna file of a manufacturer, with its numbers, in the setup
   const msi = ['NAME Panel', 'FREQUENCY 3500', 'GAIN 15.85 dBd', ...['HORIZONTAL 360', 'VERTICAL 360'].flatMap((h, k) => [h, ...Array.from({ length: 360 }, (_, a) => `${a} ${Math.min(12 * ((a > 180 ? a - 360 : a) / [65, 10][k]) ** 2, 30).toFixed(2)}`)])].join('\n');
   require('fs').writeFileSync((await p.evaluate(() => api('save', { setup: S }))).path, msi);

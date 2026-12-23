@@ -901,7 +901,7 @@ NLOS 16.4 vs 16.7 ns, 140 GHz LOS 3.0 vs 2.6 ns, NLOS 6.0 vs 6.7 ns (the 140 GHz
 
 `propagon.config` reads a whole run from one TOML, JSON or YAML file: `[simulation]` (model
 `3gpp`, `raytrace`, `hybrid`, `tcsl` or `coverage`, scenario, carrier, bandwidth, seed),
-`[scene]` (`city_grid`, `geojson`, `osm` or `mesh`), model options (`[raytrace]`, `[hybrid]`,
+`[scene]` (`city_grid`, `geojson`, `osm` or `mesh`, with `material` for every building and `materials` for single ones), model options (`[raytrace]`, `[hybrid]`,
 `[tcsl]`), `[[transmitters]]`, `[receivers]` (`positions` or `grid`) and `[output]` (`dir`,
 `formats`). Paths in the file are relative to it. `propagon run` writes `summary.json` and a
 normalised `setup.toml` next to the results, so every result folder carries its own setup.

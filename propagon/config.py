@@ -16,6 +16,8 @@ Example (TOML)::
     [scene]                     # for raytrace, hybrid and coverage
     city_grid = { n_x = 3, n_y = 3, block = 60, street = 20 }
     # geojson = "buildings.geojson"; center = [41.8685, -87.6244]; radius_m = 150
+    # material = "itu-brick"      # of every building, instead of what the map says
+    # materials = [{ building = 3, walls = "itu-glass", roof = "itu-metal" }]    # of single ones, counted from 0
 
     [raytrace]
     max_depth = 2
@@ -193,8 +195,22 @@ def save_config(cfg: dict, path) -> None:
 # running
 # --------------------------------------------------------------------------- #
 def _scene(cfg, base):
-    from .scene import city_grid, from_geojson, from_mesh, from_osm
     s = cfg.get("scene", {})
+    scene = _map(s, base)
+    if "material" in s:
+        for i in range(len(scene.buildings)):
+            scene.set_material(i, s["material"])
+    for m in s.get("materials", []):
+        i = m.get("building")
+        if i not in range(len(scene.buildings)):
+            raise ValueError(f"scene.materials: there is no building {i!r}; this map has {len(scene.buildings)}, counted from 0")
+        b = scene.buildings[i]
+        scene.set_material(i, m.get("walls", b.material), m.get("roof", b.roof_material))
+    return scene
+
+
+def _map(s, base):
+    from .scene import city_grid, from_geojson, from_mesh, from_osm
     if "city_grid" in s:
         return city_grid(**s["city_grid"])
 
@@ -206,7 +222,7 @@ def _scene(cfg, base):
     if "osm" in s:
         return from_osm(path(s["osm"]), **kw)
     if "mesh" in s:
-        return from_mesh(path(s["mesh"]))
+        return from_mesh(path(s["mesh"]), **({"material": s["material"]} if "material" in s else {}))
     raise ValueError("[scene] needs city_grid, geojson, osm or mesh")
 
 

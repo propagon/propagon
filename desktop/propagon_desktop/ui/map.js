@@ -110,6 +110,8 @@ function PGMap(cv, hooks) {
         ctx.fillStyle = T.roof(Math.sqrt(Math.max(0, b.h) / top)); ctx.fill();
         ctx.strokeStyle = T.wall; ctx.lineWidth = .8; ctx.stroke();
       }
+      const on = st.sel && st.sel.type === 'building' && st.scene.buildings[st.sel.i];
+      if (on) { ctx.beginPath(); on.x.forEach((x, i) => i ? ctx.lineTo(X(x), Y(on.y[i])) : ctx.moveTo(X(x), Y(on.y[i]))); ctx.closePath(); ctx.strokeStyle = T.phone; ctx.lineWidth = 3; ctx.stroke(); }
       ctx.strokeStyle = T.mesh; ctx.lineWidth = .6; ctx.beginPath();
       for (const t of st.scene.mesh) { ctx.moveTo(X(t[0][0]), Y(t[0][1])); ctx.lineTo(X(t[1][0]), Y(t[1][1])); ctx.lineTo(X(t[2][0]), Y(t[2][1])); ctx.closePath(); }
       ctx.stroke();
@@ -195,6 +197,11 @@ function PGMap(cv, hooks) {
     if (!best) st.rx.forEach((p, i) => { const q = at(p), d = Math.hypot(q[0] - px, q[1] - py); if (d < bd) { bd = d; best = { type: 'rx', i }; } });
     return best;
   }
+  function buildingAt(x, y) {                          // the highest one there
+    let best = -1; const all = st.scene ? st.scene.buildings : [];
+    all.forEach((b, k) => { let odd = false; for (let i = 0, j = b.x.length - 1; i < b.x.length; j = i++) if ((b.y[i] > y) !== (b.y[j] > y) && x < (b.x[j] - b.x[i]) * (y - b.y[i]) / (b.y[j] - b.y[i]) + b.x[i]) odd = !odd; if (odd && (best < 0 || b.h > all[best].h)) best = k; });
+    return best;
+  }
   const pos = ev => { const r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
   let drag = null;
   cv.addEventListener('pointerdown', ev => {
@@ -215,7 +222,7 @@ function PGMap(cv, hooks) {
     else if (v.mode === '2d') { v.cx = drag.v.cx - dx / v.s; v.cy = drag.v.cy + dy / v.s; v.touched = true; draw(); }
     else { v.az = drag.v.az + dx * .4; v.el = Math.max(8, Math.min(88, drag.v.el + dy * .3)); draw(); }
   });
-  cv.addEventListener('pointerup', () => { if (drag && !drag.moved && !drag.h) hooks.select(null); if (drag && drag.moved && drag.h && v.mode === '2d') hooks.dragEnd(); drag = null; });
+  cv.addEventListener('pointerup', () => { if (drag && !drag.moved && !drag.h) { const i = v.mode === '2d' ? buildingAt(...toMap(drag.px, drag.py)) : -1; hooks.select(i < 0 ? null : { type: 'building', i }); } if (drag && drag.moved && drag.h && v.mode === '2d') hooks.dragEnd(); drag = null; });
   cv.addEventListener('pointerleave', () => hooks.tip(null));
   cv.addEventListener('wheel', ev => {
     ev.preventDefault(); const f = Math.exp(-ev.deltaY * (ev.ctrlKey ? .01 : .0016)), [px, py] = pos(ev);
@@ -236,6 +243,7 @@ function PGMap(cv, hooks) {
         text = (z == null ? 'No signal or indoors' : st.layer === 'server' ? c.servers[z] : (st.field ? 'Simulated ' : '') + z.toFixed(1) + u) + '\n' + text;
       }
     }
+    const b = h ? -1 : buildingAt(x, y); if (b >= 0) text = hooks.building(b) + '\n' + text;
     hooks.tip(text, px, py);
   }
   new ResizeObserver(() => {

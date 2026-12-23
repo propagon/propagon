@@ -67,6 +67,10 @@
         <div class="two"><label>Block<span class="unit" data-u="m"><input id="g-block" type="number" min="5" max="500" step="any"></span></label><label>Street<span class="unit" data-u="m"><input id="g-street" type="number" min="2" max="200" step="any"></span></label></div>
       </div>
       <div class="row"><button id="b-mapfile" type="button">Open map file</button><button id="b-place" type="button">Download a place</button></div>
+      <label id="f-material">Walls and roofs<select id="material"></select></label>
+      <div id="bld" hidden><h3 id="bld-name"></h3>
+        <div class="two"><label>Walls<select id="bld-walls"></select></label><label>Roof<select id="bld-roof"></select></label></div></div>
+      <p id="bld-note" class="note"></p>
       <div class="row"><button id="b-totwin" type="button" title="As a live twin, with a mast at each transmitter">Open in Twin</button></div>
     </section>
     <section id="s-rt">

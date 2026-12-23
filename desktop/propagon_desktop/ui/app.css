@@ -32,7 +32,7 @@ header{display:flex;align-items:center;gap:14px;height:52px;flex:none;padding:0 
 .file{display:flex;gap:8px;align-items:baseline;max-width:34vw;overflow:hidden}
 .file b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .file span,#status{color:var(--mute);font-variant-numeric:tabular-nums}
-#status{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#nav,#files,#b-run,#b-stop{flex:none}#status{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #status.bad{color:var(--red)}
 main{flex:1;display:flex;min-height:0}
 #twin{flex:1;min-width:0}
@@ -52,7 +52,7 @@ input:invalid{border-color:var(--red)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .check{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px;margin-bottom:7px}
 .check input{accent-color:var(--blue);width:15px;height:15px;margin:0}
-.row{display:flex;gap:8px}.row+.row{margin-top:8px}.row button{flex:1;padding:0 8px}
+.row{display:flex;gap:8px}.row+.row{margin-top:8px}.row+label{margin-top:12px}.row button{flex:1;padding:0 8px}
 .row.end{justify-content:flex-end;margin-top:16px}.row.end button{flex:none;padding:0 14px}
 .note{color:var(--mute);font-size:13px;margin:0 0 10px}
 .note:empty{display:none}.note.warn{color:var(--warn);margin:8px 0 0}

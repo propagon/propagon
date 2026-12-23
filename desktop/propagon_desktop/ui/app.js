@@ -14,7 +14,7 @@ const NAMES = { UMi: 'Urban street (UMi)', UMa: 'Urban rooftop (UMa)', RMa: 'Rur
 const CITY = { city_grid: { n_x: 3, n_y: 3, block: 60, street: 20 } };
 let CHICAGO = null;                    // [scene] of the bundled map
 let S = null, path = null, dirty = false;
-let sized = false, scene = null, sceneKey = '', stash = {}, last = null, running = null, sel = null, link = 0;
+let sized = false, scene = null, sceneKey = '', stash = {}, last = null, running = null, sel = null, link = 0, addTool = 'move';
 const undo = [], redo = [];
 
 // ------------------------------------------------------------------ setup
@@ -64,6 +64,7 @@ const map = PGMap($('map-canvas'), {
     });
   },
   select(h) { sel = h; if (h && h.type === 'rx' && last && last.links.length) showLink(last.links.findIndex(L => L.rx === h.i && L.tx === (last.links[link] || {}).tx)); render(); },
+  building: i => { const [w, r] = materialOf(i), h = scene.buildings[i]; return `${materialName(w)}${r === w ? '' : ', roof ' + materialName(r).toLowerCase()}, ${+(h.h - h.b).toFixed(1)} m high`; },
   dragStart() { before = snapshot(); },
   move(h, [x, y]) { const p = h.type === 'tx' ? S.transmitters[h.i].position : points()[h.i]; p[0] = r1(x); p[1] = r1(y); setDirty(true); clearResults(); render(); },
   dragEnd() { remember(); },
@@ -73,7 +74,7 @@ const r1 = v => Math.round(v * 10) / 10;
 function usePoints() { if (!S.receivers.positions) { stash.grid = S.receivers.grid; S.receivers = { positions: stash.positions || [] }; } }
 
 async function loadScene() {
-  const sc = usesMap() ? S.scene : null, key = JSON.stringify(sc);
+  const { material, materials, ...place } = S.scene || {}, sc = usesMap() && S.scene ? place : null, key = JSON.stringify(sc);
   if (key === sceneKey) return;
   sceneKey = key;
   window.dispatchEvent(new Event('results'));
@@ -126,7 +127,26 @@ const FORM = {
   'g-nx': cityField('n_x', 4), 'g-ny': cityField('n_y', 4), 'g-block': cityField('block', 60), 'g-street': cityField('street', 20),
 };
 function rt(k, v) { S.raytrace = { ...S.raytrace, [k]: v }; }
-function cityField(k, def) { return [() => ((S.scene || {}).city_grid || {})[k] ?? def, v => { S.scene.city_grid[k] = v; }]; }
+function cityField(k, def) { return [() => ((S.scene || {}).city_grid || {})[k] ?? def, v => { S.scene.city_grid[k] = v; delete S.scene.materials; }]; }
+// what buildings are made of: all of them, or the one chosen on the map
+const MATERIALS = { 'itu-concrete': 'Concrete', 'itu-brick': 'Brick', 'itu-glass': 'Glass', 'itu-metal': 'Metal', 'itu-wood': 'Wood', 'itu-marble': 'Marble', 'itu-plasterboard': 'Plasterboard' };
+const materialName = m => MATERIALS[m] || MATERIALS['itu-' + m] || m;
+const ownMaterial = i => ((S.scene || {}).materials || []).find(m => m.building === i) || {};
+function materialOf(i) { const b = scene.buildings[i], all = S.scene.material, own = ownMaterial(i), w = own.walls || all || b.walls; return [w, own.roof || all || (own.walls && b.roof === b.walls ? w : b.roof)]; }
+const chosen = () => sel && sel.type === 'building' && scene && scene.buildings[sel.i] ? sel.i : -1;
+function options(el, names, value) { el.replaceChildren(...names.map(([v, t]) => new Option(t, v))); if (!names.some(([v]) => v === value)) el.add(new Option(`${materialName(value)}, as in the map`, value), 0); el.value = value; }
+$('material').onchange = () => change(() => { const v = $('material').value; if (v) S.scene.material = v; else delete S.scene.material; });
+for (const [k, id] of [['walls', 'bld-walls'], ['roof', 'bld-roof']]) $(id).onchange = () => change(() => {
+  const i = chosen(), [walls, roof] = materialOf(i), next = { building: i, walls, roof, [k]: $(id).value };
+  if (k === 'walls' && roof === walls) next.roof = next.walls;
+  S.scene.materials = [...(S.scene.materials || []).filter(m => m.building !== i), next];
+});
+function materialForm() {
+  const sc = S.scene || {}, i = chosen(), n = (sc.materials || []).length, list = Object.entries(MATERIALS);
+  options($('material'), [['', 'As in the map'], ...list], sc.material || '');
+  $('bld').hidden = i < 0; if (i >= 0) { const [w, r] = materialOf(i); $('bld-name').textContent = `Chosen building, ${+(scene.buildings[i].h - scene.buildings[i].b).toFixed(1)} m high`; options($('bld-walls'), list, w); options($('bld-roof'), list, r); }
+  $('bld-note').textContent = !scene || !scene.buildings.length ? '' : n ? `${n} ${n > 1 ? 'buildings have their' : 'building has its'} own material.` : i < 0 ? 'Click a building on the map to change only that one.' : '';
+}
 // power and antenna of the chosen transmitter; coverage maps use them
 const mastAt = () => sel && sel.type === 'tx' && S.transmitters[sel.i] ? sel.i : 0, mast = () => S.transmitters[mastAt()];
 const mastField = (k, def, as = v => v) => [() => String(mast()[k] ?? def), v => { mast()[k] = as(v); }];
@@ -203,13 +223,14 @@ function render() {
   $('tx-note').textContent = lost.length ? `${lost.join(', ')} ${lost.length > 1 ? 'are' : 'is'} inside a building, where the walls block the signal. Move or raise ${lost.length > 1 ? 'them' : 'it'}.` : '';
   $('tx-more').hidden = m !== 'coverage'; $('tx-name').textContent = 'TX' + (mastAt() + 1); $('b-tx-all').parentNode.hidden = S.transmitters.length < 2;
   for (const id of ['tx-sectors', 'tx-azimuth', 'tx-tilt']) $(id).closest('label').hidden = (mast().antenna || 'omni') === 'omni';
-  antennaNote();
+  antennaNote(); if (usesMap()) materialForm();
   const n = isGrid ? S.receivers.grid.x[2] * S.receivers.grid.y[2] : 0;
   $('grid-note').textContent = isGrid ? `${n.toLocaleString('en')} receivers${n > 40000 ? '. A grid this large can take minutes and a lot of memory.' : ''}` : '';
   const f = (S.output || {}).formats || ['json']; document.querySelectorAll('[data-format]').forEach(b => { b.checked = f.includes(b.dataset.format); });
   pointRows($('txs'), S.transmitters, 'tx', 'TX'); pointRows($('rxs'), points(), 'rx', 'RX');
   $('tools').querySelector('[data-tool=rx]').hidden = m === 'coverage';
   $('layer').hidden = !(last && last.coverage);
+  if (m === 'coverage' && addTool === 'rx') tool('move');      // a coverage map has a grid, no single receivers
   map.set({ sectors: m === 'coverage', tx: S.transmitters, rx: isGrid ? [] : points(), grid: S.receivers.grid || null, sel });
   legend(); refreshToml(); planDataset();
 }
@@ -357,7 +378,7 @@ window.act = act;                       // the menu bar calls this
 for (const n of ['new', 'open', 'save', 'run', 'stop', 'export', 'mapfile', 'place', 'fit', 'dataset', 'jobopen', 'jobstop', 'jobgo']) $('b-' + n).onclick = () => act(n);
 $('b-2d').onclick = () => act('view2'); $('b-3d').onclick = () => act('view3');
 function view(m) { map.view(m); $('b-2d').classList.toggle('on', m === '2d'); $('b-3d').classList.toggle('on', m === '3d'); $('tools').hidden = m === '3d'; }
-function tool(t) { view('2d'); map.set({ tool: t }); document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t)); }
+function tool(t) { addTool = t; view('2d'); map.set({ tool: t }); document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t)); }
 document.querySelectorAll('[data-tool]').forEach(b => { b.onclick = () => tool(b.dataset.tool); });
 function tab(t) { document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); $('t-res').hidden = t !== 'res'; $('t-toml').hidden = t !== 'toml'; $('t-charts').hidden = t !== 'charts'; $('b-report').hidden = t !== 'res' && t !== 'charts'; $('t-data').hidden = t !== 'data'; $('t-field').hidden = t !== 'field'; if (t === 'field' && !sized) $('results').style.height = ''; $('b-export').hidden = t !== 'res'; if (t === 'data') { if (!sized) $('results').style.height = ''; planDataset(); } }
 document.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => tab(b.dataset.tab); });
@@ -429,7 +450,7 @@ addEventListener('keydown', ev => {
     if (a) { ev.preventDefault(); act(a); }
   } else if (ev.key === 'F5') { ev.preventDefault(); act('run');
   } else if (ws === 'code' && dbg && (ev.key === 'F10' || ev.key === 'F11')) { ev.preventDefault(); guard(() => stepOn(ev.key === 'F10' ? 'over' : ev.shiftKey ? 'out' : 'into'));
-  } else if (ws === 'channel' && !typing && sel && (ev.key === 'Delete' || ev.key === 'Backspace')) { ev.preventDefault(); if (sel.type === 'tx' || !S.receivers.grid) remove(sel); }
+  } else if (ws === 'channel' && !typing && sel && (ev.key === 'Delete' || ev.key === 'Backspace')) { ev.preventDefault(); if (sel.type === 'tx' || (sel.type === 'rx' && !S.receivers.grid)) remove(sel); }
   else if (ws === 'channel' && ev.key === 'Escape') tool('move');
 });
 addEventListener('contextmenu', ev => { if (!ev.target.closest('input,textarea,pre,#x-editor')) ev.preventDefault(); });

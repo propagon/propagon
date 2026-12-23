@@ -74,7 +74,7 @@ def scene_info(scene: dict, base: str | None = None) -> dict:
     buildings = []
     for b in sc.buildings:
         f = np.asarray(b.footprint, float)
-        buildings.append(dict(x=_r(f[:, 0]), y=_r(f[:, 1]), b=round(b.base, 1), h=round(b.top, 1)))
+        buildings.append(dict(x=_r(f[:, 0]), y=_r(f[:, 1]), b=round(b.base, 1), h=round(b.top, 1), walls=str(getattr(b.material, "name", b.material)), roof=str(getattr(b.roof_material or b.material, "name", b.roof_material or b.material))))
     if sc.n_triangles:
         lo, hi = (np.asarray(v, float) for v in sc.bounds())
         extent = [lo[0], hi[0], lo[1], hi[1]]
