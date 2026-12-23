@@ -87,13 +87,18 @@ ISAC: the large-scale coupling loss of TRP monostatic and TRP-TRP sensing is wit
 the 3GPP campaign (R1-2509126) for UMa and UMi, and the monostatic background within 2 dB.
 Rel-19 (7 GHz): median coupling loss within about 1 dB for UMa/UMi and 3 dB for SMa, ASA and
 ZSA within about 6 %.
-Median coupling loss is within 2 dB and geometry within 0.6 dB of the 3GPP average for
-UMa, UMi and InH at 6, 30 and 70 GHz. ASD, ASA and ZSA are within about 10 % for UMa and UMi
-and the InH delay spread within 1 ns. Known differences: InH azimuth spreads stay below the
-3GPP averages (serving links have high shadowing and therefore high K-factor, and the InH
-angle parameters changed after the 2016 campaign), UMa ZSD is about 50 % high, and outdoor
-delay spreads are 14 to 25 % low (they depend on the sign convention of shadow fading). See
+Median coupling loss is within 1 dB and geometry within 1.2 dB of the 3GPP average for
+UMa, UMi and InH at 6, 30 and 70 GHz, and ASD, ASA and ZSA are mostly within about 10 %. In the
+fast-fading campaign the largest singular value is within 0.1 dB at the median, and the smallest within 1.1 dB
+outdoors and 3 dB indoors. Known differences: delay spreads are 14 to 23 % low (they depend on how
+the companies applied shadow fading) and UMa ZSD is 2.3 against 1.9 deg in the large-scale campaign. See
 the docs for details.
+
+Against other tools: one ray-traced city scenario runs end to end in Propagon Link, Sionna,
+NeoRadium and the MATLAB 5G Toolbox on every release, with the same data and noise, and is
+compared block by block ([docs/cross-tool.json](docs/cross-tool.json),
+`tools/cross_tool_validation.py`). [docs/generator-checklist.json](docs/generator-checklist.json)
+lists the features of today's dataset generators with their Propagon equivalent.
 
 ```bash
 pytest -q
@@ -184,6 +189,26 @@ v2.17 adds editable builders. `pg.Builder(sim, tx, rx)` holds the large-scale pa
 and scatterer positions of every link, so you can change them, add clusters at chosen places or
 combine two scenarios before the channels are made (`examples/43_builders.py`). Links can be
 spatially consistent at both ends, and long tracks can be streamed segment by segment.
+
+v2.19 completes the QuaDRiGa checklist: MATLAB channel files (`pg.save_channels`), plots
+(`pip install "propagon[plot]"`, `pg.plotting`), several carriers in one simulation, antennas inside KML
+files, building-loss options and the import of any ray tracer's path list
+(`examples/44_drive_plots_matlab.py`). The fast-fading calibration of TR 38.901, with its singular
+values, runs with `calibration.run_full_calibration`.
+
+v2.21 adds every other widely used channel model (`examples/47_every_channel_model.py`):
+
+```python
+sim = pg.Simulation("M.2412-UMa_A", fc=4e9)                          # IMT-2020 models A and B
+cost = pg.COST2100Model("outdoor-nlos", bs=[[0, 0, 10], [80, 0, 10]], bs_common=0.3)
+hill = pg.PathProfile(km, metres)                                    # or .from_terrain(terrain, a, b)
+pg.itu.p1812(hill, 900e6, h_tx=30, h_rx=1.5).loss                    # also p452, p528, p1546, ...
+pg.longley_rice(hill, 900e6, h_tx=30, h_rx=1.5).loss
+walk = pg.TCSLModel("UMa", seed=1).channel(tx, rx, 28e9)             # measured statistics, moving user
+```
+
+The METIS channel model is missing: its parameter tables (deliverable D1.4) are no longer published.
+[docs/scenario-coverage.md](docs/scenario-coverage.md) lists all scenarios.
 
 v2.16 adds the last scenario families:
 
@@ -409,6 +434,325 @@ p = m.predict(city, tx=[0.0, 0.0, 30.0])            # gain_db, excess_db, p_path
 ai.evaluate_radio_map(m, n_maps=10)                 # RMSE vs the ray tracer on unseen cities
 F, E, T = ai.radio_map_training_data(1000, workers=4); net, _ = ai.train_network(F, E)
 ```
+
+## CSI compression and prediction (v2.24, AI part 2)
+
+The two CSI use cases of 3GPP TR 38.843 with their 3GPP benchmarks and bundled models: the Rel-16
+enhanced Type II codebook (from the TS 38.214 tables) against a two-sided AI compressor, and the
+nearest historical CSI and a Wiener filter against an AI predictor, compared with the company
+results of the TR 38.843 workbooks:
+
+```python
+from propagon import ai
+from propagon.ai import csi
+w = csi.layer1(ai.csi_dataset(500))                 # layer-1 eigenvectors, 14 subbands x 32 ports
+w_hat, bits = csi.etype2(w, param_combination=1)    # 65-bit enhanced Type II report, SGCS ~0.76
+m = csi.csi_models()                                # AI models X (80 bits), Y (129), Z (234), predictor
+csi.evaluate_compression(w)                         # SGCS against payload, codebook and AI
+past, fut = csi.prediction_windows(ai.csi_dataset(50, purpose="prediction", speed_kmh=30))
+csi.evaluate_prediction(past, fut, speed_kmh=30)    # nearest 0.76, Wiener 0.88, AI 0.93
+csi.compare_38843()                                 # spread of the company results
+```
+
+## Benchmarks for AI channel models (AI part 2)
+
+Eight tasks with frozen data, fixed splits and one scoring function: radio maps of 100 real cities,
+CSI compression and prediction, beam prediction in space and time, indoor positioning, material
+calibration, and signal strength measured on a campus. Every task has a second test set under other
+conditions. Leaderboards: https://propagon.github.io/benchmarks/
+
+```python
+from propagon import benchmarks as bench
+train, test = bench.load("beam-spatial", "train"), bench.load("beam-spatial", "test")   # downloaded once, checked
+pred = {"scores": my_model(test.inputs["rsrp_b"])}
+bench.score("beam-spatial", pred)                    # all metrics, 95 % interval of the main one
+bench.run_baseline("beam-spatial", "knn")            # reference methods to compare with
+print(bench.format_table("beam-spatial"))
+```
+
+```bash
+propagon benchmark list
+propagon benchmark run positioning time-of-arrival --out a.npz
+propagon benchmark score positioning a.npz
+propagon benchmark leaderboard positioning --split shift
+```
+
+## Learned calibration (v2.23, AI part 2)
+
+Fit wall materials, path loss or a whole scenario table to measurements, by gradient descent or
+Hamiltonian Monte Carlo. The result is a range of values that agree with the data, not one number,
+and predictions come with intervals (NumPy only):
+
+```python
+from propagon import ai
+post = ai.infer_materials(rt, measurements, ["concrete", "itu-glass"], observable="paths")
+print(post.summary())                               # median and 90 % interval of every parameter
+post.apply(rt); post.predict(rt, tx, rx)            # calibrated scene; path gain with an interval
+pl = ai.infer_pathloss(distance, loss_db, site=names, censored=below_floor)
+table = ai.infer_table(base, {"DS": ds}, fc=6e9).parameters()        # 3GPP table updated by your data
+```
+
+On a real campus, three measurements per receiver predict the rest within 7.4 dB RMS (least squares:
+10.9 dB). `examples/46_learned_calibration.py`.
+
+## Model hub (v3.0, AI-native complete)
+
+Every trained model in Propagon is in one hub, each with a model card: what it is for, what it
+was trained on, where it is valid, how accurate it is on unseen data (next to the classical method
+or the 3GPP companies), where it fails, its size and the SHA-256 of its weights. Each card also
+has a short check with fixed seeds, so `verify` reproduces the card's value on your machine:
+
+```python
+from propagon.ai import hub
+print(hub.table())                        # 10 models: channel statistics, radio map, CSI, receivers
+card = hub.card("neural-radio-map")
+print(card.markdown())                    # the full card
+m = hub.load("neural-radio-map")          # refuses a file that doesn't match the card's hash
+hub.verify("csi-compressor-80")           # {"hash_ok": True, "value": 0.803, "expected": 0.803, "ok": True}
+hub.save_model("mine.json", card, model.to_dict())   # pack your own model with its card
+hub.register("my_models/")                # and add a folder of them to the hub
+hub.fetch("csi-predictor")                # download from https://propagon.github.io/models/
+```
+
+
+## Camera, LiDAR and traffic (v3.1)
+
+Vehicles and people move through the streets while a camera, a LiDAR and the ray tracer look at the
+same 3D scene. One file holds pictures, depth, labels, point clouds, positions and channels.
+
+```python
+import propagon as pg
+from propagon import multimodal as mm
+
+seq = mm.multimodal_preset("crossing", frames=10)     # or "drive", "platoon", "drone"
+seq.data("camera", 0)["rgb"]                          # picture; also depth, labels and boxes
+seq.link_table("rsu")                                 # line of sight, blocker, path gain, Doppler
+seq.save("crossing")                                  # crossing.pgq
+
+data = mm.make_dataset("38.901/UMi", n=1000)          # a dataset for each of the 97 scenarios
+print(mm.catalog_table())                             # all of them (docs/scenario-coverage.md)
+```
+
+See `examples/50_multimodal.py`.
+
+## Network stack (v4.1 to v4.6)
+
+`propagon.stack` runs the user-plane protocols of 5G NR (SDAP, PDCP, RLC, MAC) over a simulated radio, byte for byte: real
+IP packets in, transport blocks over the channel, IP packets out with the delay and the losses that the protocols cause.
+
+```python
+from propagon.stack import ProtocolBench, UserStack, bearer_for, user_plane_latency, write_pcap
+from propagon.system import FTPModel3
+
+traffic = FTPModel3(2.0, 5e5).arrivals(4, 1.0, seed=1).named("files")     # 4 users, 1 s of file downloads
+r = ProtocolBench(traffic, dict(files=9), n_users=4, duration=1.0, stack=dict(record=True, sdap=False)).run()
+r.flows()["files"]                                             # delivered, latency, goodput
+write_pcap("run.pcap", r.driver)                               # open it in Wireshark
+user_plane_latency("UL", "DDDSU", scs_khz=30)                  # analysis of TR 37.910, seconds
+```
+
+`StackSimulation` runs the same protocols over Propagon System's network simulation (TR 38.901 channels, interference, MIMO,
+HARQ, TDD and subband full duplex). Wireshark decodes the simulated blocks without a difference, latency agrees with 3GPP's
+own evaluation (TR 37.910), and the tests replay the conformance sequences of TS 38.523-1. Guide:
+[docs/stack.md](docs/stack.md), example: [examples/63_network_stack.py](examples/63_network_stack.py).
+
+With `control=ControlConfig()` phones start without a connection. They get paged, use the random access channel, set up
+and secure a connection with the real messages of TS 38.331, sleep between packets, hand over to other cells and find
+back when their link breaks:
+
+```python
+import numpy as np
+from propagon.stack import ControlConfig, DriveTest, DrxConfig, NrCell, RadioTrace
+from propagon.system import PeriodicTraffic
+
+t = np.arange(1000) / 100                                      # signal levels every 10 ms: a trace or a ray tracer
+levels = RadioTrace(np.stack([-80 - 3 * t, -110 + 3 * t], 1))  # dBm of two cells
+call = PeriodicTraffic(20, 160).arrivals(1, 10.0, seed=1).named("call")
+r = DriveTest([NrCell(pci=1), NrCell(pci=2)], call, {"call": 1}, duration=10.0, traces=[levels],
+              control=ControlConfig(inactivity=5.0, drx=DrxConfig(0.040, 0.010, 0.010))).run()
+r.messages(), r.moves(), r.states(), r.power().power           # RRC messages, handovers, states, battery
+```
+
+Guide: [docs/stack-control.md](docs/stack-control.md), example:
+[examples/64_connection_control.py](examples/64_connection_control.py).
+
+Applications give the phones something to do: web pages, videos, calls, games and downloads, packet by packet over TCP
+(CUBIC, BBR, Reno, L4S) and UDP, through the radio, the core network and the Internet to a server and back:
+
+```python
+from propagon.stack import Call, Download, Internet, ProtocolBench, QueueConfig, TcpConfig, WebPage, bearer_for
+
+r = ProtocolBench(apps=[WebPage(main=30_000, objects=[20_000] * 20)], duration=3.0, internet=Internet(2000)).run()
+r.apps["web"].load_time, r.apps["web"].mos                     # seconds; mean opinion score (ITU-T G.1030)
+short = bearer_for(9, queue=QueueConfig(aqm="codel"))          # a queue that does not grow
+r = ProtocolBench(apps=[Call(qos=short), Download(qos=short, tcp=TcpConfig("cubic"))], duration=10.0).run()
+r.apps["call"].quality("DL"), r.apps["download"].goodput()     # delay, lost speech and score of the call; bit/s
+```
+
+Transfers are as fast as between two Linux kernels (12 cases, at most 3 % apart), and Propagon's TCP talks to the
+kernel's. Guide: [docs/stack-internet.md](docs/stack-internet.md), example:
+[examples/65_internet_and_applications.py](examples/65_internet_and_applications.py).
+
+`propagon.oran` opens the base stations to controllers. Your own control program (xApp) subscribes to measurements and
+sends orders over the E2 interface of the O-RAN ALLIANCE, in its real messages:
+
+```python
+from propagon.oran import Label, Ric, XApp, write_e2_pcap
+from propagon.stack import Download, ProtocolBench, RrmPolicyRatio, Slice
+
+FAST, PUBLIC = Slice(1, 1), Slice(1, 2)
+
+class Promise(XApp):                                           # at least 30 Mbit/s for one network slice
+    def on_node(self, node):
+        self.share = 50
+        self.measure({"DRB.MacSduTransmittedVolumeDL": [Label(slice=FAST)]}, every=0.1, cell=node.cells[0].pci)
+
+    def on_report(self, report):                               # kbit in 0.1 s
+        mbps = report.get("DRB.MacSduTransmittedVolumeDL", slice=FAST) / 100
+        self.share = min(max(self.share + (5 if mbps < 30 else -1), 0), 100)
+        self.set_shares(report.cell, {FAST: RrmPolicyRatio(minimum=self.share)})
+
+ric = Ric([Promise()])
+r = ProtocolBench(apps=[Download(user=u, qos=(9, FAST if u == 0 else PUBLIC)) for u in range(4)], n_users=4,
+                  duration=3.0, dl_bits=3000.0, ric=ric).run()
+r.apps["download"].goodput(1.0), ric.actions[-1], write_e2_pcap("e2.pcap", ric)
+```
+
+There are 106 measurements as 3GPP defines them, ready-made xApps for slices, load, energy and traffic steering, and A1
+policies of the operator. The messages are the same as those of two independent ASN.1 programs, and Wireshark reads them
+without a difference. Guide: [docs/stack-oran.md](docs/stack-oran.md), example:
+[examples/66_oran_xapps.py](examples/66_oran_xapps.py).
+
+A phone can use two base stations at the same time. Its data takes the faster way or both, and the second base station
+comes and goes with the messages of TS 38.331:
+
+```python
+from propagon.stack import BearerPath, Download, DualConnectivity, ProtocolBench, XnLink
+
+wide = ProtocolBench(apps=[Download()], duration=3.0, dl_bits=1500.0)
+small = ProtocolBench(duration=3.0, dl_bits=4000.0)            # the second radio: also a DriveTest, at any frequency
+r = DualConnectivity(wide, small, path=BearerPath("split"), xn=XnLink(delay=0.005)).run()
+r.apps["download"].goodput(1.0), r.ways(), r.xn()              # bit/s; bytes on each way; what crossed the link
+```
+
+Devices also talk to each other directly, without a base station: cars on a highway, groups, and two phones that share
+files, calls or an Internet connection:
+
+```python
+from propagon.stack import DeviceChannel, HighwayChannel, Messages, Sidelink
+
+r = Sidelink(HighwayChannel(), Messages(size=300, period=0.1)).run(2.0)       # 150 cars that warn each other
+r.prr_at(310), r.losses(320)                                   # share that arrives 310 m away; why the rest does not
+r = Sidelink(DeviceChannel([0, 40]), apps=[Download(size=5e6, user=0, peer=1)]).run(4.0)      # from phone to phone
+r.apps["download"].goodput()
+```
+
+And servers stand next to the cells. They follow a phone that drives away, their computers have queues, and a phone can
+share a neural network with them:
+
+```python
+from propagon.stack import EdgeNetwork, EdgeSite, Offload, Processor, network_splits
+
+edge = EdgeNetwork([EdgeSite("west", computer=Processor(1e12, load=0.5)), EdgeSite("east", cells=(1,))],
+                   between=0.010, follow="replace")            # sites 10 ms apart; with DriveTest the server moves
+camera = Offload(splits=network_splits("AlexNet"), use="auto", period=0.1, device=Processor(1e10))
+r = ProtocolBench(apps=[camera], duration=3.0, internet=edge).run()
+r.apps["offload"].quality(1.0), r.apps["offload"].parts(1.0)   # how fast, who computed; where the time went
+```
+
+The highway lies on average within 0.06 of eight company simulations in the 3GPP study on V2X (share of messages that
+arrive). Pictures take as long to a near and a far server as in a measured private 5G network, within 0.3 ms. Guides:
+[docs/stack-dual.md](docs/stack-dual.md), [docs/stack-sidelink.md](docs/stack-sidelink.md) and
+[docs/stack-edge.md](docs/stack-edge.md), examples: [67](examples/67_two_base_stations.py),
+[68](examples/68_direct_links.py) and [69](examples/69_edge_servers.py).
+
+Real programs use the simulated network live, at the speed of your clock. A browser goes through a proxy on any
+system; on Linux every program can run on the simulated phone:
+
+```bash
+propagon emulate --proxy 1080 --down 20 --up 5               # then set the proxy of the browser to 127.0.0.1:1080
+propagon emulate --server "iperf3 -s" --phone "iperf3 -c 10.45.0.1 -R" --pcap phone.pcap
+```
+
+`Emulation` does the same from Python with any `ProtocolBench` or `DriveTest`, so a call notices a handover, and
+`RicServer` is an O-RAN controller in a program of its own. All packets come out at the times of the exact simulation.
+Guide: [docs/stack-emulation.md](docs/stack-emulation.md), example: [70](examples/70_real_time_emulation.py).
+
+## Co-simulation with ns-3 and OMNeT++ (v5.0)
+
+ns-3, OMNeT++ with INET, or a simulator of your own runs at the same time as Propagon, step by step. It gets Propagon's
+channels for its radios, ray-traced or from TR 38.901, and Propagon's 5G network for its packets:
+
+```bash
+propagon cosim ns3 ~/ns-3.49                                  # writes the module for ns-3
+propagon cosim omnetpp ~/simulations                          # writes the project for OMNeT++ and INET
+```
+
+```python
+from propagon.cosim import CoSimulation, LiveCells, RayTracedChannel
+
+r = CoSimulation(channel=RayTracedChannel(scene, fc=3.5e9)).run(["./ns3", "run", "propagon-nr"], cwd="ns-3.49")
+r = CoSimulation(network=LiveCells(net=net, n_users=2, duration=6.0)).run(
+    ["./ns3", "run", "propagon-phones --phones=2 --seconds=6 --speed=15"], cwd="ns-3.49")
+r.flows(), r.network.moves()                                  # rates and delays of the packets of ns-3; handovers
+```
+
+The other simulator leads, and nothing has to be known in advance: where a phone goes can depend on what the network does.
+Signal levels, packets and arrival times are those of Propagon alone, to the last digit of the other clock. Simulators in
+Python (also with SimPy) and C++ have a client as well. Guides: [docs/cosim.md](docs/cosim.md),
+[docs/cosim-ns3.md](docs/cosim-ns3.md) and [docs/cosim-omnetpp.md](docs/cosim-omnetpp.md), example:
+[71](examples/71_cosimulation.py).
+
+## Live digital twin (v6.0)
+
+`propagon.twin` keeps a model of a real network in step with it. Vehicles move as they do in the street, every measurement
+report makes the forecast better, and a cell that was turned, tilted or silent is noticed and corrected.
+
+```python
+from propagon.twin import LiveTwin, PracticeNetwork, SiteModel
+
+site = SiteModel.from_scene(pg.city_grid(4, 4, seed=1))
+site.add("cell", "mast-1", position=[0, 0, 32], azimuth_deg=30, downtilt_deg=8)
+twin = LiveTwin(site, feeds=PracticeNetwork(site, phones=20, vehicles=6))   # or Replay("monday.jsonl"), Inbox(...)
+twin.run(until=60, interval=2)
+twin.events, twin.accuracy(1000)                      # what it noticed, how well it foresaw the last 1000 reports
+twin.map(spacing=10).summary()                        # level, SINR and rate in the street
+twin.what_if(dict(op="set", what="cell", id="mast-1", value=dict(downtilt_deg=2))).table()
+```
+
+```bash
+propagon edit site.json                               # 3D scene editor in the browser, where a network can be connected too
+propagon twin site.json --replay monday.jsonl         # the live view; --udp 5005 for a live feed, --practice 20 to try it
+```
+
+On a real campus (POWDER dataset), learning from the measurements brings the error from 8.3 to 5.9 dB. Guide:
+[propagon.github.io/docs/live-twin](https://propagon.github.io/docs/live-twin/), example:
+[examples/73_live_twin.py](examples/73_live_twin.py).
+
+## Hardware in the loop (v7.0)
+
+`propagon.hil` takes the channels out of the simulation: samples stream through them from one radio to another, or between
+the gNB and the UE of an open 5G stack.
+
+```python
+import numpy as np
+from propagon.hil import ChannelEmulator, FadingSource, LoopbackRadio, RfsimBridge, measure, test_model
+
+e = ChannelEmulator(FadingSource("A", max_doppler=70, delay_spread=100e-9, n_rx=2), 30.72e6)
+y = e.process(0.1 * np.ones((1, 30720), np.complex64))        # 1 ms in, 1 ms out; the next call goes on from there
+e.speed                                                       # above 1 it keeps up with a radio
+
+w = test_model("NR-FR1-TM3.1", bandwidth_mhz=20)              # a test signal of TS 38.141-1
+w.save("tm31.wv")                                             # for a signal generator
+print(measure(w.samples, w, loop=True))                       # EVM, frequency and clock error
+
+RfsimBridge(e).start()                                        # OpenAirInterface's gNB and UE over this channel
+```
+
+Propagon's receivers, classical and trained, can decode the signals of a running stack and help it; `Chamber` tests a
+phone in a ring of probe antennas (TS 38.151), and `Sounder` measures a channel through any radio. It ran with software
+radios, OpenAirInterface and srsRAN, **not yet with a real radio**. Guide: [docs/hil.md](docs/hil.md), example:
+[examples/75_hardware_in_the_loop.py](examples/75_hardware_in_the_loop.py).
 
 ## Setup files, command line and ns-3 export (2.0, module 8)
 

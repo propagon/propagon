@@ -128,3 +128,15 @@ def test_viewer_page(tmp_path):
     assert d["map"]["legend"]["label"].startswith("Received power")
     assert len(d["tx"]) == 2 and len(d["rx"]) == 2          # the paths' TX and the map's site
     assert "<iframe" in v._repr_html_()
+
+
+def test_mitsuba_material_ids_do_not_use_reserved_names(tmp_path):
+    """Sionna RT refuses a radio-material called mat-concrete, mat-glass, ... (3.2)."""
+    sc = pg.Scene(ground_material="medium-dry-ground")
+    sc.add_building([[0, 0], [10, 0], [10, 10], [0, 10]], 12.0, material="concrete", roof_material="itu-metal")
+    xml = pg.save_scene(sc, tmp_path / "scene.xml", fc=3.5e9).read_text()
+    assert 'id="mat-concrete"' not in xml and 'id="mat-propagon-concrete"' in xml
+    assert 'id="mat-itu-metal"' in xml
+    back = pg.load_scene(tmp_path / "scene.xml")
+    eps = {round(m.relative_permittivity(3.5e9), 3) for m in back.materials}
+    assert round(pg.get_material("concrete").relative_permittivity(3.5e9), 3) in eps

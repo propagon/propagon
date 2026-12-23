@@ -4,3 +4,7 @@ __pycache__/
 build/
 dist/
 *.npz
+!tests/data/benchmarks/*.npz
+desktop/packaging/THIRD_PARTY_LICENSES.txt
+desktop/packaging/version.txt
+node_modules/

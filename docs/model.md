@@ -110,7 +110,9 @@ from the Word file by `tools/extract_38901_tables.py`.
 7.5-6 part 1) with the 7-24 GHz measurement campaigns, and the values apply across
 0.5-100 GHz. `release=19` is the default; `release=18` (`Simulation("UMa", release=18)` or
 `UMa(release=18)`) gives the Rel-14 to Rel-18 tables used by the original calibration
-campaign. The IRR-glass loss changed from 23 + 0.3 f to 25.4 + 0.11 f dB.
+campaign. The IRR-glass loss changed from 23 + 0.3 f to 25.4 + 0.11 f dB. The release also
+holds for the TR 38.901 scenarios named on a track. Scenarios of other reports (ITU-R,
+WINNER II, mmMAGIC, TR 36.873, TR 37.885) always keep their own tables.
 
 **SMa (suburban macro).** Table 7.2-5 layout (ISD 1299 or 1732 m, h_BS 35 m, 80 % indoor
 UTs, 90 % of them in one- or two-floor residential buildings), RMa-type path loss with
@@ -155,19 +157,33 @@ V19 Clause 7.8, extracted by `tools/extract_r19_calibration.py`. Results with 15
 
 | Case | Coupling loss median (Propagon / 3GPP) | Geometry median | DS median | ASA median |
 |---|---|---|---|---|
-| UMa 7 GHz | -122.4 / -122.4 dB | 7.3 / 7.9 dB | 185 / 214 ns | 59.8 / 60.2 deg |
-| UMi 7 GHz | -112.6 / -113.3 dB | 7.0 / 6.6 dB | 145 / 181 ns | 55.6 / 57.7 deg |
+| UMa 7 GHz | -121.9 / -122.4 dB | 8.0 / 7.9 dB | 189 / 214 ns | 60.6 / 60.2 deg |
+| UMi 7 GHz | -113.6 / -113.3 dB | 6.6 / 6.6 dB | 153 / 181 ns | 56.5 / 57.7 deg |
 | SMa 7 GHz, ISD 1299 m | -103.6 / -104.3 dB | 5.9 / 5.9 dB | 49 / 59 ns | 38.3 / 38.3 deg |
 | SMa 7 GHz, ISD 1732 m | -108.8 / -111.3 dB | 6.2 / 6.6 dB | 53 / 58 ns | 40.2 / 39.1 deg |
 
-ZSA, ZSD and ASA agree within about 5 %. Delay spreads are 10-20 % low, as in the original
-campaign, and UMa ZSD is about 0.6 deg high (a known difference since v0.1). Propagon gives
-O2I users the NLOS ZSD parameters, as QuaDRiGa does. TR 38.900 V14.0.0, which the 2016
-campaign used, headed Table 7.5-7 "LOS / LOS O-to-I | NLOS / NLOS O-to-I", so O2I users took
-the ZSD of their outdoor LOS state; that reading closes the UMi gap but only part of the UMa
-one (median 2.4 against 1.9 deg). In the 2016 InH case the azimuth spreads stay 20-45 % below
-the 3GPP curves: serving links are mostly LOS with a high K-factor, and the InH angle
-parameters changed between TR 38.900 and TR 38.901 (QuaDRiGa's calibration notes say the same).
+ZSA and ASA agree within about 5 %; UMa ZSD is 2.4 deg against 2.0 deg. Delay spreads are 10-20 % low, as in the original
+campaign (see below).
+
+**Zenith spread of indoor users.** Note 5 of Table 7.5-6 and the heading of Table 7.5-7 give an O2I link the ZSD and
+the ZOD offset of its outdoor LOS state (TR 36.873 Note 2 says the same). Since 2.19 Propagon
+does so; before, every O2I link used the NLOS values, which made the UMa ZSD 40-50 % too large. The median
+is now 2.3 against 1.9 deg in the large-scale campaign and 1.8 against 1.8 deg in the fast-fading one.
+
+**Release 14 tables.** The 2016 campaign ran on TR 38.900 V14.0.0, whose indoor-office
+table differs from every version of TR 38.901. `get_scenario("InH", release=14)` holds it
+(`tools/extract_38900_tables.py`). With it the InH arrival azimuth spread is 44 deg against 47 deg
+of the companies; with the later table it was 31 deg. The indoor delay spread is 12 against 16 ns.
+
+**Fast-fading calibration.** `calibration.run_full_calibration` follows Table 7.8-2 for both antenna
+configurations, and `full_reference` returns the company curves of R1-165975 (median, 10 and 90 % of 15
+to 19 companies, `tools/extract_38901_full_calibration.py`). Medians at 6 GHz, configuration 2:
+
+| Case | Largest singular value (Propagon / 3GPP) | Smallest | Ratio |
+|---|---|---|---|
+| UMa | 10.5 / 10.5 dB | -4.3 / -5.4 dB | 14.8 / 15.8 dB |
+| UMi | 10.6 / 10.6 dB | -5.6 / -6.4 dB | 16.1 / 16.9 dB |
+| InH | 10.5 / 10.4 dB | -16.3 / -19.1 dB | 26.3 / 29.5 dB |
 
 Angle spreads in the calibration use the TR 25.996 Annex A definition that Table 7.8-2
 (metric 3) asks for, `metrics.angle_spread_25996` (since 2.1.1; before, the Annex A.1
@@ -177,11 +193,11 @@ drawing the shadow fading that selects the serving cell and the spreads of that 
 one correlated LSP vector: with DS-SF correlation -0.4 to -0.7, the serving links have the
 lower delay spreads. Drawing the serving link's spreads independently of the selection
 brings the outdoor medians within about 3 % of the 3GPP averages. The direction of this bias
-depends on the sign of SF, which Clause 7.5 leaves open (Step 12 only says "apply pathloss and
-shadowing"). Propagon applies SF as a power gain, as QuaDRiGa does; applied as a loss, the way
-the 38.901 sensing equations write it (7.9.4-14), the serving-link medians come out 2-11 %
-above the 3GPP averages, where the gain convention puts them 11-21 % below (UMa, UMi and SMa
-at 6-7 GHz, 2000 UEs, seed 1). The 3GPP curves sit between the two conventions.
+depends on the sign of SF. Note 2 of Table 7.5-6 defines it: a positive SF means more received power
+than the path loss predicts, which is what Propagon does. With the opposite sign the serving-link
+medians come out 2-11 % above the 3GPP averages, where the specified one puts them 11-21 % below (UMa,
+UMi and SMa at 6-7 GHz, 2000 UEs, seed 1). The company averages lie between the two, so the
+campaign most likely mixed both. `run_full_calibration(shadowing=)` shows each choice.
 
 ## Non-terrestrial networks, TR 38.811 (v0.8)
 
@@ -347,10 +363,8 @@ Results (medians):
   indoor UEs is not modelled.
 
 Known differences:
-- In InF-SH, the full-calibration coupling loss of TRP-target links is 20-25 dB below the
-  3GPP curves. The spec's LOS probability makes these links almost always NLOS, and one-by-one
-  coupling of about 500 NLOS rays keeps only about 1/500 of the power. The companies' curves
-  sit near the large-scale values, which points to a different reading of that step.
+- In InF-SH, the full-calibration coupling loss of the target channel is 2-7 dB above the 3GPP curves.
+  Up to 2.13.0 it was 20-25 dB below them; the LOS probability of InF-SH was wrong.
 - In some TRP-UE sheets the companies' ASD and ASA look swapped relative to ours (STX = TRP).
 
 **Not modelled.**
@@ -698,8 +712,10 @@ average (company spread) than the beam roll-off alone gives.
 scenarios of v1.8. In phase 2 the channel of the strongest four sites is computed ray by ray
 (TR 38.901 eq. 7.5-22 form) for 50 PRBs at t = 0; the other sectors enter the SINR with their
 LOS-direction coupling loss. Eigenvalues are those of H H^H with path loss and shadowing
-removed. Known gap: with the K=M=10 cross-polarized arrays the eigenvalues and coupling loss
-are about 3 dB below the 3GPP median while the co-polarized 2 x 2 case matches.
+removed. The co-polarized 2 x 2 case matches. With the K=M=10 cross-polarized arrays the
+eigenvalues and coupling loss are about 3 dB below the 3GPP median. Two of the 21 companies
+report our values, and the later 38.901 campaign with cross-polarized ports matches Propagon in absolute
+coupling loss, so the 3 dB look like a port-power convention of the 2014 campaign.
 
 `propagon.mesh.diffraction_loss` approximates the Fresnel-Kirchhoff integral over the
 obstructed Fresnel zone: rays run along curves of constant Fresnel parameter (nu_x, nu_y)
@@ -1033,3 +1049,286 @@ ray-traced map jumps between neighbouring cells (the RMS difference of NLOS neig
 and a network can only learn the local average. A constant per-state guess gives NLOS RMSE
 15.7 dB and a linear fit on the same features 12.8 dB. The model is trained for one carrier,
 grid and receiver height; other settings need retraining.
+
+## Building loss, probe antenna and channel files (v2.19)
+
+**Building loss.** `Simulation(o2i_low_loss=p)` chooses the low-loss wall model of TR 38.901 Table 7.4.3-2 with
+probability `p`, otherwise the high-loss one. The choice comes from one random field over the
+receiver position with `o2i_corr_dist` (50 m) as decorrelation distance, so neighbours share a
+kind of building. `o2i_shared=True` seeds the wall loss, its random part and the indoor distance
+from the receiver only, so every site sees the same building.
+
+**Probe antenna.** `analysis.sphere_test_array` puts 28 vertical and 28 horizontal elements at one point, each
+with the power pattern ((1 + cos psi)/2)^4 around one of 28 nearly equidistant directions.
+Without spacing between the elements their amplitudes alone identify the direction, at any carrier.
+`estimate_angles` finds it by least squares over both polarizations and `estimate_xpr` solves for the two
+field components. A cluster of many rays gives its power-weighted mean direction.
+
+**Beam explorer.** `plotting.mrt_pattern` uses the weights w = conj(j_v F_theta + j_h F_phi) of the elements at the target
+direction, scaled to unit norm, and evaluates |F w|^2 everywhere.
+
+**MAT-files.** `matfile` writes the MAT-file Level 5 format from its public description, in NumPy only. Dimensions
+are `[rx, tx, path, snapshot]` with snapshots last, so in uncompressed files a block of
+snapshots is contiguous on disk and partial reads touch only that block. One variable can hold up to 4 GB.
+
+**External ray tracers.** `read_paths_csv` turns rows of delay, gain and optional phase and angles into channels:
+h = sqrt(g) exp(j (phase - 2 pi fc tau)).
+
+## Every other channel model (v2.21)
+
+**IMT-2020 (`propagon.scenarios.m2412`).** Channel models A and B of Report ITU-R M.2412-0 for InH, UMa, UMi and RMa. The
+tables in `data/m2412_tables.json` are read from the official PDF by `tools/extract_m2412_tables.py`. Model B follows
+TR 38.901 and model A keeps its own values below 6 GHz. The optional InH models I and II are left out. The
+cross-polarization deviation of 11 dB for indoor users of UMi model A is used as printed.
+
+**COST 2100 (`propagon.cost2100`).** Clusters are fixed in space and seen from their visibility regions. A user's cluster
+amplitude follows the smooth region gain of the model; the base station and user sides of twin clusters
+are joined by a link delay. Distances are exact for every antenna element at both ends. The extension
+for large arrays (arXiv:1905.04931) adds visibility regions along the array and a Gaussian gain per
+component around the user. Parameter sets: arXiv:1905.04931 Table II (indoor LOS; outdoor NLOS with
+a physically large array) and MAMMOET D1.2 Table 7.1 (outdoor LOS and NLOS). Checks: the mean number of
+visible clusters is 15.2, 15.6 and 14.5 against the published 15, 15 and 14, and 31.4 against 31.0 along the
+large array. With nine users around one twin cluster the component gain lowers the condition number
+of the channel (128 antennas) from 10.9 to 7.3 dB, the direction reported in the paper. With randomly
+placed clusters in the full indoor set the change is below 1 dB; the paper finds about 10 dB with the
+cluster positions of its measurement.
+
+**ITU-R models (`propagon.itu`).** Written from the text of P.1812-8, P.452-18, P.526-16, P.528-5, P.1546-6, P.2108-2 and P.2109-2.
+Against ITU's validation files: P.1812 within 5e-8 dB (63 cases), P.452 within 0.0004 dB (595 cases). P.528
+against the tables of the Recommendation: median difference 0.09 dB and 95 % below 0.6 dB over 21,200 points;
+close to the radio horizon single points differ by up to 37 dB. ITU-R does not allow its digital maps and
+curves to be redistributed, so they are fetched from itu.int on first use.
+
+**Longley-Rice (`propagon.longley_rice`).** Adapted from NTIA's public-domain implementation, whose authorship is acknowledged
+in the file. 6,000 random links, point-to-point and area mode, agree within 1e-5 dB.
+
+**Planning formulas (`propagon.empirical`).** TR 43.030 Annex B and ITU-R SM.2028-2. Inputs outside the fitted range warn.
+
+**Dominant path (`propagon.dominant`).** One route per receiver, chosen for the least total of distance, wall and corner loss.
+The result equals an exhaustive search on 60 random plans.
+
+**Tunnels and trains (`propagon.tunnel`, `propagon.trains`).** Image rays and waveguide modes use the same wall reflection. The
+fitted decay of the rays (0.00339 dB/m) matches the lowest mode. Straight rectangular tunnels only. Trains:
+the single-tap, single-frequency-network and head-switching profiles of TS 38.101-4 Annex B.3.
+
+**Measurement-based model.** `TCSLModel` also covers:
+
+| Item | UMa | RMa | Factory (InF) |
+|---|---|---|---|
+| Time clusters and lobes (arXiv:2305.01828 Tables 1-3) | 28, 140 GHz | 28, 140 GHz | 140 GHz |
+| Path loss | 2, 28, 142 GHz | 73 GHz, base station 10-150 m (arXiv:1703.10300) | 142 GHz |
+
+The source gives UMa the cluster statistics of UMi and RMa one cluster of one or two paths; these are the
+published choices, not separate fits. `delay_scaling` has no effect here because no measured spreads at
+other carriers are published. The factory LOS probability is the mean of the four TR 38.901 factory halls.
+
+*Moving users* (`TCSLModel.channel`, after arXiv:1908.09762 Sec. III). Shadowing and the LOS state come from random fields
+shared by all users of a base station. Every 10 to 15 m of track is a segment with its own clusters. A subpath of
+length L arriving from direction a comes from the image point p0 + L a, which gives the exact delay, phase and
+arrival angle at every position. The departure angle follows from the user's motion seen through the same reflections,
+u(p) = L d + R (p - p0), with R the rotation (even number of reflections) or mirroring (odd) that maps -a to d.
+Clusters of neighbouring segments are exchanged one at a time, the weakest first, and the total follows the path loss.
+The small-scale paths of two users are independent even when they stand close together.
+
+**METIS.** The tables of METIS deliverable D1.4 are not included: the project's web site no longer exists, and CORDIS, the EU's
+archive, does not hold this report. The map-based part of METIS has a counterpart here in the ray tracer and the map-based
+hybrid model of TR 38.901 Clause 8 (`propagon.hybrid`).
+## CSI compression and prediction (`propagon.ai.csi`, v2.24)
+
+Reference tasks for the two CSI use cases of TR 38.843 Sec. 6.2, on `csi_dataset` channels
+(Table 6.2.1-1: UMa, 2 GHz, 32 ports, 4 UE antennas, 10 MHz, 14 subbands of 4 PRBs). The score is
+the SGCS of the layer-1 eigenvector, averaged over subbands and users.
+
+**Compression benchmark.** `etype2` is the Rel-16 enhanced Type II codebook of TS 38.214 V19.5.0
+Sec. 5.2.2.2.5, rank 1: `paramCombination-r16` 1-8 from Table 5.2.2.2.5-1, the reference amplitudes
+of Table 5.2.2.2.5-2, the differential amplitudes of Table 5.2.2.2.5-3 and 16-PSK phases. The
+payload is counted from the index ranges of that clause (N3 <= 19, R = 1). How the UE picks beams,
+delay bases and coefficients is not specified; Propagon picks the most power, and leaves a
+coefficient out of the bitmap when zero is closer than the smallest level.
+
+**Compression model.** `CSICompressor` keeps the codebook's strongest L beams and M delay bases, sorted by power
+(the basis bits say which were chosen and their order, which the decoder needs) and compresses the 2LM coefficients with an encoder / decoder network (two hidden layers of
+256 GELU units, sigmoid latent, 2-bit scalar quantization trained with the straight-through
+estimator). Fewer bases pay off at small payloads (found by the AI benchmarks): bundled model X
+uses L = 2, M = 3 (22 basis bits) and 29 latents (80 bits), Y L = 4, M = 5 (37 bits) and 46 latents
+(129 bits), Z L = 4, M = 7 (44 bits) and 95 latents (234 bits). Trained on 56,000 users, tested on
+2,000 others.
+
+**Prediction.** `prediction_windows` cuts `purpose="prediction"` datasets (CSI every 5 ms) into 4
+observed snapshots and the one 5 ms later. Benchmark 1 is the nearest historical CSI, benchmark 2
+a Wiener predictor (one complex 4-tap filter fitted by least squares at each speed). `CSIPredictor`
+works in the beam-delay domain: a network of two hidden layers of 64 units, shared by all taps,
+maps a tap's last values (relative to the newest) and its relative power to the next value. It was
+trained on 10, 30 and 60 km/h together.
+
+Results on unseen users, next to the company results of the TR 38.843 V19.0.0 workbooks (Table 1
+compression rank-1 sheets, 24 entries; Table 6 prediction, 36 entries; `compare_38843`):
+
+| | Propagon | companies (median) |
+|---|---|---|
+| codebook, X (<= 80 bits) | 0.757 (65 bits) | 0.705 |
+| AI gain at the same payload, X | +0.055 (80 bits) | +0.062 |
+| AI gain, Y (100-140 bits) | +0.016 (129 bits) | +0.037 |
+| AI gain, Z (>= 230 bits) | -0.013 (234 vs 228 bits) | +0.047 |
+| nearest CSI, 30 km/h | 0.757 | 0.759 |
+| Wiener, 30 km/h | 0.879 | 0.944 |
+| AI gain over nearest CSI, 30 km/h | +0.170 | +0.172 |
+| AI gain over nearest CSI, 60 km/h | +0.068 | +0.098 |
+
+Limits: the AI compressors are small dense networks (about 0.2 M weights; company models are often
+transformers with millions), gain much less than the company median and do not beat the codebook at the highest payload. Rank 1 only; no
+UPT (system-level) results; the bundled models are for this one configuration.
+
+## Benchmarks (`propagon.benchmarks`)
+
+Edition v1: 32 frozen `.npz` files (eight tasks; train, val, test, shift), built by
+`tools/build_benchmarks.py`, listed with SHA-256 checksums in `data/index_v1.json` and downloaded on
+first use. A published edition never changes.
+
+| Task | Source | Test | Shift | Main score |
+|---|---|---|---|---|
+| radio-map | scenario library atlas-1, 3.5 GHz, 5 m grid | 16 other cities | Africa and Oceania | RMSE of the excess loss on reached cells |
+| csi-compression | TR 38.843 Table 6.2.1-1, UMa, 32 ports, 14 subbands, layer 1 | other deployments | UMi, 10 m mast | SGCS, mean of 64, 128 and 256 bits |
+| csi-prediction | TR 38.843, UMa, 30 km/h, 16 ports, observation noise -20 dB | other deployments | 60 km/h | NMSE over 5 to 20 ms |
+| beam-spatial | TR 38.843 Table 6.3.1-1, 8 of 32 beams | other deployments | UMi | top-1 |
+| beam-temporal | the same, five looks 80 ms apart, 30 km/h | other deployments | 90 km/h | top-1 over the next four |
+| positioning | TR 38.843 Table 6.4.1-1, InF-DH {60 %, 6 m, 2 m}, thermal noise | same hall | another hall, {40 %, 2 m, 2 m} | 90th percentile error |
+| materials | generated scenes, `RayTracer(max_depth=2, diffraction=True)`, 1 dB noise | other scenes | 28 GHz | median error of the permittivity |
+| measured-rss | POWDER RSS (CC BY 4.0), the dataset's own 'grid' split | blocks never measured | November | RMSE above noise floor + 3 dB |
+
+Choices of the benchmark, not of a specification: the split sizes, the payload budgets, the noise
+levels, the shift conditions and the choice of the main score. Deployments are separate simulation seeds (125
+devices each), so train and test share no large-scale parameter field; in `positioning` train and test
+share the hall on purpose (fingerprinting needs a survey), but small-scale clusters are drawn per link.
+Validation data of `measured-rss` is whole 150 m tiles of the training blocks. RSS of receivers without
+training data is left out, and receivers without a transmitter-off recording take their weakest 1 % of
+training links as noise floor.
+
+`score` recomputes everything from the predictions. The 95 % interval is a bootstrap over groups: cities
+in `radio-map`, transmitter positions in `measured-rss`, samples elsewhere. It covers the finite test
+set, not the randomness of training. `evaluate_codec` counts a payload from the bits a decoder really gets.
+
+Reference methods (`reference.py`) are deliberately plain. `materials / ray-tracer-fit` is a
+regularised Gauss-Newton inversion of the tracer that made the data, so it shows what the noise
+allows rather than what a real street would. `radio-map / network-real` is the network of
+`propagon.ai.radiomap` trained on the 60 training cities. `csi-prediction / network` sees one series
+at a time (one beam, delay tap and receive antenna) and learns from the 30 km/h training split;
+`network-any-speed` adds as many random series, each the sum of one to four clusters of ten waves at a
+speed drawn between 0 and 66 km/h. At 30 km/h both reach -5.1 dB. At 60 km/h the first fails (9.6 dB)
+and the second holds (-3.5 dB). `csi-compression / network` is a `propagon.ai.CSICompressor` per
+budget, trained on the training split and seven symmetric copies of it (another phase between the
+polarisations, polarisations swapped, directions and delays mirrored). Its report is written out as
+bits: 4 for the beam group, 4 for each beam and each delay after the first, both in the order of their
+power, and 2 per latent value. It uses 2 beams and 3 delays at 64 bits, 4 and 5 at 128, 4 and 7 at 256
+(best on the validation split). It beats the enhanced Type II codebook at 64 bits (SGCS 0.789 against
+0.776) but not at 128 (0.833, 0.846) or 256 (0.861, 0.897).
+
+and the second holds (-3.5 dB).
+
+## Learned calibration (`propagon.ai.calibration`, `propagon.ai.bayes`, v2.23)
+
+A fit returns samples of the posterior `p(parameters | measurements)`, proportional to the
+likelihood times the prior.
+
+**Inference (`bayes`).** Every parameter is a function of an unbounded variable `u`: `a + b u` (normal
+prior), `shift + exp(a + b u)` (log-normal) or a logistic curve (uniform). `method="gradient"`
+climbs the log posterior with BFGS and uses the inverse Hessian as the covariance (Laplace
+approximation, in `u`). `method="hmc"` runs Hamiltonian Monte Carlo (Neal 2011) in coordinates whitened by
+the covariance, which is re-learned twice during warm-up; trajectory length uniform in
+0.4-1.4 times pi/2, step size by dual averaging (Hoffman and Gelman 2014, target acceptance
+0.9). Split R-hat, effective sample size and divergences are checked and a warning is raised.
+
+**Materials (`infer_materials`).** The tracer finds the paths once; materials do not move them. The
+`half-space` engine recomputes line of sight and reflections in NumPy with the analytic derivative
+of the Fresnel coefficients (they are analytic functions of the complex permittivity), and keeps the
+traced power of other paths. The `full` engine differentiates every path kind with
+`propagon.difftrace`. Observations are the total path gain of a link, or single components paired
+one to one by absolute delay; there the `half-space` engine uses only line of sight and
+reflections, because the traced power of the other paths belongs to the library materials. Residuals in dB are Gaussian (or Student-t with 4 degrees of
+freedom) with a fitted standard deviation, which holds the measurement and the model error. Default
+priors: `eps_r - 1` log-normal around the library value (factor 1.6), conductivity log-normal
+(factor 3). Several carriers share one parameter through the library's frequency law.
+
+**Path loss (`infer_pathloss`).** `loss = B_s + 10 n_s log10(d / d0) + sum(w_k x_k) + shadow`, with
+`B_s ~ N(B, tau_B)` and `n_s ~ N(n, tau_n)` per site. Links below the noise floor contribute
+`log Phi((mean - limit) / sigma)`. With positions, the shadowing covariance is
+`sigma^2 ((1 - q) exp(-distance / D) + q I)`. Sites with 8 or more values above the floor are sampled by
+their own level, others by their deviation in units of the spread.
+
+**Tables (`infer_table`).** For each large-scale parameter a shift of the mean and a factor on the
+standard deviation of the base table; trends and correlations are kept.
+
+**Checks** (`tools/check_calibration.py`, numbers in `docs/learned-calibration.json`).
+
+* Simulated fits with parameters drawn from the prior (100 per row), and how often the true value of a
+  parameter lies in the interval:
+
+| case | 50 % interval | 90 % interval | runs with a convergence warning |
+|---|---|---|---|
+| materials from link gains | 50 % | 89 % | 0 |
+| materials from path powers | 49 % | 89 % | 14 |
+| path loss, 6 sites, 20 % of the links below the floor | 54 % | 92 % | 0 |
+| path loss, correlated shadowing | 52 % | 92 % | 0 |
+| scenario table | 52 % | 92 % | 0 |
+
+  The warnings come from short chains (600 draws) on very precise path powers, where reflections near the
+  Brewster angle make the posterior sharply folded. More draws help in most cases, not in all.
+* The sampler against `emcee` on one material posterior: medians within 0.5 % for the permittivities.
+* Glass wall of a university hall (Lafir et al., Zenodo 10.5281/zenodo.22924163, CC BY 4.0). The data
+  has components without identified reflectors; those off the glass wall were found from their
+  departure and arrival angles, and the wall distance computed from each component alone agrees
+  within 0.6 m. Permittivity 5.6 (90 % interval 4.5-7.2), ITU-R P.2040-4: 6.58 at 234 GHz, 5.79 at
+  318 GHz. The conductivity stays at its prior: reflections at these frequencies do not depend
+  on it. Assumed: vertical polarization, one thick pane.
+* POWDER campus (Zenodo 10.5281/zenodo.10962857, CC BY 4.0; 462.7 MHz, 25 fixed receivers, about 40 % of
+  the links below the noise floor), test split of the dataset, mean of 5 training draws:
+
+| training links per receiver | RMS error | least squares | in the 90 % interval |
+|---|---|---|---|
+| 3 | 7.4 dB | 10.9 dB | 95 % |
+| 5 | 7.0 dB | 9.9 dB | 94 % |
+| 10 | 6.5 dB | 8.3 dB | 94 % |
+| 20 | 6.4 dB | 7.0 dB | 93 % |
+| 50 | 6.3 dB | 6.8 dB | 94 % |
+
+  A receiver with no measurement of its own, predicted from the other 24: 7.3 dB, 95 % in the interval. Errors
+  are of the reported power, which never falls below the noise floor. On the links above the floor
+  alone, least squares is better from 20 links on (7.5 against 7.7 dB; 7.2 against 7.6 dB with 50),
+  because it is fitted to exactly those links.
+
+Limits: material fits need the geometry and positions to be right first
+(`propagon.measurement.calibrate_location`). One path gain per link hardly constrains a
+permittivity; the powers of single paths do. Material fits have been checked on simulated scenes and
+on one real wall, not on a full measured scene.
+
+## Model hub (`propagon.ai.hub`, v3.0)
+
+`propagon/data/model_cards.json` holds one card per trained model, written by
+`tools/build_model_cards.py`, which runs the full evaluation of the models it can evaluate in
+minutes (the two generative models, at the carriers left out of their training) and reads the
+results the training tools stored for the others (radio map, CSI and receivers, measured on unseen
+data when they were trained). A card has the task, inputs and outputs, training data, valid range,
+metrics with their reference method, limits, intended uses, the number of weights, file size and
+SHA-256.
+
+**Checks.** Each card stores a check: a small evaluation with fixed seeds (one unseen city for the
+radio map, 150 unseen users for each compressor, 8 slots for each receiver, 400 users or links for
+the generative models). `verify(id)` checks the file hash and reruns the check; the result is
+deterministic, so it matches the card exactly on the same NumPy, and the tolerance (0.002 for
+rates and SGCS, 0.02 for KS distances, 0.05 dB for the radio map) allows for other BLAS libraries.
+All ten checks take about 20 s.
+
+**Files.** `save_model(path, card, payload)` writes `{"format": "propagon-model", "card", "payload"}`,
+where the payload is the model's `to_dict()` with a `kind` naming a Propagon class; the card's
+SHA-256 is the hash of the payload, so `load_file` refuses a changed file. `register(folder)` adds
+such files to the hub. `fetch(id)` reads `/models/index.json` on the website (`index()` writes it),
+downloads the file into `~/.cache/propagon/models`, checks its SHA-256 and loads it.
+
+| Model | Task | Headline result on unseen data | Reference |
+|---|---|---|---|
+| channel-statistics-diffusion | network statistics | median KS 0.040 to the generator; coupling loss 1.2 dB from the 3GPP curves | generator 0.7 dB |
+| channel-link-diffusion | link statistics | median KS 0.041 | |
+| neural-radio-map | coverage map | LOS RMSE 1.1 dB, NLOS 10.6 dB, 0.07 s | ray tracer 4 s |
+| csi-compressor-80 / 129 / 234 | CSI feedback | SGCS 0.812 / 0.847 / 0.882 | eType II 0.757 / 0.831 / 0.895 |
+| csi-predictor | CSI prediction, 30 km/h | gain +0.170 over the last report | companies +0.172 |
+| neural-receiver-qpsk / 16qam / 64qam | PDSCH receiver, 120 km/h, 1 DM-RS | BMD rate 0.897 / 0.831 / 0.764 | LMMSE 0.827 / 0.544 / 0.461 |

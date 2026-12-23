@@ -541,7 +541,10 @@ def save_mitsuba(scene: Scene, path, fc: float | None = None, ground_size="auto"
         mat = m["material"]
         if mat.name in mats:
             continue
-        mid = "mat-" + re.sub(r"[^A-Za-z0-9_.-]+", "_", mat.name)
+        slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", mat.name)
+        if "itu-" + slug.replace("_", "-") in MATERIALS:      # Sionna RT refuses "mat-concrete" and the like
+            slug = "propagon-" + slug
+        mid = "mat-" + slug
         mats[mat.name] = mid
         extra = f'    <float name="scattering_coefficient" value="{float(S[mat.name]):g}"/>\n' if mat.name in S else ""
         it = _itu_type(mat)
@@ -795,12 +798,26 @@ def save_gltf(scene: Scene, path, ground_size="auto") -> Path:
 # ---------------------------------------------------------------------------
 # Dispatch
 # ---------------------------------------------------------------------------
+def _is_osm(path) -> bool:
+    """Data of OpenStreetMap, also when an answer of its Overpass API was kept as ``.json`` or ``.xml``."""
+    p = Path(path)
+    if p.suffix.lower() in (".xml", ".json"):
+        with open(p, encoding="utf-8", errors="replace") as f:
+            head = f.read(4000)
+        return "<osm" in head or '"elements"' in head
+    return p.suffix.lower() == ".osm"
+
+
 def load_scene(path, **kw) -> Scene:
     """Load a scene by file type: ``.xml`` (Mitsuba / Sionna RT), ``.gltf`` /
     ``.glb``, ``.obj`` / ``.ply`` / ``.stl`` meshes, ``.osm`` (OpenStreetMap)
-    or ``.geojson`` building footprints. Keywords go to the reader."""
+    or ``.geojson`` building footprints. Data of OpenStreetMap in an ``.xml``
+    or ``.json`` file is recognized. Keywords go to the reader."""
     p = Path(path)
     ext = p.suffix.lower()
+    if _is_osm(p):
+        from .scene import from_osm
+        return from_osm(p, **kw)
     if ext == ".xml":
         return load_mitsuba(p, **kw)
     if ext in (".gltf", ".glb"):
@@ -808,9 +825,6 @@ def load_scene(path, **kw) -> Scene:
     if ext in (".obj", ".ply", ".stl"):
         from .scene import from_mesh
         return from_mesh(p, **kw)
-    if ext in (".osm",):
-        from .scene import from_osm
-        return from_osm(p, **kw)
     if ext in (".geojson", ".json"):
         from .scene import from_geojson
         return from_geojson(p, **kw)

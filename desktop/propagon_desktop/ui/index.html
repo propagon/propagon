@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="token" content="{{token}}">
+<title>Propagon</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="twin/studio.css">
+</head>
+<body>
+<header>
+  <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+  <nav class="group" id="nav" aria-label="Workspace"><button type="button" data-ws="channel" class="on">Channel</button><button type="button" data-ws="link">Link</button><button type="button" data-ws="system">System</button><button type="button" data-ws="library">Cities</button><button type="button" data-ws="twin">Twin</button><button type="button" data-ws="code">Code</button></nav>
+  <div class="file"><b id="file-name">Untitled setup</b><span id="file-dirty" hidden>Edited</span></div>
+  <div class="group" id="files">
+    <button id="b-new" type="button">New</button><button id="b-open" type="button">Open</button><button id="b-save" type="button">Save</button>
+  </div>
+  <button id="b-t-place" type="button" hidden>Download a place</button>
+  <span class="grow"></span>
+  <span id="status" role="status"></span>
+  <button id="b-stop" type="button" hidden>Stop</button>
+  <button id="b-run" type="button" class="primary">Run</button>
+</header>
+<main id="w-channel">
+  <aside id="side" aria-label="Setup">
+    <section>
+      <h2>Simulation</h2>
+      <label>Model<select id="model">
+        <option value="raytrace">Ray tracing</option>
+        <option value="coverage">Coverage map</option>
+        <option value="hybrid">Ray tracing with 3GPP clusters</option>
+        <option value="3gpp">3GPP TR 38.901</option>
+        <option value="tcsl">Measurement-based</option></select></label>
+      <label id="f-method">Coverage from<select id="method"><option value="raytrace">Ray tracing</option><option value="hybrid">Ray tracing with 3GPP clusters</option><option value="3gpp">3GPP path loss</option></select></label>
+      <label id="f-scenario">Scenario<select id="scenario"></select></label>
+      <div class="two">
+        <label>Carrier<span class="unit" data-u="GHz"><input id="fc" type="number" min="0.5" max="1000" step="any"></span></label>
+        <label>Bandwidth<span class="unit" data-u="MHz"><input id="bw" type="number" min="0.1" max="20000" step="any"></span></label>
+      </div>
+      <label>Random seed<input id="seed" type="number" min="0" step="1"></label>
+    </section>
+    <section id="s-map">
+      <h2>Map</h2>
+      <label>Buildings<select id="map"><option value="chicago">Chicago, South Loop</option><option value="grid">City grid</option><option value="file" hidden>File</option></select></label>
+      <div id="grid-opts" hidden>
+        <div class="two"><label>Blocks east<input id="g-nx" type="number" min="1" max="20" step="1"></label><label>Blocks north<input id="g-ny" type="number" min="1" max="20" step="1"></label></div>
+        <div class="two"><label>Block<span class="unit" data-u="m"><input id="g-block" type="number" min="5" max="500" step="any"></span></label><label>Street<span class="unit" data-u="m"><input id="g-street" type="number" min="2" max="200" step="any"></span></label></div>
+      </div>
+      <div class="row"><button id="b-mapfile" type="button">Open map file</button><button id="b-place" type="button">Download a place</button></div>
+      <div class="row"><button id="b-totwin" type="button" title="As a live twin, with a mast at each transmitter">Open in Twin</button></div>
+    </section>
+    <section id="s-rt">
+      <h2>Ray tracing</h2>
+      <label>Reflections<select id="depth"><option value="0">None</option><option value="1">Up to 1</option><option value="2">Up to 2</option><option value="3">Up to 3</option></select></label>
+      <label class="check"><input id="diffraction" type="checkbox">Diffraction at edges</label>
+      <label class="check"><input id="refraction" type="checkbox">Transmission through walls</label>
+      <label class="check"><input id="scattering" type="checkbox">Diffuse scattering</label>
+    </section>
+    <section>
+      <h2>Transmitters <button id="b-addtx" type="button" class="small">Add</button></h2>
+      <div id="txs" class="pts"></div>
+    </section>
+    <section>
+      <h2>Receivers <button id="b-addrx" type="button" class="small">Add</button></h2>
+      <label id="f-rxmode">Placement<select id="rxmode"><option value="positions">Single points</option><option value="grid">Grid over the map</option></select></label>
+      <div class="two" id="rx-grid"><label>Spacing<span class="unit" data-u="m"><input id="step" type="number" min="0.2" step="any"></span></label><label>Height<span class="unit" data-u="m"><input id="gz" type="number" min="0.1" step="any"></span></label></div>
+      <p id="grid-note" class="note"></p>
+      <div id="rxs" class="pts"></div>
+    </section>
+    <section>
+      <h2>Files to save</h2>
+      <label class="check"><input type="checkbox" data-format="csv">Paths (CSV)</label>
+      <label class="check"><input type="checkbox" data-format="npz">Arrays (NumPy)</label>
+      <label class="check"><input type="checkbox" data-format="ns3-qd">ns-3 traces</label>
+    </section>
+    <footer><span id="version">Propagon</span><span>Powered by JuliaSpace LLC</span></footer>
+  </aside>
+  <div class="center">
+    <div id="stage">
+      <canvas id="map-canvas" tabindex="0" aria-label="Map with transmitters and receivers"></canvas>
+      <div class="float tl group" id="tools" role="group" aria-label="Map tool">
+        <button type="button" data-tool="move" class="on">Move</button><button type="button" data-tool="tx">Add transmitter</button><button type="button" data-tool="rx">Add receiver</button>
+      </div>
+      <div class="float tr">
+        <select id="layer" aria-label="Map layer" hidden><option value="power">Received power</option><option value="sinr">Signal to interference and noise</option><option value="server">Strongest transmitter</option><option value="delay_spread">Delay spread</option></select>
+        <div class="group"><button type="button" id="b-2d" class="on">2D</button><button type="button" id="b-3d">3D</button></div>
+        <button type="button" id="b-fit">Fit</button>
+      </div>
+      <div class="float bl" id="legend"></div>
+      <div class="float br" id="credit"></div>
+      <div id="tip" hidden></div>
+    </div>
+    <div id="splitter" role="separator" aria-orientation="horizontal"></div>
+    <div id="results">
+      <div class="tabs"><button type="button" data-tab="res" class="on">Results</button><button type="button" data-tab="toml">Setup file</button><button type="button" data-tab="data">Dataset</button><span class="grow"></span><button id="b-export" type="button" disabled>Save results</button></div>
+      <div id="t-res">
+        <p id="empty" class="note">Press Run to simulate this setup.</p>
+        <div id="kpis"></div>
+        <div id="split" hidden><div id="table"></div><div id="profile"><h3 id="p-title"></h3><canvas id="p-canvas"></canvas></div></div>
+        <ul id="notes" class="note"></ul>
+      </div>
+      <pre id="t-toml" hidden></pre>
+      <div id="t-data" hidden>
+        <div id="d-form">
+          <label class="wide">Data<select id="d-kind"><option value="channels">Channel matrices on this map</option><option value="csi">CSI compression (TR 38.843)</option><option value="csi-prediction">CSI prediction (TR 38.843)</option><option value="beam">Beam prediction in space (TR 38.843)</option><option value="beam-temporal">Beam prediction in time (TR 38.843)</option><option value="positioning">Indoor positioning (TR 38.843)</option></select></label>
+          <div data-for="channels" class="grid">
+            <label>Point spacing<span class="unit" data-u="m"><input id="d-step" type="number" min="0.1" step="any" value="2"></span></label>
+            <label>Height<span class="unit" data-u="m"><input id="d-z" type="number" min="0.1" step="any" value="1.5"></span></label>
+            <label>Transmit array<select id="d-tx"><option value="1x1">Single antenna</option><option value="4x4">4 by 4</option><option value="4x8" selected>4 by 8</option><option value="8x8">8 by 8</option><option value="8x16">8 by 16</option></select></label>
+            <label>Receive array<select id="d-rx"><option value="1x1">Single antenna</option><option value="1x2" selected>1 by 2</option><option value="2x2">2 by 2</option></select></label>
+            <label>Polarization<select id="d-pol"><option value="V">Vertical</option><option value="X">Dual</option></select></label>
+            <label>Subcarriers<input id="d-sc" type="number" min="1" max="4096" step="1" value="64"></label>
+            <label>Subcarrier spacing<span class="unit" data-u="kHz"><input id="d-df" type="number" min="1" step="any" value="120"></span></label>
+            <label class="check"><input id="d-paths" type="checkbox">Keep the paths too</label>
+          </div>
+          <div data-for="ai" class="grid" hidden>
+            <label>Samples<input id="d-n" type="number" min="1" step="1" value="10000"></label>
+            <label>Random seed<input id="d-seed" type="number" min="0" step="1" value="1"></label>
+          </div>
+        </div>
+        <div id="d-side">
+          <p id="d-plan" class="note"></p>
+          <div class="row"><button id="b-dataset" type="button" class="primary">Make dataset</button><button id="b-jobopen" type="button">Continue one</button></div>
+          <div id="d-job" hidden><h3 id="j-name"></h3><progress id="j-bar" max="1" value="0"></progress><p id="j-text" class="note"></p><div class="row"><button id="b-jobstop" type="button">Stop</button><button id="b-jobgo" type="button">Continue</button></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+<main id="w-lab" hidden>
+  <aside class="list" id="l-list" aria-label="Studies"></aside>
+  <aside id="l-side" aria-label="Settings">
+    <section><h2 id="l-title"></h2><p id="l-about" class="note"></p><div id="l-form"></div><div class="row"><button id="b-l-reset" type="button">Default settings</button></div></section>
+    <section><label>Processor cores to use<input id="l-cores" type="number" min="1" step="1"></label></section>
+  </aside>
+  <div class="out">
+    <div class="tabs"><span id="l-ran" class="note"></span><span class="grow"></span><button id="b-l-save" type="button" disabled>Save results</button></div>
+    <div id="l-wait" hidden><progress max="1" value="0"></progress><p class="note"></p></div>
+    <div id="l-out" class="scroll"></div>
+  </div>
+</main>
+<main id="w-library" hidden>
+  <aside class="wide" aria-label="Cities">
+    <section class="filters"><input id="c-find" type="search" placeholder="Search a city or country" aria-label="Search a city or country">
+      <div class="two"><select id="c-continent" aria-label="Continent"><option value="">All continents</option></select><select id="c-show" aria-label="Show"><option value="">All cities</option><option value="have">On this computer</option><option value="urban">Urban</option><option value="dense urban">Dense urban</option></select></div></section>
+    <div id="c-list" class="scroll"></div>
+    <section id="c-foot"><p id="c-text" class="note"></p><progress id="c-bar" max="1" value="0" hidden></progress><div class="row"><button id="b-c-all" type="button">Download all shown</button><button id="b-c-stop" type="button" hidden>Stop downloads</button></div></section>
+  </aside>
+  <div class="out">
+    <div class="tabs" id="c-tools" hidden><h2 id="c-title"></h2><select id="c-carrier" aria-label="Carrier"></select><select id="c-site" aria-label="Base station"></select><span class="grow"></span><button id="b-c-channel" type="button">Open in Channel</button><button id="b-c-data" type="button">Make channel dataset</button><button id="b-c-remove" type="button">Remove</button></div>
+    <div id="c-wait" hidden><progress></progress><p class="note"></p></div>
+    <div id="c-out" class="scroll"></div>
+  </div>
+</main>
+<main id="w-twin" hidden><div id="twin"></div></main>
+<main id="w-code" hidden>
+  <aside class="wide">
+    <div class="tabs" id="x-side"><button type="button" data-side="files" class="on">Files</button><button type="button" data-side="examples">Examples</button><span class="grow"></span><button type="button" class="small" id="b-x-new" hidden>New file</button></div>
+    <div class="scroll list" id="x-files"></div><div class="scroll list" id="x-list" hidden></div>
+  </aside>
+  <div class="out">
+    <div class="tabs" id="x-bar"><div id="x-tabs" role="tablist"></div><label class="inline">Environment<select id="x-env"></select></label><button id="b-x-env" type="button">Environments</button></div>
+    <div id="x-editor"></div>
+    <div id="x-foot"><span id="x-problems"></span><span class="grow"></span><span id="x-pos"></span><button type="button" class="small" id="b-x-format">Format</button><button type="button" class="small" id="b-x-keys">Shortcuts</button></div>
+    <div id="x-split" class="splitter" role="separator" aria-orientation="horizontal"></div>
+    <div id="x-res"><div class="tabs" id="x-panes"><button type="button" data-pane="out" class="on">Output</button><button type="button" data-pane="con">Console</button><button type="button" data-pane="var">Variables</button><span id="x-state" class="note">Press Run to start this program.</span><span class="grow"></span>
+      <label class="inline" id="x-args-l">Options<input id="x-args" type="text" spellcheck="false" autocomplete="off"></label><button id="b-x-save" type="button" disabled>Save output</button><button id="b-con-restart" type="button" hidden>Restart</button></div>
+      <div class="scroll" id="p-out"><pre id="x-out"></pre><form id="x-ask" hidden><input type="text" aria-label="Answer to the program" autocomplete="off" spellcheck="false"><button type="submit">Send</button></form><div id="x-pics"></div></div>
+      <div class="scroll" id="p-con" hidden><pre id="con-out"></pre><div id="con-pics"></div><form id="con-form"><span>&gt;&gt;&gt;</span><textarea id="con-in" rows="1" spellcheck="false" autocomplete="off" aria-label="Python to run"></textarea></form></div>
+      <div class="scroll" id="p-var" hidden></div></div>
+  </div>
+</main>
+<dialog id="d-keys"><h2>Shortcuts</h2><div id="keys-list"></div><div class="row end"><button type="button" class="primary" id="keys-close">Close</button></div></dialog>
+<dialog id="d-env"><div class="env"><aside><div id="env-list"></div><button type="button" id="env-new">New environment</button><button type="button" id="env-add">Add existing</button></aside>
+  <section id="env-one"><h2 id="env-name"></h2><p class="note" id="env-text"></p>
+    <form id="env-install" class="line"><input type="text" id="env-want" placeholder="scipy, torch, pandas==2.3" autocomplete="off" spellcheck="false" aria-label="Packages to install"><button type="submit">Install</button></form>
+    <div class="row" id="env-more"><button type="button" id="env-req">Install a package list</button><button type="button" id="env-save">Save package list</button><button type="button" id="env-del">Remove</button></div>
+    <div id="env-packs"></div></section>
+  <section id="env-form" hidden><form><h2>New environment</h2><p class="note">A Python of its own with any packages. The app downloads what it needs; Propagon is always included.</p>
+    <div class="two"><label>Name<input type="text" id="en-name" required maxlength="40" autocomplete="off" spellcheck="false"></label><label>Python<select id="en-python"></select></label></div>
+    <fieldset class="set"><legend>Also install</legend><div id="en-extras"></div></fieldset>
+    <label>Other packages<input type="text" id="en-packs" placeholder="scikit-learn, h5py" autocomplete="off" spellcheck="false"></label>
+    <div class="row end"><button type="button" id="en-cancel">Cancel</button><button type="submit" class="primary">Create</button></div></form></section></div>
+  <div id="env-job" hidden><div class="row"><span id="env-job-t"></span><button type="button" id="env-stop">Stop</button></div><pre id="env-log"></pre></div>
+  <p class="err" id="env-err"></p><div class="row end"><button type="button" class="primary" id="env-close">Done</button></div></dialog>
+<dialog id="d-name"><form method="dialog"><h2 id="nm-title"></h2><label><span id="nm-label"></span><input id="nm-text" type="text" autocomplete="off" spellcheck="false" required></label><div class="row end"><button type="button" id="nm-cancel">Cancel</button><button type="submit" class="primary" id="nm-ok">OK</button></div></form></dialog>
+<dialog id="d-first"><h2>Download ray-traced cities?</h2>
+  <p class="note">The Propagon Atlas has 100 cities, traced at 3.5, 7, 15, 28, 60 and 140 GHz. Downloaded cities work offline. You can change this later under Cities.</p>
+  <div class="choices" id="first-choices"></div>
+  <div class="row end"><button id="first-go" type="button" class="primary">Continue</button></div></dialog>
+<dialog id="d-city"><form method="dialog"><h2>Make a channel dataset</h2><p class="note" id="cd-text"></p>
+  <div class="two"><label>Carrier<select id="cd-carrier"></select></label><label>Users<input id="cd-users" type="number" min="1" step="1" required></label></div>
+  <div class="two"><label>Base station array<select id="cd-tx"><option value="1x1">Single antenna</option><option value="4x4">4 by 4</option><option value="4x8" selected>4 by 8</option><option value="8x8">8 by 8</option><option value="8x16">8 by 16</option></select></label><label>User array<select id="cd-rx"><option value="1x1">Single antenna</option><option value="1x2" selected>1 by 2</option><option value="2x2">2 by 2</option></select></label></div>
+  <div class="two"><label>Polarization<select id="cd-pol"><option value="V">Vertical</option><option value="X">Dual</option></select></label><label>Content<select id="cd-output"><option value="ofdm">Channel matrices</option><option value="cir">Impulse responses</option><option value="paths">Paths only</option></select></label></div>
+  <div class="two"><label>Subcarriers<input id="cd-sc" type="number" min="1" max="4096" value="64" required></label><label>Subcarrier spacing<span class="unit" data-u="kHz"><input id="cd-df" type="number" min="1" value="120" step="any" required></span></label></div>
+  <div class="row end"><button type="button" id="cd-cancel">Cancel</button><button type="submit" class="primary">Choose folder and make</button></div></form></dialog>
+<dialog id="d-place"><form method="dialog">
+  <h2>Download a place</h2>
+  <p class="note">Buildings come from OpenStreetMap. Copy the coordinates from any online map.</p>
+  <label>Latitude, longitude<input id="pl-ll" type="text" placeholder="41.8685, -87.6244" autocomplete="off"></label>
+  <label>Radius<span class="unit" data-u="m"><input id="pl-r" type="number" value="250" min="20" max="2000"></span></label>
+  <p id="pl-err" class="err"></p>
+  <div class="row end"><button value="cancel" type="button" id="pl-cancel">Cancel</button><button id="pl-go" type="button" class="primary">Download</button></div>
+</form></dialog>
+<dialog id="d-ask"><h2 id="ask-title"></h2><p class="note" id="ask-text"></p><div class="row end" id="ask-buttons"></div></dialog>
+<script src="map.js"></script>
+<script src="charts.js"></script>
+<script src="app.js"></script>
+<script src="editor.js"></script>
+<script src="lab.js"></script>
+<script src="code.js"></script>
+<script src="twin/view3d.js"></script>
+<script src="twin/studio.js"></script>
+<script src="twin.js"></script>
+</body>
+</html>
