@@ -225,18 +225,19 @@ def test_far_ground_sends_through_a_few_sources(monkeypatch, compiled):
     if compiled and not over.HAVE_NUMBA:
         pytest.skip("numba is not installed")
     monkeypatch.setattr(over, "HAVE_NUMBA", compiled)
-    rng, x, few, fewer, march = np.random.default_rng(5), np.arange(0, 1501, 5.0), [], over._fewer, over._march
+    name = "_fewer_numba" if compiled else "_fewer_numpy"
+    rng, x, few, fewer, march = np.random.default_rng(5), np.arange(0, 1501, 5.0), [], getattr(over, name), over._march
     z = sum(a * np.sin(2 * np.pi * x / L + rng.uniform(0, 6)) for L, a in ((700, 25), (260, 9), (90, 2)))
     r, X, H = np.arange(20, 1400, 5.0), np.linspace(20, 1400, 36), np.linspace(-20, 60, 14)
 
     def fields():
         w = fw.TerrainWave(x, z, 2.4e9, 8.0, ground=SOIL)
         return np.concatenate([w.field(r, 1.5, "horizontal"), np.nan_to_num(w.picture(X, H)).ravel()])
-    monkeypatch.setattr(over, "_fewer", lambda *q: few.append(fewer(*q)) or few[-1])
+    monkeypatch.setattr(over, name, lambda *q: few.append(fewer(*q)) or few[-1])
     fast = fields()
-    count = [len(q[0]) for q in few if q is not None]
+    count = [len(q[0]) for q in few if len(q[0])]
     assert len(count) > 15 and np.mean(count) < 20
-    monkeypatch.setattr(over, "_fewer", lambda *q: None)
+    monkeypatch.setattr(over, name, lambda *q: (np.zeros(0, int), None))
     monkeypatch.setattr(over, "_march", lambda *q: march(*q, block=80))
     assert np.abs(fast - fields()).max() < 1e-5
 
