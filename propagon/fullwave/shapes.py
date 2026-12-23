@@ -206,8 +206,9 @@ def almond(length: float = 9.936 * 0.0254, h: float = 0.01, name="almond") -> Bo
     return b
 
 
-def _elliptic_rings(x, a, c, h):
-    """Closed body along x with elliptic sections (half axes ``a`` in y, ``c`` in z)."""
+def _elliptic_rings(x, a, c, h, multiple=2):
+    """Closed body along x with elliptic sections (half axes ``a`` in y, ``c`` in z).
+    Each ring has a ``multiple`` of points: with 4, there is one on each half axis."""
     v, rings = [], []
     for i, (xi, ai, ci) in enumerate(zip(x, a, c)):
         if ai < 1e-9 * a.max():
@@ -215,7 +216,7 @@ def _elliptic_rings(x, a, c, h):
         else:
             tt = np.linspace(0, 2 * np.pi, 721)
             arc = np.r_[0, np.cumsum(np.hypot(np.diff(ai * np.cos(tt)), np.diff(ci * np.sin(tt))))]
-            k = max(6, 2 * int(np.ceil(arc[-1] / h / 2)))
+            k = multiple * int(np.ceil(max(arc[-1] / h, 5) / multiple))
             t = np.interp(np.arange(k) / k * arc[-1], arc, tt)
         rings.append((sum(len(q) for q in v), t))
         v.append(np.c_[np.full(len(t), xi), ai * np.cos(t), ci * np.sin(t)])

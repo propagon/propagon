@@ -353,3 +353,34 @@ if HAVE_NUMBA:
                         acc[c, m] += e * cur[q, c, m]
             out[i] = acc
         return out
+
+    @njit(cache=True, parallel=True, fastmath=True)
+    def facet_sum(s, c, r0, e1, e2, d, J, k):
+        """Radiation integral of flat triangles, ``(D, 3, K)`` for directions ``s (D, 3)``.
+
+        ``c (F, 3)`` centres, ``r0`` first corner from the centre, ``e1``, ``e2``
+        sides; the current is ``J (F, 3, K) exp(-j k d . (r - c))``. ``J`` is
+        multiplied by twice the area."""
+        D, F, K = s.shape[0], c.shape[0], J.shape[2]
+        out = np.zeros((D, 3, K), np.complex128)
+        for i in prange(D):
+            acc = np.zeros((3, K), np.complex128)
+            for f in range(F):
+                x = k * (s[i, 0] * c[f, 0] + s[i, 1] * c[f, 1] + s[i, 2] * c[f, 2])
+                q0, q1, q2 = k * (s[i, 0] - d[f, 0]), k * (s[i, 1] - d[f, 1]), k * (s[i, 2] - d[f, 2])
+                x += q0 * r0[f, 0] + q1 * r0[f, 1] + q2 * r0[f, 2]
+                a = q0 * e1[f, 0] + q1 * e1[f, 1] + q2 * e1[f, 2]
+                b = q0 * e2[f, 0] + q1 * e2[f, 1] + q2 * e2[f, 2]
+                if abs(a) < 1e-4:                          # as in radar._tri_integral
+                    a = 1e-4
+                if abs(b) < 1.37e-4:
+                    b = 1.37e-4
+                if abs(a - b) < 1e-4:
+                    b = a + 1.91e-4
+                ea, eb = complex(math.cos(a), math.sin(a)), complex(math.cos(b), math.sin(b))
+                g = -((ea - eb) / (a - b) - (ea - 1.0) / a) / b * complex(math.cos(x), math.sin(x))
+                for u in range(3):
+                    for m in range(K):
+                        acc[u, m] += g * J[f, u, m]
+            out[i] = acc
+        return out
