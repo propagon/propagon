@@ -427,7 +427,7 @@ def _near_blocks(ii, jj, close, a, b, TA, TB, ln, nA, c, base, w, base2, w2, tG,
     """What :func:`propagon.fullwave.kernels.near_blocks` does, in NumPy."""
     P, p = len(ii), w.shape[2]
     out = np.zeros((P, 3, 3), complex)
-    jk, h = 1j * k, None
+    jk = 1j * k
     cc = c[ii]
     for m in range(3):
         for u in range(3):

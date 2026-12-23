@@ -30,8 +30,6 @@ if HAVE_NUMBA:
         jk = complex(-ki, kr)                              # j k with k = kr + j ki
         ijk = 4.0 / jk
         for p in prange(P):
-            LV = np.zeros((3, 3), np.complex128)
-            KV = np.zeros((3, 3), np.complex128)
             D = np.zeros((3, 3), np.complex128)
             cc = np.zeros(3, np.complex128)
             ptr, end = sfirst[p], sfirst[p + 1]

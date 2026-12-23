@@ -55,7 +55,7 @@ def test_triangle_integral_against_sampling():
         I = np.exp(1j * k * r @ (ks - ki)).sum() * np.linalg.norm(cr) / n_s ** 2
         for c in range(2):
             ref[:, c] += Bs @ (2 * np.cross(n, np.cross(ki, Bi[c]))) * I
-    ref *= 1j * k / np.sqrt(4 * np.pi)
+    ref *= -1j * k / np.sqrt(4 * np.pi)                                 # E = -j k Z0 / (4 pi r) int J
     assert np.allclose(S, ref, atol=0.01 * np.abs(ref).max())          # midpoint sampling error ~ 1/n_s
 
 
