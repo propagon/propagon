@@ -10,6 +10,7 @@
 * read from any local GeoTIFF in geographic coordinates with :func:`read_geotiff`
   (float32/float64/int16 samples, tiled or striped, uncompressed or DEFLATE with
   horizontal or floating-point predictor);
+* read for the Moon and Mars with :func:`propagon.planets.fetch_heights`;
 * built from an array with :class:`Terrain` directly.
 
 ``terrain.add_to(scene)`` adds the surface as triangles (material ``ground``) so
@@ -31,6 +32,7 @@ the European Union and ESA; all rights reserved".
 from __future__ import annotations
 
 import math
+import re
 import struct
 import zlib
 from dataclasses import dataclass
@@ -119,10 +121,11 @@ def _undo_predictor(buf: bytes, w: int, h: int, dtype: np.dtype, predictor: int,
         a = np.cumsum(a, axis=1, dtype=np.uint8)
         a = a.reshape(h, bps, w).transpose(0, 2, 1)    # big-endian byte order per sample
         return a.copy().view(">" + dtype.str[1:]).reshape(h, w).astype(dtype.newbyteorder("="))
-    arr = np.frombuffer(buf, end + dtype.str[1:])[: w * h].reshape(h, w).astype(dtype.newbyteorder("="))
-    if predictor == 2:
-        arr = np.cumsum(arr, axis=1, dtype=arr.dtype)
-    return arr
+    if predictor == 2:                                 # differences of whole samples, also for floating point
+        whole = np.dtype(f"u{bps}")
+        arr = np.frombuffer(buf, end + whole.str[1:])[: w * h].reshape(h, w).astype(whole)
+        return np.cumsum(arr, axis=1, dtype=whole).view(dtype.newbyteorder("="))
+    return np.frombuffer(buf, end + dtype.str[1:])[: w * h].reshape(h, w).astype(dtype.newbyteorder("="))
 
 
 def _dtype(tags):
@@ -144,18 +147,21 @@ def geotiff_info(src) -> dict:
     if scale is None or tie is None:
         raise ValueError("not a georeferenced GeoTIFF (no ModelPixelScale / ModelTiepoint)")
     nodata = tags.get(42113)
-    pixel_is_point = False
-    if 34735 in tags:                                   # GeoKeyDirectory: RasterPixelIsPoint
-        gk = tags[34735]
-        for i in range(4, len(gk), 4):
-            if gk[i] == 1025 and gk[i + 3] == 2:
-                pixel_is_point = True
+    keys, gk = {}, tags.get(34735, ())                  # GeoKeyDirectory
+    for i in range(4, len(gk) - 3, 4):
+        if gk[i + 1] == 0:
+            keys[gk[i]] = gk[i + 3]
+        elif gk[i + 1] == 34736:
+            keys[gk[i]] = tags[34736][gk[i + 3]]
+    pixel_is_point = keys.get(1025) == 2                # RasterPixelIsPoint
+    item = dict(re.findall(r'<Item name="(SCALE|OFFSET)"[^>]*>([^<]+)<', tags.get(42112) or ""))      # GDAL's metadata
     return dict(end=end, tags=tags, width=tags[256][0], height=tags[257][0], dtype=_dtype(tags),
                 compression=tags.get(259, (1,))[0], predictor=tags.get(317, (1,))[0],
                 tile=(tags[322][0], tags[323][0]) if 322 in tags else None,
                 rows_per_strip=tags.get(278, (tags[257][0],))[0],
                 dx=scale[0], dy=scale[1], x0=tie[3] - tie[0] * scale[0], y0=tie[4] + tie[1] * scale[1],
-                nodata=float(nodata) if nodata not in (None, "") else None, pixel_is_point=pixel_is_point)
+                nodata=float(nodata) if nodata not in (None, "") else None, pixel_is_point=pixel_is_point,
+                keys=keys, z_scale=float(item.get("SCALE", 1)), z_offset=float(item.get("OFFSET", 0)))
 
 
 def _read_block(s: _Source, info, offset: int, count: int, w: int, h: int):
@@ -166,6 +172,109 @@ def _read_block(s: _Source, info, offset: int, count: int, w: int, h: int):
     elif comp != 1:
         raise NotImplementedError(f"TIFF compression {comp} is not supported (only none and DEFLATE)")
     return _undo_predictor(raw, w, h, info["dtype"], info["predictor"], info["end"])
+
+
+def read_window(src, r0: int, r1: int, c0: int, c1: int, info=None, cache_dir=None, threads: int = 16, spans=None):
+    """Samples of rows ``r0`` to ``r1`` and columns ``c0`` to ``c1`` (ends not
+    included) as floats, NaN without data. Tiles are cached in ``cache_dir``. Of
+    uncompressed strips only the columns needed are read, on several connections.
+    ``spans (rows, 2)``: read only these columns of each row, for a line across a
+    large map; the rest stays NaN."""
+    info = info or geotiff_info(src)
+    W, H, tags = info["width"], info["height"], info["tags"]
+    if not (0 <= r0 < r1 <= H and 0 <= c0 < c1 <= W):
+        raise ValueError("the window is outside the raster")
+    out = np.full((r1 - r0, c1 - c0), np.nan, dtype=float if spans is None else np.float32)
+    spans = np.tile([c0, c1], (r1 - r0, 1)) if spans is None else np.asarray(spans, int)
+    cache = Path(cache_dir) if cache_dir else None
+    s = _Source(src)
+
+    def touched(ty, tx):                               # does any row of this tile need its columns?
+        a, b = max(r0, ty * th) - r0, min(r1, (ty + 1) * th) - r0
+        return bool(np.any((spans[a:b, 0] < (tx + 1) * tw) & (spans[a:b, 1] > tx * tw) & (spans[a:b, 1] > spans[a:b, 0])))
+
+    def kept(name, read):
+        f = cache / f"{Path(str(src)).stem}_{name}.npy" if cache else None
+        if f is not None and f.exists():
+            return np.load(f)
+        block = read()
+        if f is not None:
+            cache.mkdir(parents=True, exist_ok=True)
+            np.save(f, block)
+        return block
+    try:
+        jobs = []
+        if info["tile"]:
+            tw, th = info["tile"]
+            nx_t = math.ceil(W / tw)
+            offsets, counts = tags[324], tags[325]
+
+            def tile(ty, tx):
+                k = ty * nx_t + tx
+                blk = kept(k, lambda: _read_block(s, info, offsets[k], counts[k], tw, th))
+                ya, yb = max(r0, ty * th), min(r1, (ty + 1) * th)
+                xa, xb = max(c0, tx * tw), min(c1, (tx + 1) * tw)
+                out[ya - r0:yb - r0, xa - c0:xb - c0] = blk[ya - ty * th:yb - ty * th, xa - tx * tw:xb - tx * tw]
+            jobs = [(tile, ty, tx) for ty in range(r0 // th, (r1 - 1) // th + 1) for tx in range(c0 // tw, (c1 - 1) // tw + 1)
+                    if touched(ty, tx)]
+        else:
+            rps, offsets, counts = info["rows_per_strip"], tags[273], tags[279]
+            if info["compression"] == 1 and info["predictor"] == 1:
+                size, kind = info["dtype"].itemsize, info["end"] + info["dtype"].str[1:]
+
+                def row(r):
+                    a, b = spans[r - r0]
+                    at = offsets[r // rps] + ((r % rps) * W + a) * size
+                    out[r - r0, a - c0:b - c0] = np.frombuffer(s.read(at, (b - a) * size), kind)
+                jobs = [(row, r) for r in range(r0, r1) if spans[r - r0, 1] > spans[r - r0, 0]]
+            else:
+                def strip(k):
+                    h = min(rps, H - k * rps)
+                    blk = kept(k, lambda: _read_block(s, info, offsets[k], counts[k], W, h))
+                    ya, yb = max(r0, k * rps), min(r1, k * rps + h)
+                    out[ya - r0:yb - r0] = blk[ya - k * rps:yb - k * rps, c0:c1]
+                jobs = [(strip, k) for k in range(r0 // rps, (r1 - 1) // rps + 1)]
+        if s.http and threads > 1 and len(jobs) > 1:
+            from concurrent.futures import ThreadPoolExecutor
+
+            with ThreadPoolExecutor(threads) as pool:
+                for done in [pool.submit(*job) for job in jobs]:
+                    done.result()
+        else:
+            for job in jobs:
+                job[0](*job[1:])
+    finally:
+        s.close()
+    if info["nodata"] is not None:
+        out[np.isclose(out, info["nodata"], rtol=1e-6, atol=0)] = np.nan
+    return out * info["z_scale"] + info["z_offset"]
+
+
+def sample_map(src, lat, lon, info=None, cache_dir=None):
+    """Heights of a projected GeoTIFF (path or URL) at any places, by cubic
+    interpolation. Only the parts of the file around the places are read."""
+    info = info or geotiff_info(src)
+    lat, lon = np.broadcast_arrays(np.asarray(lat, float), np.asarray(lon, float))
+    x, y = MapProjection(info).to_map(lat.ravel(), lon.ravel())
+    off = 0.0 if info["pixel_is_point"] else 0.5
+    c, r = (x - info["x0"]) / info["dx"] - off, (info["y0"] - y) / info["dy"] - off
+    j, i = np.floor(c).astype(int) - 1, np.floor(r).astype(int) - 1
+    if j.min() < 0 or i.min() < 0 or j.max() + 4 > info["width"] or i.max() + 4 > info["height"]:
+        raise ValueError("a place is outside the map")
+    r0, r1, c0, c1 = i.min(), i.max() + 4, j.min(), j.max() + 4
+    if (r1 - r0) * (c1 - c0) > 1.2e8:
+        raise ValueError("this area has too many samples; use a coarser map or a smaller area")
+    spans = np.tile([c1, c0], (r1 - r0, 1))
+    for m in range(4):
+        np.minimum.at(spans[:, 0], i + m - r0, j)
+        np.maximum.at(spans[:, 1], i + m - r0, j + 4)
+    z = read_window(src, r0, r1, c0, c1, info, cache_dir, spans=spans)
+
+    def cubic(t):                                       # Keys' cubic convolution
+        return np.stack([((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t])
+    wr, wc = cubic(r - i - 1), cubic(c - j - 1)
+    out = sum(wr[a] * wc[b] * z[i - r0 + a, j - c0 + b] for a in range(4) for b in range(4))
+    return out.reshape(lat.shape)
 
 
 def read_geotiff(src, south=None, west=None, north=None, east=None, cache_dir=None):
@@ -189,43 +298,51 @@ def read_geotiff(src, south=None, west=None, north=None, east=None, cache_dir=No
         r1 = min(H, int(np.ceil((info["y0"] - south) / dy - off)) + 2)
         if c1 <= c0 or r1 <= r0:
             raise ValueError("the box does not overlap the raster")
-    out = np.empty((r1 - r0, c1 - c0), dtype=float)
-    tags = info["tags"]
-    cache = Path(cache_dir) if cache_dir else None
-    s = _Source(src)
-    try:
-        if info["tile"]:
-            tw, th = info["tile"]
-            nx_t = math.ceil(W / tw)
-            offsets, counts = tags[324], tags[325]
-            for ty in range(r0 // th, (r1 - 1) // th + 1):
-                for tx in range(c0 // tw, (c1 - 1) // tw + 1):
-                    k = ty * nx_t + tx
-                    f = cache / f"{Path(str(src)).stem}_{k}.npy" if cache else None
-                    if f is not None and f.exists():
-                        blk = np.load(f)
-                    else:
-                        blk = _read_block(s, info, offsets[k], counts[k], tw, th)
-                        if f is not None:
-                            cache.mkdir(parents=True, exist_ok=True)
-                            np.save(f, blk)
-                    ya, yb = max(r0, ty * th), min(r1, (ty + 1) * th)
-                    xa, xb = max(c0, tx * tw), min(c1, (tx + 1) * tw)
-                    out[ya - r0:yb - r0, xa - c0:xb - c0] = blk[ya - ty * th:yb - ty * th, xa - tx * tw:xb - tx * tw]
-        else:
-            rps = info["rows_per_strip"]
-            offsets, counts = tags[273], tags[279]
-            for k in range(r0 // rps, (r1 - 1) // rps + 1):
-                h = min(rps, H - k * rps)
-                blk = _read_block(s, info, offsets[k], counts[k], W, h)
-                ya, yb = max(r0, k * rps), min(r1, k * rps + h)
-                out[ya - r0:yb - r0] = blk[ya - k * rps:yb - k * rps, c0:c1]
-    finally:
-        s.close()
-    if info["nodata"] is not None:
-        out[out == info["nodata"]] = np.nan
+    out = read_window(src, r0, r1, c0, c1, info, cache_dir)
     lat, lon = lat_c[r0:r1], lon_c[c0:c1]
     return lat[::-1].copy(), lon.copy(), out[::-1].copy()
+
+
+class MapProjection:
+    """Map coordinates in metres of a GeoTIFF on a sphere, as used for the Moon and
+    Mars: equirectangular, polar stereographic or transverse Mercator."""
+
+    def __init__(self, info: dict):
+        k = info["keys"]
+        self.kind = {17: "equirectangular", 15: "polar", 1: "mercator"}.get(k.get(3075))
+        if self.kind is None or 2057 not in k:
+            raise NotImplementedError("map projection not supported (equirectangular, polar stereographic and transverse Mercator are)")
+        self.radius = float(k[2057])
+        self.lat0 = math.radians(k.get(3078, 0.0) if self.kind == "equirectangular" else k.get(3081, 0.0))
+        self.lon0 = math.radians(k.get(3088, k.get(3095, k.get(3080, 0.0))))
+        self.scale, self.east, self.north = k.get(3092, 1.0), k.get(3082, 0.0), k.get(3083, 0.0)
+
+    def to_map(self, lat, lon):
+        """Latitude and longitude in degrees to map coordinates in metres."""
+        la, lo, R = np.radians(np.asarray(lat, float)), np.radians(np.asarray(lon, float)) - self.lon0, self.radius
+        lo = (lo + np.pi) % (2 * np.pi) - np.pi
+        if self.kind == "equirectangular":
+            x, y = R * lo * math.cos(self.lat0), R * la
+        elif self.kind == "polar":
+            s = math.copysign(1, self.lat0)
+            r = 2 * R * self.scale * np.tan(np.pi / 4 - s * la / 2)
+            x, y = r * np.sin(lo), -s * r * np.cos(lo)
+        else:
+            x = R * self.scale * np.arctanh(np.cos(la) * np.sin(lo))
+            y = R * self.scale * (np.arctan2(np.tan(la), np.cos(lo)) - self.lat0)
+        return x + self.east, y + self.north
+
+    def to_latlon(self, x, y):
+        x, y, R = np.asarray(x, float) - self.east, np.asarray(y, float) - self.north, self.radius
+        if self.kind == "equirectangular":
+            la, lo = y / R, x / (R * math.cos(self.lat0))
+        elif self.kind == "polar":
+            s = math.copysign(1, self.lat0)
+            la, lo = s * (np.pi / 2 - 2 * np.arctan(np.hypot(x, y) / (2 * R * self.scale))), np.arctan2(x, -s * y)
+        else:
+            u, v = x / (R * self.scale), y / (R * self.scale) + self.lat0
+            la, lo = np.arcsin(np.sin(v) / np.cosh(u)), np.arctan2(np.sinh(u), np.cos(v))
+        return np.degrees(la), (np.degrees(lo + self.lon0) + 180) % 360 - 180
 
 
 # --------------------------------------------------------------------------- #
