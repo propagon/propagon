@@ -2,6 +2,7 @@
 import asyncio
 import base64
 import http.client
+import importlib.util
 import json
 import re
 import time
@@ -9,6 +10,7 @@ import time
 import numpy as np
 import pytest
 
+from propagon.backend import get_backend, set_backend
 from propagon.config import main
 from propagon.twin import LiveTwin, Report, SiteModel, Studio, Track
 from propagon.twin.feed import Inbox, read_reports
@@ -212,3 +214,16 @@ def test_commands_say_what_is_wrong(tmp_path, capsys):
     assert main(["twin", str(f), "--replay", str(tmp_path / "bad.jsonl"), "--no-browser"]) == 2
     said = capsys.readouterr().err
     assert "nothing.osm" in said and "place a cell first" in said and "bad.jsonl, line 2" in said
+
+
+def test_command_chooses_the_backend(monkeypatch, capsys):
+    used, before = [], get_backend()
+    monkeypatch.setattr(Studio, "serve", lambda self, port, browser: used.append(get_backend().name))
+    try:
+        code = main(["edit", "--backend", "torch"])
+    finally:
+        set_backend(before.name, before.device, before.precision)
+    if importlib.util.find_spec("torch"):
+        assert (code, used) == (0, ["torch"])
+    else:
+        assert (code, used) == (2, []) and "pip install propagon[torch]" in capsys.readouterr().err

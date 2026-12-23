@@ -97,6 +97,20 @@ def test_live_tracer_from_street_to_roof_and_from_copy_to_copy():
     assert not LiveTracer(changed.scene).take_over(lt) and not LiveTracer(s, max_depth=1).take_over(lt)
 
 
+def test_live_tracer_on_the_backend_of_gpus():
+    pytest.importorskip("torch")
+    s = pg.city_grid(4, 4)
+    s.add_object(ob.bus("bus", position=[20, 3, 0], velocity=[12, 0, 0]))
+    rx = np.c_[np.linspace(-120, 120, 12), np.full(12, -6.0), np.full(12, 1.5)]
+    a = by_route(LiveTracer(s).trace([0, 2, 6.0], rx, FC))
+    with pg.use_backend("torch", device="cpu"):
+        b = by_route(LiveTracer(s).trace([0, 2, 6.0], rx, FC))
+    for x, y in zip(a, b):
+        assert set(x) == set(y)
+        for k in x:
+            np.testing.assert_allclose(y[k], x[k], rtol=1e-6, atol=1e-6)
+
+
 def test_live_tracer_remembers(tmp_path):
     m = small_site()
     m.scene.add_object(ob.bus("bus", position=[0, -10, 0], velocity=[8, 0, 0]))
@@ -302,6 +316,56 @@ def test_what_was_found_gets_more_precise():
     e = tw.events[0]
     assert e.old == 30 and e.new == tw.site.things["cell"]["east-1"]["azimuth_deg"] == 30 + e.change
     assert f"{e.change:.0f}" in e.text
+
+
+def test_wrong_first_guess_is_corrected():
+    site = small_site()
+    net = PracticeNetwork(site, phones=16, seed=1)
+    tw = LiveTwin(site, net)
+    for k in range(20):
+        tw.step(2.0 * k)
+    net.change("east-1", azimuth_deg=90.0)
+    # the first reports looked as if the cell had become weaker
+    guess = tw._correct("east-1", "power", -12.0, np.full(8, -12.0), 8, 26.0, since=38.0)
+    tw.events.append(guess)
+    assert tw.site.things["cell"]["east-1"]["power_dbm"] == 31
+    for k in range(20, 34):
+        tw.step(2.0 * k)
+    assert [(e.kind, e.cell) for e in tw.events] == [("azimuth", "east-1")] and tw.events[0] is guess
+    v = tw.site.things["cell"]["east-1"]
+    assert tw.revised >= 1 and v["power_dbm"] == 43 and abs(v["azimuth_deg"] - 90) <= 10
+
+
+def test_data_sheet_that_was_wrong_from_the_start():
+    site = small_site()
+    net = PracticeNetwork(site, phones=20, seed=2)
+    net.change("west-3", azimuth_deg=150.0)                 # the twin's site says 270
+    tw = LiveTwin(site, net)
+    for k in range(15):
+        tw.step(2.0 * k)
+    assert ("azimuth", "west-3") in {(e.kind, e.cell) for e in tw.events}
+    assert abs(tw.site.things["cell"]["west-3"]["azimuth_deg"] - 150) <= 15
+
+
+def test_background_follows_the_antenna():
+    from dataclasses import replace
+    from propagon.twin.diffuse import Diffuse
+    d, c = Diffuse(FC), small_site().cells["west-1"]
+    P = np.array([[60.0, 40, 1.5], [-80, 150, 1.5], [-200, -60, 1.5], [-70, 5, 1.5]])
+    # against the average of the gain over a wrapped normal distribution of azimuths, one by one
+    az = np.arange(-180, 180.0)
+    w = np.exp(-0.5 * (az / d.azimuth_spread) ** 2)
+    for p, g in zip(P, d.antenna_gain(c, P)):
+        v = p - c.position
+        far = np.hypot(*v[:2])
+        ze = np.deg2rad(np.rad2deg(np.arctan2(far, v[2])) - np.interp(far, d._far, d._higher))
+        a = np.arctan2(v[1], v[0]) + np.deg2rad(az)
+        u = np.stack([np.sin(ze) * np.cos(a), np.sin(ze) * np.sin(a), np.full(len(a), np.cos(ze))], -1)
+        true = np.sum(w * 10 ** (c.antenna_gain_db(u, FC) / 10)) / w.sum()
+        assert abs(10 * np.log10(g / true)) < 0.4
+    away = d.antenna_gain(replace(c, azimuth_deg=c.azimuth_deg + 180), P[1:2])
+    assert away < 0.2 * d.antenna_gain(c, P[1:2])
+    assert (np.diff(d.path_gain_db(np.array([0, 0, 25.0]), np.c_[np.arange(20, 200, 20), np.zeros(9), np.full(9, 1.5)])) < 0).all()
 
 
 def test_twin_answers(followed):
