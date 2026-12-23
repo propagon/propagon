@@ -1,5 +1,34 @@
 # Changelog
 
+## 7.0.0 - Hardware in the loop
+The new package `propagon.hil` connects Propagon's channels and receivers with radios, lab equipment and the programs of
+real base stations and phones. It was tested with software radios, OpenAirInterface and srsRAN, not yet with a real radio.
+- `ChannelEmulator`: a stream of samples through any Propagon channel (3GPP delay lines, scenarios, ray tracing,
+  measurements). C code that is compiled on first use, NumPy without a compiler; how the stream is cut makes no
+  difference. On one processor core, one antenna pair at 30.72 MS/s runs at 2.4 times real time, 2 x 2 antennas at
+  7.68 MS/s at 3 times.
+- Radios with the same few methods: `LoopbackRadio`, `FileRadio`, `LiveRadio` (loses late samples, as hardware does),
+  `ZmqRadio` (srsRAN, OpenAirInterface) and `SoapyRadio` (USRP, bladeRF, LimeSDR and others through SoapySDR).
+  `EmulatorBox` is a channel emulator between two of them.
+- `RfsimBridge` and `ZmqBridge` put a channel between a real gNB and a real UE. OpenAirInterface's gNB and UE ran over
+  both, with several antennas, and srsRAN's gNB with OpenAirInterface's UE.
+- `Listener` decodes the data channel of a running stack with Propagon's receivers, and can hand the stack a clean copy
+  of every decoded block. `export_c` and `export_onnx` write trained receivers as C code without dependencies and as
+  ONNX files; `NativeReceiver` runs them.
+- `test_model` and `reference_channel`: the 15 test models of TS 38.141-1 and -2 and the 141 reference channels of
+  TS 38.104. `measure` gives EVM, frequency and clock error, and power as a signal analyser does.
+- `Chamber`: a phone in a ring of 16 probe antennas, within every limit of TS 38.151 at its nine test frequencies.
+- `Sounder` measures a channel through any radio, `PlaybackSource` plays it back; `save_iq` and `load_iq` for SigMF,
+  Rohde & Schwarz, Keysight, UHD and GNU Radio files, `save_taps` for channel emulators.
+- `python -m propagon.hil` for the command line, extra `propagon[hil]`, guide [docs/hil.md](docs/hil.md), example 75.
+- Checks: the emulator differs from Propagon Link's channel by -73 dB; `tools/compare_oai_receivers.py` compares the
+  receivers on the signals of a running OpenAirInterface link.
+- Propagon Link: `phase_compensation`, the phase of every OFDM symbol after TS 38.211 clause 5.4, which real gNBs apply.
+- Fixed: a scenario named on a moving track keeps the tables of its own report. With WINNER II, M.2135, TR 36.873, V2X,
+  D2D, Berlin or Dresden as the scenario of the simulation, such a track stopped with "release must be 14 ...". Without a
+  message, M.2412 UMa_B and UMi_B got the Release 19 tables on a UMa track, and UMa, UMi and InH got older ones on a
+  track of mmMAGIC or M.2412. `Track.set_scenario` also takes a single name.
+
 ## 6.0.0 - A live digital twin and a 3D scene editor
 Release 6.0 of the roadmap. The new package `propagon.twin` is a model of a real network that keeps up with it.
 

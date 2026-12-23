@@ -220,6 +220,12 @@ def test_programs_that_start_together_find_the_whole_package(tmp_path):
     assert envs._copy(src, tmp_path / "propagon", "2").name == "2" and [p.name for p in (tmp_path / "propagon").iterdir()] == ["2"]
 
 
+def test_the_window_can_tell_an_old_state_from_a_new_one(api):
+    """Answers can reach the page in another order; it keeps the state with the larger number."""
+    first, second = api.env_state(), api.env_state()
+    assert first["number"] < second["number"]
+
+
 def test_built_in_environment_is_fixed(api):
     assert dict(api.env_packages(envs.BUILT_IN))["numpy"]
     with pytest.raises(ValueError, match="Create an environment"):
