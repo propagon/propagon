@@ -344,26 +344,112 @@ if HAVE_NUMBA:
                     g * (b1 + imp1 * (mean * (u1 * m0 - 1j * v1 * m1 + (w1 - veer * u1) * m2) + lean * (v1 * m2 - 1j * u1 * m1))))
         return g * (b0 + imp0 * h0 * f0), g * (b1 + imp1 * h0 * f1)
 
+    @njit(cache=True, fastmath=True, error_model="numpy")
+    def _sweep(k, x, z, first, count, geo, I, P, weight):
+        """:func:`_sum` for one point more than four wavelengths from all panels, written
+        so that the compiler can work on several panels at a time."""
+        X, Z, NX, NZ, bend, s, ds, turn = geo[0], geo[1], geo[2], geo[3], geo[4], geo[5], geo[6], geo[7]
+        ar, ai, br, bi = I[0], I[1], I[2], I[3]
+        u0, u1, v0, v1, w0, w1 = P[0], P[1], P[2], P[3], P[4], P[5]                 # real and imaginary parts, upright
+        p0, p1, q0, q1, o0, o1 = P[6], P[7], P[8], P[9], P[10], P[11]               # and level
+        A2, A4, A1, A3, A5 = _A0[2], _A0[4], _A0[1], _A0[3], _A0[5]
+        B2, B4, B1, B3, B5 = _A1[2], _A1[4], _A1[1], _A1[3], _A1[5]
+        s0, s1, s2, s3 = 0.0, 0.0, 0.0, 0.0
+        for m in range(count):
+            j = np.uint64(first + m)
+            dx, dz = x - X[j], z - Z[j]
+            R = math.sqrt(dx * dx + dz * dz)
+            y = 1.0 / R
+            c, rise, half = (NZ[j] * dx - NX[j] * dz) * y, -(NX[j] * dx + NZ[j] * dz) * y, 0.5 * ds[j]
+            a = half * (k * (1 - c) - turn[j])
+            a2 = a * a
+            t = a / (2 * math.pi)                                                 # sine and cosine of a, then the three means
+            t = (t - np.floor(t + 0.5)) * math.pi
+            tt = t * t
+            sn = t * (1 + tt * (-1 / 6 + tt * (1 / 120 + tt * (-1 / 5040 + tt * (1 / 362880 + tt * (-1 / 39916800 + tt / 6227020800))))))
+            cs = 1 + tt * (-0.5 + tt * (1 / 24 + tt * (-1 / 720 + tt * (1 / 40320 + tt * (-1 / 3628800 + tt * (1 / 479001600 - tt / 87178291200))))))
+            si, co = 2 * sn * cs, cs * cs - sn * sn
+            safe = a if a2 > 0.36 else 1.0
+            e0 = si / safe
+            e1 = (e0 - co) / safe
+            m0 = e0 if a2 > 0.36 else 1 + a2 * (-1 / 6 + a2 * (1 / 120 + a2 * (-1 / 5040 + a2 / 362880)))
+            m1 = e1 if a2 > 0.36 else a * (1 / 3 + a2 * (-1 / 30 + a2 * (1 / 840 + a2 * (-1 / 45360 + a2 / 3991680))))
+            m2 = e0 - 2 * e1 / safe if a2 > 0.36 else 1 / 3 + a2 * (-1 / 10 + a2 * (1 / 168 + a2 * (-1 / 6480 + a2 / 443520)))
+            t = y / k                                                             # Hankel's series
+            tt = t * t
+            h0, g0 = 1 - tt * (A2 - tt * A4), -t * (A1 - tt * (A3 - tt * A5))
+            h1, g1 = 1 - tt * (B2 - tt * B4), -t * (B1 - tt * (B3 - tt * B5))
+            amp = 0.25 * k * ds[j] * math.sqrt(t / math.pi) * weight[j]
+            t = k * (R + s[j]) / (2 * math.pi)                                    # exp(-jk(R + s)) (1 + j)
+            t = (t - np.floor(t + 0.5)) * math.pi
+            tt = t * t
+            sn = t * (1 + tt * (-1 / 6 + tt * (1 / 120 + tt * (-1 / 5040 + tt * (1 / 362880 + tt * (-1 / 39916800 + tt / 6227020800))))))
+            cs = 1 + tt * (-0.5 + tt * (1 / 24 + tt * (-1 / 720 + tt * (1 / 40320 + tt * (-1 / 3628800 + tt * (1 / 479001600 - tt / 87178291200))))))
+            si, co = 2 * sn * cs, cs * cs - sn * sn
+            gr, gi = amp * (co + si), amp * (co - si)
+            grow, veer, tip = 0.5 * half * c * y, 0.5 * k * half * half * ((1 - c * c) * y - bend[j] * rise), half * c * (rise * y - bend[j])
+            more = 1.5 * grow * grow
+            # upright
+            lr, li = v0[j] + grow * u0[j], v1[j] + grow * u1[j]
+            fr = u0[j] * m0 + li * m1 + (w0[j] + grow * v0[j] + more * u0[j] + veer * u1[j]) * m2
+            fi = u1[j] * m0 - lr * m1 + (w1[j] + grow * v1[j] + more * u1[j] - veer * u0[j]) * m2
+            er, ei = rise * fr + tip * (lr * m2 + u1[j] * m1), rise * fi + tip * (li * m2 - u0[j] * m1)
+            zr, zi = ar[j] * h0 - ai[j] * g0, ar[j] * g0 + ai[j] * h0
+            tr, ti = h1 * er - g1 * ei + zr * fr - zi * fi, h1 * ei + g1 * er + zr * fi + zi * fr
+            s0 += gr * tr - gi * ti
+            s1 += gr * ti + gi * tr
+            # level
+            lr, li = q0[j] + grow * p0[j], q1[j] + grow * p1[j]
+            fr = p0[j] * m0 + li * m1 + (o0[j] + grow * q0[j] + more * p0[j] + veer * p1[j]) * m2
+            fi = p1[j] * m0 - lr * m1 + (o1[j] + grow * q1[j] + more * p1[j] - veer * p0[j]) * m2
+            er, ei = rise * fr + tip * (lr * m2 + p1[j] * m1), rise * fi + tip * (li * m2 - p0[j] * m1)
+            zr, zi = br[j] * h0 - bi[j] * g0, br[j] * g0 + bi[j] * h0
+            tr, ti = h1 * er - g1 * ei + zr * fr - zi * fi, h1 * ei + g1 * er + zr * fi + zi * fr
+            s2 += gr * tr - gi * ti
+            s3 += gr * ti + gi * tr
+        return complex(s0, s1), complex(s2, s3)
+
+    @njit(cache=True, fastmath=True)
+    def _parts(U, V, W, P, j):
+        for p in range(2):
+            for m, f in ((0, U), (2, V), (4, W)):
+                P[6 * p + m, j], P[6 * p + m + 1, j] = f[p, j].real, f[p, j].imag
+
     @njit(cache=True, parallel=True, fastmath=True)
     def _march_numba(k, X, Z, NX, NZ, bend, s, ds, turn, inc, imp, diag, start, first, block):
         N = len(X)
         U, V, W = np.zeros((2, N), np.complex128), np.zeros((2, N), np.complex128), np.zeros((2, N), np.complex128)
+        geo, P, I, ones = np.empty((8, N)), np.zeros((12, N)), np.empty((4, N)), np.ones(N)
+        for j in range(N):
+            geo[0, j], geo[1, j], geo[2, j], geo[3, j], geo[4, j], geo[5, j], geo[6, j], geo[7, j] = X[j], Z[j], NX[j], NZ[j], bend[j], s[j], ds[j], turn[j]
+            I[0, j], I[1, j], I[2, j], I[3, j] = imp[0, j].real, imp[0, j].imag, imp[1, j].real, imp[1, j].imag
         for i in range(first):
             t = complex(math.cos(k * s[i]), math.sin(k * s[i]))
             U[0, i], U[1, i] = start[0, i] * t, start[1, i] * t
-        for i in range(1, first - 1):
-            _bow(s, ds, turn, U, V, W, i)
+        for i in range(first):
+            if 0 < i < first - 1:
+                _bow(s, ds, turn, U, V, W, i)
+            _parts(U, V, W, P, i)
+        group, chunk, away = 16, 1024, 25.0 / k
         for a in range(first, N, block):
             b, old = min(a + block, N), a - 1                                     # panels before a - 1 have both neighbours
             known = np.zeros((2, b - a), np.complex128)
-            for i in prange(a, b):
-                u, v = 0j, 0j
-                for j in range(old):
-                    p, q = _pair(k, X[i] - X[j], Z[i] - Z[j], s[i] - s[j], NX[j], NZ[j], bend[j], s[j], ds[j], turn[j], imp[0, j], imp[1, j],
-                                 U[0, j], V[0, j], W[0, j], U[1, j], V[1, j], W[1, j])
-                    u += p
-                    v += q
-                known[0, i - a], known[1, i - a] = u, v
+            for t in prange((b - a + group - 1) // group):
+                i0, i1 = a + t * group, min(a + (t + 1) * group, b)
+                for c in range(0, old, chunk):                                    # few panels at a time stay in the cache
+                    end = min(c + chunk, old)
+                    for i in range(i0, i1):
+                        near = end
+                        while near > c and X[i] - X[near - 1] < away:
+                            near -= 1
+                        u, v = _sweep(k, X[i], Z[i], c, near - c, geo, I, P, ones)
+                        for j in range(near, end):
+                            p, q = _pair(k, X[i] - X[j], Z[i] - Z[j], s[i] - s[j], NX[j], NZ[j], bend[j], s[j], ds[j], turn[j], imp[0, j], imp[1, j],
+                                         U[0, j], V[0, j], W[0, j], U[1, j], V[1, j], W[1, j])
+                            u += p
+                            v += q
+                        known[0, i - a] += u
+                        known[1, i - a] += v
             for i in range(a, b):
                 u, v = known[0, i - a], known[1, i - a]
                 for j in range(old, i - 1):
@@ -376,6 +462,7 @@ if HAVE_NUMBA:
                 U[0, i] = (inc[0, i] - u - a1 * U[0, i - 1] - a2 * U[0, i - 2]) / (diag[0, i] + a0) * t
                 U[1, i] = (inc[1, i] - v - b1 * U[1, i - 1] - b2 * U[1, i - 2]) / (diag[1, i] + b0) * t
                 _bow(s, ds, turn, U, V, W, i - 1)
+                _parts(U, V, W, P, i - 1)
         return U, V, W
 
     @njit(cache=True, parallel=True, fastmath=True)
@@ -383,27 +470,45 @@ if HAVE_NUMBA:
         """Sum over the ground for points in the air; long panels are divided."""
         N, M = len(X), len(xr)
         out = np.zeros((2, M), np.complex128)
+        geo, P, I = np.empty((8, N)), np.zeros((12, N)), np.empty((4, N))
+        for j in range(N):
+            geo[0, j], geo[1, j], geo[2, j], geo[3, j], geo[4, j], geo[5, j], geo[6, j], geo[7, j] = X[j], Z[j], NX[j], NZ[j], bend[j], s[j], ds[j], turn[j]
+            I[0, j], I[1, j], I[2, j], I[3, j] = imp[0, j].real, imp[0, j].imag, imp[1, j].real, imp[1, j].imag
+            _parts(U, V, W, P, j)
         for m in prange(M):
-            u, v = 0j, 0j
-            end = foot[m] + taper
+            end, last = foot[m] + taper, 0
+            weight, pieces = np.empty(N), np.empty(N, np.int64)
             for j in range(N):
                 lo = s[j] - ds[j] / 2
                 if lo >= end:
                     break
+                last = j + 1
                 dx, dz = xr[m] - X[j], zr[m] - Z[j]
                 R = math.sqrt(dx * dx + dz * dz) + 1e-300
                 veer = ds[j] * abs(NX[j] * dx + NZ[j] * dz) / R / max(R - ds[j] / 2, 1e-3 * ds[j])     # change of direction over the panel
                 n = int(math.ceil(k * ds[j] * min(veer, 2.0) / fine))
                 if R < 2 * ds[j]:
                     n = max(n, int(math.ceil(4 * ds[j] / max(R - ds[j] / 2, 0.1 / k))))
-                n = min(max(n, 4 if lo + ds[j] > foot[m] else 1), 4000)
-                spread = math.sqrt(reach[m] / (r1[j] + R)) if reach[m] > 0 else 1.0
-                if n == 1:
-                    p, w = _pair(k, dx, dz, 0.0, NX[j], NZ[j], bend[j], s[j], ds[j], turn[j], imp[0, j], imp[1, j],
-                                 U[0, j], V[0, j], W[0, j], U[1, j], V[1, j], W[1, j])
-                    u += p * spread
-                    v += w * spread
+                pieces[j] = min(max(n, 4 if lo + ds[j] > foot[m] else 1), 4000)
+                weight[j] = math.sqrt(reach[m] / (r1[j] + R)) if reach[m] > 0 else 1.0
+                if pieces[j] == 1 and k * R > 25.0:
+                    pieces[j] = 0
+            spread = weight.copy()
+            for j in range(last):
+                if pieces[j] > 0:
+                    weight[j] = 0.0
+            u, v = _sweep(k, xr[m], zr[m], 0, last, geo, I, P, weight)
+            for j in range(last):
+                n = pieces[j]
+                if n == 0:
                     continue
+                if n == 1:
+                    p, w = _pair(k, xr[m] - X[j], zr[m] - Z[j], 0.0, NX[j], NZ[j], bend[j], s[j], ds[j], turn[j], imp[0, j], imp[1, j],
+                                 U[0, j], V[0, j], W[0, j], U[1, j], V[1, j], W[1, j])
+                    u += p * spread[j]
+                    v += w * spread[j]
+                    continue
+                lo = s[j] - ds[j] / 2
                 h, tx, tz, b = ds[j] / n, NZ[j], -NX[j], bend[j]
                 for q in range(n):
                     t = lo + (q + 0.5) * h - s[j]
@@ -429,8 +534,8 @@ if HAVE_NUMBA:
                                  NX[j] * ca + tx * sa, NZ[j] * ca + tz * sa, b, at, h, turn[j], imp[0, j], imp[1, j],
                                  f0 * win, (V[0, j] + 2 * W[0, j] * o) * e, W[0, j] / n * e,
                                  f1 * win, (V[1, j] + 2 * W[1, j] * o) * e, W[1, j] / n * e)
-                    u += p * spread
-                    v += w * spread
+                    u += p * spread[j]
+                    v += w * spread[j]
             out[0, m], out[1, m] = u, v
         return out
 
