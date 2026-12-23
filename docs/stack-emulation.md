@@ -161,6 +161,9 @@ knows no real time. The numbers are in [stack-emulation.json](stack-emulation.js
   40 million rounds per second during the check. Run the tool on yours to see what it can do.
 - **Capture.** `tshark` 4.2 reads the file of a download with 15,318 packets, with no malformed packet and no wrong
   checksum.
+- **SCTP**, with Linux 6.8 in a virtual machine: 1,513 messages of 1 to 200,000 bytes arrive unchanged and in order,
+  and a controller steers the shares of three slices as over TCP. All 79 messages of that run are SCTP messages of
+  their own with the payload protocol identifier 70.
 - **Browser.** Chromium loads a page with 3 MB through the proxy, as SOCKS5 and as HTTP proxy. `curl` gets the same bytes
   from four sites of the real Internet (HTTPS, HTTP/2) with the simulated phone in between and without it.
 
@@ -183,6 +186,6 @@ From `examples/70_real_time_emulation.py` (half a minute), with programs of Linu
 - `StackSimulation` has no real-time mode, since the channels of a whole network take longer than real time.
 - The operating system decides when a program runs. Single slots begin a few milliseconds late, on a
   shared computer up to 20 ms.
-- SCTP has only been written after the standard; the computers used for the tests have no SCTP. A connection to a
-  controller that is lost is not made again.
+- Over SCTP a message can be as large as the send buffer of the system, 212,992 bytes on Linux if nobody has changed
+  it. A connection to a controller that is lost is not made again.
 - An `Emulation` has not been tried with a controller other than Propagon's.

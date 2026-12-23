@@ -535,7 +535,7 @@ print(mm.catalog_table())                             # all of them (docs/scenar
 
 See `examples/50_multimodal.py`.
 
-## Network stack (v4.1 to v4.5)
+## Network stack (v4.1 to v4.6)
 
 `propagon.stack` runs the user-plane protocols of 5G NR (SDAP, PDCP, RLC, MAC) over a simulated radio, byte for byte: real
 IP packets in, transport blocks over the channel, IP packets out with the delay and the losses that the protocols cause.
