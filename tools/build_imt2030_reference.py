@@ -6,7 +6,7 @@ Usage (from the repository root):
     python tools/build_imt2030_reference.py merge a.json b.json # join parts that ran separately, then the tables
     python tools/build_imt2030_reference.py tables              # only the tables, from the saved evaluation
 
-``run`` needs several hours of processor time and up to 11 GB of memory per
+``run`` needs several hours of processor time and up to 5 GB of memory per
 process. It writes docs/imt2030-nr.json (the evaluation, for ``propagon imt2030
 verify``) and docs/imt2030-nr.md (its report). The tables replace the text
 between the markers of docs/imt2030.md and of an HTML page with the same

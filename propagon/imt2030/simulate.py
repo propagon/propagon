@@ -208,7 +208,7 @@ def spectral_efficiency(environment: str = "DU-IC", config: str = "A", direction
                  drop={k: v for k, v in c["drop"].items() if k != "speed_kmh"})
         if environment != "InH-IC":
             s["isd"] = c["isd"]
-        # outdoors 3 sites, because of the memory for 128 ports; 7 raised the average by about 5 % with 32 ports
+        # outdoors 3 sites, as in the comparison with the companies; 7 raised the average by about 5 % with 32 ports
         kw.setdefault("n_sites", 12 if environment == "InH-IC" else 3)
         # sounding without interference from other cells: the assumption with which the simulator comes closest to the
         # companies' IMT-2020 results (docs/system.md); "all" (every other cell sounds on the same resources) costs
