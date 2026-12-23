@@ -11,7 +11,7 @@
 <body>
 <header>
   <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-  <nav class="group" id="nav" aria-label="Workspace"><button type="button" data-ws="channel" class="on">Channel</button><button type="button" data-ws="link">Link</button><button type="button" data-ws="system">System</button><button type="button" data-ws="library">Cities</button><button type="button" data-ws="twin">Twin</button><button type="button" data-ws="code">Code</button></nav>
+  <nav class="group" id="nav" aria-label="Workspace"><button type="button" data-ws="home" class="on">Home</button><button type="button" data-ws="channel">Channel</button><button type="button" data-ws="link">Link</button><button type="button" data-ws="system">System</button><button type="button" data-ws="library">Cities</button><button type="button" data-ws="twin">Twin</button><button type="button" data-ws="code">Code</button><button type="button" data-ws="runs">Runs</button></nav>
   <div class="file"><b id="file-name">Untitled setup</b><span id="file-dirty" hidden>Edited</span></div>
   <div class="group" id="files">
     <button id="b-new" type="button">New</button><button id="b-open" type="button">Open</button><button id="b-save" type="button">Save</button>
@@ -22,7 +22,24 @@
   <button id="b-stop" type="button" hidden>Stop</button>
   <button id="b-run" type="button" class="primary">Run</button>
 </header>
-<main id="w-channel">
+<div id="guide" hidden><b id="g-title"></b><span id="g-text"></span><span class="grow"></span><button type="button" class="small" id="g-home">More examples</button><button type="button" class="small" id="g-close">Close</button></div>
+<main id="w-home">
+  <div class="scroll"><h1>Start with an example</h1><p class="note">Each one opens ready to run and starts at once. Change anything and run it again.</p><div id="h-cards"></div></div>
+  <aside aria-label="Your work"><section><h2>Your own setup</h2><div class="row"><button type="button" id="h-new">New</button><button type="button" id="h-open">Open file</button></div></section>
+    <section><h2>Recent runs <button type="button" class="small" id="h-all">All runs</button></h2><div id="h-runs"></div></section></aside>
+</main>
+<main id="w-runs" hidden>
+  <aside class="wide" aria-label="Runs">
+    <section class="filters"><input id="r-find" type="search" placeholder="Search runs" aria-label="Search runs"><select id="r-group" aria-label="Show"><option value="">All runs</option><option value="channel">Channel</option><option value="link">Link</option><option value="system">System</option><option value="keep">Kept</option></select></section>
+    <div id="r-list" class="scroll"></div>
+    <section id="r-foot"><p id="r-text" class="note"></p></section>
+  </aside>
+  <div class="out">
+    <div class="tabs" id="r-tools" hidden><h2 id="r-title"></h2><span class="grow"></span><button id="b-r-open" type="button">Open</button><button id="b-r-name" type="button">Rename</button><button id="b-r-keep" type="button">Keep</button><button id="b-r-report" type="button">Make report</button><button id="b-r-del" type="button">Delete</button></div>
+    <div id="r-out" class="scroll"></div>
+  </div>
+</main>
+<main id="w-channel" hidden>
   <aside id="side" aria-label="Setup">
     <section>
       <h2>Simulation</h2>
@@ -93,7 +110,8 @@
     </div>
     <div id="splitter" role="separator" aria-orientation="horizontal"></div>
     <div id="results">
-      <div class="tabs"><button type="button" data-tab="res" class="on">Results</button><button type="button" data-tab="toml">Setup file</button><button type="button" data-tab="data">Dataset</button><span class="grow"></span><button id="b-export" type="button" disabled>Save results</button></div>
+      <div class="tabs"><button type="button" data-tab="res" class="on">Results</button><button type="button" data-tab="charts">Charts</button><button type="button" data-tab="toml">Setup file</button><button type="button" data-tab="data">Dataset</button><span class="grow"></span><button id="b-report" type="button" disabled>Make report</button><button id="b-export" type="button" disabled>Save results</button></div>
+      <div id="t-charts" hidden></div>
       <div id="t-res">
         <p id="empty" class="note">Press Run to simulate this setup.</p>
         <div id="kpis"></div>
@@ -129,13 +147,13 @@
   </div>
 </main>
 <main id="w-lab" hidden>
-  <aside class="list" id="l-list" aria-label="Studies"></aside>
+  <aside class="list" aria-label="Studies"><input id="l-find" type="search" placeholder="Search studies" aria-label="Search studies"><div id="l-list"></div></aside>
   <aside id="l-side" aria-label="Settings">
     <section><h2 id="l-title"></h2><p id="l-about" class="note"></p><div id="l-form"></div><div class="row"><button id="b-l-reset" type="button">Default settings</button></div></section>
     <section><label>Processor cores to use<input id="l-cores" type="number" min="1" step="1"></label></section>
   </aside>
   <div class="out">
-    <div class="tabs"><span id="l-ran" class="note"></span><span class="grow"></span><button id="b-l-save" type="button" disabled>Save results</button></div>
+    <div class="tabs"><span id="l-ran" class="note"></span><span class="grow"></span><button id="b-l-report" type="button" disabled>Make report</button><button id="b-l-save" type="button" disabled>Save results</button></div>
     <div id="l-wait" hidden><progress max="1" value="0"></progress><p class="note"></p></div>
     <div id="l-out" class="scroll"></div>
   </div>
@@ -210,6 +228,7 @@
 <script src="editor.js"></script>
 <script src="lab.js"></script>
 <script src="code.js"></script>
+<script src="home.js"></script>
 <script src="twin/view3d.js"></script>
 <script src="twin/studio.js"></script>
 <script src="twin.js"></script>

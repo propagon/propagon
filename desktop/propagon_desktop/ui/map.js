@@ -216,6 +216,7 @@ function PGMap(cv, hooks) {
   }).observe(cv);
   return {
     set(o) { Object.assign(st, o); if ('cover' in o || 'layer' in o) coverImage(); draw(); },
+    now() { v.mode === '2d' ? draw2() : draw3(); },               // at once, for a picture
     fit, legend, screen: p => [X(p[0]), Y(p[1])],
     view(mode) { v.mode = mode; hooks.tip(null); draw(); },
   };

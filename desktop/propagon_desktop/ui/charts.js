@@ -170,5 +170,16 @@ function heat(svg, c, st, W, H, say) {
     say([[z[j][i] == null ? 'No value here' : `${show(z[j][i])} ${c.unit}`], [`${show(x[i])}, ${show(y[j])}`]], px, py);
   };
 }
+// the same chart as text, on white paper: for reports
+const PAPER = { '#24282e': '#e3e6ea', '#b9c0ca': '#5f6772', '#4a525d': '#9aa3ae', '#0a0c0f': '#ffffff', '#1b1f25': '#dfe3e8', '#ffffff': '#111418', '#fff': '#111418' };
+PGChart.paper = (c, W, H) => {
+  const st = c.kind === 'heat' ? [] : styles(c.series.map(s => ({ style: s.style }))), svg = el('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}` }), box = document.createElement('div');
+  if (c.kind === 'lines') { const it = c.series.map((s, i) => [s.name, st[i], s.style]).filter(q => q[2] !== 'frame'); if (it.length > 1 || (it.length && c.equal)) legend(box, it); }
+  if (c.kind === 'bars' && c.series.length > 1) legend(box, c.series.map((s, i) => [s.name, st[i], 'bar']));
+  if (c.kind === 'heat' && c.points.length) legend(box, c.points.map((p, i) => [p.name, { c: ['#ffffff', '#e76624'][i % 2] }, 'dots']));
+  ({ lines, bars, heat })[c.kind](svg, c, st, W, H, () => {}); box.append(svg);
+  box.querySelectorAll('[fill],[stroke]').forEach(e => ['fill', 'stroke'].forEach(k => { const v = PAPER[e.getAttribute(k)]; if (v) e.setAttribute(k, v); }));
+  return box.innerHTML;
+};
 window.PGChart = PGChart;
 })();

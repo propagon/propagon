@@ -17,6 +17,19 @@ from pathlib import Path
 import numpy as np
 
 GROUPS = {"link": ("link",), "system": ("system",)}
+# how the list on the left is grouped
+SECTIONS = {
+    "link": {"Performance": ("coded", "adaptation", "harq", "conformance"),
+             "Signals and coding": ("modulation", "codes", "estimation", "waveforms", "filtered", "noma"),
+             "Antennas and beams": ("mimo", "precoding", "beams", "ris"),
+             "Radio hardware": ("amplifier", "impairments"),
+             "Sensing, satellites and AI": ("sensing", "satellite", "neural")},
+    "system": {"Networks": ("layout", "city", "random", "planning", "calibration"),
+               "Capacity and traffic": ("scheduling", "xr", "carriers", "edge"),
+               "Antennas and spectrum": ("mumimo", "cellfree", "beamai", "duplex"),
+               "Movement and satellites": ("mobility", "sidelink", "satellites", "drones"),
+               "Energy and 6G": ("energy", "imt2030")},
+}
 _CATALOG: dict[str, "Study"] = {}
 
 
@@ -83,7 +96,8 @@ class Study:
         self.fields, self.memory = fields, memory
 
     def describe(self) -> dict:
-        return dict(key=self.key, group=self.group, title=self.title, about=self.about, fields=self.fields)
+        return dict(key=self.key, group=self.group, title=self.title, about=self.about, fields=self.fields,
+                    section=next(s for s, keys in SECTIONS[self.group].items() if self.key in keys))
 
     def check(self, values: dict) -> dict:
         """The values of the form with the right types; ``ValueError`` names the field that is wrong."""
@@ -131,7 +145,8 @@ def catalog() -> dict[str, Study]:
     for modules in GROUPS.values():
         for m in modules:
             importlib.import_module(f"{__name__}.{m}")
-    return _CATALOG
+    order = [k for sections in SECTIONS.values() for keys in sections.values() for k in keys]
+    return {k: _CATALOG[k] for k in sorted(_CATALOG, key=order.index)}
 
 
 # --------------------------------------------------------------------------- #

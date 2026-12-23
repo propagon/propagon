@@ -61,7 +61,7 @@ def _menus(window):
                             MenuAction("Undo Change", do("undo")), MenuAction("Redo Change", do("redo"))]),
         Menu("Map", [MenuAction("2D", do("view2")), MenuAction("3D", do("view3")), MenuAction("Fit", do("fit"))]),
         Menu("Workspace", [MenuAction(t, lambda k=k: window.run_js(f"act('workspace', {k!r})")) for k, t in
-                           (("channel", "Channel"), ("link", "Link"), ("system", "System"), ("library", "Cities"), ("twin", "Twin"), ("code", "Code"))]),
+                           (("home", "Home"), ("channel", "Channel"), ("link", "Link"), ("system", "System"), ("library", "Cities"), ("twin", "Twin"), ("code", "Code"), ("runs", "Runs"))]),
         Menu("Help", [MenuAction("Documentation", lambda: webbrowser.open(SITE + "/docs/")),
                       MenuAction("Propagon Website", lambda: webbrowser.open(SITE))]),
     ]
@@ -180,6 +180,14 @@ def _self_test(window, result, api, dialogs):
         result["asked"] = {"installer": api.library.asked, "window": window.evaluate_js("window.firstAsked")}
         window.evaluate_js("(() => { const d = document.getElementById('d-first'); if (d.open) { "
                            "document.querySelector('[name=first][value=none]').checked = true; document.getElementById('first-go').click(); } return 1; })()")
+        # Home starts an example, which is kept under Runs
+        window.evaluate_js("document.querySelector('.card').click(); 1")
+        wait("ws === 'channel' && !!last && !running", 300)
+        window.evaluate_js("act('workspace', 'runs'); 1")
+        wait("document.querySelectorAll('#r-out .chart svg').length > 1 && !!document.querySelector('.pics img')", 60)
+        result["home"] = window.evaluate_js("document.querySelector('#r-out .kpis').innerText")
+        time.sleep(float(os.environ.get("PROPAGON_TEST_HOLD", "0")))
+        window.evaluate_js("act('workspace', 'channel'); 1")
         result["models"] = {}
         for m in ("raytrace", "hybrid", "tcsl", "3gpp", "coverage"):
             window.evaluate_js(f"(() => {{ const e = document.getElementById('model'); e.value = '{m}'; "

@@ -49,7 +49,7 @@ let told = false;
 function tellDirty() { const d = dirty; if (d !== told) { told = d; api('dirty', { dirty: d }).catch(() => {}); } }
 const base = p => p.split(/[\\/]/).pop();
 function setPath(p) { path = p; $('file-name').textContent = p ? base(p) : 'Untitled setup'; }
-let ws = 'channel';                     // the workspace on screen; each keeps its own message
+let ws = 'home';                     // the workspace on screen; each keeps its own message
 const messages = {};
 function status(text, bad = false, where = 'channel') { messages[where] = [text, bad]; if (where === ws) showStatus(); }
 function showStatus() { const [text, bad] = messages[ws] || ['', false]; $('status').textContent = text; $('status').classList.toggle('bad', bad); $('status').title = text; }
@@ -200,19 +200,20 @@ function legend() {
 function clearResults() {
   if (!last) return;
   last = null; map.set({ rays: [], cover: null, link: null }); $('kpis').textContent = ''; $('split').hidden = true; $('notes').textContent = '';
-  $('empty').hidden = false; $('empty').textContent = 'The setup changed. Press Run to simulate it again.'; $('b-export').disabled = true;
+  $('empty').hidden = false; $('empty').textContent = 'The setup changed. Press Run to simulate it again.'; $('b-export').disabled = $('b-report').disabled = true; $('t-charts').textContent = '';
+}
+// the map as it looks now, kept with the run
+function keepPicture(run) {
+  const cv = $('map-canvas'); if (!run || !cv.clientWidth) return;
+  map.now(); const w = Math.min(1400, cv.width), o = document.createElement('canvas'); o.width = w; o.height = Math.round(w * cv.height / cv.width);
+  const g = o.getContext('2d'); g.fillRect(0, 0, o.width, o.height); g.drawImage(cv, 0, 0, o.width, o.height);
+  api('run_picture', { run, data: o.toDataURL('image/jpeg', 0.86) }).catch(() => {});
 }
 const num = (v, d = 1) => v == null ? 'none' : v.toFixed(d);
 function showResults(r) {
   last = r; link = 0;
-  $('empty').hidden = true; $('b-export').disabled = false;
-  const s = r.summary, c = s.coverage, k = [];
-  if (c) k.push([Math.round(100 * c.coverage_rx) + ' %', 'of the area above −100 dBm'], [num(c.median_rx_dbm) + ' dBm', 'median received power'], [num(c.median_sinr_db) + ' dB', 'median SINR'], [c.median_delay_spread_ns == null ? 'none' : num(c.median_delay_spread_ns, 0) + ' ns', 'median delay spread'], [c.points.toLocaleString('en'), 'outdoor points']);
-  else {
-    const g = s.links.map(L => L.gain_db ?? (L.loss_db != null ? -L.loss_db : null)).filter(v => v != null).sort((a, b) => a - b), los = s.links.filter(L => L.los ?? L.state === 'LOS').length;
-    k.push([s.links.length.toLocaleString('en'), s.links.length === 1 ? 'link' : 'links'], [los, 'in line of sight'], [g.length ? num(g[Math.floor(g.length / 2)]) + ' dB' : 'none', 'median path gain'], [s.links.reduce((a, L) => a + L.n_paths, 0).toLocaleString('en'), 'paths']);
-  }
-  k.push([r.seconds < 10 ? r.seconds.toFixed(2) + ' s' : r.seconds.toFixed(0) + ' s', 'run time']);
+  $('empty').hidden = true; $('b-export').disabled = r.files === false; $('b-report').disabled = !r.run; $('t-charts').replaceChildren(...r.charts.map(c => { const d = document.createElement('div'); PGChart(d, c); return d; }));
+  const s = r.summary, k = [...r.kpis.map(([l, v]) => [v, l]), [r.seconds < 10 ? r.seconds.toFixed(2) + ' s' : r.seconds.toFixed(0) + ' s', 'run time']];
   $('kpis').replaceChildren(...k.map(([v, l]) => { const d = document.createElement('div'); d.append(Object.assign(document.createElement('b'), { textContent: v }), Object.assign(document.createElement('span'), { textContent: l })); return d; }));
   $('notes').replaceChildren(...r.notes.map(t => Object.assign(document.createElement('li'), { textContent: t })));
   map.set({ rays: r.rays, cover: r.coverage || null, layer: $('layer').value, link: null });
@@ -274,7 +275,7 @@ const actions = {
     $('b-run').hidden = true; $('b-stop').hidden = false;
     try {
       const r = await api('run', { setup: S });
-      if (r.stopped) status('Stopped'); else if (snapshot() !== sent) status('The setup changed during the run. Run it again.'); else { tab('res'); showResults(r); status('Finished'); }
+      if (r.stopped) status('Stopped'); else if (snapshot() !== sent) status('The setup changed during the run. Run it again.'); else { tab('res'); showResults(r); status('Finished'); keepPicture(r.run); }
     } finally { clearInterval(running); running = null; $('b-run').hidden = false; $('b-stop').hidden = true; }
   },
   async stop() { if (running) await api('stop'); },
@@ -324,7 +325,7 @@ $('b-2d').onclick = () => act('view2'); $('b-3d').onclick = () => act('view3');
 function view(m) { map.view(m); $('b-2d').classList.toggle('on', m === '2d'); $('b-3d').classList.toggle('on', m === '3d'); $('tools').hidden = m === '3d'; }
 function tool(t) { view('2d'); map.set({ tool: t }); document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t)); }
 document.querySelectorAll('[data-tool]').forEach(b => { b.onclick = () => tool(b.dataset.tool); });
-function tab(t) { document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); $('t-res').hidden = t !== 'res'; $('t-toml').hidden = t !== 'toml'; $('t-data').hidden = t !== 'data'; $('b-export').hidden = t !== 'res'; if (t === 'data') { if (!sized) $('results').style.height = ''; planDataset(); } }
+function tab(t) { document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); $('t-res').hidden = t !== 'res'; $('t-toml').hidden = t !== 'toml'; $('t-charts').hidden = t !== 'charts'; $('b-report').hidden = t !== 'res' && t !== 'charts'; $('t-data').hidden = t !== 'data'; $('b-export').hidden = t !== 'res'; if (t === 'data') { if (!sized) $('results').style.height = ''; planDataset(); } }
 document.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => tab(b.dataset.tab); });
 $('layer').onchange = () => { map.set({ layer: $('layer').value }); legend(); };
 $('pl-cancel').onclick = () => $('d-place').close();
@@ -402,5 +403,5 @@ guard(async () => {
   const h = await api('hello'); CHICAGO = h.sample; $('version').textContent = 'Propagon ' + h.version;
   S = fresh(); await opened(null); window.ready = true;
   firstStart();
-  if (h.open) await act('open', h.open);
+  if (h.open) await act('open', h.open); else go('home');
 });

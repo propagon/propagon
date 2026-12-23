@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import re
 import secrets
 import shutil
 import socketserver
@@ -20,6 +21,7 @@ from pathlib import Path
 import propagon
 
 from . import engine, jobs, scripts, system
+from .history import History
 from .ide import brain, envs
 from .ide.files import Files
 from .library import Library
@@ -29,6 +31,8 @@ from .worker import Runner, Stopped
 UI = Path(__file__).resolve().parent / "ui"
 STUDIO = Path(propagon.__file__).resolve().parent / "twin" / "data"          # the page of the Twin workspace
 TYPES = {".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".woff2": "font/woff2"}
+TITLES = {"raytrace": "Ray tracing", "coverage": "Coverage map", "hybrid": "Ray tracing with 3GPP clusters", "3gpp": "3GPP TR 38.901",
+          "tcsl": "Measurement-based"}
 SETUP_TYPES = ("Propagon setup (*.toml;*.json;*.zip)",)
 CODE_TYPES = ("Python program (*.py)", "All files (*.*)")
 MAP_TYPES = ("Maps (*.geojson;*.json;*.osm;*.xml;*.obj;*.ply)",)
@@ -72,6 +76,7 @@ class Api:
         self._twin = Twin(Path(state_dir or system.data_dir()) / "twin.json")
         self.is_dirty = False
         self._job = None
+        self._history = History(Path(state_dir or system.data_dir()) / "runs")
 
     @property
     def is_busy(self) -> bool:
@@ -150,7 +155,7 @@ class Api:
         if self._results:
             shutil.rmtree(self._results, ignore_errors=True)
         self._results = out
-        return r
+        return self._keep(r, "channel", r["summary"]["model"], TITLES[r["summary"]["model"]], setup, out)
 
     def stop(self):
         self._runner.stop()
@@ -166,7 +171,56 @@ class Api:
         except Stopped:
             return dict(stopped=True)
         self._studies[key] = r
+        return self._keep(r, r["group"], key, r["title"], values)
+
+    def _keep(self, r, *about):
+        """A full disk must not cost the user the result."""
+        group, key, title, settings, *files = about
+        try:
+            return dict(r, run=self._history.add(group, key, title, settings, r, *files))
+        except OSError:
+            traceback.print_exc()
+            return dict(r, run=None)
+
+    # finished runs
+    def runs(self):
+        return self._history.list()
+
+    def run_get(self, run):
+        return self._history.get(run)
+
+    def run_open(self, run):
+        """The same, and what Save results saves is this run's from now on."""
+        r = self._history.get(run)
+        if r["group"] == "channel":
+            old, src, self._results = self._results, self._history.files(run), None
+            if src:
+                self._results = Path(tempfile.mkdtemp(prefix="run-", dir=self._tmp))
+                shutil.copytree(src, self._results, dirs_exist_ok=True)
+            if old:
+                shutil.rmtree(old, ignore_errors=True)
+        else:
+            self._studies[r["key"]] = r["result"]
         return r
+
+    def run_picture(self, run, data):
+        self._history.picture(run, data)
+
+    def run_change(self, run, name=None, keep=None):
+        self._history.change(run, name, keep)
+        return self.runs()
+
+    def run_remove(self, runs):
+        self._history.remove(runs)
+        return self.runs()
+
+    def report_save(self, html, name="report"):
+        path = self._dialogs.save_file(re.sub(r"[^\w .-]+", "", name).strip() + ".html", ("Report (*.html)",))
+        if not path:
+            return None
+        path = path if Path(path).suffix.lower() in (".html", ".htm") else str(path) + ".html"
+        Path(path).write_text(html, encoding="utf-8")
+        return dict(path=path)
 
     def study_progress(self):
         return list(self._lab.progress)

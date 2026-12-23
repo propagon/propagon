@@ -8,6 +8,10 @@ const fs = require('fs'), assert = require('assert');
   await p.goto(url); await p.waitForFunction(() => window.ready);
   // the question of the first start; nothing is downloaded here
   await p.waitForSelector('#d-first[open]'); await p.click('#first-choices label:last-child'); await p.click('#first-go'); await p.waitForFunction(() => !document.querySelector('#d-first').open);
+  // home: an example starts at once, and is kept with its map
+  await p.waitForSelector('.card'); assert.equal(await p.$$eval('.card img', i => i.filter(q => q.naturalWidth > 100).length), 9); await p.click('.card >> nth=0');
+  await p.waitForFunction(() => ws === 'channel' && last && !running, null, { timeout: 60000 }); assert(await p.isVisible('#guide')); await p.click('[data-tab=charts]'); await p.waitForSelector('#t-charts svg[role=img]');
+  await p.click('#g-close'); await p.click('[data-tab=res]'); await p.click('#b-2d'); await p.click('#b-new'); await p.waitForFunction(() => !last);
   const S = () => p.evaluate(() => JSON.parse(JSON.stringify(S))), text = s => p.$eval(s, e => e.textContent);
   const run = async () => { await p.click('#b-run'); await p.waitForFunction(() => !running && (last || document.querySelector('#status.bad')), null, { timeout: 60000 }); assert.equal(await text('#status'), 'Finished'); };
   const at = q => p.evaluate(q => { const r = document.getElementById('map-canvas').getBoundingClientRect(), s = map.screen(q); return [r.left + s[0], r.top + s[1]]; }, q);
@@ -50,6 +54,15 @@ const fs = require('fs'), assert = require('assert');
   await p.waitForFunction(() => !labRun, null, { timeout: 60000 }); assert.equal(await text('#status'), 'Finished');
   assert.equal(await p.$$eval('#l-out .chart', c => c.length), await p.$$eval('#l-out .chart svg[role=img]', c => c.length));
   await p.click('#b-l-save'); await p.waitForFunction(() => /^Saved \d+ files/.test(document.querySelector('#status').textContent));
+  await p.fill('#l-find', 'beam'); assert(await p.$$eval('#l-list button', b => b.length) < 12); await p.fill('#l-find', '');
+  // runs: compare two of a kind, name, report, delete, and bring one back
+  await p.click('[data-ws=runs]'); await p.waitForSelector('.runrow'); await p.selectOption('#r-group', 'channel'); const rows = p.locator('.runrow'), kept = await rows.count(); assert(kept >= 6, 'runs ' + kept);
+  await p.locator('.runrow button', { hasText: 'Ray tracing' }).last().click(); await p.waitForSelector('.pics img'); await p.locator('.runrow input:enabled:not(:checked)').first().click();
+  await p.waitForFunction(() => /^2 runs/.test(document.querySelector('#r-title').textContent)); await p.waitForSelector('#r-out .sheet >> text=Settings that differ');
+  await p.click('#b-r-report'); await p.waitForFunction(() => /^Saved 2 runs/.test(document.querySelector('#status').textContent));
+  await p.locator('.runrow button', { hasText: 'Ray tracing' }).last().click(); await p.click('#b-r-name'); await p.fill('#nm-text', 'My street'); await p.click('#nm-ok'); await p.waitForSelector('.runrow >> text=My street');
+  await p.click('#b-r-open'); await p.click("#ask-buttons >> text=Don't save"); await p.waitForFunction(() => ws === 'channel' && last && last.links.length === 4 && !dirty); assert(await p.isEnabled('#b-export'));
+  await p.click('[data-ws=runs]'); await p.waitForSelector('#b-r-del:visible'); await p.click('#b-r-del'); await p.click('#ask-buttons >> text=Delete'); await p.waitForFunction(n => document.querySelectorAll('.runrow').length === n - 1, kept);
   // cities: search and filters without a download
   await p.click('[data-ws=library]'); await p.waitForFunction(() => document.querySelectorAll('.city').length === 100);
   await p.fill('#c-find', 'tunis'); await p.waitForFunction(() => document.querySelectorAll('.city').length === 1); await p.fill('#c-find', '');

@@ -231,4 +231,45 @@ def run(setup: dict, out_dir) -> dict:
                                layers=dict(power=layer(cov.best_rx_dbm), sinr=layer(cov.sinr_db),
                                            server=layer(np.where(cov.best_server < 0, np.nan, cov.best_server)),
                                            delay_spread=layer(ds)))
+    out["kpis"], out["charts"] = _kpis(out["summary"]), _charts(out["summary"], out.get("coverage"))
     return out
+
+
+def _gain(link):
+    return link["gain_db"] if link.get("gain_db") is not None else -link["loss_db"] if link.get("loss_db") is not None else None
+
+
+def _kpis(s) -> list:
+    show = lambda v, unit, n=1: "none" if v is None else f"{v:.{n}f} {unit}".replace("-", "\u2212")          # noqa: E731
+    c = s.get("coverage")
+    if c:
+        return [["area above \u2212100 dBm", f"{100 * c['coverage_rx']:.0f} %"],
+                ["median received power", show(c["median_rx_dbm"], "dBm")], ["median SINR", show(c["median_sinr_db"], "dB")],
+                ["median delay spread", show(c.get("median_delay_spread_ns"), "ns", 0)], ["outdoor points", f"{int(c['points']):,}"]]
+    L = s["links"]
+    g = sorted(v for v in map(_gain, L) if v is not None)
+    return [["link" if len(L) == 1 else "links", f"{len(L):,}"],
+            ["in line of sight", str(sum(bool(q["los"]) if q.get("los") is not None else q.get("state") == "LOS" for q in L))],
+            ["median path gain", show(g[len(g) // 2], "dB") if g else "none"], ["paths", f"{sum(q['n_paths'] for q in L):,}"]]
+
+
+def _charts(s, cover) -> list:
+    """The distribution over a coverage map or over many links; a bar per link when there are few."""
+    from .studies import bars, cdf
+    if cover:
+        flat = lambda k: [v for row in cover["layers"][k] for v in row if v is not None]        # noqa: E731
+        return [cdf(t, x, [("Outdoor points", flat(k))]) for t, x, k in
+                (("Received power", "Received power (dBm)", "power"), ("Signal quality", "SINR (dB)", "sinr"),
+                 ("Delay spread", "Delay spread (ns)", "delay_spread")) if flat(k)]
+    L, n = s["links"], s["n_rx"]
+    gain, ds = [_gain(q) for q in L], [q["delay_spread_ns"] if q["n_paths"] else None for q in L]
+    if not any(v is not None for v in gain):
+        return []
+    if len(L) > 24:
+        full = lambda a: [v for v in a if v is not None]                                        # noqa: E731
+        return [cdf("Path gain", "Path gain (dB)", [("Links", full(gain))]), cdf("Delay spread", "Delay spread (ns)", [("Links", full(ds))])]
+    nan = lambda a: [np.nan if v is None else v for v in a]                                      # noqa: E731
+    names, tx = [f"RX{i + 1}" for i in range(n)], range(len(L) // n)
+    per = lambda a: [(f"TX{k + 1}", nan(a[k * n:(k + 1) * n])) for k in tx]                      # noqa: E731
+    return [bars("Path loss", "Path loss (dB)", names, per([None if v is None else -v for v in gain])),
+            bars("Delay spread", "Delay spread (ns)", names, per(ds))]
