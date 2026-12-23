@@ -55,11 +55,10 @@ twin.run(until=90, interval=2)
 for e in twin.events:
     print(f"  {e.time - 60:4.0f} s later: {e.text}")
 
-# 5. Ask the twin: coverage now, a change before anybody climbs the mast, and users with real schedulers
+# 5. Ask the twin: coverage now, all antennas 2 degrees lower before anybody climbs a mast, users with real schedulers
 now = twin.map(spacing=10).summary()
 print(f"map: {now['covered']:.0%} of the streets above -100 dBm, median {now['rate_p50'] / 1e6:.0f} Mbit/s for one user")
-plan = twin.what_if(dict(op="set", what="cell", id="west-1", value=dict(downtilt_deg=2)),
-                    dict(op="set", what="cell", id="west-3", value=dict(power_dbm=46)))
+plan = twin.what_if(*[dict(op="set", what="cell", id=c, value=dict(downtilt_deg=10)) for c in site.things["cell"]])
 for k, (before, after) in plan.table().items():
     print(f"  {k:12s}{before / (1e6 if 'rate' in k else 1):9.2f} -> {after / (1e6 if 'rate' in k else 1):.2f}")
 users = [r.position for r in list(twin.last_reports.values())[:6]]
