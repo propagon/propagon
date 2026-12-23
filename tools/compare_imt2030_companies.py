@@ -40,13 +40,15 @@ MOBILITY = {
 # uplink spectral efficiency: Propagon's IMT-2020 case and settings, and the companies' TDD rows in se_imt2020.json
 EFFICIENCY = {
     "indoor, one user per block": dict(case="InH-A-12-32T", sheet=("InH-eMBB", "Results_4GHz_12TRxP"), scheme="4x32 SU-MIMO",
-                                       settings=dict(max_users=1, max_layers=4, max_rank=4, p0_dbm=-60.0, alpha=0.6)),
+                                       settings=dict(max_users=1, max_layers=4, max_rank=4, p0_dbm=-60.0, alpha=0.6, n_sites=12)),
     "indoor, multi-user MIMO": dict(case="InH-A-12-32T", sheet=("InH-eMBB", "Results_4GHz_12TRxP"), scheme="4x32 MU-MIMO",
-                                    settings=dict(max_rank=2, p0_dbm=-60.0, alpha=0.6)),
+                                    settings=dict(max_rank=2, p0_dbm=-60.0, alpha=0.6, n_sites=12)),
     "dense urban, one user per block": dict(case="DenseUrban-A-32T", sheet=("DenseUrban-eMBB", "Results_4GHz"), scheme="4x32 SU-MIMO",
-                                            settings=dict(max_users=1, max_layers=4, max_rank=4, p0_dbm=-80.0)),
+                                            settings=dict(max_users=1, max_layers=4, max_rank=4, p0_dbm=-80.0, n_sites=7)),
+    "dense urban, multi-user MIMO": dict(case="DenseUrban-A-32T", bs=(8, 16, 2), txru=(1, 16), sheet=("DenseUrban-eMBB", "Results_4GHz"),
+                                         scheme="4x32 MU-MIMO", settings=dict(max_rank=2, p0_dbm=-80.0, n_sites=7)),
     "rural, one user per block": dict(case="Rural-A-8T", sheet=("Rural-eMBB", "Results_700MHz"), scheme="2x8 SU-MIMO",
-                                      settings=dict(max_users=1, max_layers=2, max_rank=2, p0_dbm=-80.0))}
+                                      settings=dict(max_users=1, max_layers=2, max_rank=2, p0_dbm=-80.0, n_sites=7))}
 PERCENTILES = (1, 5, 10, 20, 50, 80, 95)
 
 
@@ -124,9 +126,9 @@ def efficiency(name: str) -> dict:
     from propagon.imt2030.uplink import UplinkMIMO
     from propagon.system import link_budget
     from propagon.system.imt2020 import bs_array_imt2020, network_imt2020, ue_array_imt2020
-    from propagon.system.imt2020_se import _layout
+    from propagon.system.imt2020_se import SE_CASES, _layout
     q = EFFICIENCY[name]
-    c = _layout(q["case"])
+    c = _layout(dict(SE_CASES[q["case"]], **{k: q[k] for k in ("bs", "txru") if k in q}))
     rng = np.random.default_rng(1)
     net = network_imt2020(c)
     lb = link_budget(net, net.drop_ues(10, rng=rng), release=18, association="coupling", rng=rng)

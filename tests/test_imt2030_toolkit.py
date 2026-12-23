@@ -218,3 +218,36 @@ def test_uplink_round_robin():
     assert np.percentile(x["sinr_db"], 5) < np.median(x["sinr_db"]) < 15
     with pytest.raises(ValueError, match="scheduler"):
         t.uplink_sinr("UMa-MC", "A", scheduler="fifo")
+
+
+def test_uplink_receiver_estimates_interference():
+    from propagon.imt2030.simulate import _drops, _uplink, case
+    from propagon.system.imt2020 import bs_array_imt2020, ue_array_imt2020
+    c = case("InH-IC", "A")
+    lb = next(iter(_drops(c, 1, 4, 0)))
+    kw = dict(max_layers=8, snapshots=1, slots=3, warmup=8, n_sites=12)
+    exact, long, short = (_uplink(c, lb, 1, covariance_re=k, **kw).cell_bits.mean() for k in (float("inf"), 1500, None))
+    assert abs(long / exact - 1) < 0.1                      # many samples: as good as an exact covariance
+    assert 0.5 * exact < short < 0.9 * exact
+    # layer SINRs against filters built one by one, with a covariance that is not the true one
+    u = t.UplinkMIMO(lb, bs_antenna=bs_array_imt2020(c)[0], ue_antenna=ue_array_imt2020(c), seed=1, max_rank=1, **kw)
+    u._prepare()
+    u.rank = np.ones(u.U, int)
+    u.on = np.ones((u.U, 1), np.float32)
+    u.on_c = np.zeros((u.C, u.nmax, 1), bool)
+    for k, m in enumerate(u.members):
+        u.on_c[k, :len(m)] = True
+    R = u._covariance(0, np.ones((u.U, u.F), bool))
+    X, Rh = u._own(0), u._estimate(R, 100)
+    sel = np.repeat(u.on_c[:, None, :, 0], u.F, 1)
+    L = sel.sum(2)
+    A = np.linalg.solve(Rh, X)
+    Q, P0 = np.swapaxes(X.conj(), -1, -2) @ A, np.swapaxes(A.conj(), -1, -2) @ R @ A
+    got = u._sinr(Q.astype(complex), sel, L, P0.astype(complex))
+    f = next(k for k in range(u.C) if L[k, 0] > 1)
+    H, g = X[f, 0][:, :L[f, 0]].astype(complex), 1 + L[f, 0] / u.gain
+    W = np.linalg.solve(H @ H.conj().T + g * Rh[f, 0], H)
+    T = np.abs(W.conj().T @ H) ** 2
+    noise = g * np.real(np.einsum("ik,ij,jk->k", W.conj(), R[f, 0], W))
+    want = np.diag(T) / (T.sum(1) - np.diag(T) + noise)
+    assert np.allclose(got[f, 0, :L[f, 0], 0], want, rtol=2e-2)

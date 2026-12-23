@@ -9,9 +9,9 @@ Usage (from the repository root):
 ``run`` needs about two hours of processor time and up to 10 GB of memory per
 process. It writes docs/imt2030-nr.json (the evaluation, for ``propagon imt2030
 verify``) and docs/imt2030-nr.md (its report). The tables replace the text
-between the markers of docs/imt2030.md; ``--html FILE`` also writes them as
-HTML and ``--json FILE`` the results as a small file, both for the website.
-The second table compares the uplink simulations with
+between the markers of docs/imt2030.md and of an HTML page with the same
+markers (``--html FILE``); ``--json FILE`` writes the results as a small file.
+Both are for the website. The second table compares the uplink simulations with
 the companies' results for IMT-2020 (docs/imt2030-companies.json, made by
 tools/compare_imt2030_companies.py).
 """
@@ -107,15 +107,16 @@ def tables(html_path=None, json_path=None):
     companies = DOCS / "imt2030-companies.json"
     if companies.exists():
         parts["companies"] = (company_rows(json.loads(companies.read_text())), ("Uplink of IMT-2020", "Propagon", "Companies"))
-    guide = DOCS / "imt2030.md"
-    t = guide.read_text(encoding="utf-8")
-    for name, (rows, head) in parts.items():
-        a, b = f"<!-- {name} -->", f"<!-- end of {name} -->"
-        assert a in t and b in t, name
-        t = t[:t.index(a) + len(a)] + "\n" + markdown(rows, head) + "\n" + t[t.index(b):]
-    guide.write_text(t, encoding="utf-8")
-    if html_path:
-        Path(html_path).write_text("\n".join(f"<!-- {n} -->\n{web(*x)}" for n, x in parts.items()), encoding="utf-8")
+    for page, write in ((DOCS / "imt2030.md", markdown), (html_path, web)):
+        if not page:
+            continue
+        t = Path(page).read_text(encoding="utf-8")
+        for name, (rows, head) in parts.items():
+            a, b = f"<!-- {name} -->", f"<!-- end of {name} -->"
+            if a not in t or b not in t:
+                raise SystemExit(f"{page} has no markers {a} and {b}")
+            t = t[:t.index(a) + len(a)] + "\n" + write(rows, head) + "\n" + t[t.index(b):]
+        Path(page).write_text(t, encoding="utf-8")
     s = ev.summary()
     if json_path:
         rows = {r["id"]: dict(value=format_value(r), met=r["met"], certain=r["certain"]) for r in ev.rows() if r["value"] is not None}

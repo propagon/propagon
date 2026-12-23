@@ -50,7 +50,7 @@ __all__ = ["ANTENNAS", "case", "interval", "spectral_efficiency", "uplink_user_r
 ANTENNAS = {
     "InH-IC/A": dict(bs=(4, 8, 2), txru=(4, 8), spacing=(0.5, 0.5), tilt=90.0, ue=(1, 2, 2)),
     "InH-IC/B": dict(bs=(4, 8, 2), txru=(4, 8), spacing=(0.5, 0.5), tilt=90.0, ue=(1, 2, 2)),
-    "DU-IC/A": dict(bs=(16, 8, 2), txru=(4, 8), spacing=(0.5, 0.8), tilt=105.0, ue=(1, 2, 2)),
+    "DU-IC/A": dict(bs=(16, 8, 2), txru=(8, 8), spacing=(0.5, 0.8), tilt=105.0, ue=(1, 2, 2)),
     "DU-IC/B": dict(bs=(16, 8, 2), txru=(8, 8), spacing=(0.5, 0.8), tilt=105.0, ue=(1, 2, 2)),
     "RU-IC/A": dict(bs=(8, 4, 2), txru=(1, 4), spacing=(0.5, 0.8), tilt=100.0, ue=(1, 1, 2)),
     "RU-IC/B": dict(bs=(16, 8, 2), txru=(4, 8), spacing=(0.5, 0.8), tilt=100.0, ue=(1, 2, 2)),
@@ -68,6 +68,10 @@ _CHANNEL = {"RU-IC/D": "RMa-LMLC"}
 # transmit power control of the uplink: P0 per 15 kHz resource block (dBm) and alpha (evaluator's choice)
 _POWER = {"InH-IC": (-60.0, 0.6), "DU-IC": (-80.0, 0.8), "RU-IC": (-95.0, 0.9), "UMa-MC": (-90.0, 0.8),
           "InF-HRLLC": (-60.0, 0.6)}
+# sites whose links to a user have explicit fading in the spectral efficiency runs. A receiver with many antennas
+# suppresses an interferer whose channel is explicit, but not one that is added as noise: with 3 sites the uplink came
+# out 40 % (all 12 TRxPs of the indoor hall explicit) and 15 % (7 of 19 dense urban sites, the same as with all) too low
+_SITES = {"InH-IC": 12, "DU-IC": 7, "RU-IC": 7}
 HALL = (300.0, 150.0, 10.0)                                          # M.2577-0 clause 8.3.5
 #: grants of the connection density simulation: one resource block of 180 kHz for each device in turn, which a 32-byte
 #: message fills at a high SINR
@@ -204,6 +208,8 @@ def spectral_efficiency(environment: str = "DU-IC", config: str = "A", direction
                  drop={k: v for k, v in c["drop"].items() if k != "speed_kmh"})
         if environment != "InH-IC":
             s["isd"] = c["isd"]
+        # outdoors 3 sites, because of the memory for 128 ports; 7 raised the average by about 5 % with 32 ports
+        kw.setdefault("n_sites", 12 if environment == "InH-IC" else 3)
         r = evaluate_se(s, drops=drops, n_slots=slots or 300, seed=seed, ues_per_trxp=ues_per_trxp, release=19, **kw)
         per_drop, user = r.cell_se, r.user_se
         cells = None
@@ -213,7 +219,7 @@ def spectral_efficiency(environment: str = "DU-IC", config: str = "A", direction
         per_drop, user, cells, runs = [], [], [], []
         chains = 2 * math.prod(c["txru"])
         mu = dict(max_layers=min(12, chains // 2), max_rank=1 if math.prod(c["ue"]) <= 2 else 2, snapshots=2,
-                  slots=(slots or 40) // 2, warmup=30)
+                  slots=(slots or 40) // 2, warmup=30, n_sites=_SITES[environment])
         mu.update(kw)
         for j, lb in enumerate(_drops(c, drops, ues_per_trxp, seed)):
             u = _uplink(c, lb, seed + 1000 + j, **mu)
@@ -254,7 +260,7 @@ def uplink_user_rate(config: str = "A", candidate: Candidate | None = None, band
     n_prb = peak_rate(1, 2, bw, x["scs_hz"], "UL", x["fr"])["n_prb"]
     frame = cand.frame.upper()
     mu = dict(max_layers=min(12, math.prod(c["txru"])), snapshots=2, slots=max(1, slots // 2), warmup=30,
-              n_prb=int(n_prb), scs=float(x["scs_hz"]), prb_per_rbg=max(4, int(round(n_prb / 17))))
+              n_sites=_SITES["DU-IC"], n_prb=int(n_prb), scs=float(x["scs_hz"]), prb_per_rbg=max(4, int(round(n_prb / 17))))
     mu.update(kw)
     rate = []
     for j, lb in enumerate(_drops(c, drops, 10, seed)):
@@ -279,7 +285,7 @@ def uplink_sinr(environment: str, config: str = "A", candidate: Candidate | None
     ``sinr_db`` (sorted, per receive chain, all users), ``prb`` (mean number
     of resource blocks per user), ``iot_db``, ``chains``."""
     c = case(environment, config, candidate, speed_kmh)
-    args = dict(max_users=1, max_layers=1, max_rank=1, snapshots=2, slots=10, warmup=20)
+    args = dict(max_users=1, max_layers=1, max_rank=1, snapshots=2, slots=10, warmup=20, covariance_re=math.inf)
     args.update(kw)
     x, prb, iot = [], [], []
     for j, lb in enumerate(_drops(c, drops, 10, seed)):
