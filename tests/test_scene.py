@@ -201,3 +201,37 @@ def test_fetch_osm_bbox_uses_cache(tmp_path):
     s = pg.fetch_osm_bbox(41.864, -87.626, 41.866, -87.624, cache_dir=tmp_path,
                           url="http://invalid.invalid/")      # served from the cache, no network
     assert s.n_buildings == 1 and s.buildings[0].top == 20
+
+
+def test_overpass_post_retries_busy_servers(monkeypatch):
+    import http.server
+    import threading
+    calls = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            calls.append(self.path)
+            code = 502 if (self.path == "/busy" or len(calls) == 1) else 200
+            body = b'{"elements": []}' if code == 200 else b"busy"
+            self.send_response(code)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        assert S.overpass_post("q", url=base + "/ok", mirrors=(), backoff=0) == '{"elements": []}'
+        assert calls == ["/ok", "/ok"]                   # a 502 is retried on the same server
+        calls.clear()
+        txt = S.overpass_post("q", url=base + "/busy", mirrors=(base + "/mirror",), retries=2, backoff=0)
+        assert txt == '{"elements": []}' and calls == ["/busy", "/busy", "/mirror"]
+        with pytest.raises(RuntimeError):
+            S.overpass_post("q", url=base + "/busy", mirrors=(), retries=2, backoff=0)
+    finally:
+        srv.shutdown()
