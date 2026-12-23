@@ -151,6 +151,17 @@ class BandPaths(Paths):
         """Lowest and highest frequency (Hz)."""
         return float(self.nodes[0]), float(self.nodes[-1])
 
+    @property
+    def arrival(self) -> np.ndarray:
+        """When the energy of each path arrives (s), ``(N, P)``: ``delay + late``."""
+        return self.delay + self.late
+
+    @property
+    def _echoes(self):
+        """The longest echo (s) inside a wall that the nodes can follow: half a turn between two of them."""
+        lo, hi = self.band
+        return len(self.nodes) / (np.pi * (hi - lo)) if hi > lo else 0.0
+
     def _slow(self, freqs, i=slice(None), v=slice(None)):
         """The frequencies as an array and the amplitudes there without the turn ``exp(-j 2 pi (f - fc) late)``."""
         f = np.atleast_1d(np.asarray(freqs, float))
@@ -230,11 +241,11 @@ class BandPaths(Paths):
         lo, hi = self.band
         B = hi - lo
         idx = np.arange(self.n_rx) if rx_index is None else np.atleast_1d(rx_index)
-        tau = self.delay[idx][self.valid[idx]]
-        if B <= 0 or not len(tau):
+        on = self.valid[idx]
+        if B <= 0 or not on.any():
             raise ValueError("an impulse response needs a band and at least one path")
-        start = tau.min() - 4 / B
-        n = int(np.ceil(1.1 * (tau.max() - start) * B)) + 16
+        start = self.delay[idx][on].min() - 4 / B
+        n = int(np.ceil(1.1 * (self.arrival[idx][on].max() - start + self._echoes) * B)) + 24
         f = lo + (np.arange(n) + 0.5) * B / n
         x = (np.arange(n) + 0.5) / n
         w = {"hann": 0.5 - 0.5 * np.cos(2 * np.pi * x), "blackman": 0.42 - 0.5 * np.cos(2 * np.pi * x) + 0.08 * np.cos(4 * np.pi * x),
@@ -255,8 +266,8 @@ class BandPaths(Paths):
         x = np.asarray(signal, complex)
         x = x[:, None] if x.ndim == 1 else x
         idx = np.arange(self.n_rx) if rx_index is None else np.atleast_1d(rx_index)
-        tau = self.delay[idx][self.valid[idx]]
-        first, last = (tau.min(), tau.max()) if len(tau) else (0.0, 0.0)
+        on = self.valid[idx]
+        first, last = (self.delay[idx][on].min(), self.arrival[idx][on].max() + self._echoes) if on.any() else (0.0, 0.0)
         start = np.floor(first * sample_rate - 8) / sample_rate
         n = len(x) + int(np.ceil((last - start) * sample_rate)) + 16
         fb = np.fft.fftfreq(n, 1 / sample_rate)
@@ -278,45 +289,42 @@ class BandPaths(Paths):
         channel then works in every part of Propagon. ``taps=None`` takes as many as an error of ``tol`` needs, at most 65.
         ``path_info["fit_error"]`` is the largest difference from :meth:`response` in the band, as a share of the mean field."""
         kw = dict(tx_array=tx_array, rx_array=rx_array, tx_orientation=tx_orientation, rx_orientation=rx_orientation)
-        still = {k: _antenna(kw[k], self.fc)[0] for k in ("tx_array", "rx_array")}
-        out = super().to_channel(**{**kw, **still}, rx_index=rx_index, times=times)
+        out = super().to_channel(rx_index=rx_index, times=times)
         lo, hi = self.band
         B = float(bandwidth or hi - lo)
         if B > (hi - lo) * (1 + 1e-9):
             raise ValueError(f"the paths were traced over {(hi - lo) / 1e6:g} MHz only")
         idx = range(self.n_rx) if rx_index is None else np.atleast_1d(rx_index)
         x = np.sin(0.5 * np.pi * np.linspace(-1, 1, 161)) * 0.5 * B          # the ends of the band count more: fewer ripples
-        gap, wide = 1 / (1.25 * B) if B > 0 else 0.0, 65
-        copies = lambda n: np.exp(-2j * np.pi * gap * np.outer(x, np.arange(n) - (n - 1) / 2))      # noqa: E731
+        gap = 1 / (1.25 * B) if B > 0 else 0.0
         for ch, i in zip(out, idx):
             v = self.valid[i]
-            ch.delays = ch.delays + self.late[i, v]
-            if not v.any() or hi == lo:
-                continue
-            want = self._path_response(i, np.clip(self.fc + x, lo, hi), **kw)
-            size = np.sqrt(np.mean(np.sum(np.abs(want) ** 2, -1))) + 1e-300
-            if taps == 1:
-                miss = want - self._path_response(i, self.fc, **kw)
-                ch.path_info.update(taps=1, fit_error=float(np.sqrt(np.max(np.sum(np.abs(miss) ** 2, -1))) / size))
-                continue
-            want = want * np.exp(-2j * np.pi * np.mod(self.fc * self.delay[i, v], 1.0))
-            where = np.sum(np.abs(np.einsum("qf,fusp->qusp", np.linalg.pinv(copies(wide), rcond=1e-5), want)) ** 2, (1, 2))
-            for n in ([int(taps)] if taps else [1, 3, 5, 9, 17, 33, wide]):
-                # the copies of each path stand where most of its energy arrives
-                if n < wide:
-                    run = np.cumsum(np.concatenate([np.zeros((1, where.shape[1])), where]), 0)
-                    off = np.argmax(run[n:] - run[:-n], 0) + (n - wide) / 2
-                else:
-                    off = np.zeros(where.shape[1])
-                W, turned = copies(n), want * np.exp(2j * np.pi * gap * np.outer(x, off))[:, None, None]
-                c = np.einsum("qf,fusp->uspq", np.linalg.pinv(W, rcond=1e-5), turned)
-                error = float(np.sqrt(np.max(np.sum(np.abs(np.einsum("uspq,fq->fusp", c, W) - turned) ** 2, -1))) / size)
-                if error <= tol:
-                    break
-            shift = gap * (off[:, None] + np.arange(n) - (n - 1) / 2)
-            fd = np.exp(2j * np.pi * np.outer(ch.times, ch.path_info["doppler"]))[:, None, None, :, None] if times is not None else 1.0
-            ch.coeff = np.broadcast_to(c[None] * fd, (len(ch.times),) + c.shape).reshape((len(ch.times),) + c.shape[:2] + (-1,))
-            ch.delays = (ch.delays[:, :, None] + shift).reshape(len(ch.times), -1)
+            carrier = np.exp(-2j * np.pi * np.mod(self.fc * self.delay[i, v], 1.0))
+            c = (self._path_response(i, self.fc, **kw)[0] * carrier)[..., None]                          # (U, S, P, copies)
+            shift, n, error = np.zeros((v.sum(), 1)), 1, 0.0
+            if v.any() and hi > lo:
+                want = self._path_response(i, np.clip(self.fc + x, lo, hi), **kw) * carrier
+                size = np.sqrt(np.mean(np.sum(np.abs(want) ** 2, -1))) + 1e-300
+                error = float(np.sqrt(np.max(np.sum(np.abs(want - c[..., 0]) ** 2, -1))) / size)
+                for n in ([int(taps)] if taps else [1, 3, 5, 9, 17, 33, 65]):
+                    if n == 1 and (taps == 1 or error <= tol):
+                        break
+                    W = np.exp(-2j * np.pi * gap * np.outer(x, np.arange(n) - (n - 1) / 2))
+                    solve, best = np.linalg.pinv(W, rcond=1e-5), np.full(v.sum(), np.inf)
+                    c, shift = np.empty(want.shape[1:] + (n,), complex), np.empty((v.sum(), n))
+                    for off in n * np.array([0, 0.125, 0.25, 0.375]):        # echoes come after most of the energy: later copies may suit better
+                        turned = want * np.exp(2j * np.pi * gap * off * x)[:, None, None, None]
+                        d = np.einsum("qf,fusp->uspq", solve, turned)
+                        miss = np.sum(np.abs(np.einsum("uspq,fq->fusp", d, W) - turned) ** 2, (0, 1, 2))
+                        on = miss < best
+                        best[on], c[:, :, on], shift[on] = miss[on], d[:, :, on], gap * (off + np.arange(n) - (n - 1) / 2)
+                    left = np.einsum("uspq,fpq->fusp", c, np.exp(-2j * np.pi * np.multiply.outer(x, shift))) - want
+                    error = float(np.sqrt(np.max(np.sum(np.abs(left) ** 2, -1))) / size)
+                    if error <= tol:
+                        break
+            turn = np.exp(2j * np.pi * np.outer(ch.times, ch.path_info["doppler"]))[:, None, None, :, None] if times is not None else 1.0
+            ch.coeff = np.broadcast_to(c[None] * turn, (len(ch.times),) + c.shape).reshape((len(ch.times),) + c.shape[:2] + (-1,)).copy()
+            ch.delays = ((ch.delays + self.late[i, v])[:, :, None] + shift).reshape(len(ch.times), -1)
             ch.path_info.update(fit_error=error, taps=n)
         return out
 

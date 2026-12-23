@@ -1362,13 +1362,15 @@ class RayTracer:
         lim = nw * np.pi
         sin_b0 = np.linalg.norm(np.cross(ki, ev), axis=1)
         Lp = s * sp / (s + sp) * sin_b0 ** 2
-        # Luebbers: Fresnel coefficients of the two faces at the grazing angles
+        # Luebbers: Fresnel coefficients of the two faces, at the angle of the arriving ray for the face next to
+        # the source and of the leaving ray for the other one, whichever of them the scene calls the first
+        far = phi_p > 0.5 * lim
         u0, i0 = np.unique(E.mat0[pe], return_inverse=True)
         un, i_n = np.unique(E.matn[pe], return_inverse=True)
         eps0 = self._eps(u0, fc)[i0]
         epsn = self._eps(un, fc)[i_n]
-        r0 = fresnel_coefficients(eps0, np.sin(phi_p))         # grazing phi' on face 0
-        rn = fresnel_coefficients(epsn, np.sin(np.clip(lim - phi, 0, np.pi)))
+        r0 = fresnel_coefficients(eps0, np.sin(np.where(far, phi, phi_p)))
+        rn = fresnel_coefficients(epsn, np.sin(np.where(far, lim - phi_p, lim - phi)))
         Ds, Dh = utd_coefficients(phi + 1e-7, phi_p, nw, k, Lp, sin_b0, r0=r0, rn=rn)
         phi_i = -_unit(np.cross(ev, ki))
         beta_i = np.cross(phi_i, ki)

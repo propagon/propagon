@@ -33,6 +33,7 @@ from .network import Layout  # noqa: F401
 from . import analysis, calibration_36873, mesh, ntn_calibration, orbit, raytrace, terrain  # noqa: F401
 from .terrain import Terrain, fetch_dem, read_geotiff  # noqa: F401
 from .raytrace import Paths, RayTracer  # noqa: F401
+from .wideband import BandAntenna, BandPaths  # noqa: F401
 from .rtcore import BVH  # noqa: F401
 from . import scattering  # noqa: F401
 from .scattering import BackscatteringPattern, DirectivePattern, LambertianPattern  # noqa: F401
