@@ -132,7 +132,7 @@ function inset() {                               // keep the city centred in the
 let at = 'low';
 const heights = () => { const hero = $('out').querySelector('.hero'), all = $('out').firstElementChild?.offsetHeight || 0, room = $('v-map').clientHeight - ($('panel').offsetHeight - ($('out').hidden ? 0 : $('out').offsetHeight)) - (innerHeight - $('panel').getBoundingClientRect().bottom) - $('place').getBoundingClientRect().bottom - 8; return { low: 0, mid: Math.min(all, hero ? (o => o.offsetTop + o.offsetHeight + 4)($('out').querySelector('.play') || hero) : all), high: Math.min(all, room) }; };
 function detent(to) {
-  const o = $('out'); at = to; o.classList.remove('drag');
+  const o = $('out'); at = to; o.classList.remove('drag'); if (to !== 'high') o.scrollTop = 0;
   if (to === 'low' && (o.hidden || !last)) { o.hidden = true; o.style.height = '0px'; } else { if (o.hidden) { o.hidden = false; o.style.height = '0px'; o.offsetHeight; } o.style.height = heights()[to] + 'px'; }
   $('grab').setAttribute('aria-expanded', String(to !== 'low')); inset();
 }
@@ -259,6 +259,7 @@ function showResult() {
       queueMicrotask(() => draw(chart, { type: 'stems', title: 'When each path arrives', x_label: 'Delay after the first path (ns)', y_label: 'Path gain (dB)', points: L.rays.map(q => ({ x: q.ns, y: q.db, color: KIND_COLOR(q.kind), name: word(q.kind) })) }));
       kids.push(h('div.key', {}, names.map(k => { const i = h('i'); i.style.background = KIND_COLOR(k); return h('span', {}, i, word(k)); })));
       if (U) kids.push(h('p.note', {}, SPEED));
+      if (U && U.mbps >= 5) kids.push(h('button.btn', { type: 'button', onclick: () => { const x = LAB.find(l => l.fn === 'lab_apps'); x.now = { ...x.init, ...x.now, mbps: Math.max(5, Math.min(100, Math.round(U.mbps / 5) * 5)) }; view('lab'); labClose(); labOpen(x); if (U.mbps > 100) toast('This experiment goes up to 100 Mbit/s'); } }, 'Try apps at this place'));
       if (!L.rays.some(q => q.pts.length)) kids.push(h('p.note', {}, 'This model does not follow the buildings, so there are no paths to draw on the map.'));
     } else kids.push(h('p', {}, cm.building(cm.rx[cm.sel]) ? 'This receiver is inside a building. Drag it to a street.' : 'No signal reaches this receiver. Try more reflections, a higher antenna, or a mix with the 3GPP model.'));
     kids.push(h('button.btn.red', { type: 'button', onclick: () => { cm.rx.splice(cm.sel, 1); cm.sel = 0; changed(); } }, `Remove receiver ${cm.sel + 1}`));
@@ -377,14 +378,17 @@ function labClose() {
 }
 function labOpen(x) {
   x.now ||= { ...x.init }; host.tap();
-  const res = h('div.lab-top', {}, h('p.wait', {}, 'Computing…')), more = h('div.lab-top'), o = x.now, el = h('div.scroll.page'); let turn = 0, timer;
+  const res = h('div.lab-top', {}, h('p.wait', {}, x.slow ? 'Running the network, this takes a while…' : 'Computing…')), more = h('div.lab-top'), o = x.now, el = h('div.scroll.page'); let turn = 0, timer;
   const show = r => { const cs = r.charts.map(() => h('div')), [[v, t], ...rest] = r.kpis, [, n, u] = /^([−-]?[\d.,]+) ?(.*)$/.exec(v) || [, v, '']; res.replaceChildren(kpis([n, u, t], ...rest), cs[0]); more.replaceChildren(...cs.slice(1)); r.charts.forEach((c, i) => draw(cs[i], c)); };
+  let running = false;
   const go = async () => {
-    const me = ++turn; if (res.querySelector('.chart')) res.style.opacity = more.style.opacity = 0.55;
+    const me = ++turn; if (x.slow && running) return;                       // the newest settings run when this one is through
+    running = true; if (res.querySelector('.chart')) res.style.opacity = more.style.opacity = 0.55;
     try {
       const r = await engine.call(x.fn, x.place ? { ...o, epoch: new Date().toISOString().slice(0, 19) + 'Z' } : o);
       if (me !== turn || !el.isConnected) return; page && (page.again = () => show(r)); show(r);
     } catch (e) { if (me === turn && !(e instanceof engine.Cancelled)) { res.replaceChildren(h('p.err', {}, e.message)); more.replaceChildren(); } }
+    running = false; if (x.slow && me !== turn && el.isConnected && page?.el === el) return go();
     if (me === turn) res.style.opacity = more.style.opacity = 1;
   };
   const later = () => { clearTimeout(timer); timer = setTimeout(go, 250); };

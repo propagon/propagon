@@ -12,8 +12,8 @@ numbers as on a computer.
   - *Walk:* the way between two points around the buildings, played with the paths and speed at each step.
   - Two maps are built in. Others are downloaded from OpenStreetMap by name (Photon search), around you or
     around coordinates; the last 12 are kept and open offline.
-- **Lab:** eight experiments that need no map (path loss, fading, beams, smart surfaces, satellites,
-  air and rain, sensing, MIMO).
+- **Lab:** nine experiments that need no map (path loss, fading, beams, smart surfaces, satellites,
+  apps in a busy cell, air and rain, sensing, MIMO).
 - **Runs:** the last 30 runs, kept on the phone. Share a result as a picture or as a zip; its `setup.toml` runs
   unchanged with `propagon run setup.toml`.
 

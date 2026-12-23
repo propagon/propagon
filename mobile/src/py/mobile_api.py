@@ -531,3 +531,41 @@ def lab_mimo(rows=4, cols=4, ue=2, scenario="UMa", fc_ghz=3.5, seed=1) -> dict:
                              series=[dict(name="MIMO", x=_r(snr), y=_r(mimo)), dict(name="One antenna", x=_r(snr), y=_r(siso))]),
                         dict(type="bars", title="Strength of the parallel streams", x_label="Stream", y_label="Power (dB)",
                              x=[str(j + 1) for j in range(len(sm))], y=_r(np.maximum(sm, -60), 1))])
+
+
+def lab_apps(mbps=20, downloads=3, priority="on", seconds=4.0) -> dict:
+    """A game, a video and a web page on three phones, next to phones that
+    download, in one 5G cell with every protocol from the radio to TCP."""
+    from propagon.stack import Download, Game, ProtocolBench, Video, WebPage
+    first = priority == "on"
+    apps = [Game(user=0, qos=7 if first else 9, rate=10e6), Video(user=1), WebPage(user=2, start=0.5)]
+    apps += [Download(user=3 + i) for i in range(int(downloads))]
+    bits = float(mbps) * 1e6 * 0.5e-3 / 17 / (53 / 70) * 1.11      # 17 groups, 53 of 70 symbols, a tenth is sent twice
+    r = ProtocolBench(apps=apps, n_users=len(apps), duration=seconds, dl_bits=bits, ul_bits=bits / 2,
+                      scheduler="qos" if first else "pf").run().apps
+    game, video, web = r["game"], r["video"], r["web"]
+    q = game.quality()
+    wait = 1e3 * (q["up"] + q["down"])
+    ok = q["shown"] >= 5 and math.isfinite(wait)
+    load = web.load_time
+    t = np.array([f[0] for f in game.frames if f[0] < seconds - 0.5])
+    d = np.array([1e3 * (f[2] - f[0]) if f[3] else np.nan for f in game.frames if f[0] < seconds - 0.5])
+    edges = np.arange(0.0, seconds - 0.45, 0.1)
+    x, y = [], []
+    for a, b in zip(edges[:-1], edges[1:]):                        # ten points a second are enough for a phone
+        k = (t >= a) & (t < b) & np.isfinite(d)
+        if k.any():
+            x.append(round(float(a + 0.05), 2))
+            y.append(round(float(d[k].mean()), 1))
+    kpis = [[f"{wait:,.0f} ms" if ok else "none", "delay of the game over the network" if ok else "playable pictures of the game arrive"],
+            [f"{q['shown']:.0f}", "game pictures a second"],
+            [f"{load:.1f} s" if load == load else f"over {seconds - 0.5:.0f} s", "to open a web page"],
+            [f"{video.startup:.1f} s" if video.startup is not None else f"over {seconds:.0f} s", "until the video starts"]]
+    charts = [dict(type="line", title="How late each game picture arrives", x_label="Time (s)", y_label="Delay (ms)",
+                   y_range=[0, max(50.0, 1.05 * max(y, default=0.0))], series=[dict(name="Delay", x=x, y=y)])]
+    loads = [a for k, a in r.items() if k.startswith("download")]
+    if loads:
+        rates = [a.rate(0.25) for a in loads]
+        charts.append(dict(type="line", title="What all downloads get together", x_label="Time (s)", y_label="Speed (Mbit/s)",
+                           series=[dict(name="Downloads", x=_r(rates[0][0], 3), y=_r(sum(q[1] for q in rates) / 1e6, 2))]))
+    return dict(kpis=kpis, charts=charts)

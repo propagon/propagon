@@ -172,6 +172,10 @@ def test_labs():
         assert r["kpis"] and r["charts"], f
     assert api.lab_satellites(lat=89, orbit="550")["kpis"][0][0] == "0.0"      # nothing in view near the pole
     api.lab_air(rain=0)
+    slow, fast = (api.lab_apps(mbps=20, downloads=3, priority=p) for p in ("off", "on"))
+    ms = [float(r["kpis"][0][0].split()[0].replace(",", "")) for r in (slow, fast)]
+    assert ms[0] > 5 * ms[1], ms                                                # the queue of the downloads, and the way past it
+    strict(api.lab_apps(mbps=5, downloads=6))
     api.lab_drive(scenario="InH")
     api.lab_mimo(scenario="InH", ue=1, rows=1, cols=1)
     api.lab_sensing(speed=0)

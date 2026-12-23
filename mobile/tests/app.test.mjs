@@ -38,7 +38,7 @@ async function phone(name, opt = {}) {
   });
   const shot = n => shots && page.screenshot({ path: path.join(shots, `${name.replace(/\W+/g, '-').toLowerCase()}-${n}.png`) });
   const idle = () => page.waitForFunction(() => document.querySelector('#run').textContent === 'Run' && !document.querySelector('#run').disabled, null, { timeout: 120000 });
-  const wide = async n => check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.view.on .scroll, #sheet:not([hidden]) .card, #out:not([hidden])')].every(e => e.scrollWidth <= e.clientWidth + 1)), `${name}: ${n} fits the width`);
+  const wide = async n => check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.view.on .scroll, #sheet:not([hidden]) .card, #out:not([hidden])')].every(e => e.scrollWidth <= e.clientWidth + 1) && [...document.querySelectorAll('.stat b')].every(e => !e.clientWidth || e.scrollWidth <= e.clientWidth + 9)), `${name}: ${n} fits the width`);
 
   const t0 = Date.now(); await page.goto(url); await idle();
   console.log(`-- ${name}: ready after ${((Date.now() - t0) / 1000).toFixed(1)} s`); await shot('start');
@@ -46,6 +46,7 @@ async function phone(name, opt = {}) {
   await page.click('#run'); await page.waitForSelector('#out .kpis'); await idle();
   check(/2[0-9]|[0-9]/.test(await page.textContent('#out .kpis')), `${name}: ray tracing gives a result`); await shot('paths'); await wide('the result');
   const links = await page.locator('#out .chip').count(); check(links === 3, `${name}: three receivers`);
+  await page.click('#grab'); await page.waitForTimeout(500); await wide('the open result'); await page.click('text=Try apps at this place'); await page.waitForSelector('#v-lab .chart', { timeout: 120000 }); check(await page.locator('.page h1').textContent() === 'Apps in a busy cell', `${name}: from a place on the map to the apps there`); await page.click('.page .back'); await page.waitForSelector('.page', { state: 'detached' }); await page.click('nav [data-v=map]'); await page.click('#grab'); await page.waitForTimeout(500); await page.click('#grab'); await page.waitForTimeout(500);
   await page.locator('#out .chip').nth(2).click(); check(await page.locator('#out .chip').nth(2).getAttribute('aria-pressed') === 'true', `${name}: pick a receiver`);
   // a tap on a building is refused, a tap on a street adds a receiver
   const tap = async (x, y, z = 1.5) => { await page.waitForTimeout(700); const [px, py] = await page.evaluate(([a, b, z]) => { const c = document.querySelector('#map'), m = c.cityMap, r = c.getBoundingClientRect(); const q = m.project([a, b, z]); return [r.x + q[0], r.y + q[1]]; }, [x, y, z]); await page.touchscreen.tap(px, py); };
@@ -110,7 +111,7 @@ async function phone(name, opt = {}) {
     await page.click('nav [data-v=runs]'); await page.locator('.run .row', { hasText: 'walk of' }).click(); await page.waitForSelector('#out .play'); check(await page.locator('[data-mode=walk]').getAttribute('aria-pressed') === 'true', `${name}: a saved walk opens`); await page.click('[data-mode=paths]');
   }
   await page.click('nav [data-v=lab]'); await shot('lab'); await wide('the lab');
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 9; i++) {
     const it = page.locator('#lab .item').nth(i), title = await it.locator('b').textContent(); await it.click();
     await page.waitForSelector('#v-lab .chart, #v-lab .err', { timeout: 120000 }); check(!(await page.locator('#v-lab .err').count()), `${name}: lab "${title}"`); check(!/\[object|undefined|NaN/.test(await page.textContent('#v-lab .page')), `${name}: ${title} reads well`); await wide(title); await page.waitForTimeout(500); await shot('lab-' + (i + 1));
     await page.click('.page .back'); await page.waitForSelector('.page', { state: 'detached' });
