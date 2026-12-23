@@ -37,7 +37,7 @@ import numpy as np
 
 from ..geometry import SPEED_OF_LIGHT, phi_hat, theta_hat
 
-__all__ = ["Pillar", "fock_integral", "pillar_field", "cylinder_field", "around_pillars", "KIND_CREEPING"]
+__all__ = ["Pillar", "fock_integral", "fock_field", "pillar_field", "cylinder_field", "around_pillars", "KIND_CREEPING"]
 
 KIND_CREEPING = 9            # Paths.kind of a path that creeps around a pillar
 
@@ -119,6 +119,46 @@ def fock_integral(xi, q=0.0):
     for t, w, v, dv, w2, d2 in _nodes().values():
         out = out + np.sum((c * dv - d * v) / (c * d2 - d * w2) * np.exp(-1j * xi[..., None] * t) * w, -1)
     return out * np.exp(-0.25j * np.pi) / np.sqrt(np.pi)
+
+
+def fock_field(xi, a, b, q=0.0):
+    """Field near a smooth convex surface for any heights of the source and the observer above it (Fock's attenuation function),
+    relative to the free field and to the phase of the way over the surface: along the tangents and the arc between them.
+
+    ``xi (N,)``: Fock parameter of the arc, negative in the light. ``a, b (N,)``: ``m l / rho`` with the length ``l`` of the
+    tangent from the source and from the observer, ``np.inf`` far away (then ``b`` or ``a`` alone counts). ``q``: as in
+    :func:`fock_integral`, one number. Needs ``xi + a + b > 0``."""
+    xi, a, b = (np.atleast_1d(x).astype(float) for x in np.broadcast_arrays(xi, a, b))
+    lo, hi = np.minimum(a, b), np.maximum(a, b)
+    c, d = (1.0, complex(q)) if np.isfinite(q) else (0.0, -1.0)              # Q = c d/dt - d
+    x, w = np.polynomial.legendre.leggauss(16)
+    ends = np.array([0, 1, 2.5, 4.5, 7, 10, 14, 20.0])
+    s = np.concatenate([(p + r) / 2 + (r - p) / 2 * x for p, r in zip(ends[:-1], ends[1:])])
+    ws = np.concatenate([(r - p) / 2 * w for p, r in zip(ends[:-1], ends[1:])])
+    out, turn = np.zeros(len(xi), complex), np.exp(1j * np.pi / 6)
+    for t, w, left in ((s / turn, ws / turn, False), (-s * turn, ws * turn, True)):      # between the poles and the real axis, and below it
+        w1, d1, w2, d2 = _miller(t)
+        v, dv = (w1 / 2j, d1 / 2j) if left else tuple(np.sqrt(np.pi) * f for f in _airy(t))
+        R = (c * dv - d * v) / (c * d2 - d * w2)
+        up, down = {}, {}
+        for h in np.unique(np.r_[lo, hi[np.isfinite(hi)]]):
+            z = t - h * h
+            f1, _, f2, _ = _miller(z)
+            f = f1 / 2j
+            if not left:
+                near = z.real > 0
+                f = np.where(near, np.sqrt(np.pi) * _airy(np.where(near, z, 1.0))[0], (f1 - f2) / 2j)
+            up[h], down[h] = f2, f - R * f2
+        for p, r in set(zip(lo.tolist(), hi.tolist())):
+            on = (lo == p) & (hi == r)
+            X = xi[on] + p + (0.0 if np.isinf(r) else r)
+            wave = np.exp(-1j * np.outer(X, t))
+            if np.isinf(r):
+                out[on] += wave @ (down[p] * w) / np.sqrt(np.pi) * np.exp(2j / 3 * p ** 3)
+            else:
+                out[on] += (np.sqrt(np.maximum(X, 1e-9) / np.pi) * np.exp(0.25j * np.pi) * (wave @ (down[p] * up[r] * w))
+                            * np.exp(2j / 3 * (p ** 3 + r ** 3)))
+    return out
 
 
 # --------------------------------------------------------------------------- #

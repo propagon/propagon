@@ -53,14 +53,14 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .fullwave.creeping import fock_integral
+from .fullwave.creeping import fock_field, fock_integral
 from .geometry import SPEED_OF_LIGHT, phi_hat, theta_hat
 from .movers import Mover, RoundBox, _dot, _permittivity, _reflect, _unit
 
 __all__ = ["Body", "Outline", "outline", "factor"]
 
 PRE = np.exp(-0.25j * np.pi) / (2 * np.sqrt(np.pi))
-XI_LOW, XI_MID, XI_HIGH, XI_STEP = -9.0, -2.0, 14.0, 0.04
+XI_LOW, XI_MID, XI_HIGH, XI_STEP = -7.0, -2.0, 14.0, 0.04
 M_GRID = np.geomspace(0.4, 40.0, 33)
 
 
@@ -122,10 +122,100 @@ def surface_wave(xi, m, eps):
         if near.any():
             q = np.full(near.sum(), np.inf) if np.isinf(lam) else -1j * m[near] * lam
             f[near] -= _mirror_part(xi[near], q)
-        far = (xi <= XI_LOW) | (xi >= XI_HIGH)
-        f = np.where(far, PRE / np.where(far, xi, 1), f)
+        f = np.where(xi >= XI_HIGH, PRE / np.maximum(xi, 1), f)
+        low = np.minimum(xi, XI_LOW)                                         # far in the light the difference to 1 / xi falls with xi^-1.5
+        f = np.where(xi <= XI_LOW, PRE / low * (1 + ((t[0, j] * (1 - v) + t[0, j1] * v) * XI_LOW / PRE - 1) * (XI_LOW / low) ** 1.5), f)
         out.append(f)
     return np.array(out)
+
+
+NEAR_XI = np.r_[-1.5:1.45:0.1, 1.6:3.1:0.3, 3.5:9.1:0.6] + 0.05           # Fock parameters and heights (m l / rho) of the table; the last is far away
+NEAR_H = np.array([0.02, 0.3, 0.6, 1.0, 1.4, 1.9, 2.6])
+
+
+@functools.lru_cache(maxsize=1024)
+def _near_column(eps, column: int):
+    """What the outline misses for antennas close to a round surface with ``m = M_GRID[column]``, for both polarizations ``(2, A, B, X)``
+    over the heights of both ends and the Fock parameter: Fock's field minus that of the elements of a straight edge."""
+    m, k, n = M_GRID[column], 2 * np.pi, len(NEAR_H)
+    rho, q = m ** 3 / np.pi, np.inf if eps is None else -1j * m * np.sqrt(eps - 1 + 0j)
+    A, B, X = np.meshgrid(np.arange(n), np.arange(n), np.arange(len(NEAR_XI)), indexing="ij")
+    use = (A >= B) & (B < n - 1) & (NEAR_XI[X] + NEAR_H[A] + NEAR_H[B] > 0.4)
+    A, B, X = A[use], B[use], X[use]
+    xi, far = NEAR_XI[X], A == n - 1
+    a, b = np.where(far, np.inf, NEAR_H[A]), NEAR_H[B]
+    exact = np.array([fock_field(xi, a, b, q), fock_field(xi, a, b, 0.0 if eps is None else q / eps)])
+    # the same with the elements: source on the tangent of the edge, circle below it
+    l1, l2 = np.where(far, 1e4, NEAR_H[A] * rho / m), b * rho / m
+    turn, r = xi / m + np.arctan2(l2, rho), np.hypot(rho, l2)
+    P = np.c_[r * np.sin(turn), r * np.cos(turn) - rho, 0 * r]
+    way, model = rho * xi / m + l1 + l2, np.zeros(exact.shape, complex)
+    lit = xi < 0
+    for z in range(n):
+        on = np.nonzero(A == z)[0]
+        if not len(on):
+            continue
+        S, Q = np.array([-l1[on[0]], 0, 0]), P[on]
+        reach = 2.2 * max(np.linalg.norm(Q, axis=1).max(), 1.0 if far[on[0]] else l1[on[0]], 1.0)
+        y = np.sinh(np.linspace(0, np.arcsinh(reach / 0.05), 50)) * 0.05
+        y = np.r_[-y[:0:-1], y]
+        e = np.arange(len(y) - 1)
+        o = Outline(S, np.c_[0 * y, 0 * y, y], np.tile([0, 1.0, 0], (len(y), 1)), np.full(len(y), rho), np.zeros(len(y), int), e, e + 1)
+        F = element_fields(o, Q, k, [eps], near=False)[0].sum(2)
+        R0 = np.linalg.norm(Q - S, axis=1)
+        T = lit[on] + F
+        # reflection: the shortest way over the circle
+        c, s, p = np.array([0, -rho]), S[:2], Q[:, :2]
+        lo, hi = np.full(len(on), np.arctan2(s[0], s[1] + rho)), np.arctan2(p[:, 0], p[:, 1] + rho)
+        for _ in range(45):
+            mid = 0.5 * (lo + hi)
+            x, tang = c + rho * np.c_[np.sin(mid), np.cos(mid)], np.c_[np.cos(mid), -np.sin(mid)]
+            slope = _dot(_unit(x - s), tang) + _dot(_unit(x - p), tang)
+            lo, hi = np.where(slope < 0, mid, lo), np.where(slope < 0, hi, mid)
+        R1, R2 = np.linalg.norm(x - s, axis=1), np.linalg.norm(x - p, axis=1)
+        ci = _dot(_unit(s - x), (x - c) / rho)
+        ok = lit[on] & (ci > 0)
+        ci = np.maximum(ci, 1e-9)
+        focus = 1 / (1 / R1 + 2 / (rho * ci))
+        size = np.where(ok, R0 * np.sqrt(focus / ((focus + R2) * R1 * (R1 + R2))), 0) * np.exp(-1j * k * (R1 + R2 - R0))
+        if eps is None:
+            T = T + np.array([-1.0, 1.0])[:, None] * size
+        else:
+            root = np.sqrt(eps - 1 + ci ** 2)
+            T = T + np.array([(ci - root) / (ci + root), (eps * ci - root) / (eps * ci + root)]) * size
+        # in the light everything follows the phase of the straight wave, in the shadow that of the way over the surface
+        x = xi[on] + a[on] + b[on]
+        if far[on[0]]:
+            straight = xi[on] ** 3 / 3 + xi[on] ** 2 * b[on]
+        else:
+            straight = 2 / 3 * (a[on] ** 3 + b[on] ** 3) - x * (a[on] ** 2 + b[on] ** 2) / 2 + x ** 3 / 12 - (a[on] ** 2 - b[on] ** 2) ** 2 / (4 * x)
+        exact[:, on] *= np.where(lit[on], np.exp(-1j * straight), 1)
+        model[:, on] = T * np.where(lit[on], 1, np.exp(1j * k * (way[on] - R0)))
+    out = np.zeros((2, n, n, len(NEAR_XI)), complex)
+    out[:, A, B, X] = exact - model
+    out[:, B, A, X] = exact - model
+    return out
+
+
+def _near_surface(xi, a, b, m, eps):
+    """The corrections ``(2, N)`` of :func:`_near_column` for nodes with Fock parameters ``xi``, heights ``a, b`` of both ends and ``m``."""
+    eps = _similar(eps)
+    n = len(NEAR_H)
+    v = np.clip(np.log(m / M_GRID[0]) / np.log(M_GRID[1] / M_GRID[0]), 0, len(M_GRID) - 1.001)
+    x = np.clip(np.interp(xi, NEAR_XI, np.arange(len(NEAR_XI))), 0, len(NEAR_XI) - 1.001)
+    u, w = (np.clip(np.interp(h, NEAR_H, np.arange(n)), 0, n - 1.001) for h in (a, b))
+    j, i, p, q = (z.astype(int) for z in (v, x, u, w))
+    v, x, u, w = v - j, x - i, u - p, w - q
+    first = int(j.min())
+    T = np.stack([_near_column(eps, z) for z in range(first, int(j.max()) + 2)])
+    out = 0
+    for dj, wj in ((0, 1 - v), (1, v)):
+        for di, wi in ((0, 1 - x), (1, x)):
+            for dp, wp in ((0, 1 - u), (1, u)):
+                for dq, wq in ((0, 1 - w), (1, w)):
+                    out = out + T[j - first + dj, :, p + dp, q + dq, i + di].T * (wj * wi * wp * wq)
+    fade = np.clip((xi - NEAR_XI[0]) / 0.4, 0, 1) * np.clip(NEAR_XI[-1] - xi, 0, 1)
+    return out * fade
 
 
 # --------------------------------------------------------------------------- #
@@ -154,31 +244,35 @@ def shadow_lines(shapes, S, n: int):
     up = S / np.linalg.norm(S, axis=1)[:, None]
     e1 = _unit(np.cross(up, np.where(np.abs(up[:, 2:]) < 0.9, [0, 0, 1.0], [1.0, 0, 0])))
     e2 = np.cross(up, e1)
-    s2 = np.array([_solid(q) for q in shapes]) ** 2
+    s2 = np.array([_solid(q) for q in shapes])[rows] ** 2
     a, up, src = np.tile(2 * np.pi * np.arange(n) / n, (P, 1)), up[rows], S[rows]
-    t = None
+    t, box = None, np.nonzero(np.any(np.array([q.power for q in shapes]) != 2.0, 1)[rows])[0]
+    boxes = _Stack(shapes, rows[box])
     for tol in (1e-4, 1e-11):
         e = (np.cos(a)[..., None] * e1[:, None] + np.sin(a)[..., None] * e2[:, None]).reshape(-1, 3)
-        if t is None:                                                        # start: the line on an ellipsoid
-            q = s2[rows]
-            A, B, C, D, E = (_dot(x, y / q) for x, y in ((e, src), (up, src), (e, e), (e, up), (up, up)))
-            h, w = A * B - D, np.maximum(B * B - E, 1e-12)
-            t = (np.sqrt(np.maximum(h * h - w * (A * A - C), 0)) - h) / w
+        # an ellipsoid has a formula, and a box starts from it
+        A, B, C, D, E = (_dot(x, y / s2) for x, y in ((e, src), (up, src), (e, e), (e, up), (up, up)))
+        h, w = A * B - D, np.maximum(B * B - E, 1e-12)
+        near = (np.sqrt(np.maximum(h * h - w * (A * A - C), 0)) - h) / w
+        if t is not None:
+            near[box] = t[box]
+        t = near
         # the gradient of the gauge function along e + t up grows with t: one root of grad . S = 1
-        lo, hi = np.full(len(t), -60.0), np.full(len(t), 60.0)
-        t = np.clip(t, -59, 59)
-        for _ in range(60):
-            v = e + t[:, None] * up
-            _, dg, H = stack.gauge(v, True)
-            f = _dot(dg, src) - 1
-            lo, hi = np.where(f < 0, t, lo), np.where(f >= 0, t, hi)
-            df = np.einsum("nij,nj,ni->n", H, up, src)
-            new = t - f / np.where(df > 1e-12, df, np.inf)
-            new = np.where((df > 1e-12) & (new > lo) & (new < hi), new, 0.5 * (lo + hi))
-            done = np.abs(new - t).max() < tol
-            t = new
-            if done:
-                break
+        if len(box):
+            tt, ee, uu, ss = np.clip(t[box], -59, 59), e[box], up[box], src[box]
+            lo, hi = np.full(len(box), -60.0), np.full(len(box), 60.0)
+            for _ in range(60):
+                _, dg, H = boxes.gauge(ee + tt[:, None] * uu, True)
+                f = _dot(dg, ss) - 1
+                lo, hi = np.where(f < 0, tt, lo), np.where(f >= 0, tt, hi)
+                df = np.einsum("nij,nj,ni->n", H, uu, ss)
+                new = tt - f / np.where(df > 1e-12, df, np.inf)
+                new = np.where((df > 1e-12) & (new > lo) & (new < hi), new, 0.5 * (lo + hi))
+                done = np.abs(new - tt).max() < tol
+                tt = new
+                if done:
+                    break
+            t[box] = tt
         v = e + t[:, None] * up
         x = (v / stack.gauge(v)[:, None]).reshape(P, n, 3)
         if tol > 1e-9:                                                       # again with even steps along the line
@@ -234,11 +328,24 @@ def _project(d, axis):
     return np.arctan2(y, x), np.where(ok, np.hypot(x, y), np.inf)
 
 
+def _way_from(parts, p) -> float:
+    """About how far the edge of the shadow is from the points ``p (n, 3)``, at least."""
+    p = np.atleast_2d(p)
+    d = min(float(((shape.gauge((p - c) @ R) - 1) * np.min(shape.semi)).min()) for shape, R, c in parts)
+    d = max(d, 1e-3)
+    return float(np.sqrt(d * d + 0.2 * d))                                   # the horizon over a radius of 10 cm
+
+
+def _spacing(parts, source, observers, k: float) -> float:
+    """Distance of the nodes of an outline: a small part of the Fresnel zone, at most 3 cm."""
+    return min(0.03, float(np.sqrt(0.8 / (k * (1 / _way_from(parts, source) + 1 / _way_from(parts, observers))))))
+
+
 def outline(parts, source, k: float, spacing: float = 0.03, least: int = 48, most: int = 480) -> Outline:
     """Outline of a body seen from ``source``: ``parts = [(shape, R (3, 3), centre (3,)), ...]``.
 
-    ``k``: wavenumber; ``spacing``: distance of the nodes in metres, between ``least`` and ``most`` nodes per part.
-    Parts around the source itself are left out."""
+    ``k``: wavenumber; ``spacing``: distance of the nodes in metres, between ``least`` and ``most`` nodes per part; they must be
+    closer than the Fresnel zone of an antenna near the body. Parts around the source itself are left out."""
     S = np.asarray(source, float)
     use = [i for i, (shape, R, c) in enumerate(parts) if shape.gauge(((S - c) @ R)[None])[0] > 1.0]
     if not use:
@@ -312,12 +419,12 @@ def _loops(d, a, b) -> list:
     return out
 
 
-def element_fields(o: Outline, P, k: float, eps, taper=(0.5, 0.9)):
+def element_fields(o: Outline, P, k: float, eps, taper=(0.5, 0.9), near: bool = True):
     """Contribution of every element of an outline to the field at ``P (M, 3)``, relative to the free field there:
     ``(soft, hard) (2, M, E)`` for an electric field along the outline and across it; the angles ``(M, E)`` that the elements
     span around the line of sight; and a dict with the vectors of the ray at the nodes and the lengths of their ways.
     ``eps``: permittivity of every part (``None``: metal). ``taper``: sines of the angle out of the plane of the ray and
-    the normal between which far elements fade; they cancel each other."""
+    the normal between which far elements fade; they cancel each other. ``near``: with the corrections for ends close to the surface."""
     P = np.atleast_2d(np.asarray(P, float))
     r = o.x - o.source
     rl = np.linalg.norm(r, axis=1)
@@ -353,7 +460,8 @@ def element_fields(o: Outline, P, k: float, eps, taper=(0.5, 0.9)):
     safe = np.where(np.abs(th) > 1e-9, th, 1e-9)
     ratio = np.where(np.abs(alpha) < 1e-7, 1.0, 2 / safe * np.tan(np.clip(alpha, -3, 3) / 2))
     t = np.clip((taper[1] - np.abs(wz) / s) / (taper[1] - taper[0]), 0, 1)
-    W = t * t * (3 - 2 * t) * np.minimum(np.sqrt(sxy / np.maximum(l2, rho / m)), 3)
+    fade = t * t * (3 - 2 * t)
+    W = fade * np.minimum(np.sqrt(sxy / np.maximum(l2, rho / m)), 3)
     front = R0 / (4 * np.pi * rl * s) * W
     screen = 0.5 * (1 + wx / s) / (2 * np.pi) * W * ratio                    # per angle around the line of sight
     line = front * 2 / np.where(wide, th, 1) * (sxy - wx) / np.maximum(s - wx, 1e-30)      # the same per length, far from the edge
@@ -372,6 +480,18 @@ def element_fields(o: Outline, P, k: float, eps, taper=(0.5, 0.9)):
             on = np.array([v == q for v in eps])[o.part]
             c[:, :, on] = surface_wave(xi[:, on], M[:, on], q)
     c = -front * 2 * m / PRE * c
+    if near:                                                                 # an antenna close to the surface
+        a, h = np.broadcast_to(m * rl / rho, xi.shape), m * l2 / rho
+        close = (np.minimum(a, h) < NEAR_H[-1]) & (xi > NEAR_XI[0]) & (xi < NEAR_XI[-1]) & (fade > 0)
+        if close.any():
+            add = np.zeros((2, close.sum()), complex)
+            own = np.broadcast_to(o.part, xi.shape)[close]
+            for q in kinds:
+                on = np.array([v == q for v in eps])[own]
+                if on.any():
+                    add[:, on] = _near_surface(xi[close][on], a[close][on], h[close][on], M[close][on], q)
+            straight = np.exp(1j * k * cb * (rl + rho * th + l2 - np.hypot(rl + wx, wy)))
+            c[:, close] += add * (np.where(xi < 0, straight, 1) * np.sqrt(1j * k * R0 / (2 * np.pi * rl * s)) * fade)[close]
     F = (e + 0.5 * (c[..., o.a] + c[..., o.b]) * dlb) * osc
     ct, st = cb * np.cos(th), cb * np.sin(th)
     leave = ct[..., None] * rh - st[..., None] * n + (wz / s)[..., None] * b
@@ -449,10 +569,25 @@ def _windows(x, least: float):
     return W, at
 
 
-def bent_rays(o: Outline, P, k: float, eps, most: int = 6, plan: list | None = None, weak: float = 1e-3) -> Rays:
+def _in_front(parts, S, P) -> np.ndarray:
+    """Which of the straight ways from ``S`` to ``P (M, 3)`` do not touch any part."""
+    free = np.ones(len(P), bool)
+    for shape, R, c in parts:
+        a, d = (S - c) @ R, (P - S) @ R
+        s = _solid(shape)
+        t = np.clip(-(d / s) @ (a / s) / np.maximum(np.sum((d / s) ** 2, 1), 1e-30), 0, 1)
+        for _ in range(6):                                                   # lowest value of the gauge function on the way
+            _, dg, H = shape.gauge(a + t[:, None] * d, True)
+            t = np.clip(t - _dot(dg, d) / np.maximum(np.einsum("ni,nij,nj->n", d, H, d), 1e-12), 0, 1)
+        free &= shape.gauge(a + t[:, None] * d) > 1
+    return free
+
+
+def bent_rays(o: Outline, P, k: float, eps, most: int = 6, plan: list | None = None, weak: float = 3e-3, parts=None) -> Rays:
     """The waves around an outline as single rays, up to ``most`` per observer: one for each place where the way over
     the outline is shortest or longest by more than half a wavelength. Rays weaker than ``weak`` join the strongest one.
-    ``most = 0``: only their sum, along the straight direction. ``plan``: the division into rays found at another frequency."""
+    ``most = 0``: only their sum, along the straight direction. ``plan``: the division into rays found at another frequency.
+    ``parts`` of the body: needed for observers between the source and the body."""
     P = np.atleast_2d(np.asarray(P, float))
     M = len(P)
     if not len(o.a):
@@ -460,6 +595,12 @@ def bent_rays(o: Outline, P, k: float, eps, most: int = 6, plan: list | None = N
     F, dphi, g = element_fields(o, P, k, eps)
     raw = 1 - dphi.sum(1) / (2 * np.pi)
     lit = np.where(raw > 0.5, np.round(raw), 0.0)
+    if parts is not None:                                                    # the body begins behind the observer
+        near = np.nonzero((lit == 0) & (np.linalg.norm(P - o.source, axis=1) < np.linalg.norm(o.x - o.source, axis=1).max()))[0]
+        if len(near):
+            near = near[_in_front(parts, o.source, P[near])]
+            lit[near] += 1
+            raw[near] += 1
     rh, n, b = (_unit(0.5 * (g[q][o.a] + g[q][o.b])) for q in ("rh", "n", "b"))
     leave = _unit(0.5 * (g["leave"][:, o.a] + g["leave"][:, o.b]))
     u = g["u"]
@@ -574,12 +715,12 @@ def mirror_rays(parts, S, P, k: float, eps, roughness_m: float = 0.0, weak: floa
 
 
 def factor(body, source, observer, fc: float, polarization="V", time: float = 0.0, reflections: bool = True, roughness_m: float = 0.0,
-           spacing: float = 0.03) -> np.ndarray:
+           spacing: float | None = None) -> np.ndarray:
     """Field at the points ``observer (M, 3)`` relative to the field there without the ``body`` (a :class:`Body` or a
     :class:`~propagon.movers.Mover`), complex ``(M,)``, for a small antenna at ``source`` in free space.
 
     ``polarization``: ``"V"``, ``"H"`` or the direction ``(3,)`` of a small dipole; the part of the field along that of the
-    free wave is given. ``time``: when the body moves."""
+    free wave is given. ``time``: when the body moves. ``spacing``: distance of the nodes on the outline in metres."""
     body = body if isinstance(body, Body) else Body(body)
     S, P = np.asarray(source, float), np.atleast_2d(np.asarray(observer, float))
     k = 2 * np.pi * fc / SPEED_OF_LIGHT
@@ -591,7 +732,7 @@ def factor(body, source, observer, fc: float, polarization="V", time: float = 0.
     else:
         E = np.asarray(polarization, float) - (u @ np.asarray(polarization, float))[:, None] * u
         E = _unit(E)
-    T = bent_rays(outline(parts, S, k, spacing), P, k, eps, 0).total(S, P, k)
+    T = bent_rays(outline(parts, S, k, spacing or _spacing(parts, S, P, k)), P, k, eps, 0, parts=parts).total(S, P, k)
     if reflections:
         T = T + mirror_rays(parts, S, P, k, eps, roughness_m).total(S, P, k)
     return np.einsum("mi,mij,mj->m", E, T, E)
@@ -750,7 +891,7 @@ class _Placed:
 
 def _fade(x, span):
     """1 below ``span``, 0 above it."""
-    t = np.clip((span[1] - x) / (span[1] - span[0]), 0, 1)
+    t = np.clip((span[1] - x) / (span[1] - span[0]), 0.06, 0.94) / 0.88 - 0.06 / 0.88
     return t * t * (3 - 2 * t)
 
 
@@ -874,9 +1015,11 @@ def _solve(rt, bodies, p: _Passage, split, k, k0):
                     continue
                 q, w = mine[on], share[on]
                 parts, eps = (body.both, body.eps * 2) if image else (body.parts, body.eps)
-                o = _keep(rt, "outline", lambda: outline(parts, S, k0), body.name, S, image)
-                plan = None if k == k0 or not most else _keep(rt, "rays", lambda: bent_rays(o, there[q], k0, eps, most).plan, body.name, S, image, there[q])
-                r = bent_rays(o, there[q], k, eps, most, plan)
+                step = _spacing(parts, S, there[q], k0)
+                o = _keep(rt, "outline", lambda: outline(parts, S, k0, step), body.name, S, image, step)
+                plan = None if k == k0 or not most else _keep(rt, "rays", lambda: bent_rays(o, there[q], k0, eps, most, parts=parts).plan,
+                                                              body.name, S, image, there[q])
+                r = bent_rays(o, there[q], k, eps, most, plan, parts=parts)
                 lit[q] += w * r.lit
                 A = r.matrix * w[r.observer][:, None, None]
                 turn = swap[q][r.observer]
@@ -915,6 +1058,7 @@ def _pass(rt, bodies, recs, folds, p, soft, tx, rx, k, k0) -> list:
             after[:, q] = after[:, q + 1] & (~real | (f["inter"][:, q] == 1))
             Ha[:, q] = np.where(real[:, None, None], Ha[:, q + 1] @ _mirror(turn[:, q]), Ha[:, q + 1])
         a = r["a"].astype(complex)
+        level = np.abs(a).max((1, 2))
         old_t, old_r = _basis(r["dod"]), _basis(r["doa"])
 
         def through(e, j, A, dod=None, doa=None, u=None, out=None, into=None):
@@ -957,10 +1101,13 @@ def _pass(rt, bodies, recs, folds, p, soft, tx, rx, k, k0) -> list:
             g = np.nonzero(p.j[w] == j)[0]
             z, e = w[g], p.row[w[g]]
             jj, S, O, u = np.full(len(e), j), p.S[z], p.O[z], f["u"][e, j]          # noqa: E741
+            at = pt[g].copy()
+            if bodies[0].ground is not None:                                 # points on the mirror image in the ground belong to the real body
+                at[:, 2] = bodies[0].ground + np.abs(at[:, 2] - bodies[0].ground)
             dod = np.where(before[e, j][:, None], np.einsum("nji,nj->ni", Hb[e, j], leave[g]), r["dod"][e])
             doa = np.where(after[e, j][:, None], -np.einsum("nij,nj->ni", Ha[e, j], into[g]), r["doa"][e])
             new = through(e, jj, p.fade[z][:, None, None] * A[g], dod, doa, u, leave[g], into[g])
-            pts = np.insert(r["points"][e], j, pt[g], axis=1).astype(float)
+            pts = np.insert(r["points"][e], j, at, axis=1).astype(float)
             # reflection points move with the ray
             for steps, end, ok in ((range(j - 1, -1, -1), S.copy(), before[e, j]), (range(j, m), O.copy(), after[e, j])):
                 x = pt[g]
@@ -978,7 +1125,7 @@ def _pass(rt, bodies, recs, folds, p, soft, tx, rx, k, k0) -> list:
             follow = np.concatenate([pts[:, j + 1:], np.zeros((len(e), 1, 3))], 1)[:, 0] if m > j else np.zeros((len(e), 3))
             follow = np.where((f["order"][e] == j)[:, None], rx[r["rx"][e]], follow)
             solid = np.asarray(r.get("ntrans", np.zeros(n, int)))[e] == 0
-            clear = ~(solid & (rt._blocked(prev, pt[g]) | rt._blocked(pt[g], follow)))
+            clear = ~(solid & (rt._blocked(prev, at) | rt._blocked(at, follow))) & (np.abs(new).max((1, 2)) > 1e-3 * level[e])
             q = {key: np.asarray(x)[e] for key, x in r.items() if key not in ("points", "faces", "inter", "cross", "tiles")}
             q.update(a=new, delay=r["delay"][e] + (way[g] - np.linalg.norm(O - S, axis=1)) / SPEED_OF_LIGHT, dod=dod, doa=doa,
                      kind=np.full(len(e), 9), order=f["order"][e] + 1, points=pts, faces=np.insert(np.asarray(r["faces"])[e], j, -1, axis=1),
