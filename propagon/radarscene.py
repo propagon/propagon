@@ -102,8 +102,9 @@ class Radar:
     frames without gaps. ``tx``, ``rx``: antenna positions in metres in the
     radar's frame (x ahead, y left, z up). Several transmitters send in turn.
     ``antenna``: one element of any Propagon antenna, for both ways (``None``:
-    isotropic, with ``polarization`` ``"V"`` or ``"H"``); ``gain_dbi`` is added on each
-    way. ``heading`` and ``downtilt`` in degrees. ``receiver``: position of a
+    ``polarization`` ``"V"`` or ``"H"`` and a beam whose widths between the 3 dB points are
+    ``beamwidth_deg = (azimuth, elevation)``; without them the same everywhere);
+    ``gain_dbi`` is added on each way. ``heading`` and ``downtilt`` in degrees. ``receiver``: position of a
     separate receiver (a bistatic radar)."""
 
     fc: float = 77e9
@@ -119,6 +120,7 @@ class Radar:
     noise_figure_db: float = 14.0
     antenna: object = None
     gain_dbi: float = 0.0
+    beamwidth_deg: tuple | None = None
     polarization: str = "V"
     rx_polarization: str | None = None
     position: np.ndarray = field(default_factory=lambda: np.zeros(3))
@@ -240,6 +242,11 @@ class Radar:
         if self.antenna is None:
             v = pol.upper() == "V"
             o = np.ones(u.shape[:-1])
+            if self.beamwidth_deg is not None:
+                x, y, z = np.moveaxis(u @ self._rotation(), -1, 0)
+                az, el = np.degrees(np.arctan2(y, x)), np.degrees(np.arctan2(z, np.hypot(x, y)))
+                loss = 12 * ((az / self.beamwidth_deg[0]) ** 2 + (el / self.beamwidth_deg[1]) ** 2)
+                o = 10 ** (-np.minimum(loss, 30.0) / 20)
             return np.stack([o * v, o * (not v)], -1) * g
         a = self.antenna.with_fc(self.fc) if hasattr(self.antenna, "with_fc") else self.antenna
         turn = 0.0 if pol.upper() == "V" else 90.0
@@ -547,6 +554,7 @@ if HAVE_NUMBA:
     def _spread_nb(grid, A, x, kb):
         T, P = A.shape
         M = grid.shape[1]
+        even = M % 4 == 0                                                    # the phase is counted from the middle sample
         for t in prange(T):
             for p in range(P):
                 a = A[t, p]
@@ -559,7 +567,8 @@ if HAVE_NUMBA:
                     j = int(d)
                     if j < 2048:
                         w = kb[j] + (d - j) * (kb[j + 1] - kb[j])
-                        grid[t, (i0 + i) % M] += np.complex64(w * a)
+                        q = (i0 + i) // M
+                        grid[t, i0 + i - q * M] += np.complex64((-w if even and q % 2 else w) * a)
 
 
     @njit(cache=True, parallel=True, fastmath=True)
@@ -567,6 +576,7 @@ if HAVE_NUMBA:
                   per_metre, per_speed, last, kb):
         """All points of a rough part: same sums as :meth:`Radar._rough`."""
         T, P, E, Z, Nr, M = R.shape[0], xl.shape[0], ends.shape[0], pairs.shape[0], rx.shape[0], grid.shape[2]
+        even = M % 4 == 0
         moving = bool((vt != 0).any() or (vr != 0).any())
         for t in prange(T):
             d, r, w = np.empty((E, 3)), np.empty(E), np.empty(E)
@@ -620,7 +630,9 @@ if HAVE_NUMBA:
                             h = abs(first + m - y) * (2048 / 3.0)
                             j = int(h)
                             if j < 2048:
-                                grid[t, q, (first + m) % M] += np.complex64((kb[j] + (h - j) * (kb[j + 1] - kb[j])) * B)
+                                g2 = kb[j] + (h - j) * (kb[j + 1] - kb[j])
+                                turn = (first + m) // M
+                                grid[t, q, first + m - turn * M] += np.complex64((-g2 if even and turn % 2 else g2) * B)
 
 
 def _spread(grid, A, x):
@@ -636,6 +648,7 @@ def _spread(grid, A, x):
         d = np.minimum(np.abs(i0 + i - x) * (2048 / (_W / 2)), 2047.999)
         j = d.astype(int)
         w = _KB[j] + (d - j) * (_KB[j + 1] - _KB[j])
+        w = np.where((M % 4 == 0) & ((i0 + i) // M % 2 == 1), -w, w)         # the phase is counted from the middle sample
         at = (row + (i0 + i) % M).ravel()
         v = (w * A).ravel()
         grid += (np.bincount(at, v.real, T * M) + 1j * np.bincount(at, v.imag, T * M)).reshape(T, M).astype(grid.dtype)

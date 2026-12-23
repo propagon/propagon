@@ -1,0 +1,75 @@
+{
+ "shapes": {
+  "ellipsoid, far": {
+   "relative_difference_median": 0.04,
+   "largest": 0.109
+  },
+  "ellipsoid, 1.5 m": {
+   "relative_difference_median": 0.037,
+   "largest": 0.083
+  },
+  "round box, 1.5 m": {
+   "relative_difference_median": 0.043,
+   "largest": 0.137
+  },
+  "rod, radius 0.05 wavelengths": {
+   "from_the_side_db": [
+    0.06,
+    0.16
+   ]
+  },
+  "rod, radius 0.3 wavelengths": {
+   "from_the_side_db": [
+    0.2,
+    0.36
+   ]
+  },
+  "rotor blade at 10 GHz": {
+   "V": {
+    "flash_db": 3.1,
+    "mean_over_a_turn_db": -0.8
+   },
+   "H": {
+    "flash_db": -0.8,
+    "mean_over_a_turn_db": -3.4
+   }
+  },
+  "rotor blade at 24 GHz": {
+   "V": {
+    "flash_db": 0.8,
+    "mean_over_a_turn_db": -3.9
+   },
+   "H": {
+    "flash_db": -0.6,
+    "mean_over_a_turn_db": -2.3
+   }
+  }
+ },
+ "radar": {
+  "metal ball": {
+   "radar_equation_db": 0.001,
+   "distance_m": 0.034,
+   "speed_m_s": 0.008,
+   "azimuth_deg": 0.8
+  },
+  "over a floor": {
+   "largest_level_db": 0.16,
+   "largest_phase_deg": 0.9
+  }
+ },
+ "turning": {
+  "spokes of a bicycle": {
+   "speed": 6.0,
+   "lowest": 0.3,
+   "highest": 11.63,
+   "fastest_point": 11.47,
+   "slowest_point": 0.53
+  },
+  "rotor": {
+   "tip_speed": 55.3,
+   "highest_speed_of_the_echo": 59.8,
+   "flashes_per_second": 159.8,
+   "blade_passes_per_second": 160.0
+  }
+ }
+}

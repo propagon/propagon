@@ -40,6 +40,7 @@ for 28, 60 and 73 GHz from the model of Gabriel (arXiv:1503.05944, Table I).
 """
 from __future__ import annotations
 
+import copy
 import functools
 import json
 import os
@@ -417,13 +418,16 @@ class Mesh(Shape):
         span = np.ptp(T[..., ax])
         n = int(np.ceil(span / min(cell / 2, 0.5 * np.sqrt(lam * max(R, 0.05)), span)))
         group = np.clip(((c - T[..., ax].min()) / span * n).astype(int), 0, n - 1)
-        w = wedges(T, 28.0) if self.edges and _permittivity(self.material, fc) is None else None
+        eps, m = _permittivity(self.material, fc), None
+        if eps is not None:
+            from .materials import Material
+            m = Material("mover", eps.real, 0.0, -eps.imag * 2 * np.pi * fc * 8.8541878128e-12, 0.0)
+        w = wedges(T, 28.0) if self.edges and eps is None else None
         pts, out = [], []
         for g in np.unique(group):
             t = T[group == g]
             ref = 0.5 * (t.reshape(-1, 3).min(0) + t.reshape(-1, 3).max(0))
             ki, ks = -_unit(src - ref), _unit(obs - ref)
-            m = None if self.material is None or self.material == "skin" else self.material
             S = rcs(t, fc, ki, ks, two_sided=self.two_sided, reference=ref, chunk=max(64, 40000 // len(t)), material=m)
             if w is not None:
                 mid = 0.5 * (w.a + w.b)[:, ax]
@@ -542,6 +546,19 @@ class Mover:
     def centre(self, t):
         """Middle of all parts ``(T, 3)``."""
         return np.mean([p for _, p in self.poses(t)], axis=0)
+
+    def scale_echo(self, db: float, parts: str = "") -> "Mover":
+        """A copy whose echo is ``db`` stronger, for instance to reach a measured cross section: all parts, or
+        those with ``parts`` in their name."""
+        out = copy.copy(self)
+        out.parts = []
+        for p in self.parts:
+            if parts in p.name:
+                shape = copy.copy(p.shape)
+                shape.loss_db -= db
+                p = Part(p.name, shape, p.pose, p.hides)
+            out.parts.append(p)
+        return out
 
 
 def mover(shape: Shape, position=(0, 0, 0), velocity=(0, 0, 0), heading: float = 0.0, spin=(0, 0, 0), name="body",
@@ -925,22 +942,23 @@ def rotor_blade(radius: float, pitch: float = 0.11, chord: float | None = None, 
 
 
 def multirotor(rotors: int = 4, span: float = 0.35, radius: float = 0.11, pitch: float = 0.109, blades: int = 2, rpm=5500.0,
-               position=(0, 0, 0), velocity=(0, 0, 0), heading: float = 0.0, body=(0.22, 0.09, 0.08), arm: float = 0.012,
-               blade_loss_db: float = 6.0, chord: float | None = None, track=None, tilt: float = 0.0, seed: int = 0,
-               name: str = "drone") -> Mover:
+               position=(0, 0, 0), velocity=(0, 0, 0), heading: float = 0.0, body=(0.21, 0.09, 0.08), arm: float = 0.012,
+               motor=(0.024, 0.02), blade_material=3.5 - 0.1j, roughness: float = 1.0, chord: float | None = None, track=None,
+               tilt: float = 0.0, seed: int = 0, name: str = "drone") -> Mover:
     """A drone with ``rotors`` propellers on a circle of diameter ``span`` (m).
 
     ``rpm``: turns per minute, one number or one per rotor (neighbours turn in
-    opposite directions). ``blade_loss_db``: how much weaker a plastic blade
-    reflects than a metal one. ``tilt``: pitch of the whole drone in degrees
-    (nose down positive), which moves with it."""
+    opposite directions). ``body``: size of the battery and electronics, which
+    reflect like rough metal through the thin plastic shell. ``motor``:
+    diameter and height of the metal cases, which turn with the propellers.
+    ``blade_material``: plastic by default, ``None`` for metal; ``roughness``:
+    of the body (blades and motors: 0.7 of it). ``tilt``: pitch of the whole
+    drone in degrees (nose down positive), which moves with it."""
     rng = np.random.default_rng(seed)
     rpm = np.broadcast_to(np.asarray(rpm, float), (rotors,))
     T = _turn("y", np.radians(tilt))
     turned = lambda pose: (lambda t: (T @ pose(t)[0], pose(t)[1] @ T.T))                              # noqa: E731
-    parts = [Part("body", RoundBox(body, (4.0, 3.0), material=3.0 - 0.1j, roughness=0.7), turned(fixed((0, 0, 0))))]
-    parts.append(Part("battery", RoundBox((0.6 * body[0], 0.6 * body[1], 0.55 * body[2]), (6.0, 6.0), roughness=0.3),
-                      turned(fixed((0, 0, 0))), hides=False))
+    parts = [Part("body", RoundBox(body, (4.0, 3.0), roughness=roughness), turned(fixed((0, 0, 0))))]
     a = 2 * np.pi * (np.arange(rotors) + 0.5) / rotors
     for i in range(rotors):
         at = span / 2 * np.array([np.cos(a[i]), np.sin(a[i]), 0])
@@ -948,12 +966,13 @@ def multirotor(rotors: int = 4, span: float = 0.35, radius: float = 0.11, pitch:
         x = np.cross([0, 0, 1.0], z)
         parts.append(Part(f"arm {i + 1}", Rod(span / 2, arm, material=3.0 - 0.1j), turned(fixed(at / 2, np.stack([x, np.cross(z, x), z], -1))),
                           hides=False))
-        parts.append(Part(f"motor {i + 1}", Rod(0.03, 0.012), turned(fixed(at + [0, 0, 0.015])), hides=False))
         w, p0 = 2 * np.pi * rpm[i] / 60 * (1 if i % 2 == 0 else -1), 2 * np.pi * rng.random()
-        shape = rotor_blade(radius, pitch if i % 2 == 0 else -pitch, chord, loss_db=blade_loss_db)
+        spin = lambda t, w=w, p0=p0, at=at, up=0.0: (_turn("z", w * t + p0), np.broadcast_to(at + [0, 0, up], (len(t), 3)))    # noqa: E731
+        parts.append(Part(f"motor {i + 1}", Rod(motor[1], motor[0] / 2, roughness=0.7 * roughness),
+                          turned(lambda t, f=spin: f(t, up=0.5 * motor[1] + arm)), hides=False))
+        shape = rotor_blade(radius, pitch if i % 2 == 0 else -pitch, chord, material=blade_material, roughness=0.7 * roughness)
         for q in range(blades):
-            pose = lambda t, w=w, p0=p0, q=q, at=at: (_turn("z", w * t + p0 + 2 * np.pi * q / blades),              # noqa: E731
-                                                    np.broadcast_to(at + [0, 0, 0.035], (len(t), 3)))
-            parts.append(Part(f"rotor {i + 1} blade {q + 1}", shape, turned(pose), hides=False))
+            parts.append(Part(f"rotor {i + 1} blade {q + 1}", shape,
+                              turned(lambda t, f=spin, p0=p0 + 2 * np.pi * q / blades: f(t, p0=p0, up=motor[1] + arm + 0.005)), hides=False))
     return Mover(name, parts, position, velocity, heading, track, dict(kind="multirotor", rpm=rpm.tolist(), radius=radius, blades=blades,
                                                                        tip_speed=float(2 * np.pi * rpm.max() / 60 * radius)))

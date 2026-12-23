@@ -125,12 +125,33 @@ def test_mesh_target_far_field_equals_rcs():
     assert "car" in sc.objects                       # put back after tracing
     c = e.target_position
     R = np.linalg.norm(c - tx)
-    S = radar.rcs(car.world_triangles(), fc, ((c - tx) / R)[None], reference=c)
+    S = radar.rcs(car, fc, ((c - tx) / R)[None], reference=c)
     sig = np.abs(S[0, 0, 0]) ** 2
     assert e.gain_db("V", "V")[0] == pytest.approx(10 * np.log10(lam ** 2 * sig / ((4 * np.pi) ** 3 * R ** 4)), abs=1e-6)
     assert e.info["near_field"] is False
     auto = radar.radar_echoes(rt, tx, [tx], "car", fc)
     assert auto.info["near_field"] is True           # 400 m is inside 2 D^2 / lambda for a car at 3.5 GHz
+
+
+def test_the_far_side_of_a_body_does_not_reflect():
+    fc, half = 10e9, 0.5 * np.array([2.0, 1.0, 0.8])
+    lam = SPEED_OF_LIGHT / fc
+    from propagon.fullwave import shapes
+    s = shapes.sphere(1.0, 0.09)
+    ball = s.vertices * 0.3
+    d = np.array([[1.0, 0, 0], [0, 0.6, 0.8]])
+    assert np.allclose(radar.rcs_dbsm(radar.rcs((ball, s.faces), fc, -d)), 10 * np.log10(np.pi * 0.3 ** 2), atol=0.4)
+    # turned inside out it is the same body
+    assert np.allclose(radar.rcs((ball, s.faces[:, ::-1]), fc, -d), radar.rcs((ball, s.faces), fc, -d))
+    # an extruded object is solid from all sides, also from below
+    b = pg.objects.box(*(2 * half), name="b", position=(3.0, 1.0, 0.5))
+    S = radar.rcs(b, fc, [[-1, 0, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]])
+    area = 4 * np.array([half[1] * half[2], half[0] * half[2], half[0] * half[1], half[0] * half[1]])
+    assert np.allclose(np.abs(S[:, 0, 0]), np.sqrt(4 * np.pi) * area / lam, rtol=1e-6)
+    # a sheet still reflects from both sides
+    v, f = np.array([[0, 0, 0], [0, 1, 0], [0, 1, 1], [0, 0, 1.0]]), np.array([[0, 1, 2], [0, 2, 3]])
+    P = radar.rcs((v, f), fc, [[1, 0, 0], [-1, 0, 0]])
+    assert np.allclose(np.abs(P[0]), np.abs(P[1])) and abs(P[0, 0, 0]) > 1
 
 
 def test_tr38901_vehicle_five_points():

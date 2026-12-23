@@ -367,7 +367,7 @@ scene = pg.load_scene("munich/munich.xml")              # also .glb/.gltf, .obj/
 pg.save_scene(scene, "out/scene.glb")                   # or .xml (Mitsuba + PLY), .ply, .obj
 paths = pg.RayTracer(scene, max_depth=2).trace(tx, rx, 3.5e9)
 pg.show(scene, paths=paths, radio_map=rmap)             # interactive 3D view in a notebook or a page
-S = pg.radar.rcs(car.world_triangles(), 77e9, incident=[[-1, 0, 0]])     # physical-optics RCS
+S = pg.radar.rcs(car, 77e9, incident=[[-1, 0, 0]])     # physical-optics RCS
 echoes = pg.radar.radar_echoes(rt, radar_pos, [radar_pos], "car", 77e9) # delay, Doppler, power
 ```
 
