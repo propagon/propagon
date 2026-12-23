@@ -24,6 +24,10 @@ real base stations and phones. It was tested with software radios, OpenAirInterf
 - Checks: the emulator differs from Propagon Link's channel by -73 dB; `tools/compare_oai_receivers.py` compares the
   receivers on the signals of a running OpenAirInterface link.
 - Propagon Link: `phase_compensation`, the phase of every OFDM symbol after TS 38.211 clause 5.4, which real gNBs apply.
+- Fixed: a scenario named on a moving track keeps the tables of its own report. With WINNER II, M.2135, TR 36.873, V2X,
+  D2D, Berlin or Dresden as the scenario of the simulation, such a track stopped with "release must be 14 ...". Without a
+  message, M.2412 UMa_B and UMi_B got the Release 19 tables on a UMa track, and UMa, UMi and InH got older ones on a
+  track of mmMAGIC or M.2412. `Track.set_scenario` also takes a single name.
 
 ## 6.0.0 - A live digital twin and a 3D scene editor
 Release 6.0 of the roadmap. The new package `propagon.twin` is a model of a real network that keeps up with it.
