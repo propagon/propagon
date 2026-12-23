@@ -172,6 +172,8 @@ Radio on the Moon and Mars, and over hills on Earth (8.0):
   height maps of the Moon and Mars from the archives of NASA and the USGS, only the part that is needed, down to 1 to 5 m
   spacing; lunar soil after its measured density and its iron and titanium, Martian soil, the air of Mars, dust storms,
   ground temperatures at any hour and depth, and the noise that an antenna picks up from ground and sky.
+- `propagon.planets.skyline`: how high the hills around a place stand in every direction. They hide satellites, the Earth
+  and the sun. From the floor of Shackleton crater the walls stand 19.8 to 23.5 degrees high.
 - `propagon.fullwave.LayeredGround`: ground in layers with sharp or gradual borders: reflection for any angle, and
   the exact field of a wire antenna that lies on it (`wire_field`).
 - `propagon.orbit`: orbits around the Moon and Mars (`body=`), and `lunar_relays`, four planned kinds of lunar relay orbits.

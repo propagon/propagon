@@ -874,6 +874,7 @@ scene = pg.Scene(); terrain.add_to(scene, mesh=False)                    # with 
 rt = pg.RayTracer(scene, terrain_waves=True)                             # kind 11: over the hills; buildings and people as before
 rt.trace(tx_pos, rx_pos, 2.4e9); rt.coverage(tx_pos, x, y, 1.5, 2.4e9)   # links and maps
 pg.orbit.lunar_relays()                                                  # satellites that rise and set, body="moon"
+pp.skyline("moon", -89.67, 129.78, height=5)                             # hills around a place, by direction in degrees
 pp.antenna_temperature(2.4e9); pp.mars_air(); pp.mars_dust(8.5, 4.1)     # noise, air and dust storms
 pp.lunar_soil(26, rock=18.0).wire_field(4e6, 51.0, 0.05, points)         # antennas that lie on layered ground
 pg.fullwave.TerrainWave(x, z, 450e6, height=10, ground=soil).loss_db(d, 1.5)   # one profile, without a scene

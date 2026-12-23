@@ -208,6 +208,7 @@ def test_horizon_and_visibility():
 
 def test_picture_and_wrong_input():
     w = fw.TerrainWave([0, 30, 40, 50, 100.0], [0, 0, 6.0, 0, 0], 3e8, 5.0)
+    assert w.visible([0, 0], [1.0, 9.0]).all() and np.isfinite(w.picture([0.0], [8.0])).all()                 # places at the mast itself
     p = w.picture(np.linspace(5, 95, 10), np.linspace(-6, 12, 8), "horizontal")
     assert p.shape == (8, 10) and np.isnan(p[0]).all() and np.isfinite(p[-1]).all()
     gain = w.path_gain_db(90.0, 2.0) + w.loss_db(90.0, 2.0)
