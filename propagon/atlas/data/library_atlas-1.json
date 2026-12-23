@@ -1,6 +1,6 @@
 {
  "library": "atlas-1",
- "title": "Propagon Atlas 1: Ray-Traced Multi-Band Radio Channels of 100 Cities for 6G Research",
+ "title": "Propagon Atlas: A Ray-Traced 6G Channel Dataset of 100 Cities from 3.5 to 140 GHz",
  "base_url": "https://github.com/propagon/propagon/releases/download/atlas-1",
  "index_url": "https://github.com/propagon/propagon/releases/download/atlas-1/library_atlas-1.json",
  "doi": "10.5281/zenodo.25509358",
