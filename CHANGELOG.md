@@ -3,8 +3,8 @@
 ## 7.0.1 - Scenario library, part 2: 508 places in 136 countries
 - Propagon Atlas 2: 508 real places in 136 countries on six continents (Asia 212, Europe 93,
   Africa 80, North America 56, South America 56, Oceania 11). 400 are urban cores (33 of them
-  dense urban), 60 are suburbs about 10 km from a city centre and 48 are rural towns of 20,000
-  to 60,000 people, chosen from Natural Earth's populated places. Each is ray traced like
+  dense urban), 60 are suburbs about 10 km from a city centre and 48 are rural towns of about
+  20,000 people, chosen from Natural Earth's populated places. Each is ray traced like
   library 1: 3.5, 7, 15, 28, 60 and 140 GHz, three rooftop base stations, a user grid at 1.5 m
   (5 m spacing over a 400 m square), up to two bounces with diffraction and diffuse scattering,
   the 32 strongest paths per link. 2.51 million users and 634 million paths in 35.4 GB,
