@@ -10,14 +10,14 @@ from propagon.stack.drx import (PDCCH, PDSCH, PUCCH, PUSCH, SSB, Drx, DrxConfig,
                                 idle_study, sleep_study)
 from propagon.stack.latency import tdd_masks
 from propagon.stack.mac import LCID, UeMacConfig
+from propagon.stack.nas import read_service_request, service_request
 from propagon.stack.pdcp import PdcpConfig, PdcpEntity, Security
 from propagon.stack.rach_load import RachLoad, beta_arrivals, compare_tr37868
 from propagon.stack.random_access import (PrachConfig, PrachOccasions, RaConfig, RandomAccess, Rar, RarGrant,
                                           decode_rar, encode_rar, msg3_offsets, prach_for, ra_rnti)
 from propagon.stack.rrc import (NrCell, PagingConfig, RadioBearer, RlfTimers, arfcn, bearer_config, cell_group, choose,
                                 enum_number, measurement_config, raster_frequency, read_bearers, read_cell_group,
-                                read_message, read_service_request, rrc_message, service_request, short_mac_i,
-                                signalling_bearer)
+                                read_message, rrc_message, short_mac_i, signalling_bearer)
 from propagon.stack.security import KeyChain, next_hop, nia2
 
 
