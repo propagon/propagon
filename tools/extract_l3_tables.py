@@ -10,8 +10,9 @@ Sources (all from https://www.3gpp.org/ftp/Specs/archive/):
   5.2-2; global frequency raster, Table 5.4.2.1-1; SNR at which a base
   station with two antennas detects 99 % of the preambles, Tables 8.4.2.2-1
   to -3, 11.4.2.2.2-1 and -2;
-* TS 38.133 V19.6.0 (38133-j60_1_s0-7.docx): the longest times for a
-  handover and a re-establishment, Clauses 6.1.1.2.2 and 6.2.1.2.1;
+* TS 38.133 V19.6.0 (38133-j60_1_s0-7.docx and 38133-j60_2_s8-8.docx): the
+  longest times for a handover, a re-establishment, and to add or change a
+  second base station, Clauses 6.1.1.2.2, 6.2.1.2.1, 8.9.2 and 8.11;
 * TS 38.211 V19.6.0 (38211-j60.docx): PRACH formats, Table 6.3.3.1-1; size
   in resource blocks, Table 6.3.3.2-1; random access configurations, Tables
   6.3.3.2-2 to -4;
@@ -32,7 +33,7 @@ Sources (all from https://www.3gpp.org/ftp/Specs/archive/):
 * TR 38.840 V16.0.0 (38840-g00.docx): UE power model, Tables 18 to 21 and
   Clause 8.1.3, and the calibration results of Clause 8.2.
 
-Usage:  python tools/extract_l3_tables.py <folder with the fourteen .docx> [out.json]
+Usage:  python tools/extract_l3_tables.py <folder with the fifteen .docx> [out.json]
 """
 from __future__ import annotations
 
@@ -236,20 +237,27 @@ def power(tables, paras):
                 companies=[re.sub(r"\s*\[.*", "", c) for c in rows[0][2:]], calibration=calib)
 
 
-def mobility(tables, paras):
+def mobility(tables, paras, more):
     """Longest times that TS 38.133 allows a phone (ms). ``handover``: from
     the end of the RRC processing to the preamble in a known target cell, on
     top of one period of the synchronisation signals and one association
     period of the random access channel; ``identify``: time to find a cell
     after a radio link failure, as [ms, periods of the synchronisation
-    signals], whichever is longer."""
-    def first(pattern):
-        return int(next(m[1] for m in (re.search(pattern, p) for p in paras) if m))
+    signals], whichever is longer. ``secondary``: the same as ``handover``
+    for the cell of a second base station, to add one below 6 GHz (``add``,
+    first value) or above 24 GHz, and to change it within these ranges."""
+    def first(pattern, where=paras):
+        return int(next(m[1] for m in (re.search(pattern, p) for p in where) if m))
 
     row = next(r for r in table(tables, "Table 6.2.1.2.1-1") if "≥" in r[0] and r[1].strip() == "FR1")
     return dict(handover=dict(processing=first(r"Tprocessing can be up to (\d+) ms"),
                               margin=first(r"Tmargin can be up to (\d+) ms"),
                               occasion=first(r"TIU can be up to .* association period and (\d+) ms")),
+                secondary=dict(add=[first(r"Tprocessing = (\d+) ms when target cell is in FR1", more),
+                                    first(r"Tprocessing = (\d+) ms when target cell is in FR2", more)],
+                               change=first(r"Tprocessing = (\d+) ms when source and target cells are in the same FR",
+                                            more),
+                               margin=first(r"Tconfig_PSCell = .* \+ (\d+) ms", more)),
                 reestablishment=dict(detection=first(r"^TUE_re-establish_delay=(\d+) ms"),
                                      known=numbers(row[2]), unknown=numbers(row[3])))
 
@@ -272,6 +280,8 @@ def rrc_delays(rows):
     out = {}
     for r in rows:
         k = want.get(tuple(re.sub(r"\s", "", c) for c in r[1:3]))
+        if k == "reconfiguration" and r[0].startswith("RRC reconfiguration (LTE/NR SCG"):
+            out["secondary"] = numbers(r[3])                          # to add, change or remove a second cell group
         if k and k not in out:                                       # the first row is the plain procedure
             out[k] = numbers(r[3])
     return out
@@ -328,11 +338,11 @@ def n1_additional(rows, paras) -> dict:
 
 def main():
     src = Path(sys.argv[1])
-    find = lambda k: next(iter(sorted(src.rglob(k + "-*.docx"))))  # noqa: E731
+    find = lambda k: next(iter(sorted(src.rglob(k + "*.docx"))))  # noqa: E731
     t007, _ = blocks(find("24007"), text)
     t24, _ = blocks(find("24501"), text)
     t104, _ = blocks(find("38104"), text)
-    t133, p133 = blocks(find("38133"), text)
+    t133, p133 = blocks(find("38133-j60_1_"), text)
     t211, _ = blocks(find("38211"), text)
     t214, p214 = blocks(find("38214"), text)
     t321, _ = blocks(find("38321"), text)
@@ -353,7 +363,7 @@ def main():
                      prach="TS 38.211 V19.6.0 Tables 6.3.3.1-1, 6.3.3.2-1 to -4",
                      pusch="TS 38.214 V19.5.0 Tables 6.1.2.1.1-2, -4, -5",
                      n1_additional="TS 38.214 V19.5.0 Table 5.3-1 and Clause 5.3",
-                     mobility_ms="TS 38.133 V19.6.0 Clauses 6.1.1.2.2 and 6.2.1.2.1",
+                     mobility_ms="TS 38.133 V19.6.0 Clauses 6.1.1.2.2, 6.2.1.2.1, 8.9.2 and 8.11",
                      mac="TS 38.321 V19.5.0 Tables 7.1-1, 7.2-1, 7.3-1, 7.3-2",
                      rrc="TS 38.331 V19.5.0 Table 12.1-1 and Clause 9.2", keys="TS 33.501 V19.7.0 Annexes A.8 to A.11",
                      rach_study="TR 37.868 V11.0.0 Tables 6.2.2.1.1, 6.2.2.1.2, 6.4.1.1.1, 6.4.1.2.1; TR 36.912 "
@@ -380,7 +390,8 @@ def main():
               and r[1].strip() != "N/A"},
         backoff_ms=[int(r[1]) for r in table(t321, "Table 7.2-1:")[1:] if r[1].strip().isdigit()],
         delta_preamble=delta_preamble(table(t321, "Table 7.3-1:"), table(t321, "Table 7.3-2:")),
-        rrc_delay_ms=rrc_delays(table(t331, "Table 12.1-1:")), mobility_ms=mobility(t133, p133), keys=keys(t501, p501),
+        rrc_delay_ms=rrc_delays(table(t331, "Table 12.1-1:")), mobility_ms=mobility(
+            t133, p133, blocks(find("38133-j60_2_"), text)[1]), keys=keys(t501, p501),
         rach_study=rach_study(find("37868"), blocks(find("36912"), text)[0], blocks(find("36211"), text)[0]),
         control_latency_columns=["pattern", "prach_symbols", "capability", "scs_khz", "mapping", "symbols", "ms"],
         control_latency=control_latency(find("37910")), power=power(t840, p840), defaults=clause_9_2(find("38331")))
