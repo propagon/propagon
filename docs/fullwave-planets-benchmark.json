@@ -75,8 +75,8 @@
      2837
     ],
     "seconds": [
-     11.55,
-     5.2
+     0.33,
+     4.8
     ]
    },
    "slopes up to 34 degrees, ground 2": {
@@ -90,7 +90,7 @@
     ],
     "seconds": [
      0.02,
-     4.1
+     3.4
     ]
    },
    "slopes up to 55 degrees, ground 1": {
@@ -103,8 +103,8 @@
      3129
     ],
     "seconds": [
-     0.02,
-     5.4
+     0.11,
+     4.6
     ]
    },
    "slopes up to 54 degrees, ground 2": {
@@ -117,8 +117,8 @@
      3038
     ],
     "seconds": [
-     0.05,
-     5.8
+     0.04,
+     4.8
     ]
    }
   }
@@ -147,8 +147,8 @@
    "hidden_mean_db": -45.6,
    "hidden_spread_db": 11.0,
    "without_any_ray_percent": 3.3,
-   "seconds_waves": 1.9,
-   "seconds_rays": 12.7
+   "seconds_waves": 1.0,
+   "seconds_rays": 9.3
   }
  },
  "sites": {
@@ -157,7 +157,7 @@
   "places": {
    "south pole of the Moon": {
     "0.45 GHz": {
-     "seconds_for_4_km": 0.63,
+     "seconds_for_4_km": 0.19,
      "seen": {
       "places": 24,
       "wave_loss_median_db": 9.0,
@@ -181,7 +181,7 @@
      }
     },
     "2.4 GHz": {
-     "seconds_for_4_km": 1.16,
+     "seconds_for_4_km": 0.19,
      "seen": {
       "places": 24,
       "wave_loss_median_db": -0.3,
@@ -198,16 +198,16 @@
      },
      "hidden, loss above 60 dB": {
       "places": 217,
-      "wave_loss_median_db": 87.8,
-      "formula_minus_wave_mean_db": -41.3,
-      "formula_minus_wave_median_db": -39.3,
-      "spread_db": 13.8
+      "wave_loss_median_db": 87.9,
+      "formula_minus_wave_mean_db": -41.4,
+      "formula_minus_wave_median_db": -39.1,
+      "spread_db": 13.9
      }
     }
    },
    "Apollo 17 valley": {
     "0.45 GHz": {
-     "seconds_for_4_km": 1.57,
+     "seconds_for_4_km": 0.18,
      "seen": {
       "places": 104,
       "wave_loss_median_db": 10.4,
@@ -231,7 +231,7 @@
      }
     },
     "2.4 GHz": {
-     "seconds_for_4_km": 3.28,
+     "seconds_for_4_km": 0.35,
      "seen": {
       "places": 104,
       "wave_loss_median_db": 0.2,
@@ -257,7 +257,7 @@
    },
    "Gale crater on Mars": {
     "0.45 GHz": {
-     "seconds_for_4_km": 1.08,
+     "seconds_for_4_km": 0.18,
      "seen": {
       "places": 174,
       "wave_loss_median_db": 16.4,
@@ -277,7 +277,7 @@
      }
     },
     "2.4 GHz": {
-     "seconds_for_4_km": 1.96,
+     "seconds_for_4_km": 0.27,
      "seen": {
       "places": 174,
       "wave_loss_median_db": 1.7,
@@ -411,12 +411,12 @@
   "a ridge near the south pole": {
    "in_view": 0.019,
    "above_minus_110_dbm": 0.08,
-   "seconds": 45
+   "seconds": 12
   },
   "the Apollo 17 valley": {
    "in_view": 0.346,
    "above_minus_110_dbm": 0.701,
-   "seconds": 50
+   "seconds": 12
   }
  },
  "maps": {
@@ -687,19 +687,19 @@
     "mean_db": -9.5,
     "spread_db": 5.5,
     "correlation": 0.91,
-    "seconds": 1.2
+    "seconds": 0.8
    },
    "wave, transmitter 1 m lower": {
     "mean_db": -9.3,
     "spread_db": 5.6,
     "correlation": 0.91,
-    "seconds": 0.9
+    "seconds": 0.5
    },
    "wave, receiver 0.5 m lower": {
     "mean_db": -8.0,
     "spread_db": 5.4,
     "correlation": 0.91,
-    "seconds": 1.2
+    "seconds": 0.5
    },
    "formula of ITU-R P.526": {
     "mean_db": -8.5,

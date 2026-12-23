@@ -14,8 +14,10 @@ The unknown is the field on the ground. Green's theorem gives an integral
 equation for it, and because the wave runs forward over terrain, it is solved in
 one pass from the mast outward, like Hufford's classic equation. The step along
 the ground follows the angles at which waves arrive and leave: some tenths of a
-wavelength in front of a cliff, hundreds of wavelengths on a plain. 20 km of
-lunar highlands at 1.8 GHz take seconds.
+wavelength in front of a cliff, hundreds of wavelengths on a plain. Ground far
+behind acts through a few sources: 128 steps of it can send only as many different
+waves over the hills as fit into the angle under which they see them, some 5 to 30.
+4 km at 2.4 GHz take 0.1 to 0.2 seconds on one core, 100 km some 2 seconds.
 
 What it includes: reflection, shadows, several crests, focusing in bowls, the
 round planet (``radius``), layered ground, both polarizations. What it leaves

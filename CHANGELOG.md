@@ -163,8 +163,9 @@ People and other moving bodies in a link, antennas that people wear and hold (7.
 
 Radio on the Moon and Mars, and over hills on Earth (8.0):
 - `propagon.fullwave.TerrainWave`: the wave over a height profile, from an integral equation on the ground that is solved in
-  one pass from the transmitter outwards. Crests, craters, slopes that reflect, the round world and any ground. 4 km between
-  450 MHz and 2.4 GHz take 0.1 to 0.6 s; without Numba 2 to 17 s.
+  one pass from the transmitter outwards. Crests, craters, slopes that reflect, the round world and any ground. Ground far
+  behind acts through 5 to 30 sources for every 128 steps. 4 km between 450 MHz and 2.4 GHz take 0.1 to 0.2 s on one core, without
+  Numba 0.6 to 3 s, and 100 km of hills at 2.4 GHz about 2 s. A map with 10,000 places on 8 x 8 km takes 12 s on four cores.
 - `RayTracer(terrain_waves=True)`: this wave joined to the ray tracer (path kind 11), for links, moving receivers and coverage maps, next
   to the paths over buildings, people and trees. `terrain_waves=dict(average=40)` gives powers averaged over 40 m.
   Transmitters far outside the map, such as satellites, are solved from the receiver.
