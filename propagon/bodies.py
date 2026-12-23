@@ -1,8 +1,9 @@
 """People and other moving bodies between, beside and next to the antennas (7.7).
 
->>> scene.add_person("anna", position=(4, 1.5), heading=90, speed=1.4)      # walks through the scene
+>>> anna = scene.add_person("anna", position=(4, 1.5), heading=90, speed=1.4)     # walks through the scene
 >>> rt.trace(tx, rx, 28e9)                                                    # paths are blocked, bend around her, reflect off her
 >>> rt.trace_series(tx, rx, 28e9, times)                                      # with moving arms and legs
+>>> rt.trace(tx, [anna.hold("browse"), anna.wear("left wrist")], 5.8e9)       # to her phone and her watch
 
 A body does not only cast a shadow. Waves reach the receiver around its
 outline, as for a flat screen, and they also follow the round surface and lose
@@ -42,9 +43,10 @@ Method
 ``tools/check_people.py`` compares it with exact solutions for cylinders and
 spheres, the method of moments for a whole body, and published simulations and measurements of people.
 
-Valid for curvature radii above about half a wavelength and antennas at least a wavelength away
-from the surface. Waves that bounce between two parts, and a second bend behind the outline (an
-arm that shades the back), are left out.
+Antennas may be as close to the skin as a watch: near a round surface the pieces of the outline use Fock's
+field for the heights of both ends, and for places on the other side of the same body the waves over the skin
+of :mod:`propagon.onbody` take over. Valid for curvature radii above about half a wavelength. Waves that
+bounce between two parts, and a second bend behind the outline (an arm that shades the back), are left out.
 """
 from __future__ import annotations
 
@@ -320,14 +322,10 @@ class Outline:
 
 
 def _project(d, axis):
-    """Directions ``d`` seen along ``axis``: angle and distance from it in the picture."""
+    """Directions ``d`` in a round picture around ``axis``: angle, and tangent of half the angle from the axis."""
     e1 = _unit(np.cross(axis, [0, 0, 1.0] if abs(axis[2]) < 0.9 else [1.0, 0, 0]))
-    e2 = np.cross(axis, e1)
-    z = d @ axis
-    ok = z > 1e-6
-    w = np.where(ok, z, 1)
-    x, y = (d @ e1) / w, (d @ e2) / w
-    return np.arctan2(y, x), np.where(ok, np.hypot(x, y), np.inf)
+    x, y = d @ e1, d @ np.cross(axis, e1)
+    return np.arctan2(y, x), np.hypot(x, y) / np.maximum(1 + d @ axis, 1e-9)
 
 
 def _way_from(parts, p) -> float:
@@ -738,7 +736,8 @@ def mirror_rays(parts, S, P, k: float, eps, roughness_m: float = 0.0, weak: floa
 def factor(body, source, observer, fc: float, polarization="V", time: float = 0.0, reflections: bool = True, roughness_m: float = 0.0,
            spacing: float | None = None) -> np.ndarray:
     """Field at the points ``observer (M, 3)`` relative to the field there without the ``body`` (a :class:`Body` or a
-    :class:`~propagon.movers.Mover`), complex ``(M,)``, for a small antenna at ``source`` in free space.
+    :class:`~propagon.movers.Mover`), complex ``(M,)``, for a small antenna at ``source`` in free space, both away from the body
+    (the ray tracer also takes antennas on it).
 
     ``polarization``: ``"V"``, ``"H"`` or the direction ``(3,)`` of a small dipole; the part of the field along that of the
     free wave is given. ``time``: when the body moves. ``spacing``: distance of the nodes on the outline in metres."""
