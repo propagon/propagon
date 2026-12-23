@@ -11,29 +11,29 @@ import { linter, lintKeymap, lintGutter, openLintPanel, forceLinting } from '@co
 import { tags as t } from '@lezer/highlight';
 
 const colors = HighlightStyle.define([
-  { tag: [t.keyword, t.operatorKeyword, t.controlKeyword, t.definitionKeyword, t.moduleKeyword], color: '#c586f0' },
-  { tag: [t.string, t.special(t.string)], color: '#e0a06c' }, { tag: [t.number, t.bool, t.null], color: '#a8d58f' },
-  { tag: [t.comment], color: '#7d8a78', fontStyle: 'italic' }, { tag: [t.function(t.variableName), t.function(t.propertyName), t.function(t.definition(t.variableName))], color: '#e6d58a' },
-  { tag: [t.className, t.definition(t.className), t.typeName], color: '#5cc9b0' }, { tag: [t.propertyName, t.variableName], color: '#a9d4f5' },
-  { tag: [t.meta, t.self], color: '#6fa8ff' }, { tag: [t.operator, t.punctuation, t.bracket], color: '#d5dae1' }, { tag: t.invalid, color: '#ff6b6b' },
+  { tag: [t.keyword, t.operatorKeyword, t.controlKeyword, t.definitionKeyword, t.moduleKeyword], color: 'var(--k-word)' },
+  { tag: [t.string, t.special(t.string)], color: 'var(--k-text)' }, { tag: [t.number, t.bool, t.null], color: 'var(--k-number)' },
+  { tag: [t.comment], color: 'var(--k-note)', fontStyle: 'italic' }, { tag: [t.function(t.variableName), t.function(t.propertyName), t.function(t.definition(t.variableName))], color: 'var(--k-call)' },
+  { tag: [t.className, t.definition(t.className), t.typeName], color: 'var(--k-type)' }, { tag: [t.propertyName, t.variableName], color: 'var(--k-name)' },
+  { tag: [t.meta, t.self], color: 'var(--k-self)' }, { tag: [t.operator, t.punctuation, t.bracket], color: 'var(--soft)' }, { tag: t.invalid, color: 'var(--red)' },
 ]);
 const look = EditorView.theme({
-  '&': { height: '100%', backgroundColor: '#06080a', color: '#e8ebef', fontSize: '13px' }, '&.cm-focused': { outline: 'none' },
-  '.cm-scroller': { fontFamily: 'ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace', lineHeight: '1.55' }, '.cm-content': { caretColor: '#fff', padding: '8px 0' },
-  '.cm-gutters': { backgroundColor: '#06080a', color: '#5d6670', border: 'none' }, '.cm-activeLine': { backgroundColor: '#ffffff0a' }, '.cm-activeLineGutter': { backgroundColor: '#ffffff0a', color: '#b9c0ca' },
-  '.cm-cursor': { borderLeftColor: '#fff' }, '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': { backgroundColor: '#264f9a88' },
-  '.cm-selectionMatch': { backgroundColor: '#3d7bff33' }, '&.cm-focused .cm-matchingBracket': { backgroundColor: '#3d7bff44', outline: '1px solid #3d7bff88' }, '.cm-foldPlaceholder': { background: '#24282e', border: 0, color: '#b9c0ca' },
-  '.cm-tooltip': { backgroundColor: '#14181d', border: '1px solid #353b44', borderRadius: '6px', color: '#e8ebef' }, '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'inherit', maxHeight: '15em', minWidth: '220px' },
+  '&': { height: '100%', backgroundColor: 'var(--code)', color: 'var(--ink)', fontSize: '13px' }, '&.cm-focused': { outline: 'none' },
+  '.cm-scroller': { fontFamily: 'ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace', lineHeight: '1.55' }, '.cm-content': { caretColor: 'var(--ink)', padding: '8px 0' },
+  '.cm-gutters': { backgroundColor: 'var(--code)', color: 'var(--faint)', border: 'none' }, '.cm-activeLine': { backgroundColor: 'var(--k-line)' }, '.cm-activeLineGutter': { backgroundColor: 'var(--k-line)', color: 'var(--soft)' },
+  '.cm-cursor': { borderLeftColor: 'var(--ink)' }, '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': { backgroundColor: 'var(--k-mark)' },
+  '.cm-selectionMatch': { backgroundColor: '#3d7bff33' }, '&.cm-focused .cm-matchingBracket': { backgroundColor: '#3d7bff44', outline: '1px solid #3d7bff88' }, '.cm-foldPlaceholder': { background: 'var(--line)', border: 0, color: 'var(--soft)' },
+  '.cm-tooltip': { backgroundColor: 'var(--panel)', border: '1px solid var(--edge)', borderRadius: '6px', color: 'var(--ink)' }, '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'inherit', maxHeight: '15em', minWidth: '220px' },
   '.cm-tooltip.cm-tooltip-autocomplete > ul > li': { padding: '2px 8px 2px 2px' }, '.cm-tooltip-autocomplete ul li[aria-selected]': { backgroundColor: '#2656c4', color: '#fff' },
-  '.cm-completionDetail': { color: '#9aa3ae', fontStyle: 'normal', fontSize: '12px' }, '.cm-completionMatchedText': { textDecoration: 'none', color: '#7fb0ff', fontWeight: '600' }, 'li[aria-selected] .cm-completionMatchedText': { color: '#fff' },
+  '.cm-completionDetail': { color: 'var(--mute)', fontStyle: 'normal', fontSize: '12px' }, '.cm-completionMatchedText': { textDecoration: 'none', color: 'var(--link)', fontWeight: '600' }, 'li[aria-selected] .cm-completionMatchedText': { color: '#fff' },
   '.cm-tooltip.cm-completionInfo': { padding: '10px 12px', maxWidth: '460px', maxHeight: '320px', overflow: 'auto' },
   '.cm-doc': { fontSize: '12.5px', lineHeight: '1.45', maxWidth: '620px', maxHeight: '340px', overflow: 'auto', padding: '9px 12px', userSelect: 'text', WebkitUserSelect: 'text' }, '.cm-completionInfo .cm-doc': { padding: 0 },
-  '.cm-doc b': { display: 'block', fontFamily: 'ui-monospace,Menlo,Consolas,monospace', fontWeight: '500', whiteSpace: 'pre-wrap', color: '#e6d58a' }, '.cm-doc b i': { fontStyle: 'normal', color: '#7fb0ff', textDecoration: 'underline' }, '.cm-doc pre': { margin: '6px 0 0', font: 'inherit', whiteSpace: 'pre-wrap' },
-  '.cm-stops': { width: '16px', cursor: 'pointer' }, '.cm-stops .cm-gutterElement': { display: 'flex', alignItems: 'center', justifyContent: 'center' }, '.cm-stops .cm-gutterElement:empty:hover::before': { content: '""', width: '9px', height: '9px', borderRadius: '50%', background: '#ff5c5c55' }, '.cm-stopmark': { width: '10px', height: '10px', borderRadius: '50%', background: '#ff5c5c' }, '.cm-line.cm-stopped': { backgroundColor: '#e6b80033', boxShadow: 'inset 3px 0 #e6b800' },
-  '.cm-panels': { backgroundColor: '#101317', color: '#e8ebef' }, '.cm-panels-top': { borderBottom: '1px solid #24282e' }, '.cm-search': { padding: '8px 10px !important', fontSize: '13px' }, '.cm-search label': { display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '13px !important' },
-  '.cm-search input[type=checkbox]': { width: 'auto', height: 'auto' }, '.cm-textfield': { backgroundColor: '#06080a', border: '1px solid #353b44', borderRadius: '5px', color: 'inherit', height: '26px', width: '200px !important', display: 'inline-block !important' },
-  '.cm-button': { backgroundImage: 'none', backgroundColor: '#1b2027', border: '1px solid #353b44', borderRadius: '5px', height: '26px' }, '.cm-diagnostic': { fontSize: '13px', padding: '5px 10px' }, '.cm-diagnosticAction': { backgroundColor: '#2656c4', borderRadius: '4px' },
-}, { dark: true });
+  '.cm-doc b': { display: 'block', fontFamily: 'ui-monospace,Menlo,Consolas,monospace', fontWeight: '500', whiteSpace: 'pre-wrap', color: 'var(--k-call)' }, '.cm-doc b i': { fontStyle: 'normal', color: 'var(--link)', textDecoration: 'underline' }, '.cm-doc pre': { margin: '6px 0 0', font: 'inherit', whiteSpace: 'pre-wrap' },
+  '.cm-stops': { width: '16px', cursor: 'pointer' }, '.cm-stops .cm-gutterElement': { display: 'flex', alignItems: 'center', justifyContent: 'center' }, '.cm-stops .cm-gutterElement:empty:hover::before': { content: '""', width: '9px', height: '9px', borderRadius: '50%', background: '#ff5c5c55' }, '.cm-stopmark': { width: '10px', height: '10px', borderRadius: '50%', background: '#ff5c5c' }, '.cm-line.cm-stopped': { backgroundColor: 'var(--warn)33', boxShadow: 'inset 3px 0 var(--warn)' },
+  '.cm-panels': { backgroundColor: 'var(--raise)', color: 'var(--ink)' }, '.cm-panels-top': { borderBottom: '1px solid var(--line)' }, '.cm-search': { padding: '8px 10px !important', fontSize: '13px' }, '.cm-search label': { display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '13px !important' },
+  '.cm-search input[type=checkbox]': { width: 'auto', height: 'auto' }, '.cm-textfield': { backgroundColor: 'var(--code)', border: '1px solid var(--edge)', borderRadius: '5px', color: 'inherit', height: '26px', width: '200px !important', display: 'inline-block !important' },
+  '.cm-button': { backgroundImage: 'none', backgroundColor: 'var(--field)', border: '1px solid var(--edge)', borderRadius: '5px', height: '26px' }, '.cm-diagnostic': { fontSize: '13px', padding: '5px 10px' }, '.cm-diagnosticAction': { backgroundColor: '#2656c4', color: '#fff', borderRadius: '4px' },
+});
 
 const where = (state, pos) => { const l = state.doc.lineAt(pos); return [l.number, pos - l.from]; };
 const at = (doc, line, col) => { const l = doc.line(Math.max(1, Math.min(doc.lines, line))); return Math.min(l.to, l.from + Math.max(0, col)); };

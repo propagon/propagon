@@ -1,10 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-look="{{look}}">
 <head>
 <meta charset="utf-8">
 <meta name="token" content="{{token}}">
 <title>Propagon</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="theme.js"></script>
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="twin/studio.css">
 </head>
@@ -26,7 +27,8 @@
 <main id="w-home">
   <div class="scroll"><h1>Start with an example</h1><p class="note">Each one opens ready to run and starts at once. Change anything and run it again.</p><div id="h-cards"></div></div>
   <aside aria-label="Your work"><section><h2>Your own setup</h2><div class="row"><button type="button" id="h-new">New</button><button type="button" id="h-open">Open file</button></div></section>
-    <section><h2>Recent runs <button type="button" class="small" id="h-all">All runs</button></h2><div id="h-runs"></div></section></aside>
+    <section><h2>Recent runs <button type="button" class="small" id="h-all">All runs</button></h2><div id="h-runs"></div></section>
+    <section><h2>Appearance</h2><select id="h-look" aria-label="Appearance"><option value="auto">Same as the system</option><option value="light">Light</option><option value="dark">Dark</option></select></section></aside>
 </main>
 <main id="w-runs" hidden>
   <aside class="wide" aria-label="Runs">

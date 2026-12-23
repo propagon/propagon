@@ -178,3 +178,14 @@ def test_coverage_on_all_cores_gives_the_same_map(rt, monkeypatch):
     assert shares[-1] == 1.0 and len(shares) > 4 and shares == sorted(shares)
     for k in ("gain_db", "los", "delay_spread", "angular_spread", "sinr_db"):
         np.testing.assert_allclose(getattr(many, k), getattr(one, k), rtol=1e-9, atol=1e-5 if k == "angular_spread" else 1e-12, err_msg=k)
+
+
+def test_appearance_is_kept(tmp_path):
+    from propagon_desktop import system
+    assert system.look(tmp_path) == "auto"
+    system.set_look("light", tmp_path)
+    assert system.look(tmp_path) == "light"
+    (tmp_path / "look").write_text('"><script>')
+    assert system.look(tmp_path) == "auto"
+    with pytest.raises(ValueError):
+        system.set_look("pink", tmp_path)

@@ -26,6 +26,45 @@ def data_dir() -> Path:
     return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "propagon-desktop"
 
 
+LOOKS = ("auto", "light", "dark")
+
+
+def look(folder: Path | None = None) -> str:
+    """The chosen appearance of the window: auto (the system's), light or dark."""
+    try:
+        kept = (Path(folder or data_dir()) / "look").read_text(encoding="utf-8").strip()
+    except OSError:
+        kept = ""
+    return kept if kept in LOOKS else "auto"
+
+
+def set_look(name: str, folder: Path | None = None):
+    if name not in LOOKS:
+        raise ValueError(f"unknown appearance {name!r}")
+    f = Path(folder or data_dir()) / "look"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(name, encoding="utf-8")
+
+
+def is_light() -> bool:
+    """Whether the window will open in light colours, for its colour before the page is there."""
+    name = look()
+    if name != "auto":
+        return name == "light"
+    try:
+        if sys.platform == "darwin":
+            import subprocess
+            r = subprocess.run(["/usr/bin/defaults", "read", "-g", "AppleInterfaceStyle"], capture_output=True, text=True, timeout=5)
+            return "dark" not in r.stdout.lower()
+        if sys.platform == "win32":
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as k:
+                return bool(winreg.QueryValueEx(k, "AppsUseLightTheme")[0])
+    except Exception:                              # only the colour of the first moment depends on it
+        pass
+    return False
+
+
 def clean_env(env: dict) -> dict:
     """For programs that are not part of the app: without the library paths of the packaged app."""
     if getattr(sys, "frozen", False):

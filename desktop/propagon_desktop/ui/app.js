@@ -259,23 +259,26 @@ function showLink(i) {
 function profile() {
   const cv = $('p-canvas'), d = devicePixelRatio || 1; if (!last || !last.links[link] || !cv.clientWidth) return;
   const W = cv.clientWidth, H = cv.clientHeight; cv.width = W * d; cv.height = H * d;
-  const g = cv.getContext('2d'); g.scale(d, d); g.font = '12px Barlow, sans-serif';
-  const { delay, power } = last.links[link]; if (!delay.length) { g.fillStyle = '#9aa3ae'; g.fillText('No path reaches this receiver.', 4, 20); return; }
+  const g = cv.getContext('2d'); g.scale(d, d); g.font = '12px Barlow, sans-serif'; const css = getComputedStyle(document.documentElement), hue = n => css.getPropertyValue('--' + n).trim();
+  const { delay, power } = last.links[link]; if (!delay.length) { g.fillStyle = hue('mute'); g.fillText('No path reaches this receiver.', 4, 20); return; }
   const top = Math.ceil(Math.max(...power) / 10) * 10, lo = Math.max(top - 60, Math.floor(Math.min(...power) / 10) * 10 - 5), xm = Math.max(...delay) * 1.04 || 10;
   const l = 46, b = 34, X = v => l + v / xm * (W - l - 12), Y = v => 6 + (top - v) / (top - lo) * (H - b - 6);
-  g.fillStyle = '#9aa3ae'; g.strokeStyle = '#24282e'; g.textAlign = 'right';
+  g.fillStyle = hue('mute'); g.strokeStyle = hue('line'); g.textAlign = 'right';
   const dy = H < 130 ? 20 : 10; for (let v = top; v >= lo; v -= dy) { g.beginPath(); g.moveTo(l, Y(v)); g.lineTo(W - 12, Y(v)); g.stroke(); g.fillText(v, l - 7, Y(v) + 4); }
   const q = xm / 5, m = 10 ** Math.floor(Math.log10(q)), st = [1, 2, 5, 10].map(k => k * m).find(k => k >= q); g.textAlign = 'center';
   for (let v = 0; v <= xm; v += st) g.fillText(+v.toPrecision(6), X(v), H - b + 15);
   g.fillText('Excess delay (ns)', (l + W) / 2, H - 4);
-  g.strokeStyle = g.fillStyle = '#3d7bff'; g.lineWidth = 1.6;
+  g.strokeStyle = g.fillStyle = hue('blue'); g.lineWidth = 1.6;
   delay.forEach((x, i) => { if (power[i] < lo) return; g.beginPath(); g.moveTo(X(x), H - b); g.lineTo(X(x), Y(power[i])); g.stroke(); g.beginPath(); g.arc(X(x), Y(power[i]), 3, 0, 7); g.fill(); });
-  g.save(); g.translate(11, (H - b) / 2); g.rotate(-Math.PI / 2); g.fillStyle = '#9aa3ae'; g.textAlign = 'center'; g.fillText('dB', 0, 0); g.restore();
+  g.save(); g.translate(11, (H - b) / 2); g.rotate(-Math.PI / 2); g.fillStyle = hue('mute'); g.textAlign = 'center'; g.fillText('dB', 0, 0); g.restore();
 }
+$('h-look').value = document.documentElement.dataset.look; $('h-look').onchange = () => act('look', $('h-look').value);
 new ResizeObserver(profile).observe($('p-canvas'));
+window.addEventListener('look', ev => { map.mode(ev.detail); PGChart.mode(ev.detail); legend(); profile(); });
 
 // ------------------------------------------------------------------ actions
 const actions = {
+  async look(look) { setLook(look); $('h-look').value = look; await api('look', { look }); },
   async new() { if (!running && await leave()) { S = fresh(); await opened(null); } },
   async open(file) {
     if (running || !await leave()) return;

@@ -65,6 +65,7 @@ class Api:
         self._dialogs, self._open_path = dialogs, open_path
         self._maps = Path(maps_dir or Path.home() / "Documents" / "Propagon" / "Maps")
         self._tmp = Path(tempfile.mkdtemp(prefix="propagon-"))
+        self._state = Path(state_dir or system.data_dir())
         self._results = None
         self._runner = Runner()
         self._lab = Runner(warm=False)             # Link, System and Library
@@ -104,6 +105,10 @@ class Api:
     def hello(self):
         p, self._open_path = self._open_path, None
         return dict(version=propagon.__version__, sample=engine.sample_scene(), open=p)
+
+    def look(self, look):
+        """Remember light, dark or auto for the next start."""
+        system.set_look(look, self._state)
 
     def dirty(self, dirty):
         self.is_dirty = bool(dirty)
@@ -646,7 +651,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             if not secrets.compare_digest(query, "t=" + self.server.token):
                 return self._send(403, b"{}")
-            page = (UI / "index.html").read_text(encoding="utf-8").replace("{{token}}", self.server.token)
+            page = (UI / "index.html").read_text(encoding="utf-8").replace("{{token}}", self.server.token).replace("{{look}}", system.look(self.server.api._state))
             return self._send(200, page.encode(), "text/html")
         root = STUDIO if path.startswith("/twin/") else UI
         f = (root / path.removeprefix("/twin/").lstrip("/")).resolve()

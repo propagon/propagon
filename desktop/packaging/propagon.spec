@@ -55,6 +55,6 @@ coll = COLLECT(exe, a.binaries, a.datas, name="Propagon")
 if sys.platform == "darwin":
     BUNDLE(coll, name="Propagon.app", icon=str(HERE / "icon.png"), bundle_identifier="com.juliaspace.propagon",
            version=propagon.__version__,
-           info_plist=dict(NSHighResolutionCapable=True, LSApplicationCategoryType="public.app-category.education",
+           info_plist=dict(NSHighResolutionCapable=True, NSRequiresAquaSystemAppearance=False, LSApplicationCategoryType="public.app-category.education",
                            NSHumanReadableCopyright="Powered by JuliaSpace LLC. Apache License 2.0.",
                            NSAppTransportSecurity=dict(NSAllowsLocalNetworking=True)))

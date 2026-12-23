@@ -2,12 +2,15 @@
 // PGChart(host, chart) draws into host and again whenever its size changes.
 (() => {
 const COLORS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
-const BLUES = ['#0e3d7e', '#1757ac', '#2370cd', '#338ced', '#6aabf1', '#9dc8f7', '#cce3fd'];
-const MUTE = '#9aa3ae', GRID = '#24282e', INK = '#f2f4f7', NS = 'http://www.w3.org/2000/svg';
+// what depends on the ground: on a dark one high values are light, on a light one they are dark
+const DARK = { ramp: ['#0e3d7e', '#1757ac', '#2370cd', '#338ced', '#6aabf1', '#9dc8f7', '#cce3fd'], grid: '#24282e', ref: '#b9c0ca', frame: '#4a525d', ring: '#0a0c0f', axis: '#5d6670', block: '#1b1f25', mark: '#ffffff', edge: '#000' };
+const LIGHT = { ramp: ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0e3d7e'], grid: '#e3e6ea', ref: '#5f6772', frame: '#9aa3ae', ring: '#ffffff', axis: '#9aa3ae', block: '#dfe3e8', mark: '#111418', edge: '#fff' };
+let T = document.documentElement.dataset.mode === 'light' ? LIGHT : DARK; const drawn = new Map();
+const NS = 'http://www.w3.org/2000/svg';
 const DASHES = ['6 4', '2 3', '9 3 2 3'];
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 function blue(t) {
-  t = Math.max(0, Math.min(1, t)) * (BLUES.length - 1); const i = Math.min(Math.floor(t), BLUES.length - 2), a = rgb(BLUES[i]), b = rgb(BLUES[i + 1]);
+  t = Math.max(0, Math.min(1, t)) * (T.ramp.length - 1); const i = Math.min(Math.floor(t), T.ramp.length - 2), a = rgb(T.ramp[i]), b = rgb(T.ramp[i + 1]);
   return a.map((c, k) => Math.round(c + (b[k] - c) * (t - i)));
 }
 function el(name, at = {}, text) { const e = document.createElementNS(NS, name); for (const k in at) e.setAttribute(k, at[k]); if (text != null) e.textContent = text; return e; }
@@ -28,8 +31,8 @@ function styles(series) {
   const solid = series.filter(s => s.style !== 'dash' && s.style !== 'frame').length; let k = 0, d = 0, prev = null;
   return series.map(s => {
     let c, dash = '';
-    if (s.style === 'frame') c = '#4a525d';
-    else if (s.style === 'dash') { c = prev && prev.style === 'dots' && series.filter(q => q.style === 'dots').length > 1 ? prev.c : '#b9c0ca'; dash = DASHES[d % 3]; if (!(prev && c === prev.c)) d++; }
+    if (s.style === 'frame') c = T.frame;
+    else if (s.style === 'dash') { c = prev && prev.style === 'dots' && series.filter(q => q.style === 'dots').length > 1 ? prev.c : T.ref; dash = DASHES[d % 3]; if (!(prev && c === prev.c)) d++; }
     else { c = solid > COLORS.length ? `rgb(${blue(0.12 + 0.88 * k / (solid - 1))})` : COLORS[k]; k++; }
     prev = { style: s.style, c }; return { c, dash };
   });
@@ -56,16 +59,17 @@ function film(host, c) {
   if (c.note) { const p = document.createElement('p'); p.className = 'note'; p.textContent = c.note; host.append(p); }
 }
 function PGChart(host, c) {
-  host.className = 'chart'; host.textContent = '';
+  for (const old of drawn.keys()) if (!old.isConnected && old !== host) drawn.delete(old);
+  if (c.kind !== 'frames') drawn.set(host, c); host.className = 'chart' + (host.classList.contains('big') ? ' big' : ''); host.textContent = '';
   const head = document.createElement('div'); head.className = 'c-head';
-  const h = document.createElement('h3'); h.textContent = c.title; const big = document.createElement('button'); big.type = 'button'; big.className = 'small'; big.textContent = 'Enlarge';
+  const h = document.createElement('h3'); h.textContent = c.title; const big = document.createElement('button'); big.type = 'button'; big.className = 'small'; big.textContent = host.classList.contains('big') ? 'Shrink' : 'Enlarge';
   big.onclick = () => { big.textContent = host.classList.toggle('big') ? 'Shrink' : 'Enlarge'; host.scrollIntoView({ block: 'nearest' }); };
   head.append(h, big); host.append(head);
   if (c.kind === 'frames') return film(host, c);
   const st = c.kind === 'heat' ? [] : styles(c.series.map(s => ({ style: s.style })));
   if (c.kind === 'lines') { const it = c.series.map((s, i) => [s.name, st[i], s.style]).filter(q => q[2] !== 'frame'); if (it.length > 1 || (it.length && c.equal)) legend(host, it); }
   if (c.kind === 'bars' && c.series.length > 1) legend(host, c.series.map((s, i) => [s.name, st[i], 'bar']));
-  if (c.kind === 'heat' && c.points.length) legend(host, c.points.map((p, i) => [p.name, { c: ['#ffffff', '#e76624'][i % 2] }, 'dots']));
+  if (c.kind === 'heat' && c.points.length) legend(host, c.points.map((p, i) => [p.name, { c: [T.mark, '#e76624'][i % 2] }, 'dots']));
   const box = document.createElement('div'); box.className = 'c-box'; host.append(box);
   const tip = document.createElement('div'); tip.className = 'c-tip'; tip.hidden = true;
   if (c.note) { const p = document.createElement('p'); p.className = 'note'; p.textContent = c.note; host.append(p); }
@@ -92,7 +96,7 @@ function frame(svg, c, W, H, [x0, x1], [y0, y1], o = {}) {
   if (o.equal) { const s = Math.min(pw / (x1 - x0), ph / (y1 - y0)), w = s * (x1 - x0), q = s * (y1 - y0); ox += (pw - w) / 2; oy += (ph - q) / 2; pw = w; ph = q; }
   const X = v => ox + (v - x0) / (x1 - x0) * pw, Y = log ? v => oy + (L(y1) - L(Math.max(v, y0))) / (L(y1) - L(y0)) * ph : v => oy + (y1 - v) / (y1 - y0) * ph;
   const f = { X, Y, ox, oy, pw, ph, inv: px => x0 + (px - ox) / pw * (x1 - x0), invY: py => y1 - (py - oy) / ph * (y1 - y0) };
-  for (const v of ys) { svg.append(el('line', { x1: ox, x2: ox + pw, y1: Y(v), y2: Y(v), stroke: GRID })); svg.append(el('text', { x: ox - 7, y: Y(v) + 4, 'text-anchor': 'end' }, lab(v))); }
+  for (const v of ys) { svg.append(el('line', { x1: ox, x2: ox + pw, y1: Y(v), y2: Y(v), stroke: T.grid })); svg.append(el('text', { x: ox - 7, y: Y(v) + 4, 'text-anchor': 'end' }, lab(v))); }
   if (!o.names) for (const v of ticks(x0, x1, Math.max(2, pw / 70))) svg.append(el('text', { x: X(v), y: oy + ph + 17, 'text-anchor': 'middle' }, show(v)));
   if (c.xlabel) svg.append(el('text', { x: ox + pw / 2, y: oy + ph + 35, 'text-anchor': 'middle' }, c.xlabel));
   svg.append(el('text', { transform: `translate(${ox - l + 12},${oy + ph / 2}) rotate(-90)`, 'text-anchor': 'middle' }, c.ylabel));
@@ -114,9 +118,9 @@ function lines(svg, c, st, W, H, say) {
       g.append(el('path', { d, fill: 'none', stroke: st[i].c, 'stroke-width': s.style === 'frame' ? 1 : 2, 'stroke-dasharray': st[i].dash, 'stroke-linejoin': 'round' }));
     }
     const n = s.x.length, dots = s.style === 'dots' || (s.style === 'line' && n <= 24 && !c.equal);
-    if (dots) s.x.forEach((x, k) => { if (x != null && s.y[k] != null && !(c.log && !s.y[k])) g.append(el('circle', { cx: f.X(x), cy: f.Y(s.y[k]), r: s.style === 'dots' ? (n > 300 ? 2.5 : 4) : 3, fill: st[i].c, stroke: '#0a0c0f', 'stroke-width': 1 })); });
+    if (dots) s.x.forEach((x, k) => { if (x != null && s.y[k] != null && !(c.log && !s.y[k])) g.append(el('circle', { cx: f.X(x), cy: f.Y(s.y[k]), r: s.style === 'dots' ? (n > 300 ? 2.5 : 4) : 3, fill: st[i].c, stroke: T.ring, 'stroke-width': 1 })); });
   });
-  const bar = el('line', { y1: f.oy, y2: f.oy + f.ph, stroke: '#5d6670', visibility: 'hidden' }); svg.append(bar);
+  const bar = el('line', { y1: f.oy, y2: f.oy + f.ph, stroke: T.axis, visibility: 'hidden' }); svg.append(bar);
   svg.onpointerleave = () => { say(null); bar.setAttribute('visibility', 'hidden'); };
   svg.onpointermove = ev => {
     const r = svg.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top;
@@ -154,7 +158,7 @@ function bars(svg, c, st, W, H, say) {
       if (n * m <= 12 && w > 16) svg.append(el('text', { x: X + w / 2, y: v >= 0 ? a - 4 : a + h + 12, 'text-anchor': 'middle', class: 'v' }, show(v)));
     });
   });
-  svg.append(el('line', { x1: f.ox, x2: f.ox + f.pw, y1: f.Y(0), y2: f.Y(0), stroke: '#5d6670' }));
+  svg.append(el('line', { x1: f.ox, x2: f.ox + f.pw, y1: f.Y(0), y2: f.Y(0), stroke: T.axis }));
   svg.onpointerleave = () => say(null);
   svg.onpointermove = ev => { const r = svg.getBoundingClientRect(), px = ev.clientX - r.left, i = Math.floor((px - f.ox) / slot); if (i < 0 || i >= n) return say(null); say([[c.names[i]], ...c.series.map((s, k) => [`${m > 1 ? s.name + ': ' : ''}${show(s.y[i])}`, m > 1 ? st[k].c : null])], px, ev.clientY - r.top); };
 }
@@ -168,10 +172,10 @@ function heat(svg, c, st, W, H, say) {
   g.putImageData(d, 0, 0);
   svg.append(el('image', { href: o.toDataURL(), x: f.ox, y: f.oy, width: f.pw, height: f.ph, preserveAspectRatio: 'none', style: 'image-rendering:pixelated' }));
   const G = clip(svg, f);
-  if (c.outline) { let p = '', pen = false; c.outline.x.forEach((q, k) => { if (q == null) { pen = false; return; } p += (pen ? 'L' : 'M') + f.X(q).toFixed(1) + ' ' + f.Y(c.outline.y[k]).toFixed(1); pen = true; }); G.append(el('path', { d: p, fill: '#1b1f25', stroke: '#4a525d', 'stroke-width': 0.8 })); }
-  const marks = ['#ffffff', '#e76624'];
-  c.points.forEach((p, i) => p.x.forEach((q, k) => { if (q != null) G.append(el('circle', { cx: f.X(q), cy: f.Y(p.y[k]), r: i ? 3 : 4.5, fill: marks[i % 2], stroke: '#000', 'stroke-width': 1.5 })); }));
-  const bx = f.ox + f.pw + 14, id = 'g' + Math.random().toString(36).slice(2), gr = el('linearGradient', { id, x1: 0, x2: 0, y1: 1, y2: 0 }); BLUES.forEach((q, i) => gr.append(el('stop', { offset: i / (BLUES.length - 1), 'stop-color': q }))); svg.append(gr);
+  if (c.outline) { let p = '', pen = false; c.outline.x.forEach((q, k) => { if (q == null) { pen = false; return; } p += (pen ? 'L' : 'M') + f.X(q).toFixed(1) + ' ' + f.Y(c.outline.y[k]).toFixed(1); pen = true; }); G.append(el('path', { d: p, fill: T.block, stroke: T.frame, 'stroke-width': 0.8 })); }
+  const marks = [T.mark, '#e76624'];
+  c.points.forEach((p, i) => p.x.forEach((q, k) => { if (q != null) G.append(el('circle', { cx: f.X(q), cy: f.Y(p.y[k]), r: i ? 3 : 4.5, fill: marks[i % 2], stroke: T.edge, 'stroke-width': 1.5 })); }));
+  const bx = f.ox + f.pw + 14, id = 'g' + Math.random().toString(36).slice(2), gr = el('linearGradient', { id, x1: 0, x2: 0, y1: 1, y2: 0 }); T.ramp.forEach((q, i) => gr.append(el('stop', { offset: i / (T.ramp.length - 1), 'stop-color': q }))); svg.append(gr);
   const bh = Math.min(150, f.ph - 26), by = f.oy + 20; svg.append(el('text', { x: bx, y: by - 9 }, c.unit)); svg.append(el('rect', { x: bx, y: by, width: 10, height: bh, rx: 2, fill: `url(#${id})` }));
   for (const [t, q] of [[0, hi], [0.5, (lo + hi) / 2], [1, lo]]) svg.append(el('text', { x: bx + 16, y: by + 4 + t * bh }, show(q)));
   svg.onpointerleave = () => say(null);
@@ -182,16 +186,17 @@ function heat(svg, c, st, W, H, say) {
   };
 }
 // the same chart as text, on white paper: for reports
-const PAPER = { '#24282e': '#e3e6ea', '#b9c0ca': '#5f6772', '#4a525d': '#9aa3ae', '#0a0c0f': '#ffffff', '#1b1f25': '#dfe3e8', '#ffffff': '#111418', '#fff': '#111418' };
-PGChart.paper = (c, W, H) => {
+PGChart.paper = (c, W, H) => { const was = T; T = LIGHT; try { return paper(c, W, H); } finally { T = was; } };
+function paper(c, W, H) {
   if (c.kind === 'frames') { const box = document.createElement('div'); if (c.legend.length) legend(box, c.legend.map(([n, color]) => [n, { c: color }, 'bar'])); const img = document.createElement('img'); img.src = c.frames[0]; img.alt = c.title; box.append(img); return box.innerHTML; }
   const st = c.kind === 'heat' ? [] : styles(c.series.map(s => ({ style: s.style }))), svg = el('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}` }), box = document.createElement('div');
   if (c.kind === 'lines') { const it = c.series.map((s, i) => [s.name, st[i], s.style]).filter(q => q[2] !== 'frame'); if (it.length > 1 || (it.length && c.equal)) legend(box, it); }
   if (c.kind === 'bars' && c.series.length > 1) legend(box, c.series.map((s, i) => [s.name, st[i], 'bar']));
-  if (c.kind === 'heat' && c.points.length) legend(box, c.points.map((p, i) => [p.name, { c: ['#ffffff', '#e76624'][i % 2] }, 'dots']));
+  if (c.kind === 'heat' && c.points.length) legend(box, c.points.map((p, i) => [p.name, { c: [T.mark, '#e76624'][i % 2] }, 'dots']));
   ({ lines, bars, heat })[c.kind](svg, c, st, W, H, () => {}); box.append(svg);
-  box.querySelectorAll('[fill],[stroke]').forEach(e => ['fill', 'stroke'].forEach(k => { const v = PAPER[e.getAttribute(k)]; if (v) e.setAttribute(k, v); }));
   return box.innerHTML;
-};
+}
+// other colours: draw what is on the page again
+PGChart.mode = light => { T = light ? LIGHT : DARK; for (const [host, c] of [...drawn]) { if (host.isConnected) PGChart(host, c); else drawn.delete(host); } };
 window.PGChart = PGChart;
 })();

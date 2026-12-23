@@ -113,6 +113,11 @@ const fs = require('fs'), assert = require('assert');
   // an old state of the environments that arrives late changes nothing
   assert.equal(await p.evaluate(async () => { const s = envs; await envShow({ ...s, number: s.number + 1, log: 'new' }); await envShow({ ...s, log: 'old' }); return envs.log; }), 'new');
   await p.click('[data-ws=channel]'); assert(await p.isVisible('#map-canvas'));
+  // light and dark: the system's at first, then the choice, which stays
+  const mode = () => p.evaluate(() => document.documentElement.dataset.mode), ground = () => p.evaluate(() => { map.now(); return document.querySelector('#map-canvas').getContext('2d').getImageData(1, 1, 1, 1).data[0]; });
+  await p.emulateMedia({ colorScheme: 'light' }); await p.waitForFunction(() => document.documentElement.dataset.mode === 'light'); assert(await ground() > 200);
+  await p.evaluate(() => act('look', 'dark')); assert.equal(await mode(), 'dark'); assert(await ground() < 40);
+  assert.match(await p.evaluate(async () => (await fetch(location.href)).text()), /data-look="dark"/); await p.evaluate(() => act('look', 'auto')); assert.equal(await mode(), 'light');
   assert.deepEqual(errors, []); assert.deepEqual(outside, [], 'the app must work offline');
   console.log('ok'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });
