@@ -219,6 +219,28 @@ def test_numpy_and_compiled_solutions_are_the_same(monkeypatch):
     assert a.panels == b.panels and np.allclose(first, b.field([20.0, 60.0, 110.0], [1.0, 2.0, 0.3]), atol=1e-6)
 
 
+@pytest.mark.parametrize("compiled", [True, False])
+def test_far_ground_sends_through_a_few_sources(monkeypatch, compiled):
+    """The fast way gives the fields of the sum over all panels, also where the pieces of ground begin at other places."""
+    if compiled and not over.HAVE_NUMBA:
+        pytest.skip("numba is not installed")
+    monkeypatch.setattr(over, "HAVE_NUMBA", compiled)
+    rng, x, few, fewer, march = np.random.default_rng(5), np.arange(0, 1501, 5.0), [], over._fewer, over._march
+    z = sum(a * np.sin(2 * np.pi * x / L + rng.uniform(0, 6)) for L, a in ((700, 25), (260, 9), (90, 2)))
+    r, X, H = np.arange(20, 1400, 5.0), np.linspace(20, 1400, 36), np.linspace(-20, 60, 14)
+
+    def fields():
+        w = fw.TerrainWave(x, z, 2.4e9, 8.0, ground=SOIL)
+        return np.concatenate([w.field(r, 1.5, "horizontal"), np.nan_to_num(w.picture(X, H)).ravel()])
+    monkeypatch.setattr(over, "_fewer", lambda *q: few.append(fewer(*q)) or few[-1])
+    fast = fields()
+    count = [len(q[0]) for q in few if q is not None]
+    assert len(count) > 15 and np.mean(count) < 20
+    monkeypatch.setattr(over, "_fewer", lambda *q: None)
+    monkeypatch.setattr(over, "_march", lambda *q: march(*q, block=80))
+    assert np.abs(fast - fields()).max() < 1e-5
+
+
 def test_horizon_and_visibility():
     rng = np.random.default_rng(3)
     X, Z = np.sort(rng.uniform(0, 100, 300)), np.cumsum(rng.normal(0, 0.3, 300))
