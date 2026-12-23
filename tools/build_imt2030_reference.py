@@ -6,7 +6,7 @@ Usage (from the repository root):
     python tools/build_imt2030_reference.py merge a.json b.json # join parts that ran separately, then the tables
     python tools/build_imt2030_reference.py tables              # only the tables, from the saved evaluation
 
-``run`` needs about two hours of processor time and up to 10 GB of memory per
+``run`` needs several hours of processor time and up to 11 GB of memory per
 process. It writes docs/imt2030-nr.json (the evaluation, for ``propagon imt2030
 verify``) and docs/imt2030-nr.md (its report). The tables replace the text
 between the markers of docs/imt2030.md and of an HTML page with the same
@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import math
 import os
 from pathlib import Path
 
@@ -98,6 +99,44 @@ def web(rows, head) -> str:
             + "\n".join("  " + tr(r, "td") for r in rows) + "\n</tbody></table></div>")
 
 
+def chart(ev) -> str:
+    """Two inline SVG charts for the website: the results of 5G NR over the
+    requirements, on a logarithmic axis, downlink and uplink."""
+    names = [("Peak data rate", "peak_data_rate/{}"), ("Peak spectral efficiency", "peak_se/{}"),
+             ("User data rate", "user_data_rate/DU-IC/{}"), ("Average, indoor", "average_se/InH-IC/{}"),
+             ("Average, dense urban", "average_se/DU-IC/{}"), ("Average, rural", "average_se/RU-IC/{}"),
+             ("Cell edge, indoor", "p5_se/InH-IC/{}"), ("Cell edge, dense urban", "p5_se/DU-IC/{}"),
+             ("Cell edge, rural", "p5_se/RU-IC/{}"), ("Area traffic capacity", "area_traffic_capacity/InH-IC/{}")]
+    rows = {r["id"]: r for r in ev.rows()}
+    x0, x1, top, step = 164.0, 414.0, 34.0, 25.0
+    lo, hi = math.log10(0.1), math.log10(10.0)
+
+    def x(v):
+        return x0 + (x1 - x0) * (min(max(math.log10(v), lo), hi) - lo) / (hi - lo)
+    out = []
+    for d, title in (("DL", "Downlink"), ("UL", "Uplink")):
+        show = [(n, rows[k.format(d)]) for n, k in names if k.format(d) in rows and rows[k.format(d)]["value"] is not None]
+        bottom = top + step * len(show)
+        s = []
+        for v, n in ((0.1, "1/10"), (0.2, "1/5"), (0.5, "1/2"), (2, "2 ×"), (5, "5 ×"), (10, "10 ×")):
+            s.append(f'<path d="M{x(v):.1f} {top:g}V{bottom:g}" class="grid"/><text x="{x(v):.1f}" y="{bottom + 17:g}" text-anchor="middle" '
+                     f'class="tick">{n}</text>')
+        s.append(f'<path d="M{x(1):.1f} {top - 8:g}V{bottom:g}" stroke="#d5dae1" stroke-width="1.5"/><text x="{x(1):.1f}" y="{top - 14:g}" '
+                 'text-anchor="middle" class="dl">required</text>')
+        for i, (n, r) in enumerate(show):
+            y, v = top + step * (i + 0.5), float(r["value"]) / float(r["value_required"])
+            s.append(f'<g><title>{n}: {float(r["value"]):.3g} of {float(r["value_required"]):g} {r["unit"]}, {v:.2f} times the requirement</title>'
+                     f'<rect x="0" y="{y - step / 2:.1f}" width="430" height="{step:g}" fill="transparent"/>'
+                     f'<text x="{x0 - 12:g}" y="{y + 4:.1f}" text-anchor="end" class="lab" style="fill:#d5dae1">{n}</text>'
+                     f'<path d="M{x(1):.1f} {y:.1f}H{x(v):.1f}" stroke="#338ced" stroke-width="2"/>'
+                     f'<circle cx="{x(v):.1f}" cy="{y:.1f}" r="5" fill="#338ced" stroke="#0a0c0f" stroke-width="2"/></g>')
+        met = sum(r["met"] is True for _, r in show)
+        out.append(f'<div class="card"><h4>{title}: {met} of {len(show)} met</h4><svg class="chart" viewBox="0 0 430 {bottom + 26:g}" role="img" '
+                   f'aria-label="{title}: results of 5G NR as multiples of the 6G requirements; the numbers are in the table below">'
+                   + "".join(s) + "</svg></div>")
+    return '<div class="grid2" style="margin-bottom:22px">' + "".join(out) + "</div>"
+
+
 def tables(html_path=None, json_path=None):
     from propagon.imt2030 import Evaluation, report
     from propagon.imt2030.report import format_value
@@ -111,11 +150,11 @@ def tables(html_path=None, json_path=None):
         if not page:
             continue
         t = Path(page).read_text(encoding="utf-8")
-        for name, (rows, head) in parts.items():
+        for name, text in dict({k: write(*x) for k, x in parts.items()}, **({"chart": chart(ev)} if write is web else {})).items():
             a, b = f"<!-- {name} -->", f"<!-- end of {name} -->"
             if a not in t or b not in t:
                 raise SystemExit(f"{page} has no markers {a} and {b}")
-            t = t[:t.index(a) + len(a)] + "\n" + write(rows, head) + "\n" + t[t.index(b):]
+            t = t[:t.index(a) + len(a)] + "\n" + text + "\n" + t[t.index(b):]
         Path(page).write_text(t, encoding="utf-8")
     s = ev.summary()
     if json_path:

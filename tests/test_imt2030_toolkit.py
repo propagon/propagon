@@ -159,9 +159,13 @@ def test_fill_word_template(tmp_path):
 def test_command_line(tmp_path, capsys):
     e, r = str(tmp_path / "e.json"), str(tmp_path / "r.md")
     assert main(["imt2030", "run", "--plan", "calculated", "--out", e]) == 0
+    assert "35.06" in capsys.readouterr().out
+    before = open(e).read()
+    assert main(["imt2030", "run", "--plan", "calculated", "--resume", "--out", e]) == 0       # nothing left to run
+    assert "[1/" not in capsys.readouterr().out and open(e).read() == before
     assert main(["imt2030", "report", e, "--out", r]) == 0
     assert main(["imt2030", "verify", e, "--only", "peak"]) == 0
-    assert "35.06" in capsys.readouterr().out
+    assert "DIFFERENT" not in capsys.readouterr().out
     assert main(["imt2030", "report", str(tmp_path / "none.json")]) == 2
 
 
