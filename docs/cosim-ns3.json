@@ -91,88 +91,73 @@
  "speeds": {
   "250 bits per PRB, 0% of the blocks lost": {
    "ns3": 5.98314,
-   "own": 5.931852
+   "own": 5.931852,
+   "off": 0.008646203580264578
   },
   "700 bits per PRB, 10% of the blocks lost": {
    "ns3": 15.1982,
-   "own": 15.07124
+   "own": 15.07124,
+   "off": 0.008423991655630125
   },
   "2500 bits per PRB, 10% of the blocks lost": {
    "ns3": 54.1176,
-   "own": 53.574732
+   "own": 53.574732,
+   "off": 0.010132911164166147
   }
  },
  "lena": {
   "free space, 60 m, 3 m aside": {
    "lena_db": 59.2463,
    "own_db": 59.246318892677834,
+   "worst_db": 1.8892677836390703e-05,
    "mbits": 72.8,
    "asked": {
     "rays": 1
-   },
-   "seconds": {
-    "all": 0.11916024199945241,
-    "propagon": 0.004029842999443645
    }
   },
   "free space, 40 m, -8 m aside": {
    "lena_db": 62.5101,
    "own_db": 62.51014942653288,
+   "worst_db": 4.942653287542953e-05,
    "mbits": 72.8,
    "asked": {
     "rays": 1
-   },
-   "seconds": {
-    "all": 0.11272781000025134,
-    "propagon": 0.004226150999784295
    }
   },
   "free space, 200 m, 60 m aside": {
    "lena_db": 48.5042,
    "own_db": 48.504216339930295,
+   "worst_db": 1.6339930297704086e-05,
    "mbits": 72.8,
    "asked": {
     "rays": 1
-   },
-   "seconds": {
-    "all": 0.1194850990004852,
-    "propagon": 0.003899335000824067
    }
   },
   "street, 60 m, 3 m aside": {
    "lena_db": 58.685,
    "own_db": 58.68584054544162,
+   "worst_db": 0.000840545441619156,
    "mbits": 72.8,
    "asked": {
     "rays": 1
-   },
-   "seconds": {
-    "all": 0.14104055299958418,
-    "propagon": 0.02772469999945315
    }
   },
   "street, 40 m, -8 m aside": {
    "lena_db": 60.4756,
    "own_db": 60.47588102645982,
+   "worst_db": 0.0002810264598167578,
    "mbits": 72.8,
    "asked": {
     "rays": 1
-   },
-   "seconds": {
-    "all": 0.14047838899932685,
-    "propagon": 0.02744175299994822
    }
   },
   "street, 200 m, 60 m aside": {
    "lena_db": 37.4064,
    "own_db": 37.4067007566793,
+   "worst_db": 0.0003007566793016281,
    "mbits": 72.8,
    "asked": {
     "rays": 1
-   },
-   "seconds": {
-    "all": 0.1460056939995411,
-    "propagon": 0.029567005999524554
    }
   }
  }

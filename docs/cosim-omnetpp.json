@@ -72,15 +72,18 @@
  "speeds": {
   "250 bits per PRB, 0% of the blocks lost": {
    "omnetpp": 5.904832,
-   "own": 5.931852
+   "own": 5.931852,
+   "off": 0.004555069816306934
   },
   "700 bits per PRB, 10% of the blocks lost": {
    "omnetpp": 15.014816,
-   "own": 15.07124
+   "own": 15.07124,
+   "off": 0.0037438193539482967
   },
   "2500 bits per PRB, 10% of the blocks lost": {
    "omnetpp": 53.132,
-   "own": 53.574732
+   "own": 53.574732,
+   "off": 0.008263821086403222
   }
  }
 }
