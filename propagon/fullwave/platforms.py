@@ -464,6 +464,10 @@ class Installed:
         return out if parts else out.sum(0)
 
     def _surface(self, s):
+        out = self._surface_sum(s)
+        return out - np.einsum("dck,dc,de->dek", out, s, s)
+
+    def _surface_sum(self, s):
         q, k = self.facets, self.k
         K = q["J"].shape[2]
         out = np.zeros((len(s), 3, K), complex)
@@ -486,8 +490,34 @@ class Installed:
                     I = ph * _tri_integral(k * (si @ q["e1"].T - g1), k * (si @ q["e2"].T - g2))
                     F[i:i + step] = (I @ J.reshape(len(d), -1)).reshape(-1, 3, J.shape[2])
             out[:, :, slice(None) if same else slice(j, j + 1)] = F
-        out -= np.einsum("dck,dc,de->dek", out, s, s)
         return -1j * k / (4 * np.pi) * out
+
+    def _surface_grid(self, n):
+        """:meth:`_surface_sum` on a grid ``(n + 1, 2 n)`` of zenith and azimuth (from 0)
+        with equal steps. The field of currents within a radius ``R`` has no finer detail
+        than ``1 / (k R)``: a coarse grid and the Fourier transform give all of it."""
+        c0 = 0.5 * (self.triangles.min((0, 1)) + self.triangles.max((0, 1)))
+        q = self.facets
+        r = np.stack([q["r0"], q["r0"] + q["e1"], q["r0"] + q["e2"]]).reshape(-1, 3)
+        if len(r):
+            c0 = 0.5 * (r.min(0) + r.max(0))
+        kR = self.k * np.linalg.norm(r - c0, axis=1).max() if len(r) else 0.0
+        m = int(np.ceil(kR + 5.3 * kR ** (1 / 3) + 3))                       # leaves out less than 1e-5
+        grid = lambda n: np.meshgrid(np.pi * np.arange(n + 1) / n, np.pi * np.arange(2 * n) / n, indexing="ij")      # noqa: E731
+        fine = unit_vector(*grid(n))
+        if m >= n:
+            return self._surface_sum(fine.reshape(-1, 3)).reshape(n + 1, 2 * n, 3, -1)
+        s = unit_vector(*grid(m)).reshape(-1, 3)
+        F = (self._surface_sum(s) * np.exp(-1j * self.k * s @ c0)[:, None, None]).reshape(m + 1, 2 * m, -1)
+        out = np.empty((n + 1, 2 * n, F.shape[2]), complex)
+        i = np.fft.fftfreq(2 * m, 1 / (2 * m)).astype(int)
+        for j in range(F.shape[2]):
+            full = np.concatenate([F[..., j], np.roll(F[m - 1:0:-1, :, j], m, axis=1)])     # once around through both poles
+            G = np.zeros((2 * n, 2 * n), complex)
+            G[np.ix_(i, i)] = np.fft.fft2(full)
+            out[..., j] = np.fft.ifft2(G)[:n + 1] * (n / m) ** 2
+        out *= np.exp(1j * self.k * fine @ c0)[..., None]
+        return out.reshape(n + 1, 2 * n, 3, -1)
 
     def _edges(self, s):
         K = len(self.source.centre)
@@ -500,6 +530,9 @@ class Installed:
         for j in range(1 if same else K):
             cols = slice(None) if same else slice(j, j + 1)
             E, H, d = q["E"][:, :, cols], q["H"][:, :, cols], q["d"][:, j]
+            if kernels.HAVE_NUMBA and rtcore.USE_KERNELS:
+                out[:, :, cols] = kernels.edge_sum(s, q["mid"], q["half"], d, w.x, w.n, w.N, E, H, k)
+                continue
             for i in range(0, len(s), step):
                 si = s[i:i + step]
                 a = np.exp(1j * k * si @ q["mid"].T) * np.sinc(k * (si @ q["half"].T - np.einsum("ei,ei->e", d, q["half"])) / np.pi)
@@ -537,8 +570,11 @@ class Installed:
         n = int(np.ceil(180 / res_deg))
         el, az = np.linspace(-np.pi / 2, np.pi / 2, n + 1), np.linspace(-np.pi, np.pi, 2 * n + 1)
         th, ph = np.meshgrid(np.pi / 2 - el, az, indexing="ij")
-        F = self.far_field(th, ph)
         d = unit_vector(th, ph)
+        V = self._surface_grid(n)[::-1][:, (np.arange(2 * n + 1) + n) % (2 * n)]
+        s = d.reshape(-1, 3)
+        V += (self.source.far(s) + self._edges(s)).reshape(V.shape)
+        F = np.einsum("pcij,ijck->ijpk", np.stack([np.moveaxis(theta_hat(th, ph), -1, 0), np.moveaxis(phi_hat(ph), -1, 0)]), V)
         F = np.moveaxis(F, -1, 0) * np.exp(-1j * self.k * np.moveaxis(d @ src.at.T, -1, 0))[..., None]
         return PatternArray(F[..., 0], F[..., 1], el, az, positions=src.at - self.position, coupling=src.coupling, fc=self.fc,
                             name=name)

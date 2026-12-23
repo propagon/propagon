@@ -35,7 +35,7 @@ Walls that are not solid, windows and antenna panels (7.2):
 Antennas on cars, aircraft and towers, edges and round masts (7.3):
 - A fast solver for large metal bodies in `Model.solve` (`method="fast"`, chosen by itself above 6,000 unknowns): only
   the close couplings are stored, the rest goes through a regular grid and the FFT (adaptive integral method, combined
-  field equation on closed bodies, GMRES). A whole car with its roof antenna at 868 MHz, 97,000 unknowns, takes two
+  field equation on closed bodies, GMRES). A whole car with its roof antenna at 868 MHz, 97,000 unknowns, takes three
   minutes on two processor cores. `Model.factor` prepares a system for many excitations.
 - `Installed`: an antenna on a platform of any size by physical optics with waves from the edges, as an antenna for
   every simulator (`pattern_array()`). Ready-made platforms `car_body` and `aircraft`; `mount` gives a mesh the edge on
@@ -47,7 +47,13 @@ Antennas on cars, aircraft and towers, edges and round masts (7.3):
   give Doppler shifts.
 - Fixed: `radar.rcs` returned a scattered field with the opposite sign (a large plate reflected with +1 instead of -1).
   The cross section was right; the phase of an echo changes by 180 degrees.
-- Checks (`tools/check_platforms.py`, results in `docs/fullwave-platforms-benchmark.json`): @CHECKS@
+- Checks (`tools/check_platforms.py`, results in `docs/fullwave-platforms-benchmark.json`): the fast
+  solver is 0.2 to 0.9 dB from the reference solution of the model aircraft of the Austin RCS Benchmark Suite and 0.4 to
+  1.7 dB from its measurements, which are 1.2 to 1.8 dB from each other. For measured metal plates the edges bring
+  physical optics from 6.9 to 9.7 dB down to 0.5 to 1.8 dB in vertical and from 5.3 to 8.2 dB to 3.0 to 4.8 dB in
+  horizontal polarization. An antenna on a metal roof is 0.2 to 0.6 dB from the exact solution, on a car 0.6 dB, on a
+  round hull of one to two wavelengths radius 1.4 to 1.6 dB. Waves around metal cylinders are 0.05 to 0.4 dB from the
+  exact series in the shadow.
 - Example `examples/82_cars_aircraft_and_masts.py`.
 
 ## 4.4.0 - The network stack: protocols, connections, applications and O-RAN

@@ -169,6 +169,27 @@ def test_installed_antenna_by_physical_optics():
     assert np.linalg.norm(far.field(d[:4]), axis=1).max() == pytest.approx(1.0, abs=0.02)
 
 
+def test_whole_installed_pattern_is_the_sum_over_the_faces():
+    """The pattern of a large roof comes from a coarse grid of directions. It must be the
+    same as the direct sum in every direction, with and without compiled code."""
+    from propagon import rtcore
+    lam = pg.wavelength(FC)
+    inst = fw.Installed(pg.AntennaArray(), fw.box((9 * lam, 6 * lam, 0.5 * lam), 9), position=(0.8 * lam, 0, 0.6 * lam), fc=FC)
+    a = inst.pattern_array()
+    i, j = np.random.default_rng(1).integers(0, [[len(a.elevation)], [len(a.azimuth)]], (2, 60))
+    F = inst.far_field(np.pi / 2 - a.elevation[i], a.azimuth[j])[..., 0]
+    d = fw.platforms.unit_vector(np.pi / 2 - a.elevation[i], a.azimuth[j])
+    F = F * np.exp(-1j * inst.k * d @ inst.source.at[0])[:, None]
+    got = np.stack([np.squeeze(a.e_theta)[i, j], np.squeeze(a.e_phi)[i, j]], 1)
+    assert np.abs(got - F).max() < 1e-4 * np.abs(F).max()
+    with_kernels = inst.field(d)
+    old, rtcore.USE_KERNELS = rtcore.USE_KERNELS, False
+    try:
+        assert np.allclose(with_kernels, inst.field(d), atol=1e-9)
+    finally:
+        rtcore.USE_KERNELS = old
+
+
 # --------------------------------------------------------------------------- #
 # round pillars
 # --------------------------------------------------------------------------- #

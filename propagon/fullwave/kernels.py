@@ -5,13 +5,15 @@ triangle pair at a time on all cores. ``PROPAGON_NUMBA=0`` turns it off.
 """
 from __future__ import annotations
 
+import cmath
 import math
 
 import numpy as np
 
 from ..kernels import HAVE_NUMBA
 
-__all__ = ["HAVE_NUMBA", "far_rows", "near_blocks", "close_blocks", "convolve_x", "spread", "interpolate", "far_sum"]
+__all__ = ["HAVE_NUMBA", "far_rows", "near_blocks", "close_blocks", "convolve_x", "spread", "interpolate", "far_sum", "facet_sum",
+           "edge_sum"]
 
 if HAVE_NUMBA:
     from numba import njit, prange
@@ -382,5 +384,78 @@ if HAVE_NUMBA:
                 for u in range(3):
                     for m in range(K):
                         acc[u, m] += g * J[f, u, m]
+            out[i] = acc
+        return out
+
+    @njit(cache=True, parallel=True)
+    def edge_sum(s, mid, half, d, x, n, N, E, H, k):
+        """Radiation of the edge currents, ``(D, 3, K)`` for directions ``s (D, 3)``.
+
+        ``mid``, ``half (W, 3)`` middle and half side of each piece of an edge,
+        ``d`` the ray that arrives there, ``x``, ``n (W, 2, 3)`` its two faces,
+        ``E``, ``H (W, 3, K)`` the incident fields. Same formulas as
+        ``edges._face``."""
+        D, W, K = s.shape[0], mid.shape[0], E.shape[2]
+        t = np.empty((W, 2, 3))
+        q = np.empty((W, 2, 6))                            # cb, sb, sb2, p0, cos p0, sin p0
+        et, ht = np.zeros((W, 2, K), np.complex128), np.zeros((W, 2, K), np.complex128)
+        for w in range(W):
+            for c in range(2):
+                a, b = x[w, c], n[w, c]
+                t[w, c, 0] = a[1] * b[2] - a[2] * b[1]
+                t[w, c, 1] = a[2] * b[0] - a[0] * b[2]
+                t[w, c, 2] = a[0] * b[1] - a[1] * b[0]
+                cb = dx = dn = 0.0
+                for u in range(3):
+                    cb += d[w, u] * t[w, c, u]
+                    dx += d[w, u] * a[u]
+                    dn += d[w, u] * b[u]
+                    for m in range(K):
+                        et[w, c, m] += t[w, c, u] * E[w, u, m]
+                        ht[w, c, m] += t[w, c, u] * H[w, u, m]
+                sb2 = max(1 - cb * cb, 1e-14)
+                p0 = math.atan2(-dn, -dx) % (2 * math.pi)
+                q[w, c, 0], q[w, c, 1], q[w, c, 2], q[w, c, 3] = cb, math.sqrt(sb2), sb2, p0
+                q[w, c, 4], q[w, c, 5] = math.cos(p0), math.sin(p0)
+        out = np.zeros((D, 3, K), np.complex128)
+        for i in prange(D):
+            acc = np.zeros((3, K), np.complex128)
+            for w in range(W):
+                pm = ph = pd = L2 = 0.0
+                for u in range(3):
+                    pm += s[i, u] * mid[w, u]
+                    ph += s[i, u] * half[w, u]
+                    pd += d[w, u] * half[w, u]
+                    L2 += half[w, u] * half[w, u]
+                v = k * (ph - pd)
+                g = 2 * math.sqrt(L2) * (math.sin(v) / v if abs(v) > 1e-8 else 1.0)
+                a0 = complex(g * math.cos(k * pm), g * math.sin(k * pm))
+                Nw = N[w]
+                for c in range(2):
+                    cb, sb, sb2, p0, cp, sp = q[w, c, 0], q[w, c, 1], q[w, c, 2], q[w, c, 3], q[w, c, 4], q[w, c, 5]
+                    sx = st = 0.0
+                    for u in range(3):
+                        sx += s[i, u] * x[w, c, u]
+                        st += s[i, u] * t[w, c, u]
+                    mu = (sb * sx + cb * st - cb * cb) / sb2
+                    if abs(cp + mu) < 1e-5:                # PO and the exact term are both infinite here
+                        p0 += -3e-5 if p0 > math.pi / 2 else 3e-5
+                        cp, sp = math.cos(p0), math.sin(p0)
+                    al = cmath.acos(complex(mu, 1e-13))
+                    sa = cmath.sin(al)
+                    if abs(sa) < 1e-7:
+                        al += 1e-7
+                        sa = cmath.sin(al)
+                    be = (math.pi - al) / Nw
+                    ex = 1.0 / (Nw * (math.cos(p0 / Nw) - cmath.cos(be)))
+                    X, rim, Te = ex * cmath.sin(be) / sa, 1.0 / Nw, ex * math.sin(p0 / Nw)
+                    if p0 < math.pi:
+                        po = 1.0 / (cp + mu)
+                        X, rim, Te = X - po, rim - 1.0, Te - po * sp
+                    Xh, Th, Te = a0 * X / sb, a0 * cb / sb2 * (mu * X - rim), a0 * Te / sb2
+                    for m in range(K):
+                        fx, ft = Xh * ht[w, c, m], Th * ht[w, c, m] + Te * et[w, c, m]
+                        for u in range(3):
+                            acc[u, m] += fx * x[w, c, u] + ft * t[w, c, u]
             out[i] = acc
         return out
