@@ -114,6 +114,23 @@ def test_evaluation_save_verify_report(tmp_path):
         t.Evaluation.load(p)
 
 
+def test_report_texts():
+    from propagon.imt2030.linkbudget import _cell
+    from propagon.imt2030.report import _input
+    assert [_cell(v) for v in (2e7, 6986123.4, 1491.2, 0.5, -165.04, 1e-5, "UMa NLOS")] == \
+        ["20,000,000", "6,990,000", "1,490", "0.50", "-165.0", "1e-05", "UMa NLOS"]
+    assert [_input(*x) for x in (("median_sinr_db", 4.8381), ("line_of_sight", False), ("speed_ms", [1.0, 3.0]),
+                                 ("satisfied_share", {"6": 0.81, "4": 0.92}), ("load", None))] == \
+        ["median SINR dB: 4.838", "line of sight: no", "speed m/s: 1, 3", "satisfied share: 0.81 at 6, 0.92 at 4", "load: -"]
+    ev = t.Evaluation().run("calculated")
+    md, html = t.report(ev), t.report(ev, format="html")
+    s = ev.summary()
+    stated = sum(r["op"] is None and r["met"] is True for r in ev.rows())
+    assert stated and md.count("| stated |") == html.count('class="stated short"') == stated
+    assert f"{s['met']} are met ({stated} of them by a statement" in md and "Peak spectral efficiency: IC, DL" in md
+    assert html.count("<table>") == html.count("</table>") == html.count("<div>") == html.count("</div>")
+
+
 def test_results_of_two_configurations_stay_together():
     ev = t.Evaluation()
 
