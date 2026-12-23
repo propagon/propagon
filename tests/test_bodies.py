@@ -217,6 +217,50 @@ def test_antennas_on_a_trunk_against_the_exact_solver(name, parts, median, rms):
     assert np.median(np.abs(d)) < median and np.sqrt(np.mean(d ** 2)) < rms
 
 
+@pytest.mark.parametrize("name, view, behind", [("forearm_2450", 1.9, 3.7), ("forearm_5800", 1.1, 2.9), ("forearm_shank", 2.1, 8.0)])
+def test_antennas_on_arms_and_legs_against_the_exact_solver(name, view, behind):
+    fc = 5.8e9 if name.endswith("5800") else 2.45e9
+    limbs, S, P, E, poles = (EXACT[f"{name}_{q}"] for q in ("limbs", "S", "P", "E", "poles"))
+    still = [movers.Part(f"limb {i}", movers.Ellipsoid(2 * half.astype(float), material=None),
+                         lambda t, c=c: (np.repeat(np.eye(3)[None], len(t), 0), np.repeat(c[None], len(t), 0))) for i, (half, c) in enumerate(limbs)]
+    scene = open_air()
+    scene.add_body(movers.Mover("limbs", still, position=UP))
+    sees = bodies._in_front(bodies.Body(movers.Mover("limbs", still, position=0 * UP)).parts(), S.astype(float), P.astype(float))
+    d = dB(np.linalg.norm(field(RayTracer(scene).trace(S + UP, P + UP, fc), poles[0].astype(float)), axis=1)) - dB(np.linalg.norm(E[..., 0], axis=1))
+    assert 20 < sees.sum() < len(P) - 20
+    for on, limit in ((sees, view), (~sees, behind)):
+        assert np.sqrt(np.mean(d[on] ** 2)) < limit
+
+
+def test_metal_next_to_an_antenna_is_a_mirror():
+    # a ball of 40 m is as good as flat: the field is that of the dipole and its image
+    fc, h, top = 2.45e9, 0.01, np.array([0, 0, 45.0])
+    k, scene = 2 * np.pi * fc / SPEED_OF_LIGHT, open_air()
+    scene.add_body(movers.mover(movers.Ellipsoid((80.0,) * 3, material=None), position=UP))
+    a = np.radians([20, 45, 70])
+    P = np.stack([np.sin(a), 0 * a, np.cos(a)], 1) * 1.5
+    paths = RayTracer(scene).trace(top + [0, 0, h], top + P, fc)
+    for p, sign in ((np.array([0, 0, 1.0]), 1), (np.array([0, 1.0, 0]), -1)):
+        exact = 0
+        for z, much in ((h, 1), (-h, sign)):
+            r = P - [0, 0, z]
+            R = np.linalg.norm(r, axis=1)[:, None]
+            exact = exact + much * (p - np.sum(r * p, 1)[:, None] * r / R ** 2) * np.exp(-1j * k * R) / R
+        model = field(paths, p)
+        assert np.abs(model - exact).max() < 0.06 * np.abs(exact).max(), sign
+    assert set(np.unique(paths.kind[paths.valid])) == {0, 1}                  # the straight wave and the mirrored one
+
+
+def test_no_step_at_the_horizon_of_the_skin():
+    a, t = 0.15, np.radians(np.arange(20, 130, 0.5))
+    scene = open_air()
+    scene.add_body(movers.mover(movers.Ellipsoid((2 * a,) * 3, material="skin"), position=UP))
+    for h1, h2 in ((0.01, 0.01), (0.02, 0.3)):
+        P = (a + h2) * np.stack([np.sin(t), 0 * t, np.cos(t)], 1)
+        level = dB(np.linalg.norm(field(RayTracer(scene).trace(UP + [0, 0, a + h1], P + UP, 5.8e9), np.array([0, 0, 1.0])), axis=1))
+        assert np.abs(np.diff(level)).max() < 0.7
+
+
 # --------------------------------------------------------------------------- #
 # antennas that people wear and hold
 # --------------------------------------------------------------------------- #
@@ -499,6 +543,8 @@ def test_viewer_shows_people():
 
 def test_benchmark_file_matches_the_texts():
     d = json.loads((Path(__file__).parent.parent / "docs" / "fullwave-people-benchmark.json").read_text())
-    assert d["person"]["front_1200 V"]["rms_db"] < 2.6 and d["person"]["antenna on the chest, dipole out of the skin"]["median_db"] < 1.5
+    assert d["person"]["front_1200 V"]["rms_db"] < 2.6
+    up = [v for k, v in d["person"].items() if k.endswith("dipole out of the skin")]
+    assert len(up) == 6 and all(v["in view"]["rms_db"] < 2.8 and v["behind the body"]["rms_db"] < 7.4 for v in up)
     assert all(w["deepest_db"] < -28 and 180 < w["below_3_db_ms"] < 350 for w in d["walks"]["73 GHz"])
     assert d["walks"]["75 to 215 GHz, difference"]["1.75 m"]["rms_db"] < 5

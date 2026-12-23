@@ -1,13 +1,14 @@
 """Checks of people in links and of antennas on a body in propagon.bodies and propagon.onbody (7.7).
 
     python tools/check_people.py spheres      # antennas 1 cm to 1 m from a sphere of skin against the exact series
-    python tools/check_people.py person       # a person of metal, and antennas on a chest, a trunk and a person, against the exact solver
+    python tools/check_people.py person       # a person of metal, and antennas on limbs, a chest, a trunk and a person, against the exact solver
     python tools/check_people.py published    # a person between two antennas against a published simulation (downloads 187 MB)
     python tools/check_people.py walks        # people who walk through a link at 73 GHz and from 75 to 215 GHz against published measurements
     python tools/check_people.py speed        # seconds per trace
 
 Each prints a table and, with ``--json FILE``, updates its entry in the file. ``--web FILE`` writes the data of the website's page instead.
-``--solve`` computes the exact solutions again with the method of moments (5 minutes) and stores them in tests/data/person_exact.npz.
+``--solve`` computes the exact solutions again with the method of moments (7 minutes) and stores them in tests/data/person_exact.npz,
+``--solve forearm_2450`` only that one.
 
 Published data:
 
@@ -118,6 +119,8 @@ def spheres(args):
 # --------------------------------------------------------------------------- #
 FRONT = dict(front_1200=(1.2e9, 0.0, 0.03), front_2450=(2.45e9, 0.0, 0.0145), side_2450=(2.45e9, 90.0, 0.0145))     # frequency, turn, edges
 WORN = dict(chest=(2.45e9, ("chest",), 0.0125), trunk=(2.45e9, TRUNK, 0.0175), person=(1.2e9, None, 0.0235))
+ARM, SHANK = ((0.049, 0.049, 0.215), (0, 0, 0)), ((0.055, 0.055, 0.22), (0.05, 0, -0.85))                           # half axes and centres
+LIMBS = dict(forearm_2450=(2.45e9, (ARM,), 0.0125), forearm_5800=(5.8e9, (ARM,), 0.0062), forearm_shank=(2.45e9, (ARM, SHANK), 0.0125))
 
 
 def metal_person(position, turn=0.0, names=None):
@@ -127,6 +130,36 @@ def metal_person(position, turn=0.0, names=None):
     for p in m.parts:
         p.shape.material = None
     return m
+
+
+def limbs(sizes, position=(0, 0, 0)):
+    """Ellipsoids of metal with the half axes and centres ``sizes (n, 2, 3)``."""
+    parts = []
+    for i, (half, c) in enumerate(np.asarray(sizes, float)):
+        parts.append(movers.Part(f"limb {i}", movers.Ellipsoid(2 * half, material=None),
+                                 lambda t, c=c: (np.repeat(np.eye(3)[None], len(t), 0), np.repeat(c[None], len(t), 0))))
+    return movers.Mover("limbs", parts, position=np.asarray(position, float))
+
+
+def _over(half, z, turn, height=0.01):
+    """Points ``height`` over an ellipsoid at the height ``z`` of its skin, and the normals there."""
+    z, turn = np.broadcast_arrays(np.asarray(z, float), turn)
+    r = np.sqrt(1 - (z / half[2]) ** 2)
+    x = np.stack([half[0] * r * np.cos(turn), half[1] * r * np.sin(turn), z], -1)
+    n = x / np.square(half)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    return x + height * n, n
+
+
+def around_limbs(sizes):
+    """An antenna 1 cm over the first limb, its normal, and the points around: three lines across the shadow of a single limb, or a ring
+    and two lines 1 cm over the second limb."""
+    S, n = _over(sizes[0][0], -0.15, 0.0)
+    if len(sizes) == 1:
+        x = np.linspace(-0.45, 0.35, 41)
+        return S, n, np.concatenate([np.c_[x, 0 * x, 0 * x - 0.85], np.c_[x, 0 * x, 0 * x + 0.75], np.c_[0 * x - 0.3, x, 0 * x - 0.5]])
+    (half, c), z = sizes[1], np.linspace(-0.2, 0.2, 21)
+    return S, n, np.concatenate([_over(half, -0.12, np.linspace(-np.pi, np.pi, 37))[0], _over(half, z, 0.0)[0], _over(half, z, np.pi)[0]]) + c
 
 
 def screen():
@@ -143,42 +176,65 @@ def _solution(body, fc, waves):
     return Solution(model, fc, x, []), model.n_unknowns
 
 
-def solve(args):
+def _dipoles(body, fc, S, poles, P):
+    """Exact fields ``(P, 3, dipole)`` of small dipoles along ``poles`` at ``S`` next to a body of metal, and the number of unknowns."""
+    from propagon.fullwave.mom import dipole_wave
+    k, waves = 2 * np.pi * fc / SPEED_OF_LIGHT, []
+    for p in poles:
+        r = np.cross(p, [0.3, 0.5, 0.81])
+        waves.append(dipole_wave(k, S, p, S + r / np.linalg.norm(r)))
+    sol, n = _solution(body, fc, waves)
+    return sol.fields(P, total=False)[0] + np.stack([w(P)[0] for w in waves], -1), n
+
+
+def _solve_front(name):
     from propagon import fullwave as fw
     from propagon.fullwave.mom import dipole_wave
-    P, out = screen(), {}
-    u = P / np.linalg.norm(P, axis=1)[:, None]
-    for name, (fc, turn, h) in FRONT.items():
+    fc, turn, h = FRONT[name]
+    P, k = screen(), 2 * np.pi * fc / SPEED_OF_LIGHT
+    waves = [dipole_wave(k, np.zeros(3), p, np.array([1.0, 0, 0])) for p in np.eye(3)[[2, 1]]]
+    sol, n = _solution(fw.fuse(metal_person((2.0, 0, -0.99), turn), h), fc, waves)
+    E = sol.fields(P, total=False)[0]
+    free = [w(P)[0] for w in waves]
+    # the part along the free wave, relative to it
+    return {"": np.array([1 + np.sum(E[..., j] * np.conj(w), 1) / np.sum(np.abs(w) ** 2, 1) for j, w in enumerate(free)])}, n
+
+
+def _solve_worn(name):
+    from propagon import fullwave as fw
+    from propagon.onbody import _lift
+    fc, names, h = WORN[name]
+    m = metal_person((0, 0, 0), names=names)
+    parts = bodies.Body(m).parts()
+    middle = [c for (_, _, c), p in zip(parts, m.parts) if p.name == ("chest" if name == "chest" else "waist")][0]
+    S, up = _lift(parts, middle + [0.4, 0, 0], 0.02)
+    a = np.radians(np.arange(0, 360, 10.0))
+    levels = {"chest": (0, 0.1, -0.1), "trunk": (0, 0.2, 0.4), "person": (0, 0.2, 0.4, 0.75, -0.3, -0.6)}[name]
+    P, N = (np.array(q) for q in zip(*[_lift(parts, middle + [0.45 * np.cos(b), 0.45 * np.sin(b), z], 0.02) for z in levels for b in a]))
+    across = np.cross(up, [0, 0, 1.0])
+    poles = np.array([up, np.cross(across, up), across])                     # out of the skin, up along the body, around it
+    E, n = _dipoles(fw.fuse(m, h), fc, S, poles, P)
+    return dict(_S=S, _P=P, _N=N, _poles=poles, _E=E), n
+
+
+def _solve_limbs(name):
+    from propagon import fullwave as fw
+    fc, sizes, h = LIMBS[name]
+    S, up, P = around_limbs(sizes)
+    poles = np.array([up, [up[2], 0, -up[0]], [0, 1.0, 0]])                  # out of the skin, along the limb, around it
+    meshes = [fw.fuse(limbs([one]), h) for one in sizes]
+    first = np.cumsum([0] + [len(q.vertices) for q in meshes])
+    body = fw.Body(np.concatenate([q.vertices for q in meshes]), np.concatenate([q.faces + z for q, z in zip(meshes, first)]))
+    E, n = _dipoles(body, fc, S, poles, P)
+    return dict(_limbs=np.array(sizes, float), _S=S, _P=P, _poles=poles, _E=E), n
+
+
+def solve(args):
+    out = dict(np.load(EXACT)) if args.solve else {}
+    for name in args.solve or [*FRONT, *WORN, *LIMBS]:
         t = time.time()
-        k = 2 * np.pi * fc / SPEED_OF_LIGHT
-        waves = [dipole_wave(k, np.zeros(3), p, np.array([1.0, 0, 0])) for p in np.eye(3)[[2, 1]]]
-        sol, n = _solution(fw.fuse(metal_person((2.0, 0, -0.99), turn), h), fc, waves)
-        E = sol.fields(P, total=False)[0]
-        free = [w(P)[0] for w in waves]
-        # the part along the free wave, relative to it
-        out[name] = np.array([1 + np.sum(E[..., j] * np.conj(w), 1) / np.sum(np.abs(w) ** 2, 1) for j, w in enumerate(free)]).astype(np.complex64)
-        print(f"{name}: {n} unknowns, {time.time() - t:.0f} s", flush=True)
-    for name, (fc, names, h) in WORN.items():
-        t = time.time()
-        m = metal_person((0, 0, 0), names=names)
-        parts = bodies.Body(m).parts()
-        middle = [c for (_, _, c), p in zip(parts, m.parts) if p.name == ("chest" if name == "chest" else "waist")][0]
-        from propagon.onbody import _lift
-        S, up = _lift(parts, middle + [0.4, 0, 0], 0.02)
-        a = np.radians(np.arange(0, 360, 10.0))
-        levels = {"chest": (0, 0.1, -0.1), "trunk": (0, 0.2, 0.4), "person": (0, 0.2, 0.4, 0.75, -0.3, -0.6)}[name]
-        P, N = zip(*[_lift(parts, middle + [0.45 * np.cos(b), 0.45 * np.sin(b), z], 0.02) for z in levels for b in a])
-        P, N = np.array(P), np.array(N)
-        across = np.cross(up, [0, 0, 1.0])
-        poles = np.array([up, np.cross(across, up), across])                 # out of the skin, up along the body, around it
-        k, waves = 2 * np.pi * fc / SPEED_OF_LIGHT, []
-        for p in poles:
-            r = np.cross(p, [0.3, 0.5, 0.81])
-            waves.append(dipole_wave(k, S, p, S + r / np.linalg.norm(r)))
-        sol, n = _solution(fw.fuse(m, h), fc, waves)
-        E = sol.fields(P, total=False)[0] + np.stack([w(P)[0] for w in waves], -1)
-        for key, v in (("S", S), ("P", P), ("N", N), ("poles", poles), ("E", E.astype(np.complex64))):
-            out[f"{name}_{key}"] = v if key == "E" else v.astype(np.float32)
+        found, n = (_solve_front if name in FRONT else _solve_worn if name in WORN else _solve_limbs)(name)
+        out.update({name + key: v.astype(np.complex64 if np.iscomplexobj(v) else np.float32) for key, v in found.items()})
         print(f"{name}: {n} unknowns, {time.time() - t:.0f} s", flush=True)
     EXACT.parent.mkdir(exist_ok=True)
     np.savez_compressed(EXACT, **out)
@@ -193,18 +249,21 @@ def person(args):
             r = compare(dB(bodies.factor(m, np.zeros(3), P, fc, pol)), dB(z[name][j]))
             out[f"{name} {pol}"] = r
             print(f"metal person, {name} {pol}: {r}")
-    for name, (fc, names, _) in WORN.items():
-        scene, up = empty(), np.array([0, 0, 5.0])
-        scene.add_body(metal_person(up, names=names))
-        S, P, E = z[f"{name}_S"], z[f"{name}_P"], z[f"{name}_E"]
+    for name in (*LIMBS, *WORN):
+        scene, up, fc = empty(), np.array([0, 0, 5.0]), (LIMBS | WORN)[name][0]
+        body = [limbs(z[f"{name}_limbs"], q) if name in LIMBS else metal_person(q, names=WORN[name][1]) for q in (np.zeros(3), up)]
+        scene.add_body(body[1])
+        S, P, E = (z[f"{name}_{key}"] for key in "SPE")
         use = np.isfinite(E).all((1, 2)) & (np.linalg.norm(P - S, axis=1) > 0.04)
-        paths = RayTracer(scene).trace(S + up, P[use] + up, fc)
-        for j, way in enumerate(("out of the skin", "up the body", "around the body")):
-            exact, model = (dB(np.linalg.norm(q, axis=1)) for q in (E[use][..., j], field(paths, z[f"{name}_poles"][j].astype(float))))
-            on = exact > exact.max() - 60
-            r = compare(model[on], exact[on])
-            out[f"antenna on the {name}, dipole {way}"] = r
-            print(f"{fc / 1e9:g} GHz, antennas on the {name}, dipole {way}: {r}")
+        P, E = P[use].astype(float), E[use]
+        paths, view = RayTracer(scene).trace(S + up, P + up, fc), bodies._in_front(bodies.Body(body[0]).parts(), S.astype(float), P)
+        for j, way in enumerate(("out of the skin", "along the body", "around the body")):
+            exact, model = (dB(np.linalg.norm(q, axis=1)) for q in (E[..., j], field(paths, z[f"{name}_poles"][j].astype(float))))
+            strong = exact > exact.max() - 60
+            row = out[f"antenna on the {name}, dipole {way}"] = {key: compare(model[on & strong], exact[on & strong])
+                                                                for key, on in (("all", view | ~view), ("in view", view), ("behind the body", ~view))}
+            text = ", ".join(f"{key} {v['rms_db']} dB rms, median {v['median_db']}" for key, v in row.items())
+            print(f"{fc / 1e9:g} GHz, antennas on the {name}, dipole {way}: {text}")
     return out
 
 
@@ -355,17 +414,17 @@ def main():
     parts = dict(spheres=spheres, person=person, published=published, walks=walks, speed=speed)
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("part", nargs="*", default=[], help=", ".join(parts))
-    p.add_argument("--solve", action="store_true", help="compute the exact solutions again")
+    p.add_argument("--solve", nargs="*", metavar="NAME", help="compute the exact solutions again, all or only those named")
     p.add_argument("--json", type=Path)
     p.add_argument("--web", type=Path, help="write the data file of the website")
     p.add_argument("--data", type=Path, help="folder with the .mat files of the published person")
     p.add_argument("--jobs", type=int, default=3, help="processes at the same time")
     args = p.parse_args()
-    if args.solve:
+    if args.solve is not None:
         solve(args)
     if args.web:
         return web(args)
-    for name in args.part or ([] if args.solve else list(parts)):
+    for name in args.part or ([] if args.solve is not None else list(parts)):
         print(f"--- {name}")
         result = parts[name](args)
         if args.json:

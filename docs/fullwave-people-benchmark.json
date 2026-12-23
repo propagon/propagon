@@ -4,15 +4,15 @@
   "2.45 GHz": {
    "up from the skin": {
     "points": 75,
-    "mean_db": -0.16,
-    "rms_db": 0.76,
-    "median_db": 0.48
+    "mean_db": 0.08,
+    "rms_db": 0.44,
+    "median_db": 0.28
    },
    "along the skin": {
     "points": 149,
-    "mean_db": -0.38,
-    "rms_db": 3.71,
-    "median_db": 1.42
+    "mean_db": -0.04,
+    "rms_db": 3.55,
+    "median_db": 1.17
    },
    "curve": {
     "angle": [
@@ -50,10 +50,10 @@
      -1.87
     ],
     "model": [
-     26.88,
-     22.54,
-     20.03,
-     18.37,
+     29.09,
+     25.12,
+     21.9,
+     19.43,
      16.62,
      14.01,
      11.5,
@@ -71,15 +71,15 @@
   "5.8 GHz": {
    "up from the skin": {
     "points": 75,
-    "mean_db": -0.03,
-    "rms_db": 0.51,
+    "mean_db": 0.05,
+    "rms_db": 0.42,
     "median_db": 0.26
    },
    "along the skin": {
     "points": 139,
-    "mean_db": 0.01,
-    "rms_db": 2.0,
-    "median_db": 0.6
+    "mean_db": 0.17,
+    "rms_db": 1.87,
+    "median_db": 0.55
    },
    "curve": {
     "angle": [
@@ -117,9 +117,9 @@
      -14.58
     ],
     "model": [
-     27.06,
-     22.63,
-     18.73,
+     27.33,
+     22.64,
+     18.5,
      15.13,
      11.44,
      7.91,
@@ -138,14 +138,14 @@
   "28 GHz": {
    "up from the skin": {
     "points": 66,
-    "mean_db": -0.06,
-    "rms_db": 0.3,
-    "median_db": 0.11
+    "mean_db": -0.03,
+    "rms_db": 0.24,
+    "median_db": 0.09
    },
    "along the skin": {
     "points": 117,
-    "mean_db": 0.01,
-    "rms_db": 0.78,
+    "mean_db": 0.04,
+    "rms_db": 0.8,
     "median_db": 0.13
    },
    "curve": {
@@ -184,9 +184,9 @@
      -54.64
     ],
     "model": [
-     24.2,
-     18.21,
-     10.53,
+     23.95,
+     18.67,
+     12.14,
      6.01,
      -0.4,
      -6.67,
@@ -205,14 +205,14 @@
   "60 GHz": {
    "up from the skin": {
     "points": 54,
-    "mean_db": 0.1,
-    "rms_db": 0.5,
-    "median_db": 0.1
+    "mean_db": 0.12,
+    "rms_db": 0.49,
+    "median_db": 0.08
    },
    "along the skin": {
     "points": 100,
-    "mean_db": 0.18,
-    "rms_db": 1.22,
+    "mean_db": 0.19,
+    "rms_db": 1.36,
     "median_db": 0.09
    },
    "curve": {
@@ -251,9 +251,9 @@
      -94.68
     ],
     "model": [
-     24.6,
-     17.75,
-     8.64,
+     24.42,
+     17.86,
+     8.67,
      -0.65,
      -10.14,
      -19.43,
@@ -307,59 +307,365 @@
    "rms_db": 1.18,
    "median_db": 0.96
   },
-  "antenna on the chest, dipole out of the skin": {
-   "points": 107,
-   "mean_db": -0.84,
-   "rms_db": 2.21,
-   "median_db": 1.15
+  "antenna on the forearm_2450, dipole out of the skin": {
+   "all": {
+    "points": 123,
+    "mean_db": -0.54,
+    "rms_db": 2.54,
+    "median_db": 0.88
+   },
+   "in view": {
+    "points": 62,
+    "mean_db": -1.08,
+    "rms_db": 1.55,
+    "median_db": 0.65
+   },
+   "behind the body": {
+    "points": 61,
+    "mean_db": 0.0,
+    "rms_db": 3.25,
+    "median_db": 2.02
+   }
   },
-  "antenna on the chest, dipole up the body": {
-   "points": 106,
-   "mean_db": -3.53,
-   "rms_db": 8.46,
-   "median_db": 3.54
+  "antenna on the forearm_2450, dipole along the body": {
+   "all": {
+    "points": 123,
+    "mean_db": 4.47,
+    "rms_db": 6.41,
+    "median_db": 3.75
+   },
+   "in view": {
+    "points": 62,
+    "mean_db": 1.96,
+    "rms_db": 3.46,
+    "median_db": 2.6
+   },
+   "behind the body": {
+    "points": 61,
+    "mean_db": 7.02,
+    "rms_db": 8.4,
+    "median_db": 5.71
+   }
+  },
+  "antenna on the forearm_2450, dipole around the body": {
+   "all": {
+    "points": 123,
+    "mean_db": 1.43,
+    "rms_db": 4.75,
+    "median_db": 1.95
+   },
+   "in view": {
+    "points": 62,
+    "mean_db": 1.17,
+    "rms_db": 4.16,
+    "median_db": 1.11
+   },
+   "behind the body": {
+    "points": 61,
+    "mean_db": 1.7,
+    "rms_db": 5.28,
+    "median_db": 2.75
+   }
+  },
+  "antenna on the forearm_5800, dipole out of the skin": {
+   "all": {
+    "points": 123,
+    "mean_db": -1.0,
+    "rms_db": 1.8,
+    "median_db": 0.79
+   },
+   "in view": {
+    "points": 62,
+    "mean_db": -0.47,
+    "rms_db": 0.77,
+    "median_db": 0.38
+   },
+   "behind the body": {
+    "points": 61,
+    "mean_db": -1.53,
+    "rms_db": 2.44,
+    "median_db": 1.69
+   }
+  },
+  "antenna on the forearm_5800, dipole along the body": {
+   "all": {
+    "points": 123,
+    "mean_db": 2.83,
+    "rms_db": 4.81,
+    "median_db": 2.83
+   },
+   "in view": {
+    "points": 62,
+    "mean_db": 1.33,
+    "rms_db": 2.21,
+    "median_db": 1.61
+   },
+   "behind the body": {
+    "points": 61,
+    "mean_db": 4.36,
+    "rms_db": 6.46,
+    "median_db": 3.84
+   }
+  },
+  "antenna on the forearm_5800, dipole around the body": {
+   "all": {
+    "points": 123,
+    "mean_db": 0.84,
+    "rms_db": 4.59,
+    "median_db": 1.43
+   },
+   "in view": {
+    "points": 62,
+    "mean_db": 1.14,
+    "rms_db": 2.15,
+    "median_db": 0.81
+   },
+   "behind the body": {
+    "points": 61,
+    "mean_db": 0.54,
+    "rms_db": 6.15,
+    "median_db": 2.5
+   }
+  },
+  "antenna on the forearm_shank, dipole out of the skin": {
+   "all": {
+    "points": 79,
+    "mean_db": -4.32,
+    "rms_db": 6.06,
+    "median_db": 5.0
+   },
+   "in view": {
+    "points": 27,
+    "mean_db": -1.66,
+    "rms_db": 1.74,
+    "median_db": 1.68
+   },
+   "behind the body": {
+    "points": 52,
+    "mean_db": -5.7,
+    "rms_db": 7.36,
+    "median_db": 7.94
+   }
+  },
+  "antenna on the forearm_shank, dipole along the body": {
+   "all": {
+    "points": 79,
+    "mean_db": 0.14,
+    "rms_db": 2.46,
+    "median_db": 1.44
+   },
+   "in view": {
+    "points": 27,
+    "mean_db": -2.49,
+    "rms_db": 3.27,
+    "median_db": 1.83
+   },
+   "behind the body": {
+    "points": 52,
+    "mean_db": 1.51,
+    "rms_db": 1.9,
+    "median_db": 1.37
+   }
+  },
+  "antenna on the forearm_shank, dipole around the body": {
+   "all": {
+    "points": 79,
+    "mean_db": -0.91,
+    "rms_db": 5.14,
+    "median_db": 4.36
+   },
+   "in view": {
+    "points": 27,
+    "mean_db": -1.16,
+    "rms_db": 1.21,
+    "median_db": 1.16
+   },
+   "behind the body": {
+    "points": 52,
+    "mean_db": -0.78,
+    "rms_db": 6.28,
+    "median_db": 6.4
+   }
+  },
+  "antenna on the chest, dipole out of the skin": {
+   "all": {
+    "points": 107,
+    "mean_db": -0.95,
+    "rms_db": 1.95,
+    "median_db": 0.99
+   },
+   "in view": {
+    "points": 44,
+    "mean_db": 0.28,
+    "rms_db": 0.33,
+    "median_db": 0.26
+   },
+   "behind the body": {
+    "points": 63,
+    "mean_db": -1.82,
+    "rms_db": 2.53,
+    "median_db": 1.94
+   }
+  },
+  "antenna on the chest, dipole along the body": {
+   "all": {
+    "points": 106,
+    "mean_db": -3.14,
+    "rms_db": 7.41,
+    "median_db": 3.76
+   },
+   "in view": {
+    "points": 44,
+    "mean_db": 2.83,
+    "rms_db": 3.09,
+    "median_db": 3.51
+   },
+   "behind the body": {
+    "points": 62,
+    "mean_db": -7.39,
+    "rms_db": 9.33,
+    "median_db": 10.2
+   }
   },
   "antenna on the chest, dipole around the body": {
-   "points": 107,
-   "mean_db": -0.78,
-   "rms_db": 3.16,
-   "median_db": 1.14
+   "all": {
+    "points": 107,
+    "mean_db": -0.9,
+    "rms_db": 2.89,
+    "median_db": 1.41
+   },
+   "in view": {
+    "points": 44,
+    "mean_db": 0.53,
+    "rms_db": 1.06,
+    "median_db": 0.8
+   },
+   "behind the body": {
+    "points": 63,
+    "mean_db": -1.89,
+    "rms_db": 3.66,
+    "median_db": 2.78
+   }
   },
   "antenna on the trunk, dipole out of the skin": {
-   "points": 107,
-   "mean_db": 0.95,
-   "rms_db": 2.53,
-   "median_db": 1.84
+   "all": {
+    "points": 107,
+    "mean_db": 0.24,
+    "rms_db": 2.57,
+    "median_db": 1.76
+   },
+   "in view": {
+    "points": 23,
+    "mean_db": -0.73,
+    "rms_db": 1.48,
+    "median_db": 1.7
+   },
+   "behind the body": {
+    "points": 84,
+    "mean_db": 0.5,
+    "rms_db": 2.8,
+    "median_db": 2.33
+   }
   },
-  "antenna on the trunk, dipole up the body": {
-   "points": 107,
-   "mean_db": 4.75,
-   "rms_db": 7.44,
-   "median_db": 5.44
+  "antenna on the trunk, dipole along the body": {
+   "all": {
+    "points": 107,
+    "mean_db": 3.97,
+    "rms_db": 6.86,
+    "median_db": 5.18
+   },
+   "in view": {
+    "points": 23,
+    "mean_db": 0.1,
+    "rms_db": 4.55,
+    "median_db": 0.87
+   },
+   "behind the body": {
+    "points": 84,
+    "mean_db": 5.03,
+    "rms_db": 7.37,
+    "median_db": 6.2
+   }
   },
   "antenna on the trunk, dipole around the body": {
-   "points": 106,
-   "mean_db": 4.16,
-   "rms_db": 5.95,
-   "median_db": 4.44
+   "all": {
+    "points": 106,
+    "mean_db": 3.41,
+    "rms_db": 5.35,
+    "median_db": 3.13
+   },
+   "in view": {
+    "points": 23,
+    "mean_db": 0.7,
+    "rms_db": 2.43,
+    "median_db": 1.14
+   },
+   "behind the body": {
+    "points": 83,
+    "mean_db": 4.17,
+    "rms_db": 5.91,
+    "median_db": 4.88
+   }
   },
   "antenna on the person, dipole out of the skin": {
-   "points": 215,
-   "mean_db": -1.1,
-   "rms_db": 5.73,
-   "median_db": 3.78
+   "all": {
+    "points": 215,
+    "mean_db": -0.94,
+    "rms_db": 5.68,
+    "median_db": 3.61
+   },
+   "in view": {
+    "points": 27,
+    "mean_db": -2.07,
+    "rms_db": 2.74,
+    "median_db": 1.96
+   },
+   "behind the body": {
+    "points": 188,
+    "mean_db": -0.78,
+    "rms_db": 5.98,
+    "median_db": 3.87
+   }
   },
-  "antenna on the person, dipole up the body": {
-   "points": 215,
-   "mean_db": 10.39,
-   "rms_db": 13.18,
-   "median_db": 10.01
+  "antenna on the person, dipole along the body": {
+   "all": {
+    "points": 215,
+    "mean_db": 10.75,
+    "rms_db": 13.93,
+    "median_db": 10.77
+   },
+   "in view": {
+    "points": 27,
+    "mean_db": 0.73,
+    "rms_db": 4.33,
+    "median_db": 3.86
+   },
+   "behind the body": {
+    "points": 188,
+    "mean_db": 12.19,
+    "rms_db": 14.81,
+    "median_db": 11.6
+   }
   },
   "antenna on the person, dipole around the body": {
-   "points": 211,
-   "mean_db": 1.91,
-   "rms_db": 6.77,
-   "median_db": 4.69
+   "all": {
+    "points": 211,
+    "mean_db": 1.46,
+    "rms_db": 5.87,
+    "median_db": 4.05
+   },
+   "in view": {
+    "points": 27,
+    "mean_db": 1.39,
+    "rms_db": 3.74,
+    "median_db": 2.81
+   },
+   "behind the body": {
+    "points": 184,
+    "mean_db": 1.47,
+    "rms_db": 6.12,
+    "median_db": 4.24
+   }
   }
  },
  "published": {
@@ -2088,9 +2394,9 @@
  },
  "speed": {
   "room with 0 people, 20 receivers": 0.02,
-  "room with 1 people, 20 receivers": 1.04,
-  "room with 3 people, 20 receivers": 2.3,
-  "room with 10 people, 20 receivers": 6.54,
-  "watch to belt while walking, per moment": 0.16
+  "room with 1 people, 20 receivers": 0.66,
+  "room with 3 people, 20 receivers": 1.56,
+  "room with 10 people, 20 receivers": 4.93,
+  "watch to belt while walking, per moment": 0.17
  }
 }

@@ -40,13 +40,13 @@ for pose in ("browse", "call"):
             L.append(level(pg.RayTracer(street, max_depth=0).trace((0, 0, 10.0), ben.hold(pose), fc), average=True)[0])
         print(f"phone in the hand, {pose:6s} {fc / 1e9:4g} GHz: {np.min(L):6.1f} dB at worst, {np.max(L):4.1f} dB at best while he turns around")
 
-# 3. From the belt to other places on the body while walking -------------------
-park = pg.Scene()
+# 3. From the belt to other places on the body while walking, small dipoles that stand up on the skin ------------------
+park, dipole = pg.Scene(), pg.AntennaArray(element="dipole")
 anna = park.add_person("anna", position=(0, 0), speed=1.3, height=1.7)
 belt = anna.wear("belly", axis="out")
 places = ["left wrist", "right ear", "chest", "back", "right ankle"]
 series = pg.RayTracer(park, max_depth=0).trace_series(belt, [anna.wear(p, axis="out") for p in places], 2.45e9, np.arange(0, 1.1, 0.1))
-gain = np.array([p.gain_db() for p in series])
+gain = np.array([[20 * np.log10(np.abs(c.coeff.sum())) for c in p.to_channel(dipole, dipole)] for p in series])
 for i, place in enumerate(places):
     print(f"belt to the {place:11s}: {np.median(gain[:, i]):6.1f} dB, from {gain[:, i].min():6.1f} to {gain[:, i].max():6.1f} dB during two steps")
 

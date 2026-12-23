@@ -7,7 +7,8 @@
 
 Two antennas on opposite sides of a body talk over the skin. The wave follows
 the shortest ways around, like a rubber band that is pulled tight between both antennas: to the
-left, to the right, over a shoulder. :func:`ways_around` finds them.
+left, to the right, over a shoulder. :func:`ways_around` finds them. Where both antennas see each other, the skin
+next to them is a mirror that can double the field or cancel it: :func:`in_view`.
 
 Method
 ------
@@ -22,9 +23,16 @@ Method
 * **Directions.** Far from the skin a wave leaves and arrives along the straight ends of the band. Close to the skin
   it runs along the surface, as the change of Fock's field with the height tells: an antenna that stands up on the skin sends
   far more into it than one that lies flat.
+* **In view.** The straight wave stays, and a second one comes off the skin next to an antenna. High over the horizon of the skin
+  that is the reflection in a curved mirror. Towards the horizon Fock's field for the heights of both ends tells how much is left of the sum,
+  and there it meets the waves in the shadow without a step.
+* **Narrow limbs.** A wave passes an arm on all sides at once. Where the wave beside a way is wider than the body below it, the
+  integral over the outline (:mod:`propagon.bodies`) takes over from single ways.
 
-Valid for bodies wider than about a third of a wavelength. A wave that passes between the trunk and an arm that touches it is
-left out: there the field behind the arm comes out too strong.
+Valid for bodies wider than about a third of a wavelength. Behind arms and legs, where both methods are at their limit, expect errors
+of 3 to 7 dB (``tools/check_people.py person``). A wave that passes between the trunk and an arm that touches it is left out: there the
+field behind the arm comes out too strong. Within a wavelength, an antenna that lies along the way to the other one also has a near field
+that rays do not carry.
 """
 from __future__ import annotations
 
@@ -32,14 +40,17 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .bodies import Rays, _blocked, _no_rays, _Stack, turned
+from .bodies import Rays, _blocked, _no_rays, _Stack, _turn, felt_radius, turned
 from .fullwave.creeping import fock_field
 from .movers import Part, _between, _dot, _people, _unit
 
-__all__ = ["Ways", "Worn", "find_ways", "hold", "ways_around", "wear"]
+__all__ = ["Ways", "Worn", "close_to", "find_ways", "hold", "in_view", "over_skin", "ways_around", "wear"]
 
 PLANES, TURNS = 24, 49                                                       # half planes around the straight line, directions of the band in each
-REACH = (1.9, 2.6)                                                           # height of the lower antenna (m l / rho) between which this method fades out
+REACH = (1.9, 2.6)                                                           # height of an antenna (m l / rho) between which these methods fade out
+MIRROR = (1.0, 1.8)                                                          # m times the sine of the angle over the skin from which it is a mirror,
+TALL = (2.4, 3.2)                                                            # and the height m l / rho of the lower end
+NARROW = (0.7, 1.1)                                                          # how narrow a body may be under a way before the outline takes over
 
 
 class _Sections:
@@ -296,6 +307,160 @@ def _normals(parts, X):
     return out
 
 
+# --------------------------------------------------------------------------- #
+# antennas close to the skin, in view
+# --------------------------------------------------------------------------- #
+def close_to(parts, X, k: float) -> np.ndarray:
+    """How much the skin of every part counts for antennas at ``X (M, 3)``: ``(M, parts)``, 1 for those as close as a watch, 0 far
+    away. The limits are heights ``m l / rho`` of 1.9 and 2.6 over a radius of 10 cm: 2 and 3.6 cm at 28 GHz, 10 and 18 cm at 2.45 GHz."""
+    X = np.atleast_2d(np.asarray(X, float))
+    h = []
+    for shape, R, c in parts:
+        g, dg = shape.gauge((X - c) @ R, slope=True)
+        h.append(np.abs(g - 1) / np.maximum(np.linalg.norm(dg, axis=1), 1e-9))
+    h = np.stack(h, 1)
+    t = np.clip((REACH[1] - 1.47 * np.cbrt(k / 2) * np.sqrt(2 * h)) / (REACH[1] - REACH[0]), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+@dataclass
+class Mirrored:
+    """What the skin next to antennas at ``X (M, 3)`` adds to the straight waves from points ``Q (M, 3)``: ``matrix (M, 3, 3)`` turns the
+    electric field of the straight wave into that of the mirrored one at ``X``, with the phase of its way, which is ``extra`` metres longer
+    and touches the skin at ``point``, where ``normal`` is; ``to_x``, ``to_q``: directions from there to both ends. The transposed matrix is for
+    an antenna at ``X`` and the field at ``Q``."""
+
+    matrix: np.ndarray
+    extra: np.ndarray
+    point: np.ndarray
+    normal: np.ndarray
+    to_x: np.ndarray
+    to_q: np.ndarray
+
+
+def _mirrors(parts, which, X, Q):
+    """Where the way from ``Q (M, 3)`` over the parts ``which (M,)`` to ``X`` is shortest: the arrays of
+    :meth:`~propagon.movers.RoundBox.highlight` in the frames of the parts."""
+    R, c = np.array([R for _, R, _ in parts])[which], np.array([c for *_, c in parts])[which]
+    return _Stack([shape for shape, _, _ in parts], which).highlight(np.einsum("mji,mj->mi", R, X - c), np.einsum("mji,mj->mi", R, Q - c))
+
+
+def over_skin(parts, which, X, Q, k: float, eps, at=None) -> Mirrored:
+    """The wave that the parts ``which (M,)`` of a body send from points ``Q (M, 3)`` to points ``X (M, 3)`` close to them, in view of each other.
+
+    High over the skin it is the reflection off a curved mirror. Towards the horizon Fock's field for the heights of both ends takes over: its
+    difference to the straight wave, with the curvature that the wave feels along its way, and with that across it as in a mirror.
+    ``at``: the answer of :func:`_mirrors` if it is known."""
+    M, D = len(X), np.linalg.norm(Q - X, axis=1)
+    R, c = np.array([R for _, R, _ in parts])[which], np.array([c for *_, c in parts])[which]
+    stack = _Stack([shape for shape, _, _ in parts], which)
+    x, n, d1, d2, R1, R2, H = _mirrors(parts, which, X, Q) if at is None else at
+    cos = np.maximum(0.5 * _dot(d1 + d2, n), 1e-9)
+    size = cos / np.sqrt(np.maximum(np.linalg.det(H), 1e-300)) * D / (R1 * R2)
+    t = d2 - d1 - _dot(d2 - d1, n)[:, None] * n
+    steep = np.linalg.norm(t, axis=1) < 1e-6                                  # straight up: any direction along the surface
+    t[steep] = np.cross(n[steep], np.where(np.abs(n[steep, 2:]) < 0.9, [0, 0, 1.0], [1.0, 0, 0]))
+    t = _unit(t)
+    rho = felt_radius(stack, x, t, k)
+    # the circle that fits the surface, in the plane of the mirrored way
+    x1, y1, x2, y2 = -R1 * _dot(d1, t), rho + R1 * _dot(d1, n), R2 * _dot(d2, t), rho + R2 * _dot(d2, n)
+    l1, l2 = (np.sqrt(np.maximum(p * p + q * q - rho * rho, 0)) for p, q in ((x1, y1), (x2, y2)))
+    m = np.cbrt(k * rho / 2)
+    xi = m * (np.arctan2(x1, y1) + np.arctan2(x2, y2) - np.arctan2(l1, rho) - np.arctan2(l2, rho))
+    a, b = m * l1 / rho, m * l2 / rho
+    tall, low, wide = np.maximum(a, b), np.minimum(a, b), xi + a + b
+    delay = np.exp(-1j * k * (R1 + R2 - D))
+    F = np.zeros((2, M), complex)
+    kinds = sorted(set(eps), key=str)
+    kind = np.array([kinds.index(q) for q in eps])[which]
+    far = np.clip(np.maximum((m * cos - MIRROR[0]) / (MIRROR[1] - MIRROR[0]), (low - TALL[0]) / (TALL[1] - TALL[0])), 0, 1)
+    far = np.where(wide > 0.05, far * far * (3 - 2 * far), 1)
+    for q, e in enumerate(kinds):
+        on = kind == q
+        root = np.inf if e is None else np.sqrt(e - 1 + cos[on] ** 2 + 0j)
+        F[:, on] = np.array([-np.ones(on.sum()), np.ones(on.sum())] if e is None else
+                            [(cos[on] - root) / (cos[on] + root), (e * cos[on] - root) / (e * cos[on] + root)]) * size[on] * delay[on] * far[on]
+        on = np.nonzero(on & (far < 1))[0]
+        if not len(on):
+            continue
+        A, B, X_, x_ = a[on], b[on], wide[on], xi[on]
+        skin = [np.full(len(on), np.inf + 0j), np.zeros(len(on), complex)] if e is None else [-1j * m[on] * np.sqrt(e - 1 + 0j) * f for f in (1, 1 / e)]
+        ends = [np.where(z > 40, np.inf, z) for z in (A, B)]
+        # the next term for small bodies, as for the ways in the shadow, fades out with the height over the horizon
+        side, up = 0.5 * np.clip(1 + x_, 0, 1), np.clip(1 + x_ / 2, 0, 1)
+        orders = side, side + up * (1 / (1 + A ** 4 / 4) + 1 / (1 + B ** 4 / 4))
+        V = fock_field(*(np.tile(z, 2) for z in (x_, *ends)), *(np.concatenate(z) for z in (skin, orders)), np.tile(m[on], 2)).reshape(2, -1)
+        V = V * np.where(tall[on] > 40, np.sqrt(X_ / tall[on]), 1)
+        straight = np.where(tall[on] > 40, x_ ** 3 / 3 + x_ ** 2 * low[on],
+                            2 / 3 * (A ** 3 + B ** 3) - X_ * (A ** 2 + B ** 2) / 2 + X_ ** 3 / 12 - (A ** 2 - B ** 2) ** 2 / (4 * X_))
+        focus = 1 / (1 / R1[on] + 2 / (rho[on] * cos[on]))
+        flat = D[on] * np.sqrt(focus / ((focus + R2[on]) * R1[on] * (R1[on] + R2[on])))                  # a mirror without curvature across the way
+        F[:, on] += (V * np.exp(-1j * straight) - 1) * np.minimum(size[on] / np.maximum(flat, 1e-12), 1) * (1 - far[on])
+    x, n, d1, d2, t = (np.einsum("mij,mj->mi", R, q) for q in (x, n, d1, d2, t))
+    across = np.cross(t, n)
+    here, there = np.cross(d1, across), np.cross(across, d2)                  # field in the plane, of the mirrored wave at both ends
+    T = (F[0][:, None] * across)[:, :, None] * across[:, None] + (F[1][:, None] * here)[:, :, None] * there[:, None]
+    return Mirrored(T, R1 + R2 - D, x + c, n, d1, d2)
+
+
+def _over_nearest(parts, share, X, Q, k, eps):
+    """:func:`over_skin` for the part next to ``X`` whose mirrored way is the shortest, among those with ``share (M, parts) > 0``:
+    ``(waves, part or -1, its share)``. The effect grows with that share."""
+    M, (i, j) = len(X), np.nonzero(share > 0)
+    z = np.zeros((M, 3))
+    out, which, much = Mirrored(np.zeros((M, 3, 3), complex), np.zeros(M), z, z.copy(), z.copy(), z.copy()), np.full(M, -1), np.zeros(M)
+    if not len(i):
+        return out, which, much
+    at = _mirrors(parts, j, X[i], Q[i])
+    x, inside = np.einsum("mij,mj->mi", np.array([R for _, R, _ in parts])[j], at[0]) + np.array([c for *_, c in parts])[j], np.zeros(len(i), bool)
+    for q, (shape, R, c) in enumerate(parts):                                # a point of the mirror below another part is none
+        inside |= (j != q) & (shape.gauge((x - c) @ R) < 0.999)
+    order = np.lexsort((at[4] + at[5], inside, i))
+    first = order[np.r_[True, np.diff(i[order]) > 0]]
+    i, j = i[first], j[first]
+    w = over_skin(parts, j, X[i], Q[i], k, eps, tuple(q[first] for q in at))
+    which[i], much[i] = j, share[i, j]
+    w.matrix = w.matrix * much[i][:, None, None]
+    for q in ("matrix", "extra", "point", "normal", "to_x", "to_q"):
+        getattr(out, q)[i] = getattr(w, q)
+    return out, which, much
+
+
+def _tilt(W, u, n):
+    """Direction ``(M, 3)`` near ``u`` in the plane with ``n`` along which a small antenna sends and hears least: ``W (M, 3, 3)`` is the
+    real part of ``T^H T``, the power that arrives for each direction of the antenna. An antenna close to the skin sends along the skin."""
+    e = n - _dot(n, u)[:, None] * u
+    size = np.linalg.norm(e, axis=1)
+    e = e / np.maximum(size, 1e-12)[:, None]
+    A, B, C = (np.einsum("mi,mij,mj->m", p, W, q) for p, q in ((e, e), (e, u), (u, u)))
+    chi = np.where(size > 1e-6, 0.5 * np.arctan2(2 * B, A - C), 0)
+    return np.cos(chi)[:, None] * u - np.sin(chi)[:, None] * e
+
+
+def in_view(parts, S, P, k: float, eps, at_s, at_p):
+    """The waves over the skin next to one end or both when ``S`` and the points ``P (M, 3)`` see each other: a table ``(observer, matrix,
+    extra length, out, into, point)`` as in :class:`~propagon.bodies.Rays`, and ``(start, end) (M, 3, 3)``, what the skin does at both ends to
+    waves that pass other parts on their way.
+
+    ``at_s (M, parts)``, ``at_p (M, parts)``: from :func:`close_to`."""
+    M, S = len(P), np.broadcast_to(np.asarray(S, float), P.shape)
+    u, table = _unit(P - S), []
+    one, i1, w1 = _over_nearest(parts, at_s, S, P, k, eps)
+    two, i2, w2 = _over_nearest(parts, at_p, P, S, k, eps)
+    same = (i1 == i2) & (i1 >= 0)                                            # both ends over the same part: one wave with the heights of both
+    i1[same & (w1 < w2)], i2[same & (w1 >= w2)] = -1, -1
+    one.matrix[i1 < 0], two.matrix[i2 < 0] = 0, 0
+    T1, T2 = one.matrix.transpose(0, 2, 1), two.matrix
+    for on, T, extra, out, into, point in ((i1 >= 0, T1, one.extra, -one.to_x, one.to_q, one.point), (i2 >= 0, T2, two.extra, -two.to_q, two.to_x, two.point),
+                                           ((i1 >= 0) & (i2 >= 0), T2 @ T1, one.extra + two.extra, -one.to_x, two.to_x, one.point)):
+        on = np.nonzero(on)[0]
+        if len(on):
+            A = T[on] * np.exp(1j * k * extra[on])[:, None, None] @ _turn(u[on], out[on])
+            table.append((on, A, extra[on], out[on], into[on], point[on]))
+    free = np.eye(3) - u[:, :, None] * u[:, None]
+    return [np.concatenate(x) for x in zip(*table)], free + T1, free + T2
+
+
 @dataclass
 class Ways:
     """Tight bands from ``S`` around a body to points ``P (M, 3)``, one row per way: ``observer``; ``length``; directions ``out`` and ``into`` at the
@@ -304,8 +469,9 @@ class Ways:
     the ends over the surface and angle ``dip`` between them and the surface; ``spread``: how far neighbouring rays have come apart per angle,
     negative behind a focus; the
     surface below the band from one foot to the other in pieces: ``step (R, Q)`` long, turning by ``turn``, on the
-    ``part``, ``where``: 0 before the band touches, 1 below it, 2 after it has left; ``ring``: number of ways in all directions;
-    ``point`` in the middle."""
+    ``part``, ``where``: 0 before the band touches, 1 below it, 2 after it has left; ``ring``: number of ways in all directions, ``whole``: one
+    stands for all directions, which are equally long; ``narrow``: half the width of the wave beside the way over the radius of the
+    body there; ``point`` in the middle."""
 
     observer: np.ndarray
     length: np.ndarray
@@ -324,6 +490,8 @@ class Ways:
     part: np.ndarray
     where: np.ndarray
     ring: np.ndarray
+    whole: np.ndarray
+    narrow: np.ndarray
     point: np.ndarray
 
 
@@ -366,9 +534,12 @@ def find_ways(parts, S, P, k: float, most: int = 6) -> Ways | None:
     before, after = np.roll(L, 1, 1), np.roll(L, -1, 1)
     with np.errstate(invalid="ignore"):
         low, high = ok & (L < before) & (L <= after), ok & (L >= before) & (L > after) & np.isfinite(before) & np.isfinite(after)
+    for i in np.nonzero((low | high).sum(1) > 1)[0]:                         # places that hardly differ in length belong to one way
+        _merge(L[i], low[i], high[i], 1 / k)
     flat = ok.any(1) & ~low.any(1)
     low[flat, np.argmin(L[flat], 1)] = True
     ring = (low | high).sum(1)
+    whole = ok.all(1) & (np.where(ok, L, 0).max(1) - L.min(1) < 1 / k)       # on the axis behind a ball the waves of all directions meet
     rank = np.where(low | high, L, np.inf)
     keep = (low | high) & (np.argsort(np.argsort(rank, 1), 1) < most)
     i, j = np.nonzero(keep)
@@ -418,9 +589,29 @@ def find_ways(parts, S, P, k: float, most: int = 6) -> Ways | None:
         wide, open_ = wide * c + open_ * z, open_ * c - wide * K[:, q] * z
     spread = wide + open_ * free[:, 1]
     where = np.repeat([0, 1, 2], [f, l_ - f, Q - 1 - l_])
+    s = (free[:, :1] + np.cumsum(step[:, f:l_], 1))[:, np.clip(spots - f, 0, l_ - f - 1)] / L[:, None]
+    narrow = np.mean(np.maximum(kappa, 0) * np.sqrt(np.pi * L[:, None] / k * np.clip(s * (1 - s), 0, 1)), 1)
     return Ways(i, L, tangent[:, f], tangent[:, l_], normal[:, f], normal[:, l_], B.N,
                 np.stack([np.broadcast_to(_normals(parts, S[None]), (len(i), 3)), _normals(parts, P)[i]], 1), free, height,
-                np.stack([up - first, last - down], 1), spread, step, turn, part[:, :-1], np.repeat(where[None], len(i), 0), ring[i], x[:, (f + l_) // 2] + S)
+                np.stack([up - first, last - down], 1), spread, step, turn, part[:, :-1], np.repeat(where[None], len(i), 0), ring[i], whole[i],
+                narrow, x[:, (f + l_) // 2] + S)
+
+
+def _merge(L, low, high, least):
+    """Take out neighbouring shortest and longest places of the closed sequence ``L`` that differ by less than ``least``."""
+    at = np.nonzero(low | high)[0].tolist()
+    while len(at) > 1:
+        n = len(at)
+        gap = [abs(L[at[q]] - L[at[(q + 1) % n]]) if low[at[q]] != low[at[(q + 1) % n]] else np.inf for q in range(n)]
+        q = int(np.argmin(gap))
+        if gap[q] >= least:
+            break
+        pair = (at[q], at[(q + 1) % n])
+        if n == 2:                                                           # the shortest one stays
+            pair = [z for z in pair if high[z]]
+        for z in pair:
+            low[z] = high[z] = False
+            at.remove(z)
 
 
 def _felt(d, t, k, width: float = 0.9):
@@ -435,13 +626,16 @@ def _felt(d, t, k, width: float = 0.9):
     return np.maximum(kappa, 1e-3)
 
 
-def ways_around(ways: Ways | None, S, P, k: float, eps, weak: float = 1e-3):
-    """The waves over the ways as :class:`~propagon.bodies.Rays`, and for every observer how far the method applies: ``(M,)``, 1 in the shadow
-    of an antenna close to the surface, 0 for antennas that are both distant, and in view."""
+def ways_around(ways: Ways | None, S, P, k: float, eps, weak: float = 1e-3, parts=None, at_s=None, at_p=None):
+    """The waves over the ways as :class:`~propagon.bodies.Rays`, and how far they hold ``(M,)``: 1 for a wide body, 0 where nothing arrives or
+    the body is too narrow for single ways.
+
+    ``parts`` with ``at_s (parts,)``, ``at_p (M, parts)`` from :func:`close_to`: when an end is close to a part that its way does not touch, as a
+    watch on an arm beside the trunk, the skin of that part acts on the wave as in :func:`over_skin`."""
     P = np.atleast_2d(np.asarray(P, float))
     M = len(P)
     if ways is None:
-        return _no_rays(np.zeros(M)), np.zeros(M)
+        return _no_rays(np.zeros(M)), np.zeros(M, bool)
     w, i = ways, ways.observer
     c, rows = np.cbrt(k / 2), np.arange(len(ways.observer))
     kappa = _felt(np.maximum(w.step, 1e-9), w.turn, k)
@@ -498,17 +692,40 @@ def ways_around(ways: Ways | None, S, P, k: float, eps, weak: float = 1e-3):
     s = 1 - np.exp(-2 * x)
     V = V * D * np.sqrt(c * np.cbrt(kk) / (xi + a + b)) * (w.spread ** 2 + (w.ring ** 2 / (2 * np.pi * k)) ** 2) ** -0.25
     V = V * np.exp(0.25j * np.pi * np.where(w.spread >= 0, 1 - s, 1 + s))
+    V = np.where(w.whole, V.mean(0), V)
     u = (P[i] - S) / D[:, None]
     A = V[0][:, None, None] * b2[:, :, None] * turned(out, u, b1)[:, None] + V[1][:, None, None] * n2[:, :, None] * turned(out, u, n1)[:, None]
     level = np.abs(V).max(0)
-    top = np.zeros(M)
+    top, lead = np.zeros(M), np.zeros(M, int)
     np.maximum.at(top, i, level)
-    lead = np.zeros(M, int)
     order = np.argsort(level)
     lead[i[order]] = order
-    t = np.clip((REACH[1] - np.minimum(a, b)[lead]) / (REACH[1] - REACH[0]), 0, 1) * np.clip(xi[lead] / 0.4, 0, 1)
+    # at the edge of the shadow the first way takes over from the straight wave, the others follow
+    t = np.clip(xi[lead[i]] / 0.4, 0, 1)
+    share = np.where(rows == lead[i], 1, t * t * (3 - 2 * t))
+    A, level = A * share[:, None, None], level * share
     keep = level > weak * top[i]
-    return Rays(np.zeros(M), i[keep], A[keep], w.length[keep], out[keep], into[keep], w.point[keep]), np.where(top > 0, t * t * (3 - 2 * t), 0)
+    i, A, out, into, u = i[keep], A[keep], out[keep], into[keep], u[keep]
+    if parts is not None and len(i):
+        for z, close in ((0, np.broadcast_to(at_s, (M, len(parts)))), (1, at_p)):
+            part, near = w.part[keep], w.where[keep] != 2 * (1 - z)
+            touched = np.stack([np.any((part == j) & near, 1) for j in range(len(parts))], 1)
+            close = close[i]
+            on = np.nonzero(close.any(1) & ~np.any(touched & (close > 0.5 * close.max(1, keepdims=True)), 1))[0]
+            if not len(on):
+                continue
+            d = -into[on] if z else out[on]                                  # from the antenna to where the band touches the body
+            X = P[i[on]] if z else np.broadcast_to(np.asarray(S, float), (len(on), 3))
+            skin = _over_nearest(parts, np.where(touched, 0, close)[on], X, X + np.maximum(w.free[keep][on, z], 0.03)[:, None] * d, k, eps)[0]
+            G = np.eye(3) - d[:, :, None] * d[:, None] + skin.matrix
+            new = _tilt((G.conj() @ G.transpose(0, 2, 1)).real, d, skin.normal)
+            if z:
+                A[on], into[on] = G @ A[on], -new
+            else:
+                A[on], out[on] = A[on] @ _turn(d, u[on]) @ G.transpose(0, 2, 1) @ _turn(u[on], new), new
+    # waves pass a narrow limb on all sides at once: there the outline is better than single ways
+    t = np.clip((NARROW[1] - w.narrow[lead]) / (NARROW[1] - NARROW[0]), 0, 1)
+    return Rays(np.zeros(M), i, A, w.length[keep], out, into, w.point[keep]), np.where(top > 0, t * t * (3 - 2 * t), 0)
 
 
 # --------------------------------------------------------------------------- #

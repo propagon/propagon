@@ -43,9 +43,9 @@ Method
 ``tools/check_people.py`` compares it with exact solutions for cylinders and
 spheres, the method of moments for a whole body, and published simulations and measurements of people.
 
-Antennas may be as close to the skin as a watch: near a round surface the pieces of the outline use Fock's
-field for the heights of both ends, and for places on the other side of the same body the waves over the skin
-of :mod:`propagon.onbody` take over. Valid for curvature radii above about half a wavelength. Waves that
+Antennas may be as close to the skin as a watch. Then :mod:`propagon.onbody` adds what the skin below them
+does: a wave off the skin next to the antenna for places that it sees, and the waves over the skin for those on the other
+side of the same body. Valid for curvature radii above about half a wavelength. Waves that
 bounce between two parts, and a second bend behind the outline (an arm that shades the back), are left out.
 """
 from __future__ import annotations
@@ -431,12 +431,13 @@ def _loops(d, a, b) -> list:
     return out
 
 
-def element_fields(o: Outline, P, k: float, eps, taper=(0.5, 0.9), near: bool = True):
+def element_fields(o: Outline, P, k: float, eps, taper=(0.5, 0.9), near: bool = True, back: bool = True):
     """Contribution of every element of an outline to the field at ``P (M, 3)``, relative to the free field there:
     ``(soft, hard) (2, M, E)`` for an electric field along the outline and across it; the angles ``(M, E)`` that the elements
     span around the line of sight; and a dict with the vectors of the ray at the nodes and the lengths of their ways.
     ``eps``: permittivity of every part (``None``: metal). ``taper``: sines of the angle out of the plane of the ray and
-    the normal between which far elements fade; they cancel each other. ``near``: with the corrections for ends close to the surface."""
+    the normal between which far elements fade; they cancel each other. ``near``: with the corrections for ends close to the surface.
+    ``back``: with waves that turn by more than a right angle."""
     P = np.atleast_2d(np.asarray(P, float))
     r = o.x - o.source
     rl = np.linalg.norm(r, axis=1)
@@ -473,6 +474,9 @@ def element_fields(o: Outline, P, k: float, eps, taper=(0.5, 0.9), near: bool = 
     ratio = np.where(np.abs(alpha) < 1e-7, 1.0, 2 / safe * np.tan(np.clip(alpha, -3, 3) / 2))
     t = np.clip((taper[1] - np.abs(wz) / s) / (taper[1] - taper[0]), 0, 1)
     fade = t * t * (3 - 2 * t)
+    if not back:
+        t = np.clip(wx / s / 0.3, 0, 1)
+        fade = fade * t * t * (3 - 2 * t)
     W = fade * np.minimum(np.sqrt(sxy / np.maximum(l2, rho / m)), 3)
     front = R0 / (4 * np.pi * rl * s) * W
     screen = 0.5 * (1 + wx / s) / (2 * np.pi) * W * ratio                    # per angle around the line of sight
@@ -612,16 +616,16 @@ def _in_front(parts, S, P) -> np.ndarray:
     return ~_blocked(parts, S, P).any(1)
 
 
-def bent_rays(o: Outline, P, k: float, eps, most: int = 6, plan: list | None = None, weak: float = 3e-3, parts=None) -> Rays:
+def bent_rays(o: Outline, P, k: float, eps, most: int = 6, plan: list | None = None, weak: float = 3e-3, parts=None, back: bool = True) -> Rays:
     """The waves around an outline as single rays, up to ``most`` per observer: one for each place where the way over
     the outline is shortest or longest by more than half a wavelength. Rays weaker than ``weak`` join the strongest one.
     ``most = 0``: only their sum, along the straight direction. ``plan``: the division into rays found at another frequency.
-    ``parts`` of the body: needed for observers between the source and the body."""
+    ``parts`` of the body: needed for observers between the source and the body. ``back``: see :func:`element_fields`."""
     P = np.atleast_2d(np.asarray(P, float))
     M = len(P)
     if not len(o.a):
         return _no_rays(np.ones(M))
-    F, dphi, g = element_fields(o, P, k, eps)
+    F, dphi, g = element_fields(o, P, k, eps, back=back)
     raw = 1 - dphi.sum(1) / (2 * np.pi)
     raw = np.where(raw > 1.5, raw - 1, raw)                                  # an antenna on the body that looks away from it: the outline lies behind it
     lit = np.where(raw > 0.5, np.round(raw), 0.0)
@@ -702,9 +706,9 @@ def open_share(parts, a, b, k: float, skip=None) -> np.ndarray:
     return out.prod(1)
 
 
-def mirror_rays(parts, S, P, k: float, eps, roughness_m: float = 0.0, weak: float = 1e-3, k0: float | None = None) -> Rays:
+def mirror_rays(parts, S, P, k: float, eps, roughness_m: float = 0.0, weak: float = 1e-3, k0: float | None = None, share=None) -> Rays:
     """The reflection of every part from ``S`` to the observers ``P (M, 3)`` (geometric optics with the curvature of the surface),
-    where it is stronger than ``weak`` for a perfect mirror at the wavenumber ``k0`` (default ``k``)."""
+    where it is stronger than ``weak`` for a perfect mirror at the wavenumber ``k0`` (default ``k``). ``share (parts, M)``: how much of each counts."""
     S, P = np.asarray(S, float), np.atleast_2d(np.asarray(P, float))
     M, n = len(P), len(parts)
     shapes, R, c = [q for q, _, _ in parts], np.array([q for _, q, _ in parts]), np.array([q for *_, q in parts])
@@ -718,6 +722,8 @@ def mirror_rays(parts, S, P, k: float, eps, roughness_m: float = 0.0, weak: floa
     x, nn, d1, d2, R1, R2, H = _Stack(shapes, part).highlight(s, p)
     cos, R0 = 0.5 * _dot(d1 + d2, nn), np.linalg.norm(P - S, axis=1)[on]
     size = np.maximum(cos, 0) / np.sqrt(np.maximum(np.linalg.det(H), 1e-300)) * R0 / (R1 * R2) * np.array([q._gain() for q in shapes])[part]
+    if share is not None:
+        size = size * share[part, on]
     go = size > weak
     part, on, x, nn, d1, d2, cos, size, way = (q[go] for q in (part, on, x, nn, d1, d2, cos, size, R1 + R2))
     at = np.einsum("nij,nj->ni", R[part], x) + c[part]
@@ -911,7 +917,6 @@ class _Placed:
         self.name, self.rough = body.name, body.roughness_m
         self.parts, self.eps = body.parts(), body.permittivity(fc)
         self.semi = np.array([_solid(s) for s, _, _ in self.parts])
-        self.R = np.array([R for _, R, _ in self.parts])
         self.c = np.array([c for *_, c in self.parts])
         self.ground = ground
         self.both = self.parts
@@ -920,27 +925,37 @@ class _Placed:
             low = [(s, flip @ R @ flip, c * up + [0, 0, 2 * ground]) for s, R, c in self.parts]
             self.both = self.parts + low
 
-    def clearance(self, a, b, before, after, lam: float):
-        """Distance of the straight segments ``a - b (n, 3)`` from the body in radii of the first Fresnel zone, negative inside
-        it, and the height of the segments above the ground there in the same unit. ``before``, ``after``: the ways to the
-        source and to the observer beyond the ends."""
-        n = len(a)
-        close, high = np.full(n, np.inf), np.full(n, np.inf)
-        L = np.linalg.norm(b - a, axis=1)
-        for R, s, c in zip(self.R, self.semi, self.c):
-            A, D = ((a - c) @ R) / s, ((b - a) @ R) / s
-            t = np.clip(-_dot(A, D) / np.maximum(_dot(D, D), 1e-30), 0, 1)
-            X = A + t[:, None] * D
-            g = np.linalg.norm(X, axis=1)
-            size = np.maximum(g, 1e-9) / np.maximum(np.linalg.norm(X / s, axis=1), 1e-9)
-            d1, d2 = before + t * L, after + (1 - t) * L
-            zone = np.sqrt(np.maximum(lam * d1 * d2 / np.maximum(d1 + d2, 1e-12), (0.02 * lam) ** 2))
-            v = (g - 1) * size / zone
-            new = v < close
-            close = np.where(new, v, close)
-            if self.ground is not None:
-                high = np.where(new, np.abs(a[:, 2] + t * (b[:, 2] - a[:, 2]) - self.ground) / zone, high)
-        return close, high
+    def touches(self, X, k) -> np.ndarray:
+        """Which points ``(M, 3)`` are so close to the skin of the body, or of its mirror image, that it is part of an antenna there."""
+        from .onbody import close_to
+        out = close_to(self.parts, X, k).any(1)
+        if self.ground is not None:
+            out |= close_to(self.parts, X * [1, 1, -1] + [0, 0, 2 * self.ground], k).any(1)
+        return out
+
+
+def _clearance(parts, a, b, before, after, lam: float, ground=None):
+    """Distance of the straight segments ``a - b (n, 3)`` from the parts of a body in radii of the first Fresnel zone, negative inside
+    it, and the height of the segments above the ground there in the same unit. ``before``, ``after``: the ways to the
+    source and to the observer beyond the ends."""
+    n = len(a)
+    close, high = np.full(n, np.inf), np.full(n, np.inf)
+    L = np.linalg.norm(b - a, axis=1)
+    for shape, R, c in parts:
+        s = _solid(shape)
+        A, D = ((a - c) @ R) / s, ((b - a) @ R) / s
+        t = np.clip(-_dot(A, D) / np.maximum(_dot(D, D), 1e-30), 0, 1)
+        X = A + t[:, None] * D
+        g = np.linalg.norm(X, axis=1)
+        size = np.maximum(g, 1e-9) / np.maximum(np.linalg.norm(X / s, axis=1), 1e-9)
+        d1, d2 = before + t * L, after + (1 - t) * L
+        zone = np.sqrt(np.maximum(lam * d1 * d2 / np.maximum(d1 + d2, 1e-12), (0.02 * lam) ** 2))
+        v = (g - 1) * size / zone
+        new = v < close
+        close = np.where(new, v, close)
+        if ground is not None:
+            high = np.where(new, np.abs(a[:, 2] + t * (b[:, 2] - a[:, 2]) - ground) / zone, high)
+    return close, high
 
 
 def _fade(x, span):
@@ -1023,18 +1038,21 @@ def _passages(bodies, recs, folds, strong, lam, grounded):
             for j in range(f["m"] + 1):
                 on = np.nonzero((f["order"] >= j) & (f["length"][:, j] > 1e-9))[0]
                 if len(on):
-                    near[on, j], high[on, j] = body.clearance(f["V"][on, j], f["V"][on, j + 1], f["before"][on, j], f["after"][on, j], lam)
+                    near[on, j], high[on, j] = _clearance(body.parts, f["V"][on, j], f["V"][on, j + 1], f["before"][on, j], f["after"][on, j], lam, body.ground)
             low = _fade(high, GROUNDED) if grounded else np.zeros(near.shape)
             # a bounce on the ground next to the body: one of its two pieces with the mirror image tells all
             for q in range(f["m"]):
                 on = (r["faces"][:, q] == GROUND) & (f["order"] > q) & (np.maximum(low[:, q], low[:, q + 1]) > 0)
                 far = np.where(near[:, q] <= near[:, q + 1], q + 1, q)
                 near[on, far[on]] = np.inf
-            row, j = np.nonzero((near < REACH[1]) & strong[i][:, None])
-            if len(row):
-                u = f["u"][row, j]
-                found.append(_Passage(np.full(len(row), i), row, j, np.full(len(row), b), f["V"][row, j] - f["before"][row, j][:, None] * u,
-                                      f["V"][row, j + 1] + f["after"][row, j][:, None] * u, near[row, j], _fade(near[row, j], REACH), low[row, j]))
+            row, j = np.nonzero(np.isfinite(near) & strong[i][:, None])
+            u = f["u"][row, j]
+            S, O = f["V"][row, j] - f["before"][row, j][:, None] * u, f["V"][row, j + 1] + f["after"][row, j][:, None] * u     # noqa: E741
+            gap = near[row, j]
+            on = (gap < REACH[1]) | body.touches(S, 2 * np.pi / lam) | body.touches(O, 2 * np.pi / lam)
+            if on.any():
+                row, j, gap = row[on], j[on], gap[on]
+                found.append(_Passage(np.full(len(row), i), row, j, np.full(len(row), b), S[on], O[on], gap, _fade(gap, REACH), low[row, j]))
             v = 1.4 * np.clip(near.min(1), -60, 60)
             shade = shade * np.where(strong[i] | (v > 7), 1, 0.5 * (1 + v / np.sqrt(1 + v * v)))
         soft.append(shade)
@@ -1043,16 +1061,8 @@ def _passages(bodies, recs, folds, strong, lam, grounded):
     return found, soft
 
 
-def _close(parts, p, k) -> np.ndarray:
-    """Which points ``(M, 3)`` are so close to a body that waves creep over its skin from there: a height ``m l / rho`` of about 2.6
-    over a radius of 10 cm."""
-    d = np.min([np.abs(shape.gauge((p - c) @ R) - 1) * np.min(shape.semi) for shape, R, c in parts], axis=0)
-    return d < 1.6 * np.cbrt(2 / k) ** 2
-
-
 def _solve(rt, bodies, p: _Passage, split, k, k0):
     """The waves of all passages: for each one its share of straight light and the table of its rays."""
-    from .onbody import find_ways, ways_around
     n = len(p.row)
     lit = np.zeros(n)
     # outlines are seen from the end that more passages share
@@ -1088,33 +1098,83 @@ def _solve(rt, bodies, p: _Passage, split, k, k0):
                 parts, eps = (body.both, body.eps * 2) if image else (body.parts, body.eps)
                 if out:
                     parts, eps = ([v for j, v in enumerate(q_) if j % len(body.parts) not in out] for q_ in (parts, eps))
-                # an antenna close to the body: over the skin into the shadow
-                sets, rest = [], w.copy()
-                skin = np.nonzero(_close(parts, S[None], k0)[0] | _close(parts, there[q], k0))[0]
-                skin = skin[~_in_front(parts, S, there[q][skin])] if len(skin) else skin
-                if len(skin):
-                    ways = _keep(rt, "ways", lambda: find_ways(parts, S, there[q][skin], k0), body.name, S, image, out, there[q][skin])
-                    r, over = ways_around(ways, S, there[q][skin], k, eps)
-                    if not most:                                             # one matrix with the phase of the straight way
-                        R0 = np.linalg.norm(there[q][skin] - S, axis=1)[r.observer]
-                        r.matrix, r.length = r.matrix * np.exp(-1j * k * (r.length - R0))[:, None, None], R0
-                    rest[skin] *= 1 - over
-                    sets.append((r, w[skin] * over, q[skin]))
-                if rest.any():
-                    step = _spacing(parts, S, there[q], k0)
-                    o = _keep(rt, "outline", lambda: outline(parts, S, k0, step), body.name, S, image, out, step)
-                    plan = None if k == k0 or not most else _keep(rt, "rays", lambda: bent_rays(o, there[q], k0, eps, most, parts=parts).plan,
-                                                                  body.name, S, image, out, there[q])
-                    r = bent_rays(o, there[q], k, eps, most, plan, parts=parts)
-                    lit[q] += rest * r.lit
-                    sets.append((r, rest, q))
-                for r, w_, q_ in sets:
-                    A = r.matrix * w_[r.observer][:, None, None]
-                    turn = swap[q_][r.observer]
-                    rows.append((q_[r.observer], np.where(turn[:, None, None], A.transpose(0, 2, 1), A), r.length,
-                                 np.where(turn[:, None], -r.into, r.out), np.where(turn[:, None], -r.out, r.into), r.point))
-    table = [np.concatenate(x) for x in zip(*rows)] if rows else None
-    return lit, table
+                straight, table = _past(rt, parts, eps, S, there[q], p.fade[q], k, k0, most, (body.name, S, image, out))
+                lit[q] += w * straight
+                i, A, way, leave, into, pt, kind = table
+                A, u = A * w[i][:, None, None], _unit(there[q][i] - S)
+                turn = swap[q][i]
+                A = np.where(turn[:, None, None], _turn(u, leave) @ A.transpose(0, 2, 1) @ _turn(u, into), A)
+                rows.append((q[i], A, way, np.where(turn[:, None], -into, leave), np.where(turn[:, None], -leave, into), pt, kind))
+    return lit, [np.concatenate(x) for x in zip(*rows)] if rows else None
+
+
+def _past(rt, parts, eps, S, P, fade, k, k0, most, name):
+    """The waves from ``S`` past the parts of one body to the points ``P (M, 3)``: the share of the straight wave ``(M,)`` and a table of rays
+    ``(observer, matrix, length, out, into, point, kind)``, of the kind 9 around the body or 1 for the mirror next to an antenna."""
+    from .onbody import close_to, find_ways, in_view, ways_around
+    M, D = len(P), np.linalg.norm(P - S, axis=1)
+    lit, table, rest = np.zeros(M), [], np.ones(M)
+    at_s, at_p = close_to(parts, S[None], k0)[0], close_to(parts, P, k0)
+    near = np.nonzero(at_s.any() | at_p.any(1))[0]                           # an end close to the skin
+    hit, skin = np.zeros(at_p.shape, bool), np.maximum(at_s, at_p)
+    if len(near):
+        hit[near] = _blocked(parts, S, P[near])
+    deep = np.where(hit, skin, 0).max(1)
+    on = np.nonzero(deep > 0)[0]
+    if len(on):                                                              # in the shadow of that skin: the ways over it
+        ways = _keep(rt, "ways", lambda: find_ways(parts, S, P[on], k0), *name, P[on])
+        r, found = ways_around(ways, S, P[on], k, eps, 1e-3, parts, at_s, at_p[on])
+        if not most:                                                         # one matrix with the phase of the straight way
+            r.matrix, r.length = r.matrix * np.exp(-1j * k * (r.length - D[on][r.observer]))[:, None, None], D[on][r.observer]
+        rest[on] = 1 - deep[on] * found
+        table.append((on[r.observer], r.matrix * (1 - rest[on])[r.observer][:, None, None], r.length, r.out, r.into, r.point, np.full(len(r.observer), 9)))
+    # past all other parts, seen from the skin next to the antennas
+    off = (skin > 0.5) & ~hit
+    off[skin.max(1) == 0] = False
+    sets, which = np.unique(off, axis=0, return_inverse=True)
+    which = which.reshape(-1)
+    for z, gone in enumerate(sets):
+        on = np.nonzero((which == z) & (rest > 0))[0]
+        if not len(on):
+            continue
+        some = [q for q, v in zip(parts, gone) if not v]
+        kinds = [q for q, v in zip(eps, gone) if not v]
+        much = fade[on]
+        if gone.any():
+            much = _fade(_clearance(some, np.repeat(S[None], len(on), 0), P[on], 0, 0, 2 * np.pi / k0)[0], REACH) if some else np.zeros(len(on))
+        r, go = _no_rays(np.ones(len(on))), np.nonzero(much > 0)[0]
+        if len(go):
+            step = _spacing(some, S, P[on[go]], k0)
+            o = _keep(rt, "outline", lambda: outline(some, S, k0, step), *name, tuple(gone), step)
+            plan = None if k == k0 or not most else _keep(rt, "rays", lambda: bent_rays(o, P[on[go]], k0, kinds, most, parts=some, back=not gone.any()).plan,
+                                                          *name, tuple(gone), P[on[go]])
+            r = bent_rays(o, P[on[go]], k, kinds, most, plan, parts=some, back=not gone.any())
+            free = np.ones(len(on))
+            free[go] = 1 - much[go] * (1 - r.lit)
+            r.lit, r.observer = free, go[r.observer]
+        i, part = r.observer, rest[on]
+        A, leave, into = r.matrix * (much * part)[i][:, None, None], r.out, r.into
+        lit[on] += r.lit * part
+        end = np.nonzero(np.where(hit[on], 0, skin[on]).max(1) > 0)[0]
+        if len(end):
+            e = on[end]
+            mirrored, first, last = in_view(parts, S, P[e], k, eps, np.where(hit[e], 0, at_s), np.where(hit[e], 0, at_p[e]))
+            where = np.full(len(on), -1)
+            where[end] = np.arange(len(end))
+            b = np.nonzero(where[i] >= 0)[0]
+            if len(b):                                                       # the same for the waves around the other parts
+                y, turn = where[i[b]], _turn(_unit(P[on[i[b]]] - S), into[b])
+                A[b] = turn @ last[y] @ turn.transpose(0, 2, 1) @ A[b] @ first[y]
+            j, T, extra, out, to, pt = mirrored
+            T = T * (r.lit * part)[end][j][:, None, None]
+            if not most:
+                T, extra = T * np.exp(-1j * k * extra)[:, None, None], 0 * extra
+            table.append((e[j], T, D[e[j]] + extra, out, to, pt, np.full(len(j), 1)))
+        table.append((on[i], A, r.length, leave, into, r.point, np.full(len(i), 9)))
+    if not table:
+        z = np.zeros((0, 3))
+        return lit, (np.zeros(0, int), np.zeros((0, 3, 3), complex), np.zeros(0), z, z, z, np.zeros(0, int))
+    return lit, tuple(np.concatenate(x) for x in zip(*table))
 
 
 def _pass(rt, bodies, recs, folds, p, soft, tx, rx, k, k0) -> list:
@@ -1126,7 +1186,6 @@ def _pass(rt, bodies, recs, folds, p, soft, tx, rx, k, k0) -> list:
     split = np.zeros(len(order), bool)
     split[order[np.r_[True, np.any(np.diff(np.c_[p.rec, p.row][order], axis=0) != 0, 1)]]] = True
     lit, table = _solve(rt, bodies, p, split, k, k0)
-    lit = 1 - p.fade * (1 - lit)
     out = []
     for i, (r, f) in enumerate(zip(recs, folds)):
         mine = np.nonzero(p.rec == i)[0]
@@ -1181,10 +1240,10 @@ def _pass(rt, bodies, recs, folds, p, soft, tx, rx, k, k0) -> list:
         np.add.at(T, table[0][whole], table[1][whole])
         for q in mine[~split[mine]]:
             e, j = p.row[q:q + 1], p.j[q:q + 1]
-            a[e] = through(e, j, (lit[q] * np.eye(3) + p.fade[q] * T[q])[None])
+            a[e] = through(e, j, (lit[q] * np.eye(3) + T[q])[None])
         # the waves around the nearest one
         ray = np.nonzero((p.rec[table[0]] == i) & split[table[0]])[0]
-        w, A, way, leave, into, pt = (x[ray] for x in table)
+        w, A, way, leave, into, pt, kind = (x[ray] for x in table)
         for j in np.unique(p.j[w]):
             g = np.nonzero(p.j[w] == j)[0]
             z, e = w[g], p.row[w[g]]
@@ -1194,7 +1253,7 @@ def _pass(rt, bodies, recs, folds, p, soft, tx, rx, k, k0) -> list:
                 at[:, 2] = bodies[0].ground + np.abs(at[:, 2] - bodies[0].ground)
             dod = np.where(before[e, j][:, None], np.einsum("nji,nj->ni", Hb[e, j], leave[g]), r["dod"][e])
             doa = np.where(after[e, j][:, None], -np.einsum("nij,nj->ni", Ha[e, j], into[g]), r["doa"][e])
-            new = through(e, jj, p.fade[z][:, None, None] * A[g], dod, doa, u, leave[g], into[g])
+            new = through(e, jj, A[g], dod, doa, u, leave[g], into[g])
             pts = np.insert(r["points"][e], j, at, axis=1).astype(float)
             # reflection points move with the ray
             for steps, end, ok in ((range(j - 1, -1, -1), S.copy(), before[e, j]), (range(j, m), O.copy(), after[e, j])):
@@ -1216,8 +1275,8 @@ def _pass(rt, bodies, recs, folds, p, soft, tx, rx, k, k0) -> list:
             clear = ~(solid & (rt._blocked(prev, at) | rt._blocked(at, follow))) & (np.abs(new).max((1, 2)) > 1e-3 * level[e])
             q = {key: np.asarray(x)[e] for key, x in r.items() if key not in ("points", "faces", "inter", "cross", "tiles")}
             q.update(a=new, delay=r["delay"][e] + (way[g] - np.linalg.norm(O - S, axis=1)) / SPEED_OF_LIGHT, dod=dod, doa=doa,
-                     kind=np.full(len(e), 9), order=f["order"][e] + 1, points=pts, faces=np.insert(np.asarray(r["faces"])[e], j, -1, axis=1),
-                     inter=np.insert(f["inter"][e], j, 2, axis=1), ntrans=np.asarray(r.get("ntrans", np.zeros(n, int)))[e])
+                     kind=kind[g], order=f["order"][e] + 1, points=pts, faces=np.insert(np.asarray(r["faces"])[e], j, -1, axis=1),
+                     inter=np.insert(f["inter"][e], j, np.where(kind[g] == 1, 1, 2), axis=1), ntrans=np.asarray(r.get("ntrans", np.zeros(n, int)))[e])
             out.append({key: x[clear] for key, x in q.items()})
         # the straight path where it is free
         direct = np.ones(n)
@@ -1230,6 +1289,7 @@ def _pass(rt, bodies, recs, folds, p, soft, tx, rx, k, k0) -> list:
 
 def _off_bodies(rt, bodies, tx, rx, fc, k, k0) -> list:
     """Reflections of every part of every body, also with one bounce on the ground before or after it."""
+    from .onbody import close_to
     from .raytrace import GROUND
     out, up = [], np.array([1.0, 1.0, -1.0])
     for b, body in enumerate(bodies):
@@ -1247,7 +1307,8 @@ def _off_bodies(rt, bodies, tx, rx, fc, k, k0) -> list:
             go = np.nonzero(best > 2e-3)[0]
             if not len(go):
                 continue
-            r = mirror_rays(body.parts, S, P[go], k, body.eps, body.rough, 2e-3, k0)
+            skin = 1 - np.maximum(close_to(body.parts, S[None], k0)[0], close_to(body.parts, P[go], k0)).T                # over the skin: in _past
+            r = mirror_rays(body.parts, S, P[go], k, body.eps, body.rough, 2e-3, k0, skin)
             if not len(r.observer):
                 continue
             i, x = above[go][r.observer], r.point
