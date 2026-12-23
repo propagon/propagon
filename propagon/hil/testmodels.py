@@ -331,7 +331,8 @@ def reference_channel(name: str = "G-FR1-A1-5", bandwidth_mhz: float | None = No
 
     ``bandwidth_mhz``: put it in a wider carrier, from the resource block
     ``rb_start``. ``mapping`` and ``table`` as in
-    :func:`propagon.link.pusch_slot` and :func:`propagon.link.frc`. ``bits``:
+    :func:`propagon.link.conformance.pusch_slot` and
+    :func:`propagon.link.conformance.frc`. ``bits``:
     ``{slot: bits}`` of the transport blocks, or None for PN23. What it
     returns can decode a recording: ``w.channel.decode(samples of a slot,
     slot)``."""

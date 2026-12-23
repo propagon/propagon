@@ -15,7 +15,7 @@ def _emulator(a, seed):
     from .emulator import ChannelEmulator, FadingSource
     if a.channel == "cable":
         return None
-    n_tx, n_rx = a.antennas if seed == 1 else a.antennas[::-1]
+    n_tx, n_rx = a.antennas if seed == 1 else a.uplink or (1, a.antennas[0])
     noise = 0.0 if a.snr is None else 10 ** ((a.level - a.snr) / 10)
     return ChannelEmulator(FadingSource(a.channel, a.doppler, n_rx, n_tx, a.delay_spread * 1e-9, rng=seed),
                            a.rate * 1e6, noise_power=noise, workers=a.workers, rng=seed)
@@ -122,7 +122,9 @@ def main(argv=None):
     c.add_argument("--doppler", type=float, default=10, metavar="HZ")
     c.add_argument("--snr", type=float, metavar="DB", help="over the whole sample rate, for a signal at --level")
     c.add_argument("--level", type=float, default=-20, metavar="DBFS", help="power of the signal, see the output")
-    c.add_argument("--antennas", type=_pair, default=(1, 1), metavar="TXxRX", help="of the gNB and the UE")
+    c.add_argument("--antennas", type=_pair, default=(1, 1), metavar="TXxRX", help="downlink: of the gNB and the UE")
+    c.add_argument("--uplink", type=_pair, metavar="TXxRX", help="of the UE and the gNB; without it 1 and as many as "
+                   "the gNB transmits with")
     c.add_argument("--rate", type=float, default=61.44, metavar="MSPS", help="as the stack prints it")
     c.add_argument("--gnb", default="127.0.0.1", metavar="HOST")
     c.add_argument("--port", type=int, default=4044, help="where the UE connects (rfsim)")

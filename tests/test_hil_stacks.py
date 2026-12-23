@@ -155,6 +155,17 @@ def test_listener_counts_and_helps():
         assert 25 < got.snr_db < 40
 
 
+def test_listener_sees_what_the_stack_has_lost():
+    """A block that is sent again with the same bits was lost by the receiver of the stack."""
+    pdsch = channel()
+    ear, n = Listener(pdsch), pdsch.slot_samples
+    a, b = (np.random.default_rng(s).integers(0, 2, pdsch.tbs) for s in (1, 2))
+    for slot, (bits, rv) in enumerate(((a, 0), (b, 0), (a, 2), (a, 3))):
+        x = 0.1 * pdsch.waveform(bits, slot, rv)
+        ear.hear(slot * n, x, x + noise(n, 1, slot, 1e-3))
+    assert (ear.sent, ear.first, ear.repeated, ear.errors) == (4, 2, 1, 0)
+
+
 def test_listener_without_the_truth():
     pdsch = channel()
     x = 0.1 * pdsch.waveform(None, 1, rng=3)

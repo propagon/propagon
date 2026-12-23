@@ -202,7 +202,9 @@ class Listener:
 
     ``sent``, ``decoded`` and ``errors`` count blocks, ``first`` those that
     were sent for the first time (redundancy version 0) and ``first_errors``
-    the lost ones among them. ``blocks`` keeps the last 1000 received
+    the lost ones among them. ``repeated``: how many of the ``first`` were
+    sent again with the same bits, because the receiver of the stack had lost
+    them (needs ``truth``). ``blocks`` keeps the last 1000 received
     blocks."""
 
     def __init__(self, channel: DataChannel, receiver=None, truth: bool = True, help: bool = False,
@@ -211,6 +213,8 @@ class Listener:
         self.clean_snr, self.every, self.max_iter = float(clean_snr), int(every), int(max_iter)
         self.rng = np.random.default_rng(rng)
         self.sent = self.decoded = self.errors = self.first = self.first_errors = self.replaced = self.split = 0
+        self.repeated = 0
+        self._open: dict = {}                                          # bits of the last blocks sent for the first time
         self.blocks: list = []
         self._seen = 0
 
@@ -264,6 +268,14 @@ class Listener:
             known = c.decode(x[:c.channel.n_layers], slot, max_iter=self.max_iter)
             if not known.ok:                                          # another channel, or none
                 return None
+            bits = known.bits.tobytes()
+            if known.rv == 0:
+                self._open.pop(bits, None)
+                self._open[bits] = True
+                if len(self._open) > 64:                              # more than there are HARQ processes
+                    del self._open[next(iter(self._open))]
+            elif self._open.pop(bits, None):
+                self.repeated += 1
         self._seen += 1
         if (self._seen - 1) % self.every:
             return None
