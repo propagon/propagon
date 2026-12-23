@@ -919,7 +919,7 @@ class RayTracer:
                  engine: str = "bvh", refraction: bool = False, max_transmissions: int = 2,
                  mixed: bool = False, diffraction_lit_region: bool = True,
                  scattering_pattern="lambertian", scattering_xpd: float = 0.0, mixed_rays: int = 96,
-                 mixed_band: int = 360, volume_rays: int = 48, volume_walks: int = 4000):
+                 mixed_band: int = 360, volume_rays: int = 48, volume_walks: int = 4000, body_rays: int = 6):
         if not 0 <= max_depth <= 3:
             raise ValueError("max_depth must be between 0 and 3")
         self.scene = scene
@@ -957,6 +957,8 @@ class RayTracer:
         self.scattering_xpd = float(scattering_xpd)
         # 7.5 volumes: trees, forests, weather
         self.volume_rays, self.volume_walks = int(volume_rays), int(volume_walks)
+        # 7.7 people and other bodies
+        self.body_rays = int(body_rays)
         # 7.6 bands: the band of trace_band and the answers kept between its frequencies
         self._memo = self._band = None
 
@@ -2012,6 +2014,7 @@ class RayTracer:
 
         axes = [(p, p.center.copy()) for p in self.scene.pillars.values()]
         clouds = [(v, v.time, v.shift.copy()) for v in self.scene.volumes.values()]
+        clocks = [(b, b.time) for b in self.scene.bodies.values()]
 
         def reset():
             for k, (p, q, v) in saved.items():
@@ -2022,6 +2025,8 @@ class RayTracer:
                 p.center = c.copy()
             for v, t0, x0 in clouds:
                 v.time, v.shift = t0, x0.copy()
+            for b, t0 in clocks:
+                b.time = t0
         out = []
         self._walk_from = (tx.copy(), rx.copy()) if clouds else None     # keep the leaves where they are while the antennas move
         try:
@@ -2043,7 +2048,7 @@ class RayTracer:
             np.asarray(rx_velocity, float), (N, 3)).copy()
         p.tx_velocity, p.rx_velocity = vt.copy(), vr
         p.doppler = path_doppler(p.tx, p.points, p.interactions, p.dod, p.doa, p.valid, p.fc, vt, vr,
-                                 list(self.scene.objects.values()) + list(self.scene.pillars.values()))
+                                 list(self.scene.objects.values()) + list(self.scene.pillars.values()) + list(self.scene.bodies.values()))
         if p.sway is not None:
             p.doppler = p.doppler + p.sway
         return p
@@ -2114,6 +2119,9 @@ class RayTracer:
         if self.scene.pillars:
             from .fullwave.creeping import around_pillars
             recs = around_pillars(self, tx, rx, fc, recs)
+        if self.scene.bodies:
+            from .bodies import around_bodies
+            recs = around_bodies(self, tx, rx, fc, recs)
         if self.scene.volumes:
             from .volumes import through
             recs = through(self, tx, rx, fc, recs)
