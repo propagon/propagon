@@ -953,6 +953,8 @@ class RayTracer:
         self.scattering_xpd = float(scattering_xpd)
         # 7.5 volumes: trees, forests, weather
         self.volume_rays, self.volume_walks = int(volume_rays), int(volume_walks)
+        # 7.6 bands: the band of trace_band and the answers kept between its frequencies
+        self._memo = self._band = None
 
     # ------------------------------------------------------------------ #
     def _geometry(self):
@@ -976,6 +978,11 @@ class RayTracer:
     # ------------------------------------------------------------------ #
     def _blocked(self, a, b, margin: float = 1e-3):
         """Any-hit test of segments on the active backend (BVH or brute force)."""
+        if self._memo is not None:
+            return self._memo("blocked", self._ask_blocked, np.atleast_2d(np.asarray(a, float)), np.atleast_2d(np.asarray(b, float)), margin)
+        return self._ask_blocked(a, b, margin)
+
+    def _ask_blocked(self, a, b, margin):
         if self.bvh is not None:
             a = np.atleast_2d(np.asarray(a, float))
             b = np.atleast_2d(np.asarray(b, float))
@@ -986,6 +993,11 @@ class RayTracer:
 
     def _cast(self, o, d, t_max=None):
         """Closest hit ``(t, triangle)`` of rays (unit directions) closer than ``t_max``."""
+        if self._memo is not None:
+            return self._memo("cast", self._ask_cast, np.asarray(o, float), np.asarray(d, float), t_max)
+        return self._ask_cast(o, d, t_max)
+
+    def _ask_cast(self, o, d, t_max):
         if self.bvh is not None:
             return self.bvh.closest_hit(o, d, t_max=t_max)
         return self.scene.cast(o, d, t_max=t_max)
@@ -1063,7 +1075,8 @@ class RayTracer:
     # ------------------------------------------------------------------ #
     def _reflection_sequences(self, tx):
         """Candidate face sequences of order >= 2 from a shoot-and-bounce launch."""
-        return self._launch(np.asarray(tx, float).reshape(1, 3))[0]
+        tx = np.asarray(tx, float).reshape(1, 3)
+        return self._launch(tx)[0] if self._memo is None else self._memo("launch", self._launch, tx)[0]
 
     def _launch(self, txs):
         """Shoot-and-bounce launch of ``n_rays`` rays from every transmitter in
@@ -1943,6 +1956,18 @@ class RayTracer:
         with the velocities of the scene's objects, give :attr:`Paths.doppler`."""
         p = self._trace_one(tx, rx, fc)
         return self._with_doppler(p, tx_velocity, rx_velocity)
+
+    def trace_band(self, tx, rx, band, tol: float = 0.01, nodes: int | None = None, max_nodes: int = 257,
+                   tx_velocity=None, rx_velocity=None):
+        """(7.6) Trace once for a whole band ``band = (lowest, highest)`` in Hz.
+
+        The search for paths runs once; materials, edges, walls with an inside, trees and weather answer
+        at Chebyshev points of the band, 5 at first and then twice as many until the
+        fields in between are known within ``tol`` of the field at a receiver (``nodes`` fixes the number, ``max_nodes`` limits it).
+        Returns :class:`~propagon.wideband.BandPaths`: the :class:`Paths` at the middle of the band
+        that also gives responses over frequency, received pulses and channels whose paths change over the band."""
+        from .wideband import trace_band
+        return trace_band(self, tx, rx, band, tol, nodes, max_nodes, tx_velocity, rx_velocity)
 
     def trace_many(self, txs, rx, fc: float, tx_velocity=None, rx_velocity=None) -> list:
         """Trace from several transmitters ``txs (M, 3)`` at once: one
