@@ -839,6 +839,26 @@ and legs 2.4 to 7.4 dB.
 Checks: `tools/check_people.py`, results in `docs/fullwave-people-benchmark.json`.
 Example: `examples/86_people_and_worn_antennas.py`.
 
+Radio on the Moon and Mars, and over any hills (v8.0). Height maps come straight from NASA's and the USGS's public
+archives, and one path carries the whole wave over them: around crests, off slopes and over the horizon:
+
+```python
+from propagon import planets as pp
+terrain = pp.fetch_heights("moon", -89.45, -137.3, 8000, spacing=5)      # 8 x 8 km at the south pole, or "mars", ...
+scene = pg.Scene(); terrain.add_to(scene, mesh=False)                    # with the soil of the place
+rt = pg.RayTracer(scene, terrain_waves=True)                             # kind 11: over the hills; buildings and people as before
+rt.trace(tx_pos, rx_pos, 2.4e9); rt.coverage(tx_pos, x, y, 1.5, 2.4e9)   # links and maps
+pg.orbit.lunar_relays()                                                  # satellites that rise and set, body="moon"
+pp.antenna_temperature(2.4e9); pp.mars_air(); pp.mars_dust(8.5, 4.1)     # noise, air and dust storms
+pp.lunar_soil(26, rock=18.0).wire_field(4e6, 51.0, 0.05, points)         # antennas that lie on layered ground
+pg.fullwave.TerrainWave(x, z, 450e6, height=10, ground=soil).loss_db(d, 1.5)   # one profile, without a scene
+```
+
+Over hills with slopes up to 36 degrees the field is within 0.04 dB (rms) of a complete solution. Behind real hills the usual
+formula of ITU-R P.526 is 17 dB too optimistic at the lunar south pole and 4 dB in the Apollo 17 valley (medians at 2.4 GHz).
+Checks: `tools/check_planets.py`, results in `docs/fullwave-planets-benchmark.json`.
+Example: `examples/87_moon_and_mars.py`.
+
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
 ```bash
