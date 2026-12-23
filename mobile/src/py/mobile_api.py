@@ -213,9 +213,10 @@ def open_file(name: str, data: str) -> dict:
     return dict(setup=cfg, osm=osm)
 
 
-def run(setup: dict, osm_text: str | None = None) -> dict:
+def run(setup: dict, osm_text: str | None = None, live: bool = False) -> dict:
     """Run a setup. Returns the links with their paths for the map, or the
-    coverage map, plus the result files as a zip (base64)."""
+    coverage map, plus the result files as a zip (base64). ``live`` leaves the files
+    out: it follows a finger that drags a marker."""
     warnings.simplefilter("ignore")
     t0 = time.perf_counter()
     cfg = pc.load_config(json.loads(json.dumps(setup)))
@@ -224,6 +225,8 @@ def run(setup: dict, osm_text: str | None = None) -> dict:
     os.makedirs(WORK, exist_ok=True)
     folder = cfg["output"]["dir"]
     cfg["output"]["dir"] = out
+    if live:
+        cfg["output"]["formats"] = []
     base = _base_for(cfg.get("scene", {}), osm_text)
     res = pc.run_config(cfg, base_dir=base)
     ms = round(1e3 * (time.perf_counter() - t0))
@@ -232,7 +235,7 @@ def run(setup: dict, osm_text: str | None = None) -> dict:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("setup.toml", toml)
-        for f in res["files"]:
+        for f in [] if live else res["files"]:
             rel = os.path.relpath(f, out).replace(os.sep, "/")
             if rel != "setup.toml":
                 z.write(f, "results/" + rel)

@@ -234,7 +234,7 @@ export class CityMap {
       if (g.moved && g.hit) {
         const p = this.at(now[0], now[1] + g.off, g.z), q = this.map.extent, c = [Math.max(q[0], Math.min(q[1], p[0])), Math.max(q[2], Math.min(q[3], p[1]))].map(t => Math.round(t * 10) / 10);
         if (g.hit[0] === 'tx') this.txs[g.hit[1]].p = c; else (g.hit[0] === 'end' ? this.ends : this.rx)[g.hit[1]] = c;
-        if (!g.told) { g.told = true; this.on.move(...g.hit, c, false); }
+        this.on.move(...g.hit, c, false);
         g.to = c; this.queue();
       } else if (g.moved) { const a = this.at(...last), b = this.at(...now); if (Math.hypot(a[0] - b[0], a[1] - b[1]) < v.dist) { v.x += a[0] - b[0]; v.y += a[1] - b[1]; } this.hold(); }
     }
@@ -328,6 +328,14 @@ export class CityMap {
     this.draw(); const o = document.createElement('canvas'), k = Math.min(this.w, Math.max(140, this.h - this.inset.top - this.inset.bottom)) * this.d; o.width = o.height = size;
     const x = (this.cv.width + this.inset.left * this.d - k) / 2, y = this.inset.top * this.d; for (const s of [this.cv, this.ov]) o.getContext('2d').drawImage(s, x, y, k, k, 0, 0, size, size);
     return o.toDataURL('image/jpeg', 0.8);
+  }
+  /** The whole city in the shape w × h, without the panels of the app; the screen looks the same afterwards. */
+  poster(w, h) {
+    const was = { view: { ...this.view }, inset: this.inset, touched: this.touched, move: this.move, pulse: this.pulse }, k = Math.min(1, this.h * w / h / this.w), cw = this.w * k, ch = cw * h / w, x = (this.w - cw) / 2;
+    this.inset = { top: 0, bottom: this.h - ch, left: 0 }; this.move = null; this.pulse = 0; this.view = this.target(); this.draw();
+    const o = document.createElement('canvas'); o.width = w; o.height = h;
+    for (const s of [this.cv, this.ov]) o.getContext('2d').drawImage(s, x * this.d, 0, cw * this.d, ch * this.d, 0, 0, w, h);
+    Object.assign(this, was); this.draw(); return o;
   }
 }
 function covers(b, [x, y]) {

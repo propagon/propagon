@@ -6,6 +6,7 @@ numbers as on a computer.
 
 - **Map:** a city in 3D, with up to four antennas that interfere with each other.
   - *Paths:* the signal paths to each receiver and the download speed there.
+    They follow the finger while a marker is dragged.
   - *Coverage:* signal, speed or serving antenna in every street. *Best spot* tries masts and roofs for
     the selected antenna and moves it only when the mean speed rises by 2 % or more.
   - *Walk:* the way between two points around the buildings, played with the paths and speed at each step.
@@ -13,7 +14,7 @@ numbers as on a computer.
     around coordinates; the last 12 are kept and open offline.
 - **Lab:** eight experiments that need no map (path loss, fading, beams, smart surfaces, satellites,
   air and rain, sensing, MIMO).
-- **Runs:** the last 30 runs, kept on the phone. Share the results as a zip; its `setup.toml` runs
+- **Runs:** the last 30 runs, kept on the phone. Share a result as a picture or as a zip; its `setup.toml` runs
   unchanged with `propagon run setup.toml`.
 
 Speed is that of one 5G phone with the whole carrier and one data stream, from

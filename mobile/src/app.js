@@ -1,3 +1,4 @@
+import { MAP, W, card } from './card.js';
 import * as engine from './engine.js';
 import * as host from './host.js';
 import * as store from './store.js';
@@ -43,7 +44,7 @@ const cm = new CityMap($('map'), $('pins'), {
     toast(S.mode === 'coverage' ? `${name}, ${Math.round(b.h)} m tall` : `${name} is ${Math.round(b.h)} m tall. Receivers stand in the street.`);
   },
   pick(i, kind) { host.tap(); if (kind === 'tx') return antenna(i); cm.sel = i; if (busy) return cm.queue(); if (last && S.mode === 'paths') showResult(); else { cm.queue(); hint(); } },
-  move(kind, i, p, done) { if (kind === 'rx') cm.sel = i; if (kind === 'tx' && cm.one !== i) antenna(i); if (!done) { if (kind === 'end') cm.way = null; return dropResult(); } if (kind === 'tx') onRoof(); else if (kind === 'rx' && cm.building(p)) toast('This receiver is inside a building now. Drag it to a street.'); changed(); },
+  move(kind, i, p, done) { if (kind === 'rx') cm.sel = i; if (kind === 'tx' && cm.one !== i) antenna(i); if (!done) { if (kind === 'end') cm.way = null; if (last || cm.cov) dropResult(); return live(true); } if (kind === 'tx') onRoof(); else if (kind === 'rx' && cm.building(p)) toast('This receiver is inside a building now. Drag it to a street.'); changed(); live(false); },
   tilt: () => tiltLabel(),
   read(p) { const c = cm.covAt(p); const t = c && cm.txs[Math.max(c.server, 0)]; hint(c == null ? 'Outside the map' : c.indoor ? 'Inside a building' : c.dbm == null ? 'No signal gets here' : `${c.mbps == null ? '' : speed(c.mbps).join(' ') + ', '}${fmt(c.dbm)} dBm, ${Math.round(Math.hypot(p[0] - t.p[0], p[1] - t.p[1]))} m from ${cm.txs.length > 1 ? 'antenna ' + LETTERS[c.server] : 'the antenna'}`); },
 });
@@ -55,6 +56,24 @@ function onRoof() {                              // `street` keeps the height th
   const b = cm.building(cm.tx), t = cm.txs[cm.one], who = cm.txs.length > 1 ? `Antenna ${LETTERS[cm.one]}` : 'Antenna';
   if (b && S.htx <= b.h) { t.street ??= S.htx; S.htx = Math.ceil(b.h) + 3; toast(`${who} placed on the roof, ${S.htx} m up`); }
   else if (!b && t.street != null) { S.htx = t.street; t.street = null; toast(`${who} back at ${S.htx} m`); }
+}
+/** While a marker is dragged: the paths and the speed at the selected receiver, as often as the phone manages.
+ *  One reflection is enough for a moving finger; when it lifts, the paths are traced with the user's settings. */
+let tracing = false, again = false, moving = false;
+async function live(drag) {
+  moving = drag;
+  if (S.mode !== 'paths' || S.model !== 'raytrace' || busy || !cm.rx.length || engine.state.phase !== 'ready') return;
+  if (tracing) { again = true; return; }
+  tracing = true;
+  do {
+    again = false; const i = cm.sel, conf = setup(); conf.receivers.positions = [conf.receivers.positions[i]]; if (moving) conf.raytrace.max_depth = Math.min(1, S.depth);
+    try {
+      const r = await engine.call('run', { setup: conf, osm_text: osm, live: true }), U = r.users[0];
+      if (last || busy || S.mode !== 'paths' || !cm.rx[i]) break;
+      cm.setRays(r.links[U.tx].rays, true); hint(U.dbm == null ? `No signal reaches receiver ${i + 1}` : `Receiver ${i + 1}: ${speed(U.mbps).join(' ')}, ${fmt(U.dbm)} dBm`);
+    } catch (e) { console.warn(e); break; }
+  } while (again);
+  tracing = false;
 }
 /** Edit antenna `i` from now on. */
 function antenna(i) { cm.one = i; S.htx = cm.htx; label(); cm.queue(); }
@@ -171,7 +190,15 @@ const minus = v => String(v).replace(/^-/, '−');
 const stat = (v, t) => h('div.stat', {}, h('b', {}, minus(v)), h('span', {}, t));
 /** One big number and smaller ones: [[value, unit, text], [value, text] ...] */
 const kpis = ([v, u, t], ...rest) => h('div.kpis', {}, h('div.hero', {}, h('b', {}, minus(v)), u ? h('em', {}, u) : null, h('span', {}, t)), rest.length ? h('div.stats', {}, rest.map(r => stat(...r))) : null);
-const share = r => h('div.two', {},
+/** The result as one picture, with the numbers that are on the screen. */
+function sharePicture() {
+  const q = s => [...$('out').querySelectorAll(s)], t = e => e?.textContent || '', hero = q('.hero')[0], n = cm.txs.length, model = S.mode === 'paths' ? MODELS.find(m => m[0] === S.model)[1] : 'Ray tracing';
+  const what = { coverage: 'Coverage', walk: `Walk of ${Math.round(length(cm.way || []))} m` }[S.mode] || `Receiver ${cm.sel + 1}`;
+  const data = card({ map: cm.poster(W, MAP), title: map.name, sub: `${what}, ${fmt(S.fc)} GHz, ${fmt(S.bw)} MHz, ${n > 1 ? `${n} antennas with` : 'one antenna with'} ${fmt(S.power)} dBm, ${model.replace(/^(Ray|Measured)/, w => w.toLowerCase())}`,
+    hero: ['b', 'em', 'span'].map(k => t(hero?.querySelector(k))), stats: q('.stat').map(e => ['b', 'span'].map(k => t(e.querySelector(k)))), credit: map.credit });
+  return host.shareFile('propagon.jpg', data, 'image/jpeg').catch(e => toast('Could not share: ' + e.message));
+}
+const share = r => h('div.two', {}, h('button.btn.wide', { type: 'button', onclick: sharePicture }, 'Share picture'),
   h('button.btn', { type: 'button', onclick: () => host.shareFile('propagon-results.zip', r.zip, 'application/zip').catch(e => toast('Could not share: ' + e.message)) }, 'Share results'),
   h('button.btn', { type: 'button', onclick: () => tomlSheet(r.toml) }, 'Setup file'));
 
