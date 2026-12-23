@@ -1,0 +1,696 @@
+"""Waves over real ground: hills, craters and the curve of a planet.
+
+Rays need flat pieces of ground and sharp edges. Real ground has neither: the
+wave reflects from slopes that bend, slides over round crests, and reaches the
+shadow behind them. This module solves the wave equation on the slice of
+terrain between two antennas, for any frequency and any slope::
+
+    w = fw.TerrainWave(x, z, 2.4e9, height=10, ground="medium-dry-ground")   # a mast of 10 m at x = 0
+    w.loss_db(2000.0, 1.5)                                  # extra loss over empty space, 2 km away at 1.5 m
+    w.field([500, 1000], [1.5, 1.5], pol="horizontal")      # complex field over that in empty space
+    w.picture(x_cells, z_cells)                             # the field above the hills
+
+The unknown is the field on the ground. Green's theorem gives an integral
+equation for it, and because the wave runs forward over terrain, it is solved in
+one pass from the mast outward, like Hufford's classic equation. The step along
+the ground follows the angles at which waves arrive and leave: some tenths of a
+wavelength in front of a cliff, hundreds of wavelengths on a plain. 20 km of
+lunar highlands at 1.8 GHz take seconds.
+
+What it includes: reflection, shadows, several crests, focusing in bowls, the
+round planet (``radius``), layered ground, both polarizations. What it leaves
+out: waves that come back from slopes behind the receiver, and waves that go
+around a hill sideways. Antennas should stand at least half a wavelength above
+the ground; for lower ones see :mod:`~propagon.fullwave.ground`.
+
+Checks (``tools/check_planets.py``): exact solutions for a sphere, a wedge and a
+flat plane, and a full solution in all directions for rugged ground.
+"""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+from ..geometry import SPEED_OF_LIGHT
+from ..kernels import HAVE_NUMBA
+from .ground import LayeredGround
+
+__all__ = ["TerrainWave", "smooth_profile"]
+
+_A0 = [1.0]                                       # Hankel's series for orders 0 and 1: a_k = prod((4 nu^2 - (2 j - 1)^2)) / (k! 8^k)
+_A1 = [1.0]
+for _k in range(1, 11):
+    _A0.append(_A0[-1] * -((2 * _k - 1) ** 2) / (8.0 * _k))
+    _A1.append(_A1[-1] * (4 - (2 * _k - 1) ** 2) / (8.0 * _k))
+_A0, _A1 = np.array(_A0), np.array(_A1)
+_EULER = 0.5772156649015329
+
+
+def _hankel(x):
+    """``H0(x) exp(jx)`` and ``H1(x) exp(jx)`` (second kind) for real ``x > 0``."""
+    x = np.asarray(x, float)
+    h0, h1 = np.empty(x.shape, complex), np.empty(x.shape, complex)
+    big = x >= 8.0
+    if big.any():
+        t = -1j / x[big]                                                      # P - jQ = sum a_k (-j / x)^k
+        a, b = np.zeros_like(t), np.zeros_like(t)
+        for c0, c1 in zip(_A0[::-1], _A1[::-1]):
+            a, b = a * t + c0, b * t + c1
+        amp = np.sqrt(2 / (np.pi * x[big])) * np.exp(0.25j * np.pi)
+        h0[big], h1[big] = amp * a, 1j * amp * b
+    if not big.all():
+        y = np.maximum(x[~big], 1e-12)
+        q, L = -y * y / 4, np.log(y / 2)
+        t0, t1, H = np.ones_like(y), y / 2, 0.0
+        j0, j1, s0, s1 = t0.copy(), t1.copy(), np.zeros_like(y), t1 * (1 - 2 * _EULER)
+        for k in range(1, 32):
+            H += 1.0 / k
+            t0, t1 = t0 * q / (k * k), t1 * q / (k * (k + 1))
+            j0, j1 = j0 + t0, j1 + t1
+            s0, s1 = s0 - t0 * H, s1 + t1 * (2 * H + 1.0 / (k + 1) - 2 * _EULER)
+        y0 = 2 / np.pi * ((L + _EULER) * j0 + s0)
+        y1 = -2 / (np.pi * y) + 2 / np.pi * L * j1 - s1 / np.pi
+        e = np.exp(1j * y)
+        h0[~big], h1[~big] = (j0 - 1j * y0) * e, (j1 - 1j * y1) * e
+    return h0, h1
+
+
+def _along(x):
+    """``int_0^x H0(t) exp(jt) dt`` and the same with one more factor ``t``: a panel
+    seen from further along the same line."""
+    x = np.maximum(np.asarray(x, float), 1e-12)
+    h0, h1 = _hankel(x)
+    return x * (h0 - 1j * h1) - 2 / np.pi, (x * h1 + x * x * (h0 - 1j * h1)) / 3 - 2j / (3 * np.pi)
+
+
+def _bent(x):
+    """``int_0^x t H1(t) exp(jt) dt``: what the bend of the ground adds."""
+    x = np.maximum(np.asarray(x, float), 1e-12)
+    h0, h1 = _hankel(x)
+    return (x * x * (h1 + 1j * h0) - 2j * x * h1) / 3 - 4 / (3 * np.pi)
+
+
+def smooth_profile(x, z):
+    """Slopes of a smooth curve through the points: ``height(q), slope(q), bend(q)``.
+
+    Cubic pieces with Akima's slopes, which do not overshoot next to a crest."""
+    x, z = np.asarray(x, float), np.asarray(z, float)
+    if len(x) < 3:
+        x, z = np.linspace(x[0], x[-1], 5), np.interp(np.linspace(x[0], x[-1], 5), x, z)
+    d = np.diff(z) / np.diff(x)
+    e = np.r_[3 * d[0] - 2 * d[1], 2 * d[0] - d[1], d, 2 * d[-1] - d[-2], 3 * d[-1] - 2 * d[-2]]
+    w1, w2 = np.abs(e[3:] - e[2:-1]) + np.abs(e[3:] + e[2:-1]) / 2, np.abs(e[1:-2] - e[:-3]) + np.abs(e[1:-2] + e[:-3]) / 2
+    s = w1 + w2
+    m = np.where(s > 1e-12, (w1 * e[1:-2] + w2 * e[2:-1]) / np.where(s > 1e-12, s, 1), (e[1:-2] + e[2:-1]) / 2)
+    h = np.diff(x)
+    c2, c3 = (3 * d - 2 * m[:-1] - m[1:]) / h, (m[:-1] + m[1:] - 2 * d) / h ** 2
+
+    def at(q):
+        q = np.asarray(q, float)
+        i = np.clip(np.searchsorted(x, q, side="right") - 1, 0, len(h) - 1)
+        t = q - x[i]
+        return (z[i] + t * (m[i] + t * (c2[i] + t * c3[i])), m[i] + t * (2 * c2[i] + 3 * t * c3[i]), 2 * c2[i] + 6 * t * c3[i])
+    return at
+
+
+# ---- the sum over the ground ----------------------------------------------------------
+# The field on the ground times exp(jks), called U, turns at a rate given by the direction of the
+# arriving wave; what is left after that turn is a parabola on each panel. The distance and the
+# direction to the point also change across a panel (to second order).
+
+if HAVE_NUMBA:
+    from numba import njit, prange
+    _fast = njit(cache=True, fastmath=True)
+else:
+    def _fast(f):
+        return f
+
+
+@_fast
+def _horizon(X, Z):
+    """Elevation angle of the highest ground before each point: the last edge of the
+    convex hull over the points so far."""
+    out, hull, top = np.full(len(X), -0.5 * math.pi), np.zeros(len(X), np.int64), 0
+    for i in range(1, len(X)):
+        while top > 0:
+            a, b = hull[top - 1], hull[top]
+            if (Z[a] - Z[i]) * (X[i] - X[b]) < (Z[b] - Z[i]) * (X[i] - X[a]):
+                break
+            top -= 1
+        out[i] = math.atan2(Z[hull[top]] - Z[i], X[i] - X[hull[top]])
+        top += 1
+        hull[top] = i
+    return out
+
+
+@_fast
+def _h01(x):
+    """The two functions of :func:`_hankel` for one number."""
+    if x >= 8.0:
+        t = -1j / x
+        if x > 200.0:
+            a = 1.0 + t * (-0.125 + t * 0.0703125)
+            b = 1.0 + t * (0.375 - t * 0.1171875)
+        else:
+            a, b = 0j, 0j
+            for i in range(10, -1, -1):
+                a = a * t + _A0[i]
+                b = b * t + _A1[i]
+        amp = math.sqrt(1.0 / (math.pi * x)) * (1 + 1j)
+        return amp * a, 1j * amp * b
+    y = max(x, 1e-12)
+    q, L = -y * y / 4, math.log(y / 2)
+    t0, t1, H = 1.0, y / 2, 0.0
+    j0, j1, s0, s1 = t0, t1, 0.0, t1 * (1 - 2 * _EULER)
+    for i in range(1, 32):
+        H += 1.0 / i
+        t0 *= q / (i * i)
+        t1 *= q / (i * (i + 1))
+        j0 += t0
+        j1 += t1
+        s0 -= t0 * H
+        s1 += t1 * (2 * H + 1.0 / (i + 1) - 2 * _EULER)
+    y0 = 2 / math.pi * ((L + _EULER) * j0 + s0)
+    y1 = -2 / (math.pi * y) + 2 / math.pi * L * j1 - s1 / math.pi
+    e = complex(math.cos(y), math.sin(y))
+    return complex(j0, -y0) * e, complex(j1, -y1) * e
+
+
+@_fast
+def _turned(x, g):
+    """``int_0^x H0(t) exp(jt) exp(-jgt) (1, t) dt`` for small ``g x`` (below about 1.5)."""
+    if x <= 1e-9:
+        return 0j, 0j
+    h0, h1 = _h01(x)
+    u, v = x * (h1 + 1j * h0), x * h1
+    A, B, c, p = u / 1j - 2 / math.pi, 0j, 1.0 + 0j, 1.0                          # moments of t^m H0 exp(jt) and t^m H1 exp(jt)
+    r0, r1 = A, 0j
+    for m in range(1, 9):
+        p *= x
+        n = m - 1
+        B = (x * p * (h1 + 1j * h0) - 1j * (n + 2) * (p * h1 - (2j / math.pi if n == 0 else 0.0)) + 1j * n * (n + 2) * B) / (2 * n + 3)
+        A = (x * p * (h1 + 1j * h0) - m * B) / (1j * (m + 1))
+        r1 += c * A
+        c = c * (-1j * g) / m
+        r0 += c * A
+    return r0, r1
+
+
+@_fast
+def _last(k, X, Z, NX, NZ, s, ds, turn, imp, i):
+    """The ground from the previous panel up to point ``i``, where the field goes in
+    straight lines (after its turn): weights of the values ``i``, ``i - 1``, ``i - 2``."""
+    j = i - 1
+    dx, dz, t1, t2, t3 = X[i] - X[j], Z[i] - Z[j], k * (s[i] - s[j]), k * (s[i] - s[j] + ds[j] / 2), k * (s[i] - s[j - 1])
+    R, R2 = math.sqrt(dx * dx + dz * dz), math.sqrt((X[i] - X[j - 1]) ** 2 + (Z[i] - Z[j - 1]) ** 2)
+    p, q = k * (R + s[j]), k * (R2 + s[j - 1])
+    f1, f2 = 0.25 * complex(math.cos(p), -math.sin(p)), 0.25 * complex(math.cos(q), -math.sin(q))
+    g = 0.5 * (turn[i] + turn[j]) / k
+    p0, p1 = _turned(t1, g)
+    own, first = p0 - p1 / t1, complex(math.cos(g * t1), math.sin(g * t1)) * p1 / t1
+    g = turn[j] / k
+    q0, q1 = _turned(t2, g)
+    p0, p1 = _turned(t1, g)
+    e = complex(math.cos(g * t1), math.sin(g * t1))
+    m0, m1 = e * (q0 - p0), e * (q1 - p1 - t1 * (q0 - p0))
+    older = m1 / (t3 - t1)
+    first += m0 - older
+    older = older * complex(math.cos(g * (t3 - t1)), math.sin(g * (t3 - t1)))
+    slope = f1 * 1j * k * ds[j] * _h01(k * R)[1] * (NX[j] * dx + NZ[j] * dz) / R
+    i0, i1 = 0.5 * (imp[0, i] + imp[0, j]), 0.5 * (imp[1, i] + imp[1, j])
+    return 0.25 * own * i0, slope + f1 * i0 * first, f2 * i0 * older, 0.25 * own * i1, slope + f1 * i1 * first, f2 * i1 * older
+
+
+@_fast
+def _bow(s, ds, turn, U, V, W, j):
+    """The parabola ``U + V t + W t^2`` (``t`` from -1 to 1) on panel ``j`` from its neighbours."""
+    a, b, c = s[j] - s[j - 1], s[j + 1] - s[j], turn[j]
+    ea, eb = complex(math.cos(c * a), math.sin(c * a)), complex(math.cos(c * b), -math.sin(c * b))
+    for p in range(2):
+        before, after = (U[p, j] - U[p, j - 1] * ea) / a, (U[p, j + 1] * eb - U[p, j]) / b
+        V[p, j] = (b * before + a * after) / (a + b) * ds[j] / 2
+        W[p, j] = (after - before) / (a + b) * ds[j] * ds[j] / 4
+
+
+def _moments(a):
+    """Means of ``1, t, t^2`` times ``exp(jat)`` over -1..1 (the second without its j)."""
+    small, a2 = np.abs(a) < 0.3, a * a
+    b, sin, cos = np.where(small, 1.0, a), np.sin(a), np.cos(a)
+    m0 = np.where(small, 1 - a2 / 6 * (1 - a2 / 20), sin / b)
+    m1 = np.where(small, a / 3 * (1 - a2 / 10 * (1 - a2 / 28)), (sin - a * cos) / (b * b))
+    return m0, m1, np.where(small, 1 / 3 - a2 / 10 * (1 - a2 / 16.8), m0 - 2 * m1 / b)
+
+
+def _sum(k, dx, dz, along, NX, NZ, bend, s, ds, turn, imp, U, V, W, weight=1.0):
+    """Sum over panels (columns) at points further on (rows)."""
+    R, half = np.sqrt(dx * dx + dz * dz), 0.5 * ds
+    h0, h1 = _hankel(k * R)
+    cos_a, rise = (NZ * dx - NX * dz) / R, -(NX * dx + NZ * dz) / R              # n' . (r' - r) / R
+    m0, m1, m2 = _moments(half * (k * (1 - cos_a) - turn))
+    g = 0.25 * k * ds * np.exp(-1j * k * (R + s)) * weight
+    grow, veer = half * cos_a / R, 0.5j * k * half ** 2 * ((1 - cos_a ** 2) / R - bend * rise)
+    tip = half * cos_a * (rise / R - bend)                                       # how much n' . (r' - r) / R changes
+    row, col = np.nonzero((along < 4 * ds) & (R < 5 * ds))
+    if len(row):                                                                 # next to the point: exact mean and slope of the kernel
+        t, d = along[row, col], ds[col]
+        (F1, G1), (F0, G0) = _along(k * (t + d / 2)), _along(k * (t - d / 2))
+        mean = (F1 - F0) / (k * d)
+        lean = 6 / d * (t * mean - (G1 - G0) / (k * k * d))
+        n0, n1, n2 = _moments(-0.5 * d * turn[col])
+    out = []
+    for p in range(2):
+        u, v, w = U[p], V[p], W[p]
+        slant = v + 0.5 * grow * u
+        f = u * m0 - 1j * slant * m1 + (w + 0.5 * grow * v + (0.375 * grow ** 2 - veer) * u) * m2
+        q = imp[p] * h0 * f
+        if len(row):
+            u1, v1, w1 = U[p, col], V[p, col], W[p, col] - veer[row, col] * U[p, col]
+            q[row, col] = imp[p, col] * (mean * (u1 * n0 - 1j * v1 * n1 + w1 * n2) + lean * (v1 * n2 - 1j * u1 * n1))
+        out.append((g * (q - 1j * h1 * (rise * f + tip * (slant * m2 - 1j * u * m1)))).sum(1))
+    return np.array(out)
+
+
+def _march_numpy(k, X, Z, NX, NZ, bend, s, ds, turn, inc, imp, diag, start, first, block=128):
+    """Field on the ground, panel by panel from the mast outward: ``U, V, W (2, N)``."""
+    N, e = len(X), np.exp(1j * k * s)
+    U, V, W = start * e, np.zeros((2, N), complex), np.zeros((2, N), complex)
+    for j in range(1, first - 1):
+        _bow(s, ds, turn, U, V, W, j)
+    for a in range(first, N, block):
+        b, old = min(a + block, N), a - 1                                        # panels before a - 1 have both neighbours
+
+        def far(i, j):
+            return _sum(k, X[i, None] - X[None, j], Z[i, None] - Z[None, j], s[i, None] - s[None, j], NX[j], NZ[j], bend[j], s[j], ds[j],
+                        turn[j], imp[:, j], U[:, j], V[:, j], W[:, j])
+        known = far(slice(a, b), slice(0, old))
+        for i in range(a, b):
+            total = known[:, i - a]
+            if i - 1 > old:
+                total = total + far(slice(i, i + 1), slice(old, i - 1))[:, 0]
+            a0, a1, a2, b0, b1, b2 = _last(k, X, Z, NX, NZ, s, ds, turn, imp, i)
+            total = inc[:, i] - total - np.array([a1 * U[0, i - 1] + a2 * U[0, i - 2], b1 * U[1, i - 1] + b2 * U[1, i - 2]])
+            U[:, i] = total / (diag[:, i] + np.array([a0, b0])) * e[i]
+            _bow(s, ds, turn, U, V, W, i - 1)
+    return U, V, W
+
+
+def _between(U, s, turn, j, q):
+    """Cubic interpolation of the field on the ground at ``q`` in panel ``j``."""
+    a = np.clip(np.where(q >= s[j], j - 1, j - 2), 0, len(s) - 4)
+    out = 0
+    for m in range(4):
+        w = 1.0
+        for n in range(4):
+            if n != m:
+                w = w * (q - s[a + n]) / (s[a + m] - s[a + n])
+        out = out + w * U[:, a + m] * np.exp(1j * turn[j] * (q - s[a + m]))
+    return out
+
+
+if HAVE_NUMBA:
+    @_fast
+    def _pair(k, dx, dz, along, NX, NZ, bend, s, ds, turn, imp0, imp1, u0, v0, w0, u1, v1, w1):
+        """One panel at one point, for the two polarizations: one term of :func:`_sum`."""
+        R, half = math.sqrt(dx * dx + dz * dz), 0.5 * ds
+        c, rise = (NZ * dx - NX * dz) / R, -(NX * dx + NZ * dz) / R
+        near = along > 0 and along < 4 * ds and R < 5 * ds
+        a = half * ((0.0 if near else k * (1 - c)) - turn)
+        if abs(a) < 0.3:
+            a2 = a * a
+            m0, m1, m2 = 1 - a2 / 6 * (1 - a2 / 20), a / 3 * (1 - a2 / 10 * (1 - a2 / 28)), 1 / 3 - a2 / 10 * (1 - a2 / 16.8)
+        else:
+            m0 = math.sin(a) / a
+            m1 = (m0 - math.cos(a)) / a
+            m2 = m0 - 2 * m1 / a
+        h0, h1 = _h01(k * R)
+        ph = k * (R + s)
+        g = 0.25 * k * ds * complex(math.cos(ph), -math.sin(ph))
+        grow, veer = half * c / R, 0.5j * k * half * half * ((1 - c * c) / R - bend * rise)
+        tip, more = half * c * (rise / R - bend), 0.375 * grow * grow - veer
+        s0, s1 = v0 + 0.5 * grow * u0, v1 + 0.5 * grow * u1
+        f0 = u0 * m0 - 1j * s0 * m1 + (w0 + 0.5 * grow * v0 + more * u0) * m2
+        f1 = u1 * m0 - 1j * s1 * m1 + (w1 + 0.5 * grow * v1 + more * u1) * m2
+        b0 = -1j * h1 * (rise * f0 + tip * (s0 * m2 - 1j * u0 * m1))
+        b1 = -1j * h1 * (rise * f1 + tip * (s1 * m2 - 1j * u1 * m1))
+        if near:                                                                  # exact mean and slope of the kernel
+            hi, lo = k * (along + half), k * (along - half)
+            p0, p1 = _h01(hi)
+            q0, q1 = _h01(lo)
+            F1, F0 = hi * (p0 - 1j * p1), lo * (q0 - 1j * q1)
+            mean = (F1 - F0) / (k * ds)
+            lean = 6 / ds * (along * mean - (hi * p1 + hi * F1 - lo * q1 - lo * F0) / (3 * k * k * ds))
+            return (g * (b0 + imp0 * (mean * (u0 * m0 - 1j * v0 * m1 + (w0 - veer * u0) * m2) + lean * (v0 * m2 - 1j * u0 * m1))),
+                    g * (b1 + imp1 * (mean * (u1 * m0 - 1j * v1 * m1 + (w1 - veer * u1) * m2) + lean * (v1 * m2 - 1j * u1 * m1))))
+        return g * (b0 + imp0 * h0 * f0), g * (b1 + imp1 * h0 * f1)
+
+    @njit(cache=True, parallel=True, fastmath=True)
+    def _march_numba(k, X, Z, NX, NZ, bend, s, ds, turn, inc, imp, diag, start, first, block):
+        N = len(X)
+        U, V, W = np.zeros((2, N), np.complex128), np.zeros((2, N), np.complex128), np.zeros((2, N), np.complex128)
+        for i in range(first):
+            t = complex(math.cos(k * s[i]), math.sin(k * s[i]))
+            U[0, i], U[1, i] = start[0, i] * t, start[1, i] * t
+        for i in range(1, first - 1):
+            _bow(s, ds, turn, U, V, W, i)
+        for a in range(first, N, block):
+            b, old = min(a + block, N), a - 1                                     # panels before a - 1 have both neighbours
+            known = np.zeros((2, b - a), np.complex128)
+            for i in prange(a, b):
+                u, v = 0j, 0j
+                for j in range(old):
+                    p, q = _pair(k, X[i] - X[j], Z[i] - Z[j], s[i] - s[j], NX[j], NZ[j], bend[j], s[j], ds[j], turn[j], imp[0, j], imp[1, j],
+                                 U[0, j], V[0, j], W[0, j], U[1, j], V[1, j], W[1, j])
+                    u += p
+                    v += q
+                known[0, i - a], known[1, i - a] = u, v
+            for i in range(a, b):
+                u, v = known[0, i - a], known[1, i - a]
+                for j in range(old, i - 1):
+                    p, q = _pair(k, X[i] - X[j], Z[i] - Z[j], s[i] - s[j], NX[j], NZ[j], bend[j], s[j], ds[j], turn[j], imp[0, j], imp[1, j],
+                                 U[0, j], V[0, j], W[0, j], U[1, j], V[1, j], W[1, j])
+                    u += p
+                    v += q
+                a0, a1, a2, b0, b1, b2 = _last(k, X, Z, NX, NZ, s, ds, turn, imp, i)
+                t = complex(math.cos(k * s[i]), math.sin(k * s[i]))
+                U[0, i] = (inc[0, i] - u - a1 * U[0, i - 1] - a2 * U[0, i - 2]) / (diag[0, i] + a0) * t
+                U[1, i] = (inc[1, i] - v - b1 * U[1, i - 1] - b2 * U[1, i - 2]) / (diag[1, i] + b0) * t
+                _bow(s, ds, turn, U, V, W, i - 1)
+        return U, V, W
+
+    @njit(cache=True, parallel=True, fastmath=True)
+    def _radiate_numba(k, X, Z, NX, NZ, bend, s, ds, r1, turn, imp, U, V, W, xr, zr, reach, foot, taper, fine):
+        """Sum over the ground for points in the air; long panels are divided."""
+        N, M = len(X), len(xr)
+        out = np.zeros((2, M), np.complex128)
+        for m in prange(M):
+            u, v = 0j, 0j
+            end = foot[m] + taper
+            for j in range(N):
+                lo = s[j] - ds[j] / 2
+                if lo >= end:
+                    break
+                dx, dz = xr[m] - X[j], zr[m] - Z[j]
+                R = math.sqrt(dx * dx + dz * dz) + 1e-300
+                veer = ds[j] * abs(NX[j] * dx + NZ[j] * dz) / R / max(R - ds[j] / 2, 1e-3 * ds[j])     # change of direction over the panel
+                n = int(math.ceil(k * ds[j] * min(veer, 2.0) / fine))
+                if R < 2 * ds[j]:
+                    n = max(n, int(math.ceil(4 * ds[j] / max(R - ds[j] / 2, 0.1 / k))))
+                n = min(max(n, 4 if lo + ds[j] > foot[m] else 1), 4000)
+                spread = math.sqrt(reach[m] / (r1[j] + R)) if reach[m] > 0 else 1.0
+                if n == 1:
+                    p, w = _pair(k, dx, dz, 0.0, NX[j], NZ[j], bend[j], s[j], ds[j], turn[j], imp[0, j], imp[1, j],
+                                 U[0, j], V[0, j], W[0, j], U[1, j], V[1, j], W[1, j])
+                    u += p * spread
+                    v += w * spread
+                    continue
+                h, tx, tz, b = ds[j] / n, NZ[j], -NX[j], bend[j]
+                for q in range(n):
+                    t = lo + (q + 0.5) * h - s[j]
+                    at = s[j] + t
+                    if at >= end:
+                        break
+                    win = math.cos(0.5 * math.pi * (at - foot[m]) / taper) ** 2 if at > foot[m] else 1.0
+                    a = min(max(j - 1 if t >= 0 else j - 2, 0), N - 4)                 # cubic interpolation, as in _between
+                    f0, f1 = 0j, 0j
+                    for c in range(a, a + 4):
+                        w0 = 1.0
+                        for d in range(a, a + 4):
+                            if d != c:
+                                w0 *= (at - s[d]) / (s[c] - s[d])
+                        ph = turn[j] * (at - s[c])
+                        e = w0 * complex(math.cos(ph), math.sin(ph))
+                        f0 += e * U[0, c]
+                        f1 += e * U[1, c]
+                    e = win * complex(math.cos(turn[j] * t), math.sin(turn[j] * t)) / n
+                    o = 2 * t / ds[j]
+                    ca, sa, drop = 1 - 0.5 * (b * t) ** 2, b * t, b * t * t / 2            # the ground bends
+                    p, w = _pair(k, xr[m] - X[j] - tx * t + NX[j] * drop, zr[m] - Z[j] - tz * t + NZ[j] * drop, 0.0,
+                                 NX[j] * ca + tx * sa, NZ[j] * ca + tz * sa, b, at, h, turn[j], imp[0, j], imp[1, j],
+                                 f0 * win, (V[0, j] + 2 * W[0, j] * o) * e, W[0, j] / n * e,
+                                 f1 * win, (V[1, j] + 2 * W[1, j] * o) * e, W[1, j] / n * e)
+                    u += p * spread
+                    v += w * spread
+            out[0, m], out[1, m] = u, v
+        return out
+
+
+class TerrainWave:
+    """The wave of one antenna over a slice of ground.
+
+    ``x, z``: distances (m, increasing) and heights of the ground above the level
+    surface. The antenna stands at ``x = position`` (default 0), ``height`` metres
+    above the ground. ``ground``: a :class:`~propagon.fullwave.ground.LayeredGround`,
+    a material (name or object), a complex permittivity, or a list ``[(from_x,
+    ground), ...]`` when it changes along the way. ``radius``: radius of the planet
+    in m (``None``: flat); with air, multiply it by the usual factor (4/3 on Earth).
+    ``smooth=False`` keeps the corners between the points of the profile.
+    ``detail``: step per period of the interference on the ground, smaller is
+    finer. ``elements``: ``(height, weight)`` of several sources around the
+    antenna's middle, for an upright array. ``length``: solve only up to this distance.
+    """
+
+    def __init__(self, x, z, fc: float, height: float, ground="medium-dry-ground", radius: float | None = None,
+                 position: float = 0.0, smooth: bool = True, detail: float = 0.2, elements=((0.0, 1.0),), length: float | None = None):
+        self.fc, self.height = float(fc), float(height)
+        self.k = 2 * np.pi * self.fc / SPEED_OF_LIGHT
+        self.wavelength = SPEED_OF_LIGHT / self.fc
+        self.radius, self.position, self.detail = radius, float(position), float(detail)
+        self.elements = tuple(elements)
+        x, z = np.asarray(x, float), np.asarray(z, float)
+        if x.ndim != 1 or x.shape != z.shape or len(x) < 2 or np.any(np.diff(x) <= 0):
+            raise ValueError("x and z are lists of the same length, x increasing")
+        if not x[0] <= position < x[-1]:
+            raise ValueError("the antenna must stand on the profile")
+        if height <= 0:
+            raise ValueError("the antenna must be above the ground")
+        self.end = min(x[-1], position + length) if length else x[-1]
+        self._x, self._z, self.smooth = x, z, smooth
+        self._curve = smooth_profile(x, z) if smooth else self._corners(x, z)
+        self.ground = ground
+        self._panels()
+        self._solve()
+
+    # ---- geometry -----------------------------------------------------------------
+    @staticmethod
+    def _corners(x, z):
+        m = np.diff(z) / np.diff(x)
+
+        def at(q):
+            i = np.clip(np.searchsorted(x, q, side="right") - 1, 0, len(m) - 1)
+            return z[i] + m[i] * (q - x[i]), m[i], 0 * m[i]
+        return at
+
+    def _plane(self, x, z):
+        """Flat coordinates of a place ``x`` along a round planet and ``z`` above its level."""
+        x, z = np.asarray(x, float) - self.position, np.asarray(z, float)
+        if not self.radius:
+            return x, z
+        a = x / self.radius
+        return (self.radius + z) * np.sin(a), z * np.cos(a) - 2 * self.radius * np.sin(a / 2) ** 2
+
+    def surface(self, x):
+        """Height of the smoothed ground at ``x``."""
+        return self._curve(np.asarray(x, float))[0]
+
+    def _panels(self):
+        lam, p = self.wavelength, self.position
+        before = min(p - self._x[0], 4 * lam + 1.0 * self.height) if self._x[0] < p else 0.0
+        a, b = p - max(before, 4 * lam), self.end
+        # angles between the ground and the lowest and highest waves, at the points of the profile and between them
+        nodes = self._x[(self._x > a) & (self._x < b)]
+        q = np.unique(np.r_[a, b, nodes, (nodes[1:] + nodes[:-1]) / 2, np.linspace(a, b, 401), p + np.geomspace(0.02, 30, 60) * self.height])
+        q = q[(q >= a) & (q <= b)]
+        z, m, c = self._ends(q)
+        X, Z = self._plane(q, z)
+        xs, zs = self._plane(p, float(self.surface(p)) + self.height)
+        tilt = np.arctan(m) - (((q - p) / self.radius) if self.radius else 0.0)
+        back = np.maximum(_horizon(X, Z), np.arctan2(zs - Z, np.maximum(np.abs(X - xs), 1e-9)))
+        ahead = _horizon(-X[::-1], Z[::-1])[::-1]
+        up_b, up_f = np.clip(back + tilt, 0, np.pi / 2), np.clip(ahead - tilt, 0, np.pi / 2)
+        up_b = np.where(q < p, np.pi - np.clip(np.arctan2(zs - Z, np.abs(X - xs)) - tilt, 0, np.pi / 2), up_b)
+        rate = (1 - np.cos(up_b)) + (1 - np.cos(up_f))
+        width = self.detail * lam / np.maximum(rate, 1e-12)
+        dist = np.hypot(X - xs, Z - zs)
+        width = np.minimum(width, 0.06 * dist)
+        rho = (1 + m * m) ** 1.5 / np.maximum(np.abs(c) + (1 / self.radius if self.radius else 0.0), 1e-12)
+        width = np.minimum(width, 0.06 * (lam * rho ** 2 / np.pi) ** (1 / 3))
+        rough = np.ptp(self._z) > 1e-6 * (b - a)
+        if rough:
+            gap = np.interp(q, (self._x[1:] + self._x[:-1]) / 2, np.diff(self._x))
+            width = np.minimum(width, 0.5 * gap)
+        sharp = self._x[1:-1][np.abs(np.diff(np.arctan(np.diff(self._z) / np.diff(self._x)))) > 0.05] if not self.smooth else np.zeros(0)
+        sharp = sharp[(sharp > a) & (sharp < b)]                                    # corners: short panels next to them
+        if len(sharp):
+            i = np.clip(np.searchsorted(sharp, q), 1, len(sharp) - 1) if len(sharp) > 1 else np.zeros(len(q), int)
+            width = np.minimum(width, 0.2 * np.minimum(np.abs(q - sharp[i]), np.abs(q - sharp[i - 1])))
+        width = np.maximum(width, 0.05 * lam)
+        for i in range(1, len(q)):                                                 # neighbours differ by little
+            width[i] = min(width[i], width[i - 1] + 0.1 * (q[i] - q[i - 1]))
+        for i in range(len(q) - 2, -1, -1):
+            width[i] = min(width[i], width[i + 1] + 0.1 * (q[i + 1] - q[i]))
+        arc = np.sqrt(1 + m * m)
+        dens = np.r_[0, np.cumsum(0.5 * (arc[1:] / width[1:] + arc[:-1] / width[:-1]) * np.diff(q))]
+        N = max(int(np.ceil(dens[-1])), 8)
+        edge = np.interp(np.linspace(0, dens[-1], N + 1), dens, q)
+        if len(sharp):                                                             # and panel ends on them
+            near = np.searchsorted(edge, sharp)
+            near -= sharp - edge[near - 1] < edge[near] - sharp
+            edge[near] = sharp
+        g, w = np.array([-np.sqrt(0.6), 0, np.sqrt(0.6)]), np.array([5, 8, 5]) / 18
+        half = np.diff(edge) / 2
+        zz, mm, _ = self._ends((edge[1:] + edge[:-1])[:, None] / 2 + half[:, None] * g)
+        self.ds = 2 * half * (np.sqrt(1 + mm ** 2) @ w)                             # length along the ground
+        if self.radius:
+            self.ds = self.ds * (1 + zz.mean(1) / self.radius)
+        self.edge = np.r_[0, np.cumsum(self.ds)]
+        self.s = (self.edge[1:] + self.edge[:-1]) / 2
+        self.x = (edge[1:] + edge[:-1]) / 2
+        z, m, c = self._ends(self.x)
+        self.z = z
+        self.X, self.Z = self._plane(self.x, z)
+        self.tilt = np.arctan(m) - ((self.x - p) / self.radius if self.radius else 0.0)
+        self.NX, self.NZ = -np.sin(self.tilt), np.cos(self.tilt)
+        self.bend = -c / (1 + m * m) ** 1.5 + (1 / self.radius if self.radius else 0.0)
+        self.source = (float(xs), float(zs))
+        self.arrive = np.interp(self.x, q, up_b)
+        self.r1 = np.hypot(self.X - xs, self.Z - zs)
+        self.panels = N
+
+    def _ends(self, q):
+        """The curve, continued level beyond its ends."""
+        z, m, c = self._curve(np.clip(q, self._x[0], self._x[-1]))
+        out = (q < self._x[0]) | (q > self._x[-1])
+        return z, np.where(out, 0.0, m), np.where(out, 0.0, c)
+
+    def _impedance(self):
+        """Surface impedance for upright and admittance for level polarization on every panel."""
+        zones = self.ground if isinstance(self.ground, list) else [(-np.inf, self.ground)]
+        out = np.empty((2, self.panels), complex)
+        start = [z[0] for z in zones]
+        which = np.clip(np.searchsorted(start, self.x, side="right") - 1, 0, len(zones) - 1)
+        for i, (_, g) in enumerate(zones):
+            if not isinstance(g, LayeredGround):
+                g = LayeredGround([(g, None)])
+            sel = which == i
+            if sel.any():
+                deg = np.linspace(0.02, 90, 46)
+                v, h = g.impedance(self.fc, deg)
+                a = np.degrees(np.clip(np.minimum(self.arrive[sel], np.pi - self.arrive[sel]), np.radians(0.02), np.pi / 2))
+                for row, y in zip(out, (v, h)):
+                    row[sel] = np.interp(a, deg, y.real) + 1j * np.interp(a, deg, y.imag)
+        return out
+
+    def _send(self, X, Z):
+        """The antenna's field in the slice, without ground."""
+        out = 0
+        for dz, weight in self.elements:
+            r = np.hypot(X - self.source[0], Z - self.source[1] - dz)
+            out = out + weight * _hankel(self.k * r)[0] * np.exp(-1j * self.k * r)
+        return out
+
+    # ---- solution -----------------------------------------------------------------
+    def _solve(self):
+        k, half = self.k, self.k * self.ds / 2
+        self.imp = self._impedance()
+        inc = np.stack([self._send(self.X, self.Z)] * 2)
+        # behind the mast the wave runs away from the receiver: its local reflection is enough there
+        first = max(int(np.searchsorted(self.x, self.position)), 2)
+        dx, dz = self.X[:first] - self.source[0], self.Z[:first] - self.source[1]
+        down = np.maximum(-(self.NX[:first] * dx + self.NZ[:first] * dz) / self.r1[:first], 0)
+        window = np.sin(0.5 * np.pi * np.clip(self.edge[1:first + 1] / max(self.edge[first], 1e-9), 0, 1)) ** 2
+        start = np.zeros((2, self.panels), complex)
+        start[:, :first] = 2 * down / (down + self.imp[:, :first]) * inc[:, :first] * window
+        up = np.clip(self.arrive, 1e-9, np.pi - 1e-9)
+        self.turn = k * (1 - np.cos(up))                                         # how fast the field times exp(jks) turns
+        ahead = 2 / np.pi * up / np.sin(up)                                      # the ground just beyond each point
+        diag = 0.5 + self.imp * ahead / 4 - 1j * self.bend / (8 * k) * _bent(half)
+        march = _march_numba if HAVE_NUMBA else _march_numpy
+        self._U, self._V, self._W = march(k, self.X, self.Z, self.NX, self.NZ, self.bend, self.s, self.ds, self.turn, inc, self.imp, diag, start, first, 128)
+
+    def _radiate_numpy(self, xr, zr, reach, foot, taper, fine):
+        """The same sum as the compiled one, one point at a time."""
+        k, s, ds, out = self.k, self.s, self.ds, np.zeros((2, len(xr)), complex)
+        TX, TZ = self.NZ, -self.NX
+        for m in range(len(xr)):
+            end = foot[m] + taper
+            use = np.nonzero(s - ds / 2 < end)[0]
+            d, dx, dz = ds[use], xr[m] - self.X[use], zr[m] - self.Z[use]
+            R = np.hypot(dx, dz) + 1e-300
+            veer = d * np.abs(self.NX[use] * dx + self.NZ[use] * dz) / R / np.maximum(R - d / 2, 1e-3 * d)
+            n = np.ceil(k * d * np.minimum(veer, 2.0) / fine)
+            n = np.where(R < 2 * d, np.maximum(n, np.ceil(4 * d / np.maximum(R - d / 2, 0.1 / k))), n)
+            n = np.clip(np.where(s[use] + d / 2 > foot[m], np.maximum(n, 4), n), 1, 4000).astype(int)
+            spread = np.sqrt(reach[m] / (self.r1[use] + R)) if reach[m] > 0 else np.ones(len(use))
+            j, parts, spread = np.repeat(use, n), np.repeat(n, n), np.repeat(spread, n)
+            h = ds[j] / parts
+            t = (np.arange(len(j)) - np.repeat(np.cumsum(n) - n, n) + 0.5) * h - ds[j] / 2
+            keep = (s[j] + t < end) | (parts == 1)
+            j, parts, spread, h, t = j[keep], parts[keep], spread[keep], h[keep], t[keep]
+            o, b, at, one = 2 * t / ds[j], self.bend[j], s[j] + t, parts == 1
+            win = np.where((at > foot[m]) & ~one, np.cos(0.5 * np.pi * np.clip((at - foot[m]) / taper, 0, 1)) ** 2, 1.0)
+            f = np.where(one, self._U[:, j], _between(self._U, s, self.turn, j, at)) * win
+            e = win * np.exp(1j * self.turn[j] * t) / parts
+            ca, sa, drop = 1 - 0.5 * (b * t) ** 2, b * t, b * t * t / 2                    # the ground bends
+            out[:, m] = _sum(k, (xr[m] - self.X[j] - TX[j] * t + self.NX[j] * drop)[None], (zr[m] - self.Z[j] - TZ[j] * t + self.NZ[j] * drop)[None],
+                             np.full((1, len(j)), np.inf), self.NX[j] * ca + TX[j] * sa, self.NZ[j] * ca + TZ[j] * sa, b, at, h, self.turn[j],
+                             self.imp[:, j], f, (self._V[:, j] + 2 * self._W[:, j] * o) * e, self._W[:, j] / parts * e, spread)[:, 0]
+        return out
+
+    def field(self, x, height, pol: str = "vertical", above: str = "ground"):
+        """Complex field at distance ``x`` and ``height`` over the field at the same
+        place in empty space (1: free space, 0: nothing arrives). ``above="level"``
+        measures the height from the level surface instead of the ground. Upright
+        polarization compares the magnetic field across the slice, level the electric."""
+        x, h = np.broadcast_arrays(np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(height, float)))
+        shape, x, h = x.shape, x.ravel(), h.ravel()
+        if np.any(x > self._x[-1] + 1e-6) or np.any(x <= self.position):
+            raise ValueError("the place must be between the antenna and the end of the profile")
+        z = h + self.surface(x) if above == "ground" else h
+        out = self._radiate(x, z)[{"vertical": 0, "horizontal": 1}[pol]]
+        return out.reshape(shape)
+
+    def _radiate(self, x, z):
+        xr, zr = self._plane(x, z)
+        r0 = np.hypot(xr - self.source[0], zr - self.source[1])
+        # waves spread sideways with the length of their way; behind a crest all ways are as long as the direct one
+        reach = np.where(self.visible(x, z), r0, 0.0)
+        foot, taper = np.interp(x, self.x, self.s), 4 * self.wavelength           # the ground beyond the point fades out
+        if HAVE_NUMBA:
+            back = _radiate_numba(self.k, self.X, self.Z, self.NX, self.NZ, self.bend, self.s, self.ds, self.r1, self.turn, self.imp, self._U, self._V,
+                                  self._W, np.ascontiguousarray(xr), np.ascontiguousarray(zr), reach, foot, taper, 0.7)
+        else:
+            back = self._radiate_numpy(xr, zr, reach, foot, taper, 0.7)
+        alone = sum(weight for _, weight in self.elements) * _hankel(self.k * r0)[0] * np.exp(-1j * self.k * r0)
+        return (self._send(xr, zr) - back) / alone
+
+    def visible(self, x, z):
+        """Whether the antenna sees the places ``x`` at the heights ``z`` above the level surface."""
+        x, z = np.broadcast_arrays(np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(z, float)))
+        X, Z = self._plane(x, z)
+        ahead = self.x > self.position
+        up = np.maximum.accumulate((self.Z[ahead] - self.source[1]) / (self.X[ahead] - self.source[0]))
+        i = np.searchsorted(self.x[ahead], x) - 1
+        return (Z - self.source[1]) / (X - self.source[0]) >= np.where(i >= 0, up[np.maximum(i, 0)], -np.inf)
+
+    def loss_db(self, x, height, pol: str = "vertical", above: str = "ground"):
+        """Extra loss in dB over free space."""
+        return -20 * np.log10(np.maximum(np.abs(self.field(x, height, pol, above)), 1e-15))
+
+    def path_gain_db(self, x, height, pol: str = "vertical", above: str = "ground"):
+        """Path gain in dB between antennas without gain."""
+        x = np.atleast_1d(np.asarray(x, float))
+        z = np.asarray(height, float) + (self.surface(x) if above == "ground" else 0.0)
+        X, Z = self._plane(x, z)
+        r0 = np.hypot(X - self.source[0], Z - self.source[1])
+        return 20 * np.log10(self.wavelength / (4 * np.pi * r0)) - self.loss_db(x, height, pol, above)
+
+    def picture(self, x, z, pol: str = "vertical"):
+        """Field over free space on a grid ``(len(z), len(x))``; ``z`` above the
+        level surface. NaN inside the ground."""
+        x, z = np.asarray(x, float), np.asarray(z, float)
+        XX, ZZ = np.meshgrid(x, z)
+        ok = ZZ > self.surface(XX) + 0.02 * self.wavelength
+        out = np.full(XX.shape, np.nan, complex)
+        out[ok] = self._radiate(XX[ok], ZZ[ok])[{"vertical": 0, "horizontal": 1}[pol]]
+        return out
