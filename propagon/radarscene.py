@@ -651,17 +651,21 @@ def _spread(grid, A, x):
         _spread_nb(grid, np.ascontiguousarray(A), np.ascontiguousarray(np.broadcast_to(x, A.shape)), _KB)
         return
     T, M = grid.shape
-    x = np.broadcast_to(x, A.shape)
-    i0 = np.ceil(x - _W / 2).astype(int)
-    row = np.arange(T)[:, None] * M
-    for i in range(_W):
-        d = np.minimum(np.abs(i0 + i - x) * (2048 / (_W / 2)), 2047.999)
+    t, p = np.nonzero(A)
+    a, y = A[t, p], np.broadcast_to(x, A.shape)[t, p]
+    for u in range(0, len(t), 500_000):
+        c = slice(u, u + 500_000)
+        i = np.ceil(y[c] - _W / 2).astype(int)[:, None] + np.arange(_W)
+        d = np.minimum(np.abs(i - y[c, None]) * (2048 / (_W / 2)), 2047.999)
         j = d.astype(int)
-        w = _KB[j] + (d - j) * (_KB[j + 1] - _KB[j])
-        w = np.where((M % 4 == 0) & ((i0 + i) // M % 2 == 1), -w, w)         # the phase is counted from the middle sample
-        at = (row + (i0 + i) % M).ravel()
-        v = (w * A).ravel()
-        grid += (np.bincount(at, v.real, T * M) + 1j * np.bincount(at, v.imag, T * M)).reshape(T, M).astype(grid.dtype)
+        v = ((_KB[j] + (d - j) * (_KB[j + 1] - _KB[j])) * a[c, None]).ravel()
+        first, last = i.min(), i.max() + 1
+        n = last - first
+        at = (t[c, None] * n + i - first).ravel()
+        s = (np.bincount(at, v.real, T * n) + 1j * np.bincount(at, v.imag, T * n)).reshape(T, n)
+        for e in range(first // M, (last - 1) // M + 1):                     # turns around the end of the grid
+            k = np.arange(max(first, e * M), min(last, (e + 1) * M))
+            grid[:, k - e * M] += (-1 if M % 4 == 0 and e % 2 else 1) * s[:, k - first]      # the phase is counted from the middle sample
 
 
 def _grid_to_samples(grid, N):

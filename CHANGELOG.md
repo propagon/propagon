@@ -59,7 +59,7 @@ Antennas on cars, aircraft and towers, edges and round masts (7.3):
 Radar scenes with moving people, wheels and rotors (7.4):
 - `propagon.movers`: bodies made of rigid parts that move. `pedestrian` walks and runs with joint angles averaged over 34
   recordings of the Carnegie Mellon motion capture database and the body sizes of the survey ANSUR II; `cyclist`, `car`
-  with rolling wheels, `multirotor`; `Part` and `Mover` for your own. Shapes answer with their exact highlight (round
+  with rolling wheels, `multirotor`; `Part` and `Mover` for your own, `Mover.lines` to draw them. Shapes answer with their exact highlight (round
   bodies, rods of any thickness, meshes) and with scattering from rough surfaces; skin has published properties.
 - `propagon.radarscene`: `Radar` sends chirps and records raw samples of every chirp and antenna pair. Every part has its
   own distance at every chirp, parts hide each other, and echoes also come over the ground and walls of a ray-traced

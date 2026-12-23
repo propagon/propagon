@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 import propagon as pg
-from propagon import movers, radarscene
+from propagon import fullwave, movers, radarscene
 from propagon.radarscene import Radar, RadarData
 
 
@@ -255,3 +255,19 @@ def test_stronger_echo_on_request():
     assert 10 * np.log10(b / a) == pytest.approx(6, abs=1e-3)
     d = movers.multirotor().scale_echo(3, "blade")
     assert {p.shape.loss_db for p in d.parts if "blade" in p.name} == {-3} and {p.shape.loss_db for p in d.parts if "blade" not in p.name} == {0}
+
+
+def test_lines_that_draw_a_body():
+    """The outline of a box has the size of the box; points of a rolling wheel move at up to twice its speed."""
+    box = movers.mover(movers.RoundBox((2.0, 1.0, 0.5), 8.0), position=(3, 0, 1), velocity=(4, 0, 0))
+    (name, x, v, closed), = box.lines([0.0, 1.0], look=(0, 1, 0))
+    assert closed and x.shape == (2, 24, 3)
+    assert np.allclose(np.ptp(x[0], axis=0)[[0, 2]], (2.0, 0.5), atol=0.02)
+    assert np.allclose(x[1].mean(0) - x[0].mean(0), (4, 0, 0), atol=0.01) and np.allclose(v, (4, 0, 0), atol=1e-4)
+    car = movers.car(8.0)
+    v = np.concatenate([v[0, :, 0] for n, _, v, _ in car.lines(0.1) if "rim" in n or "spokes" in n])
+    assert v.min() < 4 and 12 < v.max() < 16
+    assert len(movers.pedestrian().lines(0.0)) == 15
+    cube = fullwave.box((1, 1, 1), 2.0)
+    solid = movers.mover(movers.Mesh(cube.vertices, cube.faces, two_sided=False))
+    assert len(solid.lines(0.0)) == 12                              # the edges of a cube

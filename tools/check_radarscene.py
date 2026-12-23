@@ -6,7 +6,8 @@
     python tools/check_radarscene.py people     # walks recorded at 60 GHz (downloads 12 files of 26 MB)
     python tools/check_radarscene.py drones     # calibrated drones and people at 77 GHz (downloads 1.5 GB)
 
-Each prints a table and, with ``--json FILE``, updates its entry in the file.
+Each prints a table and, with ``--json FILE``, updates its entry in the file. ``--web FILE`` writes the data of the
+website's page instead, from the benchmark file and one recorded walk.
 
 Recordings (both CC BY 4.0, downloaded, not copied into Propagon):
 
@@ -441,14 +442,56 @@ def drones(args):
     return out
 
 
+def web(args):
+    """Data for the website: the shares and spectra of the benchmark file, and one walk next to its simulation."""
+    d = json.loads(Path(__file__).resolve().parents[1].joinpath("docs", "fullwave-radar-benchmark.json").read_text())
+    name = "P01_Walking2"
+    rec = recording(name)
+    t, x, v, k = way(rec)
+
+    def pictures(data):
+        s = data.spectrogram(remove_static=True, range_m=(0.6, 9.0), oversample=2)
+        use = (s.speed > -2) & (s.speed < 5)
+        S = s.power - np.median(s.power, 1, keepdims=True)
+        S = dB(np.maximum(S / S.max(1, keepdims=True), 1e-4))[:, use]
+        P, _, r = data.range_time(remove_static=True)
+        near = (r > 0.5) & (r < 6.5)
+        P = np.maximum(P[:, near] - np.median(P, 1, keepdims=True), 0)
+        P = dB(np.maximum(P / np.maximum(P.max(1, keepdims=True), 1e-30), 1e-4))
+        return S, s.speed[use], P, r[near]
+    S0, speed, P0, r = pictures(rec)
+    best = None
+    for phase in np.arange(0, 1, 1 / 12):                                    # the moment of the stride at the start is not known
+        w = movers.pedestrian(track=(t, np.c_[np.maximum(x, 0.3), 0 * x, 0 * x]), phase=phase)
+        S, _, P, _ = pictures(rec.radar.record(w, frames=50))
+        c = np.corrcoef(S[k].ravel(), S0[k].ravel())[0, 1]
+        if best is None or c > best[0]:
+            best = c, S, P
+    whole = lambda a: np.round(a[k]).astype(int).T.tolist()                                            # noqa: E731
+    w = d["people"]["power over relative speed, walk"]
+    out = dict(source="People: H. Sevinc and L. Seyfi, Konya Technical University, doi:10.5281/zenodo.25006900, CC BY 4.0. Drones: "
+                      "A. Karlsson et al., Saab, doi:10.5281/zenodo.5896641, CC BY 4.0. Processed with Propagon: spectra, averages.",
+               walks=dict(relative_speed=w["relative_speed"], recorded=w["recorded"], simulated=w["simulated"]),
+               example=dict(name=name, time=(t[k] - t[k[0]]).round(3).tolist(), speed=speed.round(3).tolist(), range=r.round(3).tolist(),
+                            recorded=[whole(S0), whole(P0)], simulated=[whole(best[1]), whole(best[2])]),
+               drones=dict(speed=d["drones"]["speed"], **{n: d["drones"][n]["spectrum_db"] for n in ("Matrice 200", "Mavic 2 Pro", "Phantom 3")}))
+    args.web.write_text(json.dumps(out, separators=(",", ":")) + "\n")
+    print(f"{args.web}: {args.web.stat().st_size} bytes, the pictures correlate with {best[0]:.2f}")
+    return None
+
+
 def main():
     parts = dict(shapes=shapes, radar=radar, turning=turning, people=people, drones=drones)
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("part", nargs="*", default=[], help=", ".join(parts))
     p.add_argument("--json", type=Path)
+    p.add_argument("--web", type=Path, help="write the data file of the website")
     p.add_argument("--only", nargs="*", help="people: names of recordings")
     p.add_argument("--looks", type=int, default=60, help="drones: simulated looks per class")
     args = p.parse_args()
+    if args.web:
+        web(args)
+        return
     for name in args.part or parts:
         t = time.time()
         print(f"\n{name}\n{'-' * len(name)}")

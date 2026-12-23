@@ -143,6 +143,11 @@ class Shape:
         """``(points, normals, areas)`` spread evenly over the surface."""
         raise NotImplementedError
 
+    def lines(self, m, points: int):
+        """Lines that draw the shape: ``[(points (T or 1, N, 3), closed), ...]``; ``m (T, K, 3)`` are the directions
+        around the picture, for the outline of a solid body with ``points`` points."""
+        raise NotImplementedError
+
     def _gain(self):
         return 10 ** (-self.loss_db / 20)
 
@@ -190,6 +195,21 @@ class RoundBox(Shape):
         H[..., 1, 2] = H[..., 2, 1] = grc * rb
         return g, d, H * s[..., None, :] * s[..., :, None]
 
+    def support(self, m):
+        """Point of the surface that lies farthest along the direction ``m (..., 3)``, from the dual exponents."""
+        p, q = (k / (k - 1) for k in self.power)
+        w = np.abs(m * self.semi)
+        r, ra, rb, *_ = _pnorm(w[..., 0], w[..., 1], p)
+        _, gr, gc, *_ = _pnorm(r, w[..., 2], q)
+        x = np.where(m < 0, -1.0, 1.0) * self.semi * np.stack([gr * ra, gr * rb, gc], -1)
+        return x / self.gauge(x)[..., None]
+
+    def lines(self, m, points):
+        x = self.support(m)
+        s = np.cumsum(np.linalg.norm(np.diff(x, axis=1, append=x[:, :1]), axis=2), 1)
+        i = [np.searchsorted(row, np.arange(points) / points * row[-1]) for row in s]                # evenly along the outline
+        return [(np.take_along_axis(x, np.array(i)[..., None], 1), True)]
+
     def highlight(self, src, obs, steps: int = 12):
         """Point where the path from ``src`` over the surface to ``obs`` is shortest: ``(x, n, d1,
         d2, R1, R2, H)``, ``H (T, 3, 3)`` the second derivatives of its length (1 along ``n``)."""
@@ -197,14 +217,7 @@ class RoundBox(Shape):
             a, b = src - x, obs - x
             R1, R2 = np.linalg.norm(a, axis=-1), np.linalg.norm(b, axis=-1)
             return a, b, R1, R2
-        # start: support point of the half direction, from the dual exponents
-        m = _unit(_unit(src) + _unit(obs) + 1e-12)
-        p, q = (k / (k - 1) for k in self.power)
-        w = np.abs(m * self.semi)
-        r, ra, rb, *_ = _pnorm(w[..., 0], w[..., 1], p)
-        _, gr, gc, *_ = _pnorm(r, w[..., 2], q)
-        x = np.where(m < 0, -1.0, 1.0) * self.semi * np.stack([gr * ra, gr * rb, gc], -1)
-        x = x / self.gauge(x)[..., None]
+        x = self.support(_unit(_unit(src) + _unit(obs) + 1e-12))             # start: farthest point along the half direction
         a, b, R1, R2 = path(x)
         eye = np.eye(3)
         for i in range(steps + 1):
@@ -387,6 +400,9 @@ class Rods(Shape):
         n = np.cos(ph) * x + np.sin(ph) * np.cross(z, x)
         return self.start[i] + rng.random((m, 1)) * (self.end - self.start)[i] + self.radius * n, n, np.full(m, area / m)
 
+    def lines(self, m, points):
+        return [(np.stack([a, b])[None], False) for a, b in zip(self.start, self.end)]
+
 
 class Rod(Rods):
     """One round cylinder along z, centred at the origin."""
@@ -455,6 +471,24 @@ class Mesh(Shape):
         if self.two_sided:
             n = n * rng.choice([-1.0, 1.0], m)[:, None]
         return x, n, np.full(m, A.sum() / m * (2 if self.two_sided else 1))
+
+    def lines(self, m, points):
+        """The border of every sheet, or the sharp edges of a closed body."""
+        e = np.concatenate([self.faces[:, [i, (i + 1) % 3]] for i in range(3)])
+        _, first, n = np.unique(np.sort(e, 1), axis=0, return_index=True, return_counts=True)
+        after = {int(a): int(b) for a, b in e[first[n == 1]]}
+        if not after:
+            from .fullwave.edges import wedges
+            w = wedges(self.vertices[self.faces], 28.0)
+            return [(np.stack([a, b])[None], False) for a, b in zip(w.a, w.b)]
+        out = []
+        while after:
+            a, loop = next(iter(after)), []
+            while a in after:
+                loop.append(a)
+                a = after.pop(a)
+            out.append((self.vertices[loop][None], True))
+        return out
 
 
 # --------------------------------------------------------------------------- #
@@ -546,6 +580,22 @@ class Mover:
     def centre(self, t):
         """Middle of all parts ``(T, 3)``."""
         return np.mean([p for _, p in self.poses(t)], axis=0)
+
+    def lines(self, t, look=(0.0, 1.0, 0.0), points: int = 24):
+        """Lines that draw the body at the times ``t``, seen along the direction ``look``: a list of ``(part, x (T, N, 3),
+        v (T, N, 3), closed)`` with the points of a line and their velocities in the scene."""
+        t = np.atleast_1d(np.asarray(t, float))
+        look = _unit(np.asarray(look, float))
+        e1 = _unit(np.cross(look, [0, 0, 1.0] if abs(look[2]) < 0.9 else [1.0, 0, 0]))
+        a = 2 * np.pi * np.arange(10 * points) / (10 * points)
+        m = np.cos(a)[:, None] * e1 + np.sin(a)[:, None] * np.cross(e1, look)
+        dt, out = 1e-6, []
+        for part, (R, c), (R2, c2) in zip(self.parts, self.poses(t), self.poses(t + dt)):
+            for x, closed in part.shape.lines(np.einsum("tji,kj->tki", R, m), points):
+                x = np.broadcast_to(x, (len(t),) + x.shape[1:])
+                y = np.einsum("tij,tkj->tki", R, x) + c[:, None]
+                out.append((part.name, y, (np.einsum("tij,tkj->tki", R2, x) + c2[:, None] - y) / dt, closed))
+        return out
 
     def scale_echo(self, db: float, parts: str = "") -> "Mover":
         """A copy whose echo is ``db`` stronger, for instance to reach a measured cross section: all parts, or
