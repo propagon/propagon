@@ -22,7 +22,7 @@ stand-in for its driver. If you try it, please report how it went.
 | `load_iq`, `save_iq`, `save_taps` | recordings, playback files for signal generators, tables for lab channel emulators |
 
 `pip install propagon[hil]` adds SciPy (faster) and pyzmq (for `ZmqRadio` and `ZmqBridge`). The filters are C code that
-is compiled on first use if the computer has a compiler; without one NumPy does the work.
+is compiled on first use if the computer has a compiler; without one, and always on Windows, NumPy does the work.
 
 ## A channel for a stream
 
