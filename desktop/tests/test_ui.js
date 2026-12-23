@@ -59,6 +59,9 @@ const fs = require('fs'), assert = require('assert');
   await p.fill('#twin label:has-text("Direction") input', '77'); await p.keyboard.press('Enter'); await turned(77); await p.click('#twin .ps-tools button >> nth=0'); await p.keyboard.press('Control+z'); await turned(30);
   await p.evaluate(() => act('redo')); await turned(77); await p.keyboard.press('Control+s'); await p.waitForFunction(() => /^Saved Chicago, South Loop\.json/.test(document.querySelector('#status').textContent));
   await p.click('#twin >> text=Start a practice network'); await p.waitForFunction(() => twin.now.live && twin.now.stats.used > 20, null, { timeout: 60000 });
+  // the graphics fail and come back while it follows
+  await p.evaluate(() => { window.card = twin.view.gl.getExtension('WEBGL_lose_context'); card.loseContext(); }); await p.waitForSelector('#twin >> text=cannot draw in 3D now');
+  await p.evaluate(() => card.restoreContext()); await p.waitForFunction(() => twin.view.ok && twin.view.buf.city.n > 1000); assert(!await p.isVisible('#twin .ps-empty'));
   await p.click('[data-ws=channel]'); await p.keyboard.press('Control+z'); assert.equal(await p.evaluate(() => ws), 'channel'); await p.click('[data-ws=twin]');
   await p.click('#twin >> text=Stop following'); await p.waitForFunction(() => !twin.now.live); await p.click('#b-new'); await p.click('#ask-buttons >> text=Empty site'); await p.waitForFunction(() => !Object.keys(twin.doc.building).length);
   await p.click('#twin >> text=Start with a sample city'); await p.waitForFunction(() => Object.keys(twin.doc.building).length === 16); await p.click('#b-open'); await p.click('#ask-buttons >> text=Cancel');
