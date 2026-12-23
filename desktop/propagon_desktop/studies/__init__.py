@@ -13,11 +13,12 @@ import importlib
 import json
 import math
 import re
+import shutil
 from pathlib import Path
 
 import numpy as np
 
-GROUPS = {"link": ("link",), "system": ("system", "stack")}
+GROUPS = {"link": ("link",), "system": ("system", "stack", "streets")}
 # how the list on the left is grouped
 SECTIONS = {
     "link": {"Performance": ("coded", "adaptation", "harq", "conformance"),
@@ -31,7 +32,8 @@ SECTIONS = {
                "Movement and satellites": ("mobility", "sidelink", "satellites", "drones"),
                "Energy and 6G": ("energy", "imt2030"),
                "Phones and apps": ("apps", "webpage", "queues", "drive", "sleep"),
-               "Protocols and control": ("latency", "connect", "rush", "slices", "protocols")},
+               "Protocols and control": ("latency", "connect", "rush", "slices", "protocols"),
+               "Data for machine learning": ("streets", "dataset")},
 }
 _CATALOG: dict[str, "Study"] = {}
 
@@ -192,6 +194,20 @@ def bars(title, y, names, series, note=""):
                 series=[dict(name=str(n), y=_list(v)) for n, v in series])
 
 
+def frames(title, pictures, names, legend=(), note=""):
+    """Pictures of the same thing at several moments, ``(height, width, 3)`` bytes each, with a slider."""
+    import io
+
+    from PIL import Image
+    out = []
+    for a in pictures:
+        f = io.BytesIO()
+        Image.fromarray(np.asarray(a, np.uint8)).save(f, "JPEG", quality=88)
+        out.append("data:image/jpeg;base64," + base64.b64encode(f.getvalue()).decode())
+    h, w = np.shape(pictures[0])[:2]
+    return dict(kind="frames", title=title, frames=out, names=list(names), legend=[list(v) for v in legend], width=w, height=h, note=note)
+
+
 def table(title, head, rows):
     return dict(title=title, head=[str(h) for h in head], rows=[[_cell(c) for c in r] for r in rows])
 
@@ -225,15 +241,15 @@ def fmt(v, digits=3) -> str:
     return f"{v:,.0f}" if abs(v) >= 1000 else f"{v:.{max(0, digits - 1 - math.floor(math.log10(abs(v))))}f}"
 
 
-def save(result: dict, folder) -> list[str]:
-    """Write a result as ``result.json``, one CSV per chart and table, and its files such as captures for Wireshark."""
+def save(result: dict, folder, files=None) -> list[str]:
+    """Write a result as ``result.json``, one CSV per chart and table, and its files (in the folder ``files``)."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "result.json").write_text(json.dumps({k: v for k, v in result.items() if k != "files"}, indent=1, allow_nan=False), encoding="utf-8")
+    (folder / "result.json").write_text(json.dumps({**result, "charts": [c for c in result.get("charts", []) if c["kind"] != "frames"]}, indent=1, allow_nan=False), encoding="utf-8")
     names = ["result.json"]
-    for f in result.get("files", []):
-        (folder / Path(f["name"]).name).write_bytes(base64.b64decode(f["data"]))
-        names.append(f["name"])
+    for name in result.get("files", []) if files else []:
+        shutil.copy2(Path(files) / name, folder / name)
+        names.append(name)
 
     def write(title, rows):
         base = re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_") or "data"
@@ -248,6 +264,11 @@ def save(result: dict, folder) -> list[str]:
         if c["kind"] == "lines":
             write(c["title"], [["series", c["xlabel"], c["ylabel"]]] + [[s["name"], x, y] for s in c["series"]
                                                                         for x, y in zip(s["x"], s["y"])])
+        elif c["kind"] == "frames":
+            base = re.sub(r"[^a-z0-9]+", "_", c["title"].lower()).strip("_")
+            for i, f in enumerate(c["frames"]):
+                (folder / f"{base}_{i + 1:03d}.jpg").write_bytes(base64.b64decode(f.split(",", 1)[1]))
+                names.append(f"{base}_{i + 1:03d}.jpg")
         elif c["kind"] == "bars":
             write(c["title"], [["", *(s["name"] for s in c["series"])]] +
                   [[n, *(s["y"][i] for s in c["series"])] for i, n in enumerate(c["names"])])

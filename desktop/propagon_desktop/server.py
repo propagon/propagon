@@ -169,12 +169,23 @@ class Api:
         return dict(studies=[s.describe() for s in catalog().values()], cores=os.cpu_count() or 1)
 
     def study(self, key, values, cores=None, setup=None):
+        out = Path(tempfile.mkdtemp(prefix="study-", dir=self._tmp))
         try:
-            r = self._lab.run("study", key=key, values=values, cores=cores, setup=setup)
-        except Stopped:
-            return dict(stopped=True)
-        self._studies[key] = r
-        return self._keep(r, r["group"], key, r["title"], values)
+            r = self._lab.run("study", key=key, values=values, cores=cores, setup=setup, out=str(out))
+        except BaseException as e:
+            shutil.rmtree(out, ignore_errors=True)
+            if isinstance(e, Stopped):
+                return dict(stopped=True)
+            raise
+        self._took(key, r, out)
+        return self._keep(r, r["group"], key, r["title"], values, *([out] if r["files"] else []))
+
+    def _took(self, key, r, folder=None):
+        """The result that Save results saves from now on, with the folder of its files."""
+        old = self._studies.get(key)
+        self._studies[key] = (r, folder)
+        if old and old[1]:
+            shutil.rmtree(old[1], ignore_errors=True)
 
     def _keep(self, r, *about):
         """A full disk must not cost the user the result."""
@@ -203,7 +214,11 @@ class Api:
             if old:
                 shutil.rmtree(old, ignore_errors=True)
         else:
-            self._studies[r["key"]] = r["result"]
+            src, copy = self._history.files(run), None
+            if src:
+                copy = Path(tempfile.mkdtemp(prefix="study-", dir=self._tmp))
+                shutil.copytree(src, copy, dirs_exist_ok=True)
+            self._took(r["key"], r["result"], copy)
         return r
 
     def run_picture(self, run, data):
@@ -237,7 +252,7 @@ class Api:
         if not folder:
             return None
         dest = _free(Path(folder) / f"propagon-{key}")
-        return dict(path=str(dest), files=len(save(self._studies[key], dest)))
+        return dict(path=str(dest), files=len(save(self._studies[key][0], dest, self._studies[key][1])))
 
     # the city library
     def cities(self):

@@ -17,7 +17,7 @@ from pathlib import Path
 
 MOST_RUNS = 300
 MOST_BYTES = 2_000_000_000
-FILES_UP_TO = 25_000_000
+FILES_UP_TO = 60_000_000
 
 
 def _size(folder: Path) -> int:

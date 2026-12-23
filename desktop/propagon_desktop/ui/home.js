@@ -130,7 +130,7 @@ function joined(all) {
   const side = c => R.forEach((r, i) => { const q = r.charts.find(x => x.title === c.title); if (q) charts.push({ ...q, title: `${q.title}: ${L[i]}` }); });
   for (const title of new Set(R.flatMap(r => r.charts.map(c => c.title)))) {
     const same = R.map((r, i) => [r.charts.find(c => c.title === title), L[i]]).filter(q => q[0]), c = same[0][0];
-    const ok = same.length > 1 && c.kind !== 'heat' && !c.equal && same.every(([q]) => q.kind === c.kind && q.xlabel === c.xlabel && q.ylabel === c.ylabel && (c.kind !== 'bars' || q.names.join() === c.names.join()));
+    const ok = same.length > 1 && c.kind !== 'heat' && c.kind !== 'frames' && !c.equal && same.every(([q]) => q.kind === c.kind && q.xlabel === c.xlabel && q.ylabel === c.ylabel && (c.kind !== 'bars' || q.names.join() === c.names.join()));
     const real = same.reduce((a, [q]) => a + (q.series || []).filter(s => s.style !== 'dash').length, 0);
     if (!ok || real > 8) { side(c); continue; }
     const text = s => JSON.stringify([s.name, s.x, s.y]), shared = (s, i) => s.style === 'dash' && same.every(([q]) => q.series.some(t => text(t) === text(s))) ? i === 0 : null;

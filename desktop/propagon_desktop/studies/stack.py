@@ -1,10 +1,7 @@
 """Studies of phones, apps and protocols, on ``propagon.stack`` and ``propagon.oran``."""
 from __future__ import annotations
 
-import base64
 import math
-import tempfile
-from pathlib import Path
 
 import numpy as np
 
@@ -20,11 +17,10 @@ QUEUES = {"none": "No limit", "limit": "500 kB, then packets are dropped", "code
 PAGE = dict(main=30_000, objects=[20_000] * 20)    # bytes: 430 kB in 21 parts
 
 
-def _capture(name, write, *args) -> dict:
+def _capture(ctx, name, write, *args) -> str:
     """A capture for Wireshark, as a file of the result."""
-    with tempfile.TemporaryDirectory() as d:
-        write(Path(d) / name, *args)
-        return dict(name=name, data=base64.b64encode((Path(d) / name).read_bytes()).decode())
+    write(ctx.file(name), *args)
+    return name
 
 
 def _queue(kind):
@@ -146,7 +142,7 @@ def webpage(p, ctx):
                 charts=[bars("Time after the click", "ms", [s[0] for s in steps], [("Time after the click", [s[1] for s in steps])]),
                         lines("Parts that have arrived", "Time after the click (ms)", "Parts", [("Complete", np.r_[0, done], np.arange(len(done) + 1), "step")])],
                 tables=[table("Every part", ["Part", "Asked for (ms)", "First byte (ms)", "Complete (ms)"], [[i + 1, x["request"], x["first"], x["done"]] for i, x in enumerate(ms)])],
-                files=[_capture("web_page.pcap", st.write_ip_pcap, r.driver)])
+                files=[_capture(ctx, "web_page.pcap", st.write_ip_pcap, r.driver)])
 
 
 # --------------------------------------------------------------------------- #
@@ -195,7 +191,7 @@ def connect(p, ctx):
                 charts=[lines("Size of the signals", "Time after the message was sent (ms)", "Bytes", [(n, [v for v, u in zip(t, up) if u == k], [len(s.data) for s, u in zip(m, up) if u == k], "dots") for n, k in (("From the network", False), ("From the phone", True))])],
                 tables=[table("Signals", ["Time (ms)", "From", "Signal", "Bytes"], [[v, "Phone" if u else "Network", s.name, len(s.data)] for v, u, s in zip(t, up, m)])],
                 notes=[f"Phones can listen every 0.32, 0.64, 1.28 or 2.56 s; {cycle:g} s was used."] if abs(cycle - p["cycle"]) > 1e-9 else [],
-                files=[_capture("connections.pcap", st.write_rrc_pcap, r.driver)])
+                files=[_capture(ctx, "connections.pcap", st.write_rrc_pcap, r.driver)])
 
 
 # --------------------------------------------------------------------------- #

@@ -45,12 +45,23 @@ function legend(host, items) {
   host.append(L);
 }
 
+// pictures of several moments, with a slider and a play button
+function film(host, c) {
+  if (c.legend.length) legend(host, c.legend.map(([n, color]) => [n, { c: color }, 'bar']));
+  const box = document.createElement('div'), img = document.createElement('img'), row = document.createElement('div'), play = document.createElement('button'), bar = document.createElement('input'), name = document.createElement('span'); let timer = 0;
+  box.className = 'c-box film'; img.alt = c.title; row.className = 'c-play'; play.type = 'button'; play.className = 'small'; Object.assign(bar, { type: 'range', min: 0, max: c.frames.length - 1, value: 0 }); bar.setAttribute('aria-label', 'Moment');
+  const show = () => { img.src = c.frames[+bar.value]; name.textContent = c.names[+bar.value]; }, halt = () => { clearInterval(timer); timer = 0; play.textContent = 'Play'; };
+  play.onclick = () => { if (timer) return halt(); play.textContent = 'Pause'; timer = setInterval(() => { if (!host.isConnected) return halt(); bar.value = (+bar.value + 1) % c.frames.length; show(); }, 350); };
+  bar.oninput = () => { halt(); show(); }; halt(); show(); box.append(img); row.append(play, bar, name); row.hidden = c.frames.length < 2; host.append(box, row);
+  if (c.note) { const p = document.createElement('p'); p.className = 'note'; p.textContent = c.note; host.append(p); }
+}
 function PGChart(host, c) {
   host.className = 'chart'; host.textContent = '';
   const head = document.createElement('div'); head.className = 'c-head';
   const h = document.createElement('h3'); h.textContent = c.title; const big = document.createElement('button'); big.type = 'button'; big.className = 'small'; big.textContent = 'Enlarge';
   big.onclick = () => { big.textContent = host.classList.toggle('big') ? 'Shrink' : 'Enlarge'; host.scrollIntoView({ block: 'nearest' }); };
   head.append(h, big); host.append(head);
+  if (c.kind === 'frames') return film(host, c);
   const st = c.kind === 'heat' ? [] : styles(c.series.map(s => ({ style: s.style })));
   if (c.kind === 'lines') { const it = c.series.map((s, i) => [s.name, st[i], s.style]).filter(q => q[2] !== 'frame'); if (it.length > 1 || (it.length && c.equal)) legend(host, it); }
   if (c.kind === 'bars' && c.series.length > 1) legend(host, c.series.map((s, i) => [s.name, st[i], 'bar']));
@@ -173,6 +184,7 @@ function heat(svg, c, st, W, H, say) {
 // the same chart as text, on white paper: for reports
 const PAPER = { '#24282e': '#e3e6ea', '#b9c0ca': '#5f6772', '#4a525d': '#9aa3ae', '#0a0c0f': '#ffffff', '#1b1f25': '#dfe3e8', '#ffffff': '#111418', '#fff': '#111418' };
 PGChart.paper = (c, W, H) => {
+  if (c.kind === 'frames') { const box = document.createElement('div'); if (c.legend.length) legend(box, c.legend.map(([n, color]) => [n, { c: color }, 'bar'])); const img = document.createElement('img'); img.src = c.frames[0]; img.alt = c.title; box.append(img); return box.innerHTML; }
   const st = c.kind === 'heat' ? [] : styles(c.series.map(s => ({ style: s.style }))), svg = el('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}` }), box = document.createElement('div');
   if (c.kind === 'lines') { const it = c.series.map((s, i) => [s.name, st[i], s.style]).filter(q => q[2] !== 'frame'); if (it.length > 1 || (it.length && c.equal)) legend(box, it); }
   if (c.kind === 'bars' && c.series.length > 1) legend(box, c.series.map((s, i) => [s.name, st[i], 'bar']));

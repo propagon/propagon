@@ -12,7 +12,7 @@ from propagon_desktop import library, server, studies  # noqa: E402
 from propagon_desktop.studies import pool  # noqa: E402
 
 FAST = dict(blocks=10, drops=2, frames=10, slots=60, n=2000, rows=2, errors=5)
-SMALL = dict(noma={"users": "4", "snr": "-4, 2"})
+SMALL = dict(noma={"users": "4", "snr": "-4, 2"}, streets={"seconds": 0.5, "vehicles": 6, "people": 4}, dataset={"n": 20})
 CATALOG = studies.catalog()
 
 
@@ -40,6 +40,9 @@ def test_every_study_runs(key):
     r = json.loads(json.dumps(pool.run(key, values, cores=2), allow_nan=False))
     assert r["charts"] and r["settings"].keys() <= {f["key"] for f in CATALOG[key].fields}
     for c in r["charts"]:
+        if c["kind"] == "frames":
+            assert len(c["frames"]) == len(c["names"]) >= 1 and c["frames"][0].startswith("data:image/jpeg")
+            continue
         rows = c["z"] if c["kind"] == "heat" else [s["y"] for s in c["series"]]
         assert any(v is not None for row in rows for v in row), c["title"]
         if c["kind"] == "bars":
@@ -78,7 +81,20 @@ def test_study_saves_a_capture_for_wireshark(api):
     api.study("connect", {})
     folder = Path(api.study_save("connect")["path"])
     assert (folder / "connections.pcap").read_bytes()[:4] in (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x0a\x0d\x0d\x0a", b"\x4d\x3c\xb2\xa1")
-    assert "files" not in json.loads((folder / "result.json").read_text(encoding="utf-8"))
+
+
+def test_dataset_and_its_file_come_back_from_the_history(api):
+    import numpy as np
+    r = api.study("dataset", {"scenario": "38.901/UMi", "n": 12, "sc": 4})
+    band = next(c for c in r["charts"] if c["title"].startswith("Gain over the band"))["series"][0]
+    assert band["x"] == [-50, -25, 0, 25]
+    api._studies.clear()
+    api.run_open(r["run"])
+    folder = Path(api.study_save("dataset")["path"])
+    d = np.load(folder / "38.901_UMi.npz")
+    assert d["H"].shape[:2] == (12, 4) and np.isfinite(d["H"]).all()
+    with pytest.raises(Exception, match="GB"):
+        api.study("dataset", {"n": 1000000})
 
 
 def test_study_refuses_bad_settings_in_plain_words(api):
