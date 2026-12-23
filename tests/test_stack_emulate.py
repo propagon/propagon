@@ -98,6 +98,16 @@ def test_phones_reach_each_other_and_strangers_nobody():
     assert [p.sport for p in got] == [1000, 1001, 1002, 1003, 1004] and e.strange == 2
 
 
+def test_packets_that_the_radio_cannot_carry():
+    a, got = Port(), []
+    e = Emulation(ProtocolBench(duration=1.0), [a], Port(got.append), clock=VirtualClock())
+    longest = udp_packet(PHONE, 1, SERVER, 7, bytes(8999 - 28))
+    for p in (longest, udp_packet(PHONE, 1, SERVER, 7, bytes(9000 - 28)), b"", b"\x45", bytes(100)):
+        e.at(0.1, lambda p=p: a.send(p))
+    e.run()
+    assert got == [longest] and e.strange == 4
+
+
 def test_connection_control_and_capture(tmp_path):
     e = Emulation(ProtocolBench(duration=3.0, control=ControlConfig()), [Port()], echo_server(), clock=VirtualClock(),
                   capture=True)
@@ -198,7 +208,7 @@ class Site(http.server.BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        self.asked.append((self.path, self.headers.get("Host"), self.headers.get("Connection")))
+        self.asked.append((self.path, self.headers.get("Host"), self.headers.get("Connection"), len(self.headers)))
         self.send_response(200)
         self.send_header("Content-Length", str(len(DATA)))
         self.end_headers()
@@ -259,12 +269,33 @@ def test_http_proxy(browsing):
         with o.open("http://web.example/", data=DATA, timeout=20) as r:
             assert r.read() == DATA
         assert e.counts[u, "DL"].arrived_bytes > 2 * len(DATA) and e.counts[u, "UL"].arrived_bytes > len(DATA)
-    assert Site.asked[-1] == ("/a?b=c", "web.example", "close")
+    assert Site.asked[-1][:3] == ("/a?b=c", "web.example", "close")
     for text, code in ((b"GET http://nope.example/ HTTP/1.1\r\n\r\n", b"502"), (b"GET / HTTP/1.1\r\n\r\n", b"400"),
                        (b"CONNECT 192.0.2.8:80 HTTP/1.1\r\n\r\n", b"502"), (b"nonsense\r\n\r\n", b"400")):
         with connect(proxy) as s:
             s.sendall(text)
             assert everything(s).split()[1] == code
+    with connect(proxy) as s:                                         # what is for the proxy stays there
+        s.sendall(b"GET http://web.example/ HTTP/1.1\r\nHost: web.example\r\nProxy-Authorization: Basic eDp5\r\n"
+                  b"Connection: keep-alive, X-Hop\r\nX-Hop: 1\r\nX-End: 2\r\n\r\n")
+        assert everything(s).endswith(DATA)
+    assert Site.asked[-1] == ("/", "web.example", "close", 3)         # Host, X-End, Connection
+
+
+@pytest.mark.parametrize("name", [b"", b"a..b", b"a..", b"x" * 64 + b".com", b"x" * 300 + b".com", b"caf\xe9.fr",
+                                  b".".join([b"abcdefgh"] * 30)])
+def test_names_that_nobody_can_have(browsing, name):
+    proxy, e = browsing
+    with connect(proxy) as s:
+        s.sendall(b"CONNECT " + name + b":443 HTTP/1.1\r\n\r\n")
+        assert everything(s).split()[1] == b"400"
+    if len(name) < 256:
+        with connect(proxy) as s:
+            s.sendall(b"\5\1\0")
+            assert s.recv(2) == b"\5\0"
+            s.sendall(b"\5\1\0\3" + bytes([len(name)]) + name + b"\0\x50")
+            assert everything(s)[1] == 4
+    assert e.error is None
 
 
 def test_socks(browsing):
@@ -364,6 +395,18 @@ def test_programs_in_spaces():
         assert phone.run(["no such program"], stderr=subprocess.DEVNULL).returncode == 127
         sleeper = phone.popen(["sleep", "1000"])
     assert sleeper.poll() is not None and not os.path.exists(f"/proc/{phone._holder.pid}/ns")
+
+
+@spaces
+def test_a_space_that_closes_first():
+    phone, server = NetworkSpace("10.45.0.2"), NetworkSpace("10.45.0.1")
+    with Emulation(ProtocolBench(duration=60.0), [phone.port], server.port) as e:
+        assert phone.run(["true"]).returncode == 0
+        phone.close()
+        server.close()
+        t = e.net.now
+        time.sleep(0.2)
+        assert e.net.now > t and e.error is None                      # the clock runs on
 
 
 @spaces
