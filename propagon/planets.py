@@ -23,13 +23,15 @@ the dry ground decide how far a radio reaches.
 from __future__ import annotations
 
 import dataclasses
+import functools
 import math
 
 import numpy as np
 
 from .terrain import MapProjection, Terrain, geotiff_info, sample_map
 
-__all__ = ["World", "EARTH", "MOON", "MARS", "HeightMap", "HEIGHT_MAPS", "fetch_heights", "fetch_profile", "travel"]
+__all__ = ["World", "EARTH", "MOON", "MARS", "HeightMap", "HEIGHT_MAPS", "fetch_heights", "fetch_profile", "travel", "lunar_soil", "martian_soil",
+           "regolith", "mars_air", "mars_dust", "lunar_temperature", "ground_temperature", "sky_temperature", "antenna_temperature"]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -180,14 +182,16 @@ def fetch_profile(world, start, end=None, azimuth: float | None = None, length: 
 
 
 def fetch_heights(world, lat: float, lon: float, size, spacing: float | None = None, source: str | None = None, cache_dir=None,
-                  material: str = "regolith", flat: bool = True) -> Terrain:
+                  material=None, flat: bool = True) -> Terrain:
     """Terrain of ``size`` m (one number, or width and height) around a place.
 
     ``x`` points east and ``y`` north at the place, in m; ``z`` is relative to the
     ground there. ``flat=True`` gives ``z`` in the flat frame of a scene, where the
     ground falls away with the curve of the planet, so that straight rays are right.
-    ``flat=False`` gives heights above the level surface and sets ``terrain.radius``."""
+    ``flat=False`` gives heights above the level surface and sets ``terrain.radius``.
+    ``material``: name of the ground (default: :func:`regolith` of that world)."""
     w = _world(world)
+    material = material or regolith(w).name
     wide, high = (size, size) if np.ndim(size) == 0 else size
     X, Y = np.meshgrid(np.array([-1, 1]) * wide / 2, np.array([-1, 1]) * high / 2)
     azimuth, reach = np.degrees(np.arctan2(X, Y)), np.hypot(X, Y)
@@ -205,4 +209,179 @@ def fetch_heights(world, lat: float, lon: float, size, spacing: float | None = N
         z = z - z0
     credit = HEIGHT_MAPS[source].credit if source in HEIGHT_MAPS else str(source)
     return Terrain(x, y, z, origin=(lat, lon), material=material, elevation_at_origin=z0, source=credit,
-                   radius=None if flat else w.effective_radius + z0)
+                   radius=None if flat else w.effective_radius + z0, curve=w.radius + z0 if flat else None)
+
+
+# ---- the ground ------------------------------------------------------------------------
+_SOLID = 1.919                                                             # permittivity of lunar material of 1 g/cm3 (Olhoeft and Strangway 1975)
+
+
+def _basalt(density, iron_titanium):
+    """Permittivity of dry basaltic soil or rock: ``density`` in g/cm3, share of
+    FeO + TiO2 in weight percent (Olhoeft and Strangway, Earth Planet. Sci. Lett. 24, 1975)."""
+    density = np.asarray(density, float)
+    e = _SOLID ** density
+    return e - 1j * e * 10 ** (0.038 * iron_titanium + 0.312 * density - 3.260)
+
+
+def lunar_soil(iron_titanium: float = 8.0, rock: float | None = None, name: str | None = None):
+    """The ground of the Moon: dust on top, packed harder with every centimetre.
+
+    The density rises from 1.1 to 1.8 g/cm3 with a scale of 7 cm (Hayne et al.,
+    JGR Planets 122, 2017), and permittivity and loss follow density and the share
+    ``iron_titanium`` of FeO + TiO2 in weight percent: about 5 to 8 in the bright
+    highlands and at the poles, 15 to 26 in the dark plains. ``rock``: depth in m
+    of solid basalt below. Returns a :class:`~propagon.fullwave.LayeredGround`."""
+    from .fullwave.ground import LayeredGround
+
+    def eps(z):
+        return _basalt(1.80 - 0.70 * np.exp(-np.asarray(z) / 0.07), iron_titanium)
+    return LayeredGround.from_profile(eps, 0.4, 16, name or "lunar soil", below=[] if rock is None else [(float(rock), complex(_basalt(3.0, iron_titanium)))])
+
+
+def martian_soil(permittivity: float = 3.6, loss_tangent: float = 0.0087, rock: float | None = None, name: str | None = None):
+    """The ground of Mars: sand and dust with ``permittivity`` 3.6 and a loss
+    tangent of 0.0060 to 0.0114, as the radar of the rover Zhurong measured in the
+    upper 5 m of Utopia Planitia (Geophys. Res. Lett. 50, July 2023). The radar of
+    Perseverance found 0.014 (Q = 70) in the floor of Jezero crater. ``rock``:
+    depth in m of solid basalt below. Returns a :class:`~propagon.fullwave.LayeredGround`."""
+    from .fullwave.ground import LayeredGround
+    soil = complex(permittivity, -permittivity * loss_tangent)
+    return LayeredGround([(soil, None)] if rock is None else [(soil, float(rock)), (complex(_basalt(3.0, 19.0)), None)], name or "Martian soil")
+
+
+def regolith(world):
+    """The usual ground of a world as a material: ``"lunar-regolith"`` or ``"martian-regolith"``."""
+    from .materials import MATERIALS
+    key = {"moon": "lunar-regolith", "mars": "martian-regolith"}[_world(world).name.lower()]
+    if key not in MATERIALS:
+        {"lunar-regolith": lunar_soil, "martian-regolith": martian_soil}[key]().material(key)
+    return MATERIALS[key]
+
+
+# ---- the air of Mars -------------------------------------------------------------------
+class _ThinAir:
+    """Gases of Mars. Carbon dioxide absorbs by collisions: 1.15e8 f^2 P^2 / T^5 dB/km
+    (f in GHz, P in atm; Ho, Kaufman and Thaddeus, J. Chem. Phys. 45, 1966). Oxygen and water vapour:
+    the lines of ITU-R P.676, with their share of the gas in place of that on Earth."""
+
+    def __init__(self, pressure_hpa, temperature_k, water_ppm, oxygen_ppm):
+        self.pressure_hpa, self.temperature_k, self.water_ppm, self.oxygen_ppm = pressure_hpa, temperature_k, water_ppm, oxygen_ppm
+
+    def parts(self, fc):
+        """Loss in dB/km by carbon dioxide, oxygen and water vapour."""
+        from .absorption import _line_shape, _lines
+        f, P, T = float(fc) / 1e9, self.pressure_hpa, self.temperature_k
+        theta, (ox, wv) = 300.0 / T, _lines()
+        fo, a1, a2, a3, a4, a5, a6 = ox.T
+        S = a1 * 1e-7 * P * self.oxygen_ppm * 1e-6 / 0.2095 * theta ** 3 * np.exp(a2 * (1 - theta))
+        df = np.sqrt((a3 * 1e-4 * P * theta ** (0.8 - a4)) ** 2 + 2.25e-6)
+        oxygen = float((S * _line_shape(np.array([f]), fo, df, (a5 + a6 * theta) * 1e-4 * P * theta ** 0.8)).sum())
+        fw, b1, b2, b3, b4, b5, b6 = wv.T
+        e = P * self.water_ppm * 1e-6
+        S = b1 * 1e-1 * e * theta ** 3.5 * np.exp(b2 * (1 - theta))
+        df = b3 * 1e-4 * (P * theta ** b4 + b5 * e * theta ** b6)
+        df = 0.535 * df + np.sqrt(0.217 * df ** 2 + 2.1316e-12 * fw ** 2 / theta)
+        water = float((S * _line_shape(np.array([f]), fw, df, 0.0)).sum())
+        return dict(carbon_dioxide=1.15e8 * f ** 2 * (P / 1013.25) ** 2 / T ** 5, oxygen=0.1820 * f * max(oxygen, 0.0), water=0.1820 * f * max(water, 0.0))
+
+    def optics(self, fc):
+        from .particles import SCATTER_ANGLES, Optics
+        z = np.zeros(len(SCATTER_ANGLES))
+        return Optics.of(fc, sum(self.parts(fc).values()) * np.log(10) / 1e4, 0.0, z, z, z, z)
+
+
+def mars_air(pressure_hpa: float = 6.1, temperature_k: float = 210.0, water_ppm: float = 150.0, oxygen_ppm: float = 1610.0):
+    """The air of Mars as a :class:`~propagon.volumes.Medium`. ``.loss_db(fc)`` gives dB per
+    metre; ``.parts[0].parts(fc)`` the share of each gas in dB/km. Oxygen: 0.161 %
+    (Trainer et al., JGR Planets 124, 2019)."""
+    from .volumes import Medium
+    return Medium("air of Mars", _ThinAir(pressure_hpa, temperature_k, water_ppm, oxygen_ppm))
+
+
+def mars_dust(optical_depth: float = 0.5, radius_um: float = 1.5, permittivity: complex | None = None, scale_height: float = 11100.0):
+    """Dust in the air of Mars as a :class:`~propagon.volumes.Medium`, from the
+    ``optical_depth`` of the whole air in visible light that rovers measure: 0.3 to 1 on normal
+    days, up to 8.5 in the storm of 2018 with grains of ``radius_um`` = 4.1 instead of 1.5
+    (Chen-Chen et al., arXiv:2008.01968). The grains are solid basalt unless
+    ``permittivity`` is given; some papers use 1.55 - 6.3j, which absorbs 50 times more."""
+    from .volumes import Medium, _Equal
+    r = radius_um * 1e-6
+    share = 4 * r * optical_depth / scale_height / (3 * 2.7)                                   # 2.7: shadow of a grain over its size
+    e = complex(_basalt(3.0, 19.0)) if permittivity is None else complex(permittivity)
+    return Medium(f"dust, optical depth {optical_depth:g}", _Equal(2 * r, share / (4 / 3 * math.pi * r ** 3), e))
+
+
+# ---- temperatures and noise ------------------------------------------------------------
+@functools.lru_cache(maxsize=16)
+def lunar_temperature(latitude: float = 0.0, months: int = 6, scale: float = 0.06):
+    """Temperature of flat lunar ground over a day of 29.5 Earth days.
+
+    Returns ``hour (24,)`` of the lunar day (12: noon), ``depth (N,)`` in m and
+    ``T (24, N)`` in K. The heat equation with the parameters of Hayne et al. (JGR Planets
+    122, 2017, Table A1); ``scale``: over which depth in m the soil gets dense."""
+    P, S, sigma, steps = 2.55024e6, 1361.0, 5.670374419e-8, 1800
+    c = np.array([-3.6125, 2.7431, 2.3616e-3, -1.2340e-5, 8.9093e-9])
+    d = np.r_[0, np.cumsum(0.006 * 1.16 ** np.arange(24))]                                      # layers grow with depth, to 1.3 m
+    rho = 1800 - 700 * np.exp(-d / scale)
+    kc = 3.4e-3 - (3.4e-3 - 7.4e-4) * (1800 - rho) / 700
+    gap, lat = np.diff(d), math.radians(latitude)
+    thick = np.r_[gap[0] / 2, (gap[1:] + gap[:-1]) / 2, gap[-1] / 2]
+    T = np.full(len(d), max(255.0 * max(math.cos(lat), 0.02) ** 0.25, 60.0))
+    dt, hours = P / steps, np.zeros((24, len(d)))
+    for n in range(months * steps):
+        up = max(math.cos(lat) * math.cos(2 * math.pi * n / steps), 0.0)                         # starts at noon
+        a = math.acos(up)
+        sun = S * up * max(1 - (0.12 + 0.06 * (a / (math.pi / 4)) ** 3 + 0.25 * (a / (math.pi / 2)) ** 8), 0.0)
+        k = kc * (1 + 2.7 * (T / 350) ** 3)
+        flow = 0.5 * (k[1:] + k[:-1]) * np.diff(T) / gap                                          # upwards
+        heat = np.r_[flow, 0.018] - np.r_[0.0, flow]
+        cap = rho * thick * (c[0] + T * (c[1] + T * (c[2] + T * (c[3] + T * c[4]))))
+        new = T + dt * heat / cap
+        t = T[0]                                                                                  # the top radiates: implicit, by Newton's method
+        for _ in range(4):
+            t -= (t - new[0] - dt / cap[0] * (sun - 0.95 * sigma * t ** 4)) / (1 + dt / cap[0] * 4 * 0.95 * sigma * t ** 3)
+        new[0] = t
+        T = new
+        if n >= (months - 1) * steps and (n - (months - 1) * steps) % (steps // 24) == 0:
+            hours[(12 + (n - (months - 1) * steps) // (steps // 24)) % 24] = T
+    return np.arange(24.0), d, hours
+
+
+def ground_temperature(fc: float, world="moon", latitude: float = 0.0, hour: float = 12.0, soil=None, surface: float = 215.0,
+                       elevation: float = 90.0) -> float:
+    """Brightness temperature in K of the ground at ``fc``, seen at ``elevation`` degrees
+    above it (90: from straight above), mean of both polarizations.
+
+    Microwaves come from centimetres to metres below the surface, where the
+    ground of the Moon keeps nearly the same temperature day and night.
+    ``hour``: of the local day (12: noon). For Mars ``surface`` is the temperature of the ground."""
+    w = _world(world)
+    soil = soil or (lunar_soil() if w is MOON else martian_soil())
+    te, tm = soil.reflection(fc, np.array([float(elevation)]))
+    seen = 1 - 0.5 * float(np.abs(te[0]) ** 2 + np.abs(tm[0]) ** 2)
+    if w is not MOON:
+        return seen * surface
+    h, d, T = lunar_temperature(float(latitude))
+    T = np.array([np.interp(hour % 24, np.r_[h, 24.0], np.r_[row, row[0]]) for row in T.T])
+    z = np.geomspace(1e-4, 60.0, 400)
+    into = np.sqrt(soil.permittivity(fc) - math.cos(math.radians(elevation)) ** 2)             # the wave is bent towards the vertical
+    kappa = 2 * (2 * math.pi * fc / 299792458.0) * np.interp(z, np.r_[0, np.cumsum(soil.thickness)], np.abs(np.imag(into)))
+    deep = np.exp(-np.r_[0, np.cumsum(0.5 * (kappa[1:] + kappa[:-1]) * np.diff(z))])
+    warm = np.where(z < d[-1], np.interp(z, d, T), T[-1] + (z - d[-1]) * 0.018 / 6e-3)           # below: the heat that comes from inside
+    share = -np.diff(deep)
+    return seen * float((share * 0.5 * (warm[1:] + warm[:-1])).sum() + (1 - deep[0] + deep[-1]) * warm[-1])
+
+
+def sky_temperature(fc: float, percentile: float = 50.0) -> float:
+    """Brightness temperature in K of the sky without air: the galaxy (25.2 K at 408 MHz
+    for half of the sky, 17.1 K for its darkest tenth, 54.8 K for all but the brightest tenth;
+    Braun et al., arXiv:1912.12699) and the 2.7 K from the beginning of the universe."""
+    t = math.exp(np.interp(percentile, [10, 50, 90], np.log([17.1, 25.2, 54.8])))
+    return t * (408e6 / fc) ** 2.75 + 2.725
+
+
+def antenna_temperature(fc: float, world="moon", ground_share: float = 0.5, latitude: float = 0.0, hour: float = 12.0) -> float:
+    """Noise temperature in K that an antenna picks up when ``ground_share`` of its
+    sensitivity falls on the ground and the rest on the sky (0.5: a whip or an antenna that looks to the horizon)."""
+    return ground_share * ground_temperature(fc, world, latitude, hour) + (1 - ground_share) * sky_temperature(fc)

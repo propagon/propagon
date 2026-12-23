@@ -1,0 +1,282 @@
+"""8.0: the Moon and Mars: height maps, soils, air, dust, temperatures, satellites."""
+import math
+import struct
+
+import numpy as np
+import pytest
+
+import propagon as pg
+import propagon.fullwave as fw
+from propagon import planets as pp
+from propagon.orbit import Constellation, ecef_to_enu, lunar_relays, orbit_period
+from propagon.raytrace import KIND_LOS, RayTracer
+from propagon.terrain import MapProjection, Terrain, geotiff_info, read_window, sample_map
+
+C = 299792458.0
+R = pp.MOON.radius
+SPHERE = {1024: 1, 2057: R, 2058: R}
+MAPS = {
+    "equirectangular": {**SPHERE, 3075: 17, 3078: 20.0, 3088: 30.0},
+    "polar": {**SPHERE, 3075: 15, 3081: -90.0, 3095: 0.0, 3092: 1.0},
+    "mercator": {**SPHERE, 3075: 1, 3081: 0.0, 3080: 30.0, 3092: 0.9996},
+}
+PLACE = {"equirectangular": (20.2, 30.7), "polar": (-89.4, -137.0), "mercator": (20.2, 30.7)}
+
+
+def write_map(path, z, x0, y0, step, keys, integers=False, tile=None, nodata=None):
+    """A small uncompressed GeoTIFF on a sphere; ``x0, y0``: outer corner in the north-west."""
+    h, w = z.shape
+    data = np.asarray(z, "<i2" if integers else "<f4")
+    if tile:
+        th = tw = tile
+        full = np.zeros((-(-h // th) * th, -(-w // tw) * tw), data.dtype)
+        full[:h, :w] = data
+        blocks = [full[a:a + th, b:b + tw].tobytes() for a in range(0, h, th) for b in range(0, w, tw)]
+    else:
+        blocks = [row.tobytes() for row in data]
+    doubles, geo = [], [1, 1, 0, len(keys) + 1, 1025, 0, 1, 1]
+    for k, v in keys.items():
+        if isinstance(v, float):
+            geo += [k, 34736, 1, len(doubles)]
+            doubles.append(v)
+        else:
+            geo += [k, 0, 1, v]
+    tags = [(256, 3, [w]), (257, 3, [h]), (258, 3, [16 if integers else 32]), (259, 3, [1]), (277, 3, [1]), (339, 3, [2 if integers else 3]),
+            (33550, 12, [step, step, 0.0]), (33922, 12, [0, 0, 0, x0, y0, 0.0]), (34735, 3, geo), (34736, 12, doubles)]
+    tags += [(322, 3, [tile]), (323, 3, [tile])] if tile else [(278, 3, [1])]
+    text = [] if nodata is None else [(42113, 2, f"{nodata}\0".encode())]
+    if integers:
+        text.append((42112, 2, b'<GDALMetadata><Item name="OFFSET" sample="0" role="offset">100</Item><Item name="SCALE" sample="0" '
+                               b'role="scale">0.5</Item></GDALMetadata>\0'))
+    fmt = {3: "H", 4: "I", 12: "d"}
+    where, count = (324, 325) if tile else (273, 279)
+
+    def body(start):
+        at = np.cumsum([0] + [len(b) for b in blocks[:-1]]) + start
+        rows = sorted(tags + text + [(where, 4, [int(a) for a in at]), (count, 4, [len(b) for b in blocks])])
+        head, extra = bytearray(struct.pack("<H", len(rows))), bytearray()
+        for tag, typ, v in rows:
+            raw = v if typ == 2 else struct.pack("<" + fmt[typ] * len(v), *v)
+            if len(raw) > 4:
+                val = struct.pack("<I", 8 + 2 + 12 * len(rows) + 4 + len(extra))
+                extra += raw
+            else:
+                val = raw.ljust(4, b"\0")
+            head += struct.pack("<HHI", tag, typ, len(v)) + val
+        return bytes(head + struct.pack("<I", 0) + extra)
+    start = 8 + len(body(0))
+    path.write_bytes(b"II*\0" + struct.pack("<I", 8) + body(start) + b"".join(blocks))
+    return path
+
+
+def made(tmp_path, kind, step=20.0, n=160, height=None, **more):
+    """A map around PLACE with heights that are a quadratic function of the map coordinates."""
+    P = MapProjection(dict(keys=MAPS[kind]))
+    x, y = (float(v) for v in P.to_map(*PLACE[kind]))
+    x0, y0 = round(x / step) * step - n / 2 * step, round(y / step) * step + n / 2 * step
+    X, Y = np.meshgrid(x0 + (np.arange(n) + 0.5) * step, y0 - (np.arange(n) + 0.5) * step)
+    height = height or (lambda X, Y: 300 + 0.02 * (X - x) - 0.03 * (Y - y) + 1e-5 * (X - x) * (Y - y) + 2e-5 * (X - x) ** 2)
+    return write_map(tmp_path / f"{kind}.tif", height(X, Y), x0, y0, step, MAPS[kind], **more), P, height, (x, y)
+
+
+@pytest.mark.parametrize("kind", list(MAPS))
+def test_projections_there_and_back_with_the_right_scale(kind):
+    P = MapProjection(dict(keys=MAPS[kind]))
+    rng = np.random.default_rng(0)
+    lat = -90 + 20 * rng.random(50) if kind == "polar" else rng.uniform(-60, 60, 50)
+    lon = rng.uniform(-180, 180, 50) if kind != "mercator" else 30 + rng.uniform(-40, 40, 50)
+    back = P.to_latlon(*P.to_map(lat, lon))
+    assert np.allclose(back[0], lat, atol=1e-9) and np.allclose((back[1] - lon + 180) % 360 - 180, 0, atol=1e-7)
+    x, y = P.to_map(*pp.travel("moon", PLACE[kind], np.array([0.0, 90, 180, 270]), 100.0))
+    a, b = P.to_map(*PLACE[kind])
+    stretch = np.hypot(x - a, y - b) / 100
+    la = math.radians(PLACE[kind][0])
+    want = {"equirectangular": np.array([1, math.cos(math.radians(20)) / math.cos(la)] * 2), "polar": 2 / (1 + abs(math.sin(la))) * np.ones(4),
+            "mercator": 0.9996 / math.sqrt(1 - (math.cos(la) * math.sin(math.radians(0.7))) ** 2) * np.ones(4)}[kind]
+    assert np.allclose(stretch, want, rtol=2e-5)
+    with pytest.raises(NotImplementedError):
+        MapProjection(dict(keys={3075: 8}))
+
+
+@pytest.mark.parametrize("kind,more", [("equirectangular", {}), ("polar", dict(tile=32)), ("mercator", dict(integers=True))])
+def test_heights_of_a_projected_map(tmp_path, kind, more):
+    f, P, height, (x, y) = made(tmp_path, kind, **more, height=(lambda X, Y: 40 + np.round(np.sin(X / 300) * 200)) if "integers" in more else None)
+    info = geotiff_info(f)
+    assert info["keys"][3075] == MAPS[kind][3075]
+    rng = np.random.default_rng(1)
+    X, Y = x + rng.uniform(-900, 900, 60), y + rng.uniform(-900, 900, 60)
+    z = sample_map(f, *P.to_latlon(X, Y))
+    if "integers" in more:                                                                      # stored as half meters above -100 m
+        assert np.all(np.abs(z - (100 + 0.5 * (40 + np.sin(X / 300) * 200))) < 0.7)
+    else:
+        assert np.allclose(z, height(X, Y), atol=2e-3)                                          # cubic samples follow a parabola exactly
+    with pytest.raises(ValueError):
+        sample_map(f, *P.to_latlon(x + 5000, y))
+
+
+def test_only_a_strip_of_each_row_is_read(tmp_path):
+    f, P, height, (x, y) = made(tmp_path, "equirectangular")
+    whole = read_window(f, 10, 60, 20, 120)
+    spans = np.c_[20 + np.arange(50), 30 + np.arange(50)]
+    part = read_window(f, 10, 60, 20, 120, spans=spans)
+    for r in range(50):
+        a, b = spans[r] - 20
+        assert np.allclose(part[r, a:b], whole[r, a:b]) and np.isnan(part[r, :a]).all() and np.isnan(part[r, b:]).all()
+    g = made(tmp_path, "polar", height=lambda X, Y: np.where(X > x, 1.0, 5.0), nodata=5.0)[0]
+    assert np.isnan(read_window(g, 0, 4, 0, 4)).all()
+
+
+def test_profiles_and_terrains_from_a_map(tmp_path):
+    f, P, height, _ = made(tmp_path, "polar")
+    here = PLACE["polar"]
+    x, z = pp.fetch_profile("moon", here, azimuth=50.0, length=900, spacing=20, source=str(f))
+    assert len(x) == 46 and x[-1] == 900 and np.allclose(z, height(*P.to_map(*pp.travel("moon", here, 50.0, x))), atol=2e-3)
+    end = pp.travel("moon", here, 50.0, 900.0)
+    x2, z2 = pp.fetch_profile("moon", here, end, spacing=20, source=str(f))
+    assert abs(x2[-1] - 900) < 1e-3 and np.allclose(z2, z, atol=1e-3)
+    ter = pp.fetch_heights("moon", *here, 800, spacing=20, source=str(f))
+    assert ter.z.shape == (41, 41) and ter.radius is None and ter.material == "lunar-regolith" and ter.height(0.0, 0.0) == 0
+    lat, lon = pp.travel("moon", here, 90.0, 300.0)                                             # x points east
+    drop = 300.0 ** 2 / 2 / R
+    assert abs(float(ter.height(300.0, 0.0)) - float(sample_map(f, lat, lon) - ter.elevation_at_origin) + drop) < 2e-3
+    level = pp.fetch_heights("moon", *here, 800, spacing=20, source=str(f), flat=False)
+    assert abs(level.radius - R - level.elevation_at_origin) < 1e-6 and abs(float(level.height(300.0, 0) - ter.height(300.0, 0)) - drop) < 2e-3
+    with pytest.raises(ValueError):
+        pp.fetch_profile("moon", here, azimuth=0.0, length=100, source="no such map")
+    with pytest.raises(ValueError):
+        pp.fetch_profile("earth", (0, 0), azimuth=0.0, length=100)
+    with pytest.raises(ValueError):
+        pp.fetch_heights("venus", 0, 0, 100)
+
+
+def test_worlds():
+    assert abs(pp.MOON.horizon(10) - math.sqrt(2 * R * 10)) < 1 and 8100 < pp.MARS.horizon(10) < 8400 and 12900 < pp.EARTH.horizon(10) < 13300
+    assert abs(pp.EARTH.effective_radius / pp.EARTH.radius - 4 / 3) < 0.05 and pp.MOON.effective_radius == R
+    assert abs(pp.MARS.day - 88642.66) < 1 and abs(pp.MOON.day / 86400 - 27.3217) < 1e-3
+
+
+def test_soils():
+    soil = pp.lunar_soil(8)
+    e = np.asarray(soil.permittivity(1e9))
+    assert abs(e[0] - 1.919 ** 1.1 * (1 - 1j * 10 ** (0.038 * 8 + 0.312 * 1.1 - 3.26))) < 1e-9
+    assert np.all(np.diff(e.real) > 0) and 2.0 < e[0].real < 2.1 and abs(e[-1] - 1.919 ** 1.7977 * (1 - 1j * 10 ** (0.038 * 8 + 0.312 * 1.7977 - 3.26))) < 1e-4
+    assert pp.lunar_soil(20).permittivity(1e9)[-1].imag < 2.5 * e[-1].imag                      # titanium and iron absorb
+    te, _ = soil.reflection(1e6, np.array([90.0]))                                              # waves much longer than the layers see only the deep soil
+    n = np.sqrt(e[-1])
+    assert abs(abs(te[0]) - abs((1 - n) / (1 + n))) < 2e-3
+    te, _ = soil.reflection(60e9, np.array([90.0]))                                             # short ones the loose dust on top
+    n = np.sqrt(e[0])
+    assert abs(abs(te[0]) - abs((1 - n) / (1 + n))) < 0.002
+    assert len(pp.lunar_soil(rock=5.0).permittivity(1e9)) == len(e) + 1
+    with pytest.raises(ValueError):
+        pp.lunar_soil(rock=0.2)
+    mars = pp.martian_soil().permittivity(1e9)[-1]
+    assert mars.real == 3.6 and abs(mars.imag + 3.6 * 0.0087) < 1e-9 and len(pp.martian_soil(rock=3.0).permittivity(1e9)) == 2
+
+
+def test_regolith_is_a_material_for_rays():
+    assert pg.get_material("lunar-regolith") is pp.regolith("moon") and pg.get_material("martian-regolith") is pp.regolith("mars")
+    sc = pg.Scene()
+    sc.ground_material = pg.get_material("lunar-regolith")
+    p = RayTracer(sc, max_depth=1).trace([0, 0, 10.0], [[60.0, 0, 2.0]], 2.4e9)
+    te, _ = pp.lunar_soil().reflection(2.4e9, np.array([math.degrees(math.atan2(12, 60))]))
+    way = math.hypot(12, 60)
+    assert p.valid[0].sum() == 2 and abs(abs(p.a[0, 1, 1, 1]) / (C / 2.4e9 / (4 * math.pi * way)) / abs(te[0]) - 1) < 1e-3
+
+
+def test_air_and_dust_of_mars():
+    air = pp.mars_air()
+    gas = air.parts[0].parts(32e9)
+    assert abs(gas["carbon_dioxide"] - 1.15e8 * 32 ** 2 * (6.1 / 1013.25) ** 2 / 210 ** 5) < 1e-9 and gas["carbon_dioxide"] < 2e-5
+    assert max(gas["oxygen"], gas["water"]) < 1e-6 and abs(air.loss_db(32e9) * 1000 / sum(gas.values()) - 1) < 1e-3
+    assert 0.3 < air.parts[0].parts(183.31e9)["water"] < 1.5                                    # the water line
+    calm, storm, dark = (pp.mars_dust(*v).loss_db(32e9) * 1000 for v in ((0.5, 1.5), (8.5, 4.1), (8.5, 4.1, 1.55 - 6.3j)))
+    assert 1e-6 < calm < 4e-6 and 30 < storm / calm < 70 and 30 < dark / storm < 80
+    grains = 0.5 / 11100 / (2.7 * math.pi * 1.5e-6 ** 2)                                        # small grains: absorption by their volume
+    e = 1.919 ** 3.0 * (1 - 1j * 10 ** (0.038 * 19 + 0.312 * 3 - 3.26))
+    k = 2 * math.pi * 32e9 / C
+    absorbed = grains * 4 * math.pi * k * 1.5e-6 ** 3 * (-((e - 1) / (e + 2)).imag) * 10 / math.log(10) * 1000
+    assert abs(calm / absorbed - 1) < 0.15
+
+
+def test_temperatures_of_the_ground_and_the_sky():
+    hour, depth, T = pp.lunar_temperature(0.0)
+    assert T.shape == (24, len(depth)) and 375 < T[12, 0] < 395 and 90 < T[5, 0] < 102        # noon, and before the sun rises
+    assert np.ptp(T[:, -1]) < 0.5 and 245 < T[0, -1] < 265                                     # deep down day and night are the same
+    day, night = (pp.ground_temperature(1.4e9, "moon", 0.0, h) for h in (12, 0))
+    assert abs(day - night) < 12 and 230 < day < 262                                           # long waves come from there
+    assert pp.ground_temperature(90e9, "moon", 0.0, 13) - pp.ground_temperature(90e9, "moon", 0.0, 5) > 50
+    assert pp.ground_temperature(1.4e9, "moon", 80.0) < day - 60
+    assert abs(pp.ground_temperature(8e9, "mars", surface=215.0) - 215 * (1 - ((3.6 ** 0.5 - 1) / (3.6 ** 0.5 + 1)) ** 2)) < 0.1
+    assert abs(pp.sky_temperature(408e6) - 27.925) < 1e-3 and pp.sky_temperature(408e6, 90) > 50 and pp.sky_temperature(20e9) < 2.74
+    half = pp.antenna_temperature(1.4e9, "moon", 0.5)
+    assert abs(half - 0.5 * (day + pp.sky_temperature(1.4e9))) < 0.5
+
+
+def test_satellites_around_the_moon_and_mars():
+    assert abs(orbit_period(altitude_m=100e3, body="moon") / 60 - 117.8) < 0.3                 # the command modules of Apollo took two hours
+    assert abs(orbit_period(semi_major_axis_m=20428e3, body="mars") - pp.MARS.day) < 60       # a stationary orbit
+    c = Constellation.custom(altitude_m=17038e3, body="mars")
+    lat, lon, alt = c.ground_track(np.linspace(0, 86400, 9))
+    assert np.ptp(np.unwrap(np.radians(lon[0]))) < 0.01 and np.allclose(alt, 17038e3, rtol=1e-4)
+    w = Constellation.walker_delta(400e3, 60.0, 3, 4, body="mars")
+    assert w.n_sat == 12 and np.allclose(w.altitude, 400e3) and abs(np.linalg.norm(w.eci(0.0)[0, 0]) - pp.MARS.radius - 400e3) < 1
+    with pytest.raises(ValueError):
+        w + Constellation.custom(altitude_m=400e3)
+    r = lunar_relays()
+    assert [round(t / 3600, 1) for t in r.orbit_period()] == [30.0, 24.0, 13.2, 6.0] and np.all(r.altitude - r.semi_major_axis * r.eccentricity > 600e3)
+    v = r.ue_perspective(-89.45, -137.3, times=np.arange(0, 10 * 86400, 1800.0))
+    assert v["visible"].any(0).mean() > 0.95 and v["visible"][:3].mean() > 0.6                 # made for the south pole
+    assert lunar_relays(["LNSS"]).n_sat == 1
+
+
+def test_the_sky_over_flat_ground():
+    """Pattern of an antenna 2 m above flat ground: direct and mirrored wave."""
+    soil = fw.LayeredGround([(3.0 - 0.02j, None)])
+    w = fw.TerrainWave(np.array([-20.0, 3000.0]), np.zeros(2), 1e9, 2.0, ground=soil, detail=0.2, length=3000.0)
+    el = np.array([1.0, 3.0, 10.0, 30.0, 60.0, 80.0])
+    te, tm = soil.reflection(1e9, el)
+    turn = np.exp(-2j * 2 * np.pi * 1e9 / C * 2.0 * np.sin(np.radians(el)))
+    for pol, r in (("vertical", tm), ("horizontal", te)):
+        assert np.max(np.abs(np.abs(w.sky(el, pol)) - np.abs(1 + r * turn))) < 0.02
+    far = w.beyond(1e6 * np.cos(np.radians(el)), 1e6 * np.sin(np.radians(el)))
+    assert np.max(np.abs(np.abs(far[0]) - np.abs(1 + tm * turn))) < 0.02
+
+
+def test_a_relay_satellite_over_hills():
+    from test_landscape import hills, on, total
+    ter = hills(rms=8.0, scale=120.0, size=2400.0, step=8.0)
+    sc = pg.Scene()
+    ter.add_to(sc, mesh=False)
+    tx = on(ter, [-1100, 300, 60.0])[0]
+    rx = on(ter, [900, -200, 2.0], [1000, 500, 2], [600, 900, 2], [700, 0, 2])
+    a, b = (RayTracer(sc, terrain_waves=dict(afar=v)).trace(tx, rx, 1e9) for v in (False, True))
+    assert a.los().tolist() == b.los().tolist() == [True, False, False, True]
+    for i in range(4):
+        free = C / 1e9 / (4 * np.pi * np.linalg.norm(rx[i] - tx))
+        assert abs(abs(total(a, i)[0, 0]) - abs(total(b, i)[0, 0])) < 0.02 * free             # solved from either end
+        assert np.allclose(a.delay[i, a.valid[i]], b.delay[i, b.valid[i]], atol=1e-11)
+        assert np.allclose(a.dod[i, a.valid[i]], b.dod[i, b.valid[i]], atol=2e-3) and np.allclose(a.doa[i, a.valid[i]], b.doa[i, b.valid[i]], atol=2e-3)
+    away = 5e6 * np.array([math.cos(0.3), math.sin(0.3), 0.02])
+    p = RayTracer(sc, terrain_waves=True).trace(away, rx, 2.2e9)
+    free = C / 2.2e9 / (4 * np.pi * 5e6)
+    level = np.array([20 * np.log10(abs(total(p, i)[0, 0]) / free) for i in range(4)])
+    assert p.kind[p.los(), 0].tolist() == [KIND_LOS] * int(p.los().sum()) and np.all(level < 7) and (level[~p.los()] < -5).all()
+
+
+def test_satellites_rise_and_set():
+    x = np.arange(-3000, 3001, 50.0)
+    X, Y = np.meshgrid(x, x)
+    ter = Terrain(x, x, -(X ** 2 + Y ** 2) / (2 * R), curve=R, material="lunar-regolith")       # a smooth moon
+    sc = pg.Scene()
+    ter.add_to(sc, mesh=False)
+    rx = np.array([[0.0, 0, 2.0], [0, 0, 100.0]])
+    c = lunar_relays(["LCRNS"])
+    t = np.arange(0, 30 * 3600, 3600.0)
+    pos = ecef_to_enu(c.ecef(t), -89.45, -137.3, 0.0, R)[0]
+    el = np.degrees(np.arcsin(pos[:, 2] / np.linalg.norm(pos, axis=1)))
+    rt = RayTracer(sc, terrain_waves=True)
+    seen = np.array([rt.trace(p, rx, 2.2e9).valid.any(1) for p in pos])
+    assert 0.5 < seen[:, 0].mean() < 0.95 and np.array_equal(seen[np.abs(el) > 0.5, 0], el[np.abs(el) > 0.5] > 0)
+    low = 5e6 * np.array([math.cos(math.radians(0.4)), 0.0, -math.sin(math.radians(0.4))])        # from a tower the horizon is 0.6 degrees lower
+    assert rt.trace(low, rx, 2.2e9).valid.any(1).tolist() == [False, True]

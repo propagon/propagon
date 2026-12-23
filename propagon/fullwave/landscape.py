@@ -21,6 +21,9 @@ keeps rays for buildings, vehicles, trees and people. Every receiver then gets
   adds. It points to the place where the shortest way touches the ground;
 * behind a hill only the path of kind ``"terrain"``. Its delay and directions are
   those of a string stretched over the crests.
+
+A transmitter far above or beyond the map, such as a relay satellite, works too: then every
+receiver gets its own slice of ground, from the receiver to the hills on its horizon.
 """
 from __future__ import annotations
 
@@ -149,14 +152,15 @@ def _ground_of(scene, terrain):
     return m.surface.ground if getattr(getattr(m, "surface", None), "always", False) else m
 
 
-def over_terrain(rt, tx, rx, fc, recs, side: float | None = None, detail: float = 0.2, average: float = 0.0):
+def over_terrain(rt, tx, rx, fc, recs, side: float | None = None, detail: float = 0.2, average: float = 0.0, afar: bool | None = None):
     """The path records of a :class:`~propagon.raytrace.RayTracer` with the waves over its terrain.
 
     The options are those of ``RayTracer(terrain_waves={...})``. ``side``: receivers
     at most this far (m) beside a common line share one slice of ground (default: a
     tenth of the spacing of the height map; maps use half a cell). ``detail``: as in
     :class:`TerrainWave`. ``average``: length in m along the way over which the power
-    at a receiver is averaged, for maps without the small ripples."""
+    at a receiver is averaged, for maps without the small ripples. ``afar``: solve from each receiver
+    towards the transmitter (default: when that is outside the map or higher than half its size)."""
     from ..raytrace import INTER_DIFFRACTION, INTER_REFLECTION, KIND_LOS, KIND_PENETRATION, _select
     ter, hills = rt.scene.terrain, rt._hills
     k, band = 2 * np.pi * fc / SPEED_OF_LIGHT, getattr(rt, "_band", None)
@@ -176,7 +180,8 @@ def over_terrain(rt, tx, rx, fc, recs, side: float | None = None, detail: float 
             kept.append(r)
     level = ter.height(rx[:, 0], rx[:, 1])
     up, mast = rx[:, 2] - level, tx[2] - float(ter.height(tx[0], tx[1]))
-    if mast <= 0:
+    inside = ter.x[0] <= tx[0] <= ter.x[-1] and ter.y[0] <= tx[1] <= ter.y[-1]
+    if mast <= 0 and inside:
         raise ValueError("the transmitter is below the ground")
     d = rx[:, :2] - tx[:2]
     far, az = np.hypot(d[:, 0], d[:, 1]), np.arctan2(d[:, 1], d[:, 0])
@@ -184,11 +189,20 @@ def over_terrain(rt, tx, rx, fc, recs, side: float | None = None, detail: float 
     ground = _ground_of(rt.scene, ter)
     rough = rt.roughness.get(ter.material, 0.0) if isinstance(rt.roughness, dict) else rt.roughness
     lam, step = SPEED_OF_LIGHT / fc, min(ter.resolution)
+    if afar is None:
+        size = np.hypot(np.ptp(ter.x), np.ptp(ter.y))
+        afar = not inside or mast > 0.5 * size
+    if not inside:                                                             # a satellite that has set
+        up = np.where(_set(ter, tx, rx), 0.0, up)
+        use = np.nonzero(up > 0)[0]
+        kept = [r for r in (_select(r, up[r["rx"]] > 0) for r in kept) if r is not None]
     before, beyond = max(4 * lam + mast, 2 * step), 8 * lam + 2 * step + average
     out = {name: np.zeros((len(rx),) + shape, kind) for name, shape, kind in
            (("field", (2,), complex), ("seen", (), bool), ("way", (), float), ("direct", (), float), ("out", (3,), float), ("back", (3,), float),
             ("out0", (3,), float), ("back0", (3,), float), ("points", (2, 3), float))}
-    for angle, who in _groups(far[use], az[use], side):
+    for i in use if afar else ():
+        _towards(ter, ground, fc, tx, rx[i], up[i], i, out, detail, rough)
+    for angle, who in _groups(far[use], az[use], side) if not afar else ():
         who = use[who]
         x = np.maximum(far[who], 0.5 * lam)
         reach = float(x.max())
@@ -198,6 +212,11 @@ def over_terrain(rt, tx, rx, fc, recs, side: float | None = None, detail: float 
             return TerrainWave(s, z, fc, mast, ground=ground, radius=ter.radius, detail=detail, length=reach + beyond, roughness=rough)
         w = hills.wave((round(fc), *np.round(tx, 6), round(angle, 9), detail), reach, solve)
         _measure(w, x, up[who], step, average, who, out, az[who], tx, rx)
+    if not ter.radius:                                                         # the straight way is known exactly
+        away = np.linalg.norm(rx - tx, axis=1)
+        out["way"] += away - out["direct"]
+        out["direct"], out["out0"] = away, (rx - tx) / np.maximum(away, 1e-9)[:, None]
+        out["back0"] = -out["out0"]
     # what stands between
     seen, u = out["seen"], np.zeros(len(rx), bool)
     u[use] = True
@@ -237,33 +256,103 @@ def _measure(w, x, h, step, average, who, out, az, tx, rx):
         xx = np.maximum(x[:, None] + average * t, 0.5 * w.wavelength)
         power = np.mean(np.abs(np.stack(w._radiate(xx.ravel(), (h[:, None] + w.surface(xx)).ravel())).reshape(2, len(x), -1)) ** 2, -1)
         field = np.sqrt(power) * np.exp(1j * np.angle(field))
-    q = np.r_[np.arange(1, int(np.ceil(x.max() / step)) * 2 + 1) * step / 2, w.height * np.geomspace(0.05, 20, 60)]
-    q = np.unique(q[q <= max(x.max(), step / 2)])
+    xr, zr = w._plane(x, h + w.surface(x))
+    seen, way, direct, at, px, pz, along, ground = _ways(w, xr, zr, x.max(), step)
+    tilt = x / w.radius if w.radius else np.zeros(len(x))                      # level at the receiver against level at the antenna
+    flat = np.stack([np.cos(az), np.sin(az)], 1)
+
+    out["field"][who], out["seen"][who], out["way"][who], out["direct"][who] = field.T, seen, way, direct
+    (xs, zs), no = w.source, np.zeros(len(x))
+    out["out0"][who], out["back0"][who] = _unit(flat, xr - xs, zr - zs, no), _unit(flat, xs - xr, zs - zr, tilt)
+    out["out"][who], out["back"][who] = _unit(flat, px[:, 0] - xs, pz[:, 0] - zs, no), _unit(flat, px[:, 1] - xr, pz[:, 1] - zr, tilt)
+    base = tx[2] - w.height - float(w.surface(0.0))                            # slice heights to those of the scene
+    for j in range(2):
+        out["points"][who, j] = np.c_[tx[:2] + flat * along[:, j:j + 1], base + ground[:, j]]
+
+
+def _ways(w, xr, zr, reach, step):
+    """Whether the places see the antenna, the length of the way over the ground and of the direct one, and where the way touches the
+    ground first and last (or once, if it is seen): index, plane coordinates, distance and height."""
+    q = np.r_[np.arange(1, int(np.ceil(reach / step)) * 2 + 1) * step / 2, w.height * np.geomspace(0.05, 20, 60)]
+    q = np.unique(q[q <= max(reach, step / 2)])
     X, Z = w._plane(q, w.surface(q))
     xs, zs = w.source
-    xr, zr = w._plane(x, h + w.surface(x))
     order = np.argsort(xr, kind="stable")
-    first, last, way = (np.empty(len(x), t) for t in (int, int, float))
+    first, last, way = (np.empty(len(xr), t) for t in (int, int, float))
     first[order], last[order], way[order] = _strings(X, Z, xs, zs, xr[order], zr[order])
     seen = first < 0
     at = np.stack([first, last], 1).astype(float)
     if seen.any():
         at[seen] = _shortest(X, Z, xs, zs, xr[seen], zr[seen])[:, None]
     n = np.arange(len(X))
-    px, pz, along = (np.interp(at, n, v) for v in (X, Z, q))
-    direct = np.hypot(xr - xs, zr - zs)
+    px, pz, along, ground = (np.interp(at, n, v) for v in (X, Z, q, w.surface(q)))
     way = np.where(seen, np.hypot(px[:, 0] - xs, pz[:, 0] - zs) + np.hypot(xr - px[:, 0], zr - pz[:, 0]), way)
-    tilt = x / w.radius if w.radius else np.zeros(len(x))                      # level at the receiver against level at the antenna
-    flat = np.stack([np.cos(az), np.sin(az)], 1)
+    return seen, way, np.hypot(xr - xs, zr - zs), at, px, pz, along, ground
 
-    def to(dx, dz, tilt=0.0):
-        """Unit vector for a step in the slice, in the frame of the place."""
-        ahead, up = dx * np.cos(tilt) - dz * np.sin(tilt), dx * np.sin(tilt) + dz * np.cos(tilt)
-        r = np.maximum(np.hypot(ahead, up), 1e-12)
-        return np.c_[flat * (ahead / r)[:, None], up / r]
-    out["field"][who], out["seen"][who], out["way"][who], out["direct"][who] = field.T, seen, way, direct
-    out["out0"][who], out["back0"][who] = to(xr - xs, zr - zs), to(xs - xr, zs - zr, tilt)
-    out["out"][who], out["back"][who] = to(px[:, 0] - xs, pz[:, 0] - zs), to(px[:, 1] - xr, pz[:, 1] - zr, tilt)
-    base = tx[2] - w.height - float(w.surface(0.0))                            # slice heights to those of the scene
-    for j in range(2):
-        out["points"][who, j] = np.c_[tx[:2] + flat * along[:, j:j + 1], base + np.interp(at[:, j], n, w.surface(q))]
+
+def _unit(flat, dx, dz, tilt):
+    """Unit vectors for steps in the slice, in the frame of a place whose level is tilted by ``tilt`` (radians)."""
+    ahead, up = dx * np.cos(tilt) - dz * np.sin(tilt), dx * np.sin(tilt) + dz * np.cos(tilt)
+    r = np.maximum(np.hypot(ahead, up), 1e-12)
+    return np.c_[flat * (ahead / r)[:, None], up / r]
+
+
+def _edge(ter, p, u):
+    """Distance from ``p`` along the level direction ``u`` to the edge of the map."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        room = [np.where(np.abs(u[..., a]) > 1e-12, ((g[-1] if side else g[0]) - p[..., a]) / u[..., a], np.inf)
+                for a, g in enumerate((ter.x, ter.y)) for side in (0, 1)]
+    return np.min(np.where(np.array(room) >= 0, room, np.inf), 0)
+
+
+def _set(ter, tx, rx):
+    """Which receivers have the world itself, beyond the edge of the map, between them and ``tx``. The ground goes
+    on there at the height of the edge: level, or round if the terrain knows the radius of its world."""
+    d = tx[:2] - rx[:, :2]
+    dist = np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-9)
+    u = d / dist[:, None]
+    e = np.minimum(_edge(ter, rx[:, :2], u), dist)
+    q = rx[:, :2] + u * e[:, None]
+    z = ter.height(q[:, 0], q[:, 1])
+    if ter.radius or not ter.curve:
+        reach = ter.radius * np.arccos(np.clip(ter.radius / (ter.radius + np.maximum(tx[2] - z, 0)), -1, 1)) if ter.radius else np.inf
+        return (tx[2] <= z) | (dist - e > reach)
+    centre = np.array([0.0, 0.0, -ter.curve])
+    way = tx - rx
+    n = way / np.linalg.norm(way, axis=1)[:, None]
+    near = np.einsum("ij,ij->i", centre - rx, n)                               # the point of the straight way next to the centre
+    miss = np.linalg.norm(rx + n * near[:, None] - centre, axis=1)
+    return (near > e) & (miss < np.linalg.norm(np.c_[q, z] - centre, axis=1)) & (near < np.linalg.norm(way, axis=1)) | (np.linalg.norm(tx - centre) < ter.curve + ter.z.min())
+
+
+def _towards(ter, ground, fc, tx, rx, height, i, out, detail, rough):
+    """The same as :func:`_measure` for one receiver and a transmitter far above or beyond the map: the slice starts at the receiver
+    and ends behind the hills on its horizon. The way back is the same as the way there."""
+    d = tx[:2] - rx[:2]
+    dist = max(float(np.hypot(*d)), 0.5 * SPEED_OF_LIGHT / fc)
+    az = float(np.arctan2(d[1], d[0]))
+    u, step, lam = np.array([np.cos(az), np.sin(az)]), min(ter.resolution), SPEED_OF_LIGHT / fc
+    edge = max(min(float(_edge(ter, rx, u)), dist), 4 * step)
+    s, z = terrain_slice(ter, rx[:2], az, edge)
+    drop = s * s / (2 * ter.radius) if ter.radius else 0.0
+    z = z - drop - z[0] - height                                               # against the antenna
+    slope = (tx[2] - rx[2]) / dist - (dist / (2 * ter.radius) if ter.radius else 0.0)
+    rise = np.where(s > 0, z / np.maximum(s, 1e-9), -np.inf)
+    c = int(np.argmax(rise))
+    (sc, zc) = (s[c], z[c]) if rise[c] > slope else (0.0, 0.0)                  # the hill on the horizon, if it hides the transmitter
+    t = np.maximum(s - sc, 0.0)
+    last = float(s[(s <= sc) | (z > zc + slope * t - 1.5 * np.sqrt(lam * t))].max())      # ground that is close to the wave
+    way = np.hypot(s, z) + np.hypot(dist - s, slope * dist - z)
+    last = max(last, float(s[1:][np.diff(way) <= 0].max(initial=0.0)))          # and slopes that send it to the receiver
+    reach = min(max(1.25 * last + 50, 5 * height / max(slope, 0.02), 40 * lam, 200.0), edge)
+    s, z = terrain_slice(ter, rx[:2], az, reach, max(4 * lam + height, 2 * step))
+    w = TerrainWave(s, z, fc, height, ground=ground, radius=ter.radius, detail=detail, length=reach, roughness=rough)
+    base = rx[2] - height - float(w.surface(0.0))
+    xt, zt = (np.atleast_1d(np.asarray(v, float)) for v in w._plane(dist, tx[2] - base))
+    seen, way, direct, _, px, pz, along, floor = _ways(w, xt, zt, reach, step)
+    tilt, no, flat, (xs, zs) = np.array([dist / w.radius if w.radius else 0.0]), np.zeros(1), u[None], w.source
+    out["field"][i], out["seen"][i], out["way"][i], out["direct"][i] = w.beyond(xt, zt)[:, 0], seen[0], way[0], direct[0]
+    out["out0"][i], out["back0"][i] = _unit(flat, xs - xt, zs - zt, tilt)[0], _unit(flat, xt - xs, zt - zs, no)[0]
+    out["out"][i], out["back"][i] = _unit(flat, px[:, 1] - xt, pz[:, 1] - zt, tilt)[0], _unit(flat, px[:, 0] - xs, pz[:, 0] - zs, no)[0]
+    for j, q in enumerate((1, 0)):
+        out["points"][i, j] = np.r_[rx[:2] + u * along[0, q], base + floor[0, q]]

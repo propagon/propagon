@@ -27,7 +27,7 @@ def test_bessel_functions_of_complex_numbers():
 
 def test_a_mirror_gives_the_image_of_the_antenna(monkeypatch):
     from propagon.fullwave import ground
-    monkeypatch.setattr(ground, "_reflection", lambda kap, k, d, eps: (-np.ones_like(kap), np.ones_like(kap), ground._root(k * k - kap ** 2)))
+    monkeypatch.setattr(ground, "_reflection", lambda kap, k, stack: (-np.ones_like(kap), np.ones_like(kap), ground._root(k * k - kap ** 2)))
     points = np.c_[np.linspace(5, 300, 25), np.linspace(3, 40, 25), np.full(25, 2.5)]
     source, p, k = np.array([0, 0, 1.7]), np.array([0.3, -0.5, 0.8]), 2 * np.pi / 30
     E, H = fw.LayeredGround([(3.0, None)]).field(C / 30, source, p, points)
@@ -62,6 +62,23 @@ def test_layers_of_one_material_are_no_layers():
     v, h = b.impedance(1e9, 20.0)                                                # the impedance gives the reflection back
     s = np.sin(np.radians(20))
     assert np.allclose(b.reflection(1e9, 20.0), ((s - h) / (s + h), (s - v) / (s + v)))
+
+
+def test_gradual_soil_equals_a_thousand_thin_layers():
+    def eps(z):
+        return 3.2 - 1.2 * np.exp(-np.asarray(z) / 0.07) - 0.01j
+    edges = 0.4 * (np.arange(1501) / 1500) ** 1.3
+    thin = fw.LayeredGround([(complex(e), float(t)) for e, t in zip(eps((edges[1:] + edges[:-1]) / 2), np.diff(edges))]
+                            + [(complex(eps(0.4)), 1.0), (7 - 0.1j, None)])
+    few = fw.LayeredGround.from_profile(eps, 0.4, 16, below=[(1.4, 7 - 0.1j)])
+    assert len(few.layers) == 18 and abs(few.thickness.sum() - 1.4) < 1e-9
+    el = np.array([0.5, 5.0, 30.0, 60.0, 90.0])
+    for f in (30e6, 1e9, 6e9, 60e9):                                             # longer and much shorter than the layers
+        assert np.max(np.abs(np.array(few.reflection(f, el)) - np.array(thin.reflection(f, el)))) < 5e-3
+    with pytest.raises(ValueError):
+        fw.LayeredGround.from_profile(eps, 0.4, 16, below=[(0.3, 7.0)])
+    with pytest.raises(ValueError):
+        fw.LayeredGround([(3.0, 1.0), (4.0, None)], ramp=[0.1, 0.1])
 
 
 # ---- waves over terrain ---------------------------------------------------------------------

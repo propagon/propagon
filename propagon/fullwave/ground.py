@@ -72,19 +72,30 @@ def _root(z):
     return np.where(r.imag > 0, -r, r)
 
 
-def _reflection(kappa, k, thickness, eps):
+def _reflection(kappa, k, stack):
     """Reflection of plane waves with horizontal wavenumber ``kappa`` by the
-    stack: ``R`` of the electric field across the plane of incidence, ``R`` of the
+    ``stack`` (thickness, permittivity, half-width of the change below each layer):
+    ``R`` of the electric field across the plane of incidence, ``R`` of the
     magnetic field across it (upright polarization), vertical wavenumber."""
+    thickness, eps, ramp = stack
     k2 = kappa * kappa
-    q = _root(k * k * eps[-1] - k2)
-    s, p = q, q / eps[-1]
-    for d, e in zip(thickness[::-1], eps[-2::-1]):
-        q = _root(k * k * e - k2)
-        phase = np.exp(-2j * q * d)
-        a, b = (q - s) / (q + s) * phase, (q / e - p) / (q / e + p) * phase
-        s, p = q * (1 - a) / (1 + a), q / e * (1 - b) / (1 + b)
+    below = _root(k * k * eps[-1] - k2)
+    a = b = 0.0                                                        # reflection at the top of the medium below, from what lies deeper
+    for i in range(len(thickness) - 1, -1, -1):
+        q = _root(k * k * eps[i] - k2)
+        s, p = below / q, below / q * (eps[i] / eps[i + 1])
+        rs, rp = (1 - s) / (1 + s), (1 - p) / (1 + p)
+        if ramp[i] > 0:                                                # a gradual change reflects less, the more waves it spans
+            w = ramp[i]
+            up, down = 2j * q * w, -2j * below * w
+            up = np.minimum(up.real, 60.0) + 1j * up.imag
+            f = (np.expm1(up) / (2j * q) - np.expm1(down) / (2j * below)) / (2 * w)
+            rs, rp = rs * f, rp * f
+        phase = np.exp(-2j * q * thickness[i])
+        a, b = (rs + a) / (1 + rs * a) * phase, (rp + b) / (1 + rp * b) * phase
+        below = q
     q = _root(k * k - k2)
+    s, p = below * (1 - a) / (1 + a), below / eps[0] * (1 - b) / (1 + b)
     return (q - s) / (q + s), (q - p) / (q + p), q
 
 
@@ -100,7 +111,7 @@ def _weights(kappa, k, Z, Rs, Rp, q):
 _PAIRS = ((0, 0), (0, 2), (1, 0), (1, 2), (2, 1), (3, 0), (4, 0), (4, 2), (5, 1), (6, 0), (6, 2), (7, 1))
 
 
-def _tail(k, Z, rho, start, thickness, eps, panels=18, order=8):
+def _tail(k, Z, rho, start, stack, panels=18, order=8):
     """Rest of the integrals beyond ``start (n_rho,)``: panels of half an oscillation, extrapolated."""
     x, w = np.polynomial.legendre.leggauss(order)
     step = np.pi / np.maximum(rho, 0.25 * Z)
@@ -111,7 +122,7 @@ def _tail(k, Z, rho, start, thickness, eps, panels=18, order=8):
     n = 48
     c = np.cos(np.pi * (np.arange(n) + 0.5) / n)
     u = np.maximum(lo * (c + 1) / 2, 1e-12 * lo)
-    Rs, Rp, _ = _reflection(1 / u + 0j, k, thickness, eps)
+    Rs, Rp, _ = _reflection(1 / u + 0j, k, stack)
     basis = np.cos(np.outer(np.arange(n), np.pi * (np.arange(n) + 0.5) / n)) * 2 / n
     basis[0] /= 2
     cs, cp = basis @ Rs, basis @ Rp
@@ -135,11 +146,11 @@ def _tail(k, Z, rho, start, thickness, eps, panels=18, order=8):
     return np.where(good, w_out, out)
 
 
-def _integrals(k, Z, rho, thickness, eps, order=8):
+def _integrals(k, Z, rho, stack, order=8):
     """Twelve integrals ``(12, n)`` over plane waves for horizontal distances ``rho`` and height sum ``Z``."""
     rho = np.asarray(rho, float)
     out = np.empty((12, len(rho)), complex)
-    nmax = max(1.0, float(np.sqrt(np.asarray(eps)).real.max()))
+    nmax = max(1.0, float(np.sqrt(np.asarray(stack[1])).real.max()))
     x, w = np.polynomial.legendre.leggauss(order)
     left = np.arange(len(rho))
     while len(left):                                                               # distances within a factor of 2 share a path
@@ -158,12 +169,12 @@ def _integrals(k, Z, rho, thickness, eps, order=8):
         block = max(1, 400_000 // len(sel))
         for a in range(0, len(kap), block):
             kp = kap[a:a + block]
-            Rs, Rp, q = _reflection(kp, k, thickness, eps)
+            Rs, Rp, q = _reflection(kp, k, stack)
             f = _weights(kp, k, Z, Rs, Rp, q) * W[a:a + block]
             J = bessel_j012(np.outer(rho[sel], kp))
             for m, (i, j) in enumerate(_PAIRS):
                 acc[m] += J[j] @ f[i]
-        out[:, sel] = acc + _tail(k, Z, rho[sel], np.full(len(sel), end), thickness, eps)
+        out[:, sel] = acc + _tail(k, Z, rho[sel], np.full(len(sel), end), stack)
     return out
 
 
@@ -184,10 +195,12 @@ class LayeredGround:
     ``layers``: ``(material, thickness in m)`` from the top down; the thickness of
     the last one is ``None`` (it has no end). A material is a complex relative
     permittivity (``3 - 0.01j``), a name or :class:`~propagon.materials.Material`,
-    or a function of the frequency in Hz.
+    or a function of the frequency in Hz. ``ramp``: half the depth in m over which the
+    ground changes from each layer to the next (default: sharp borders).
     """
     layers: list
     name: str = "layered ground"
+    ramp: object = None
 
     def __post_init__(self):
         lay = [(m, t) for m, t in self.layers]
@@ -198,21 +211,36 @@ class LayeredGround:
         if lay[-1][1] is not None:
             lay.append((lay[-1][0], None))
         self.layers = lay
+        self.ramp = np.zeros(len(lay) - 1) if self.ramp is None else np.asarray(self.ramp, float)
+        if self.ramp.shape != (len(lay) - 1,) or np.any(self.ramp < 0):
+            raise ValueError("ramp needs one number for every border between two layers")
 
     @classmethod
-    def from_profile(cls, eps, depth: float, layers: int = 60, name: str = "graded ground"):
+    def from_profile(cls, eps, depth: float, layers: int = 24, name: str = "graded ground", below=()):
         """Ground that changes smoothly: ``eps(z)`` (complex, ``z`` in m below the
         surface, arrays allowed) down to ``depth``, constant below. The layers
-        get thicker with depth."""
-        edge = depth * (np.arange(layers + 1) / layers) ** 1.5
-        mid = (edge[1:] + edge[:-1]) / 2
-        e = np.broadcast_to(np.asarray(eps(mid), complex), mid.shape)
-        last = complex(np.asarray(eps(np.array([depth])), complex).ravel()[0])
-        return cls([(complex(v), float(t)) for v, t in zip(e, np.diff(edge))] + [(last, None)], name)
+        get thicker with depth and change gradually from one to the next, which is
+        right for long and short waves. ``below``: ``(depth in m, material)`` of solid
+        ground further down."""
+        node = depth * (np.arange(layers + 1) / layers) ** 1.6
+        e = np.broadcast_to(np.asarray(eps(node), complex), node.shape)
+        half = np.diff(node) / 2
+        thick = np.r_[half[0], half[1:] + half[:-1]]
+        stack, ramp, at = [(complex(v), float(t)) for v, t in zip(e, thick)], list(half), depth - half[-1]
+        for z, material in below:
+            if z <= at + half[-1]:
+                raise ValueError("solid ground must start below the graded part")
+            stack.append((complex(e[-1]) if len(stack) == layers else last, float(z - at)))
+            ramp.append(0.0)
+            at, last = z, material
+        return cls(stack + [(last if below else complex(e[-1]), None)], name, ramp)
 
     @property
     def thickness(self):
         return np.array([t for _, t in self.layers[:-1]], float)
+
+    def _stack(self, fc):
+        return self.thickness, self.permittivity(fc), self.ramp
 
     def permittivity(self, fc: float):
         """Complex relative permittivity of every layer at ``fc`` (Hz)."""
@@ -233,7 +261,7 @@ class LayeredGround:
         ground at these angles above it (degrees); signs as in ITU-R P.2040."""
         k = 2 * np.pi * fc / SPEED_OF_LIGHT
         c = k * np.cos(np.radians(np.asarray(grazing_deg, float))) + 0j
-        Rs, Rp, _ = _reflection(c, k, self.thickness, self.permittivity(fc))
+        Rs, Rp, _ = _reflection(c, k, self._stack(fc))
         return Rs, Rp
 
     def impedance(self, fc: float, grazing_deg=0.0):
@@ -254,7 +282,7 @@ class LayeredGround:
         if np.any(pts[:, 2] <= 0) or np.any(src[:, 2] <= 0):
             raise ValueError("source and points must be above the ground (z > 0)")
         k = 2 * np.pi * fc / SPEED_OF_LIGHT
-        thick, eps = self.thickness, self.permittivity(fc)
+        stack = self._stack(fc)
         D = pts[None] - src[:, None]                                               # (m, n, 3)
         rho = np.hypot(D[..., 0], D[..., 1])
         Z = np.round(pts[None, :, 2] + src[:, None, 2], 9)
@@ -262,7 +290,7 @@ class LayeredGround:
         for z in np.unique(Z):
             sel = Z == z
             r, inv = np.unique(np.round(rho[sel], 9), return_inverse=True)
-            Iall[:, sel] = _integrals(k, float(z), r, thick, eps)[:, inv.ravel()]
+            Iall[:, sel] = _integrals(k, float(z), r, stack)[:, inv.ravel()]
         u = np.stack([D[..., 0], D[..., 1]], -1) / np.maximum(rho, 1e-300)[..., None]
         u = np.where(rho[..., None] < 1e-9, [1.0, 0.0], u)
         ur, uf = np.concatenate([u, 0 * u[..., :1]], -1), np.stack([-u[..., 1], u[..., 0], 0 * rho], -1)

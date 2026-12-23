@@ -234,6 +234,9 @@ def get_material(m) -> Material:
     if m in MATERIALS:
         return MATERIALS[m]
     key = str(m).strip().lower().replace(" ", "-").replace("_", "-")
+    if key in ("lunar-regolith", "martian-regolith"):                    # layered ground, made when first used (8.0)
+        from .planets import regolith
+        return regolith("moon" if key.startswith("lunar") else "mars")
     if key not in MATERIALS:
         raise KeyError(f"unknown material {m!r}; known: {', '.join(MATERIALS)}")
     return MATERIALS[key]

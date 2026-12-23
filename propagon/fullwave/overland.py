@@ -764,13 +764,40 @@ class TerrainWave:
 
     def _radiate(self, x, z):
         xr, zr = self._plane(x, z)
+        foot, taper = np.interp(x, self.x, self.s), 4 * self.wavelength           # the ground beyond the point fades out
+        return self._collect(xr, zr, self.visible(x, z), foot, taper)
+
+    def beyond(self, x, z):
+        """Field over that in empty space at places far above or beyond the end of the profile, such as a satellite:
+        ``(2, N)``, upright and level polarization. ``x, z``: straight coordinates in m, ``z`` up at the antenna,
+        with heights counted as those of the profile. The last fifth of the ground fades out."""
+        x, z = np.broadcast_arrays(np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(z, float)))
+        taper = 0.2 * float(self.s[-1] - np.interp(self.position, self.x, self.s))
+        rise = np.arctan2(z - self.source[1], x - self.source[0])
+        return self._collect(x.astype(float), z.astype(float), rise > self.horizon, np.full(x.shape, self.edge[-1] - taper), taper)
+
+    def sky(self, elevation, pol: str = "vertical"):
+        """Field sent to the sky at ``elevation`` degrees above the level of the antenna, over that of the antenna
+        alone: hills on the horizon and waves off the ground shape the pattern. Works for ground that reaches a few times further than
+        ``height / tan(elevation)``."""
+        e, far = np.radians(np.atleast_1d(np.asarray(elevation, float))), 1e4 * (self.end - self.position)
+        out = self.beyond(self.source[0] + far * np.cos(e), self.source[1] + far * np.sin(e))[{"vertical": 0, "horizontal": 1}[pol]]
+        return out.reshape(np.shape(elevation))
+
+    @property
+    def horizon(self) -> float:
+        """Elevation angle in radians of the highest ground ahead, seen from the antenna."""
+        ahead = self.x > self.position
+        return float(np.max(np.arctan2(self.Z[ahead] - self.source[1], self.X[ahead] - self.source[0])))
+
+    def _collect(self, xr, zr, seen, foot, taper):
+        """Field over free space at places given in plane coordinates, with the ground up to ``foot + taper``."""
         r0 = np.hypot(xr - self.source[0], zr - self.source[1])
         # waves spread sideways with the length of their way; behind a crest all ways are as long as the direct one
-        reach = np.where(self.visible(x, z), r0, 0.0)
-        foot, taper = np.interp(x, self.x, self.s), 4 * self.wavelength           # the ground beyond the point fades out
+        reach = np.where(seen, r0, 0.0)
         if HAVE_NUMBA:
             back = _radiate_numba(self.k, self.X, self.Z, self.NX, self.NZ, self.bend, self.s, self.ds, self.r1, self.turn, self.imp, self._U, self._V,
-                                  self._W, np.ascontiguousarray(xr), np.ascontiguousarray(zr), reach, foot, taper, 0.7)
+                                  self._W, np.ascontiguousarray(xr), np.ascontiguousarray(zr), reach, np.ascontiguousarray(foot), taper, 0.7)
         else:
             back = self._radiate_numpy(xr, zr, reach, foot, taper, 0.7)
         alone = sum(weight for _, weight in self.elements) * _hankel(self.k * r0)[0] * np.exp(-1j * self.k * r0)

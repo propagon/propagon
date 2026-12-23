@@ -34,6 +34,7 @@ from __future__ import annotations
 import math
 import re
 import struct
+import threading
 import zlib
 from dataclasses import dataclass
 from pathlib import Path
@@ -55,6 +56,11 @@ DEM_URLS = {
 # Minimal GeoTIFF reader
 # --------------------------------------------------------------------------- #
 
+def http_errors():
+    from http.client import HTTPException
+    return HTTPException
+
+
 class _Source:
     """Byte source: local file or HTTP(S) URL with range requests."""
 
@@ -62,6 +68,52 @@ class _Source:
         self.src = str(src)
         self.http = self.src.startswith(("http://", "https://"))
         self._fh = None if self.http else open(self.src, "rb")
+        self._local, self._open = threading.local(), []
+
+    def _connection(self):
+        """A connection of this thread that stays open for the next request."""
+        import http.client
+        import urllib.request
+        from urllib.parse import urlsplit
+        c = getattr(self._local, "connection", None)
+        if c is None:
+            u = urlsplit(self.src)
+            secure = u.scheme == "https"
+            kind = http.client.HTTPSConnection if secure else http.client.HTTPConnection
+            proxy = None if urllib.request.proxy_bypass(u.hostname) else urllib.request.getproxies().get(u.scheme)
+            if proxy:
+                v = urlsplit(proxy if "//" in proxy else "//" + proxy)
+                if not secure or v.username or v.scheme == "https":
+                    return None                                # leave these to urllib
+                c = kind(v.hostname, v.port or 80, timeout=60)
+                c.set_tunnel(u.hostname, u.port or 443)
+            else:
+                c = kind(u.hostname, u.port, timeout=60)
+            self._local.connection = c
+            self._open.append(c)
+        return c
+
+    def read_piece(self, offset: int, n: int) -> bytes:
+        """:meth:`read` for many small pieces: the connection stays open (8.0)."""
+        if self.http and n > 0:
+            from urllib.parse import urlsplit
+            u = urlsplit(self.src)
+            for _ in range(2):                                 # a server may have closed the connection meanwhile
+                c = self._connection()
+                if c is None:
+                    break
+                try:
+                    c.request("GET", u.path + ("?" + u.query if u.query else ""),
+                              headers={"Range": f"bytes={offset}-{offset + n - 1}", "User-Agent": "propagon"})
+                    r = c.getresponse()
+                    data = r.read()
+                    if r.status == 206 and len(data) == n:
+                        return data
+                except (OSError, http_errors()):
+                    pass
+                c.close()
+                self._local.connection = None
+        return self.read(offset, n)
 
     def read(self, offset: int, n: int) -> bytes:
         if n <= 0:
@@ -79,6 +131,8 @@ class _Source:
     def close(self):
         if self._fh:
             self._fh.close()
+        for c in self._open:
+            c.close()
 
 
 _TYPES = {1: ("B", 1), 2: ("s", 1), 3: ("H", 2), 4: ("I", 4), 5: ("II", 8), 6: ("b", 1), 7: ("B", 1),
@@ -225,7 +279,7 @@ def read_window(src, r0: int, r1: int, c0: int, c1: int, info=None, cache_dir=No
                 def row(r):
                     a, b = spans[r - r0]
                     at = offsets[r // rps] + ((r % rps) * W + a) * size
-                    out[r - r0, a - c0:b - c0] = np.frombuffer(s.read(at, (b - a) * size), kind)
+                    out[r - r0, a - c0:b - c0] = np.frombuffer(s.read_piece(at, (b - a) * size), kind)
                 jobs = [(row, r) for r in range(r0, r1) if spans[r - r0, 1] > spans[r - r0, 0]]
             else:
                 def strip(k):
@@ -373,7 +427,8 @@ class Terrain:
     north (local metres, increasing). ``origin`` (lat, lon) ties it to a scene;
     ``z`` is relative to the ground at the origin. ``radius``: (8.0) set when ``z``
     counts from the level surface of a round planet of that radius in m; ``None``
-    when ``x``, ``y``, ``z`` are plain straight coordinates."""
+    when ``x``, ``y``, ``z`` are plain straight coordinates. ``curve``: then the radius
+    of the world under the origin, which hides satellites that have set."""
 
     x: np.ndarray
     y: np.ndarray
@@ -383,6 +438,7 @@ class Terrain:
     elevation_at_origin: float = 0.0
     source: str = ""
     radius: float | None = None
+    curve: float | None = None
 
     def __post_init__(self):
         self.x = np.asarray(self.x, float)
