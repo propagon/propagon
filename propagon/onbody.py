@@ -16,8 +16,15 @@ Method
 * **Strength.** Fock's field for the heights of both ends (:func:`~propagon.fullwave.creeping.fock_field`), with the curvature ``kappa``
   along the way: ``xi = int (k / 2)^(1/3) kappa^(2/3) ds``. A wave does not notice how fast the curvature changes within
   ``(2 / (k kappa^2))^(1/3)``, 10 cm on a chest at 2.45 GHz, thus it is averaged over that length. Rays spread
-  sideways like geodesics, with the Gaussian curvature ``K`` of the surface: ``J'' = -K J``. Where many ways meet, as behind a
+  sideways like geodesics, ``J'' = -K J``, where ``K`` is the product of both curvatures of the surface, the one across the way as the
+  wave feels it over its own width, hollow places included. Where many ways meet, as behind a
   sphere, the infinite value of a single ray gives way to its share of the whole ring of rays.
+* **Directions.** Far from the skin a wave leaves and arrives along the straight ends of the band. Close to the skin
+  it runs along the surface, as the change of Fock's field with the height tells: an antenna that stands up on the skin sends
+  far more into it than one that lies flat.
+
+Valid for bodies wider than about a third of a wavelength. A wave that passes between the trunk and an arm that touches it is
+left out: there the field behind the arm comes out too strong.
 """
 from __future__ import annotations
 
@@ -157,7 +164,7 @@ class _Bands:
         r = (1 + np.abs(deep))[:, None] / unit.gauge(d.reshape(-1, 3)).reshape(T, A)                     # outside: Newton's steps go inwards
         for _ in range(30):
             y = (deep[:, None] * top)[:, None] + r[..., None] * d
-            g, dg, _ = unit.gauge(y.reshape(-1, 3), True)
+            g, dg = unit.gauge(y.reshape(-1, 3), slope=True)
             g, dg = g.reshape(T, A), dg.reshape(T, A, 3)
             step = (g - 1) / np.maximum(np.sum(dg * d, -1), 1e-9)
             if np.abs(step).max() < 1e-11:
@@ -224,7 +231,7 @@ class _Bands:
         z = (1 + stack.gauge(p)) / stack.gauge(d)                            # outside, on the side of the normal: Newton's steps go inwards
         hit = np.ones(len(z), bool)
         for _ in range(10):
-            g, dg, _ = stack.gauge(p + z[:, None] * d, True)
+            g, dg = stack.gauge(p + z[:, None] * d, slope=True)
             slope = _dot(dg, d)
             hit &= (slope > 1e-6) | (g < 1)
             move = np.where(hit, (g - 1) / np.where(slope > 1e-6, slope, 1), 0)
@@ -282,7 +289,7 @@ def _normals(parts, X):
     """Normals ``(N, 3)`` of the surface next to the points ``X (N, 3)``."""
     gap, out = np.full(len(X), np.inf), np.zeros((len(X), 3))
     for s, R, c in parts:
-        g, dg, _ = s.gauge((X - c) @ R, True)
+        g, dg = s.gauge((X - c) @ R, slope=True)
         size = np.linalg.norm(dg, axis=1)
         near = (g - 1) / size < gap
         gap[near], out[near] = ((g - 1) / size)[near], (dg / size[:, None] @ R.T)[near]
@@ -522,7 +529,7 @@ class Worn:
 
     ``pose(times)`` gives its axes ``(T, 3, 3)`` and positions ``(T, 3)`` in the scene. The axes of a worn antenna: x away from
     the skin (the main direction of patches and panels), z up along the part of the body. For a phone: x out of its back, z towards
-    its upper edge."""
+    its upper edge. An arm that swings through the antenna, on the hip for example, does not hide it."""
 
     def __init__(self, body, pose, name: str = "antenna"):
         self.body, self.pose, self.name = body, pose, name
@@ -560,7 +567,7 @@ def _lift(parts, x, height, rounds: int = 40):
     for _ in range(rounds):
         gap, normal = np.inf, None
         for s, R, c in parts:
-            g, dg, _ = s.gauge(((x - c) @ R)[None], True)
+            g, dg = s.gauge(((x - c) @ R)[None], slope=True)
             size = np.linalg.norm(dg[0])
             if (g[0] - 1) / size < gap:
                 gap, normal = (g[0] - 1) / size, R @ dg[0] / size
@@ -616,7 +623,7 @@ def wear(body, place: str = "belly", height: float = 0.01, axis: str = "up", tow
             fore, hand = b["radialestylionlength"], b["handlength"]
             z = (0.25 * hand - 0.5 * fore) / (0.5 * (fore + 0.8 * hand))
     poses = body.mover.poses(np.array([body.time]))
-    near = [q for q in _TRUNK if q in names] if part in _TRUNK else [part]
+    near = [q for q in names if q == part or q in _TRUNK and (part in _TRUNK or q == "pelvis" and part.endswith("thigh"))]
     parts = [(body.mover.parts[j].shape, poses[j][0][0], poses[j][1][0]) for j in map(names.index, near)]
     R, c = poses[i][0][0], poses[i][1][0]
     # from the axis of the part outwards, to the last surface

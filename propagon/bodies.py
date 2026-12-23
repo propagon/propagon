@@ -286,7 +286,7 @@ def shadow_lines(shapes, S, n: int):
                 b = np.interp(np.arange(n) / n * s[-1], s, np.r_[a[i], 2 * np.pi])
                 t[i], a[i] = np.interp(b, np.r_[a[i], 2 * np.pi], np.r_[t[i], t[i, 0]]), b
             t = t.ravel()
-    nn = _unit(stack.gauge(x.reshape(-1, 3), True)[1]).reshape(P, n, 3)
+    nn = _unit(stack.gauge(x.reshape(-1, 3), slope=True)[1]).reshape(P, n, 3)
     back = np.sum(np.cross(_unit(x - S[:, None]), nn) * (np.roll(x, -1, 1) - x), (1, 2)) < 0
     x[back], nn[back] = x[back, ::-1], nn[back, ::-1]
     return x, nn
@@ -1052,12 +1052,21 @@ def _solve(rt, bodies, p: _Passage, split, k, k0):
         on = home == h
         swap[on] = len(np.unique(key_o[on])) < len(np.unique(key_s[on]))
     here, there = np.where(swap[:, None], p.O, p.S), np.where(swap[:, None], p.S, p.O)
-    _, group = np.unique(np.round(np.c_[p.body, here], 6), axis=0, return_inverse=True)
+    # an antenna inside a part, as when an arm swings over a pocket, does not see that part
+    holds = np.zeros((n, max(len(b.parts) for b in bodies)), bool)
+    for b in np.unique(p.body):
+        on = np.nonzero(p.body == b)[0]
+        for j, (shape, R, c) in enumerate(bodies[b].parts):
+            holds[on, j] = (shape.gauge((p.S[on] - c) @ R) < 1) | (shape.gauge((p.O[on] - c) @ R) < 1)
+    _, group = np.unique(np.round(np.c_[p.body, here, holds], 6), axis=0, return_inverse=True)
     group = group.reshape(-1)
     rows = []
     for g in range(int(group.max()) + 1):
         mine = np.nonzero(group == g)[0]
-        body, S = bodies[p.body[mine[0]]], here[mine[0]]
+        body, S, out = bodies[p.body[mine[0]]], here[mine[0]], tuple(np.nonzero(holds[mine[0]])[0])
+        if len(out) == len(body.parts):
+            lit[mine] = 1
+            continue
         for image in (False, True):
             share = p.low[mine] if image else 1 - p.low[mine]
             for most in (rt.body_rays, 0):
@@ -1066,12 +1075,14 @@ def _solve(rt, bodies, p: _Passage, split, k, k0):
                     continue
                 q, w = mine[on], share[on]
                 parts, eps = (body.both, body.eps * 2) if image else (body.parts, body.eps)
+                if out:
+                    parts, eps = ([v for j, v in enumerate(q_) if j % len(body.parts) not in out] for q_ in (parts, eps))
                 # an antenna close to the body: over the skin into the shadow
                 sets, rest = [], w.copy()
                 skin = np.nonzero(_close(parts, S[None], k0)[0] | _close(parts, there[q], k0))[0]
                 skin = skin[~_in_front(parts, S, there[q][skin])] if len(skin) else skin
                 if len(skin):
-                    ways = _keep(rt, "ways", lambda: find_ways(parts, S, there[q][skin], k0), body.name, S, image, there[q][skin])
+                    ways = _keep(rt, "ways", lambda: find_ways(parts, S, there[q][skin], k0), body.name, S, image, out, there[q][skin])
                     r, over = ways_around(ways, S, there[q][skin], k, eps)
                     if not most:                                             # one matrix with the phase of the straight way
                         R0 = np.linalg.norm(there[q][skin] - S, axis=1)[r.observer]
@@ -1080,9 +1091,9 @@ def _solve(rt, bodies, p: _Passage, split, k, k0):
                     sets.append((r, w[skin] * over, q[skin]))
                 if rest.any():
                     step = _spacing(parts, S, there[q], k0)
-                    o = _keep(rt, "outline", lambda: outline(parts, S, k0, step), body.name, S, image, step)
+                    o = _keep(rt, "outline", lambda: outline(parts, S, k0, step), body.name, S, image, out, step)
                     plan = None if k == k0 or not most else _keep(rt, "rays", lambda: bent_rays(o, there[q], k0, eps, most, parts=parts).plan,
-                                                                  body.name, S, image, there[q])
+                                                                  body.name, S, image, out, there[q])
                     r = bent_rays(o, there[q], k, eps, most, plan, parts=parts)
                     lit[q] += rest * r.lit
                     sets.append((r, rest, q))

@@ -163,11 +163,15 @@ def _strips(rows: int, n: int):
     return np.concatenate([np.stack([i, i + n, j + n], -1), np.stack([i, j + n, j], -1)]).reshape(-1, 3)
 
 
-def _pnorm(x, y, p):
-    """``(x^p + y^p)^(1/p)`` with its first and second derivatives, for ``x, y >= 0``."""
+def _pnorm(x, y, p, order: int = 2):
+    """``(x^p + y^p)^(1/p)`` with its first and, for ``order = 2``, second derivatives, for ``x, y >= 0``."""
     g = np.maximum((x ** p + y ** p) ** (1 / p), 1e-300)
+    if order == 0:
+        return (g,)
     a, b = x / g, y / g
     ga, gb = a ** (p - 1), b ** (p - 1)
+    if order == 1:
+        return g, ga, gb
     f = (p - 1) / g
     a2, b2 = np.maximum(a, 1e-9) ** (p - 2), np.maximum(b, 1e-9) ** (p - 2)
     return g, ga, gb, f * a2 * b ** p, f * b2 * a ** p, -f * ga * gb
@@ -187,15 +191,19 @@ class RoundBox(Shape):
             raise ValueError("power must be at least 1.5")
         self.power = tuple(p)
 
-    def gauge(self, x, second=False):
-        """``g(x)``: 1 on the surface, less inside; with its gradient and second derivatives."""
-        s = np.where(x < 0, -1.0, 1.0) / self.semi
+    def gauge(self, x, second=False, slope=False):
+        """``g(x)``: 1 on the surface, less inside; with its gradient (``slope``), or its gradient and ``second`` derivatives."""
         u = np.abs(x / self.semi)
         p, q = self.power
+        if not second and not slope:
+            return _pnorm(_pnorm(u[..., 0], u[..., 1], p, 0)[0], u[..., 2], q, 0)[0]
+        s = np.where(x < 0, -1.0, 1.0) / self.semi
+        if not second:
+            r, ra, rb = _pnorm(u[..., 0], u[..., 1], p, 1)
+            g, gr, gc = _pnorm(r, u[..., 2], q, 1)
+            return g, np.stack([gr * ra, gr * rb, gc], -1) * s
         r, ra, rb, raa, rbb, rab = _pnorm(u[..., 0], u[..., 1], p)
         g, gr, gc, grr, gcc, grc = _pnorm(r, u[..., 2], q)
-        if not second:
-            return g
         d = np.stack([gr * ra, gr * rb, gc], -1) * s
         H = np.empty(x.shape + (3,))
         H[..., 0, 0] = grr * ra * ra + gr * raa
@@ -210,8 +218,8 @@ class RoundBox(Shape):
         """Point of the surface that lies farthest along the direction ``m (..., 3)``, from the dual exponents."""
         p, q = (k / (k - 1) for k in self.power)
         w = np.abs(m * self.semi)
-        r, ra, rb, *_ = _pnorm(w[..., 0], w[..., 1], p)
-        _, gr, gc, *_ = _pnorm(r, w[..., 2], q)
+        r, ra, rb = _pnorm(w[..., 0], w[..., 1], p, 1)
+        _, gr, gc = _pnorm(r, w[..., 2], q, 1)
         x = np.where(m < 0, -1.0, 1.0) * self.semi * np.stack([gr * ra, gr * rb, gc], -1)
         return x / self.gauge(x)[..., None]
 

@@ -50,28 +50,37 @@ def _airy(z):
     """``Ai`` and its derivative for complex ``z`` with ``|arg z| <= 2 pi / 3`` (or small)."""
     z = np.asarray(z, complex)
     out, der = np.empty(z.shape, complex), np.empty(z.shape, complex)
-    small = np.abs(z) < 5.0
+    size = np.abs(z)
+    small = size < 5.0
     x = z[small]
-    if x.size:                                                   # Maclaurin series
+    if x.size:                                                   # Maclaurin series, until the terms no longer matter
+        x2, r3, n, term = x * x, float(size[small].max()) ** 3, 0, 1.0
+        x3 = x2 * x
         f, g = np.ones_like(x), x.copy()
         fs, gs, fd, gd = f.copy(), g.copy(), np.zeros_like(x), np.ones_like(x)
-        for n in range(1, 60):
-            fd = fd + f * x ** 2 / (3 * n - 1)
-            gd = gd + g * x ** 2 / (3 * n)
-            f, g = f * x ** 3 / ((3 * n - 1) * (3 * n)), g * x ** 3 / ((3 * n) * (3 * n + 1))
-            fs, gs = fs + f, gs + g
+        while term > 1e-17 or n < 3:
+            n += 1
+            term *= r3 / ((3 * n - 1) * (3 * n))
+            fd += f * x2 / (3 * n - 1)
+            gd += g * x2 / (3 * n)
+            f = f * x3 / ((3 * n - 1) * (3 * n))
+            g = g * x3 / ((3 * n) * (3 * n + 1))
+            fs += f
+            gs += g
         c1, c2 = 0.355028053887817239, 0.258819403792806798      # Ai(0), -Ai'(0)
         out[small], der[small] = c1 * fs - c2 * gs, c1 * fd - c2 * gd
     x = z[~small]
     if x.size:                                                   # asymptotic series
-        s = 2 / 3 * x ** 1.5
-        u, a, b = 1.0, np.ones_like(x), np.ones_like(x)
+        root = np.sqrt(x)
+        s, fourth = 2 / 3 * x * root, np.sqrt(root)
+        u, a, b, p, q = 1.0, np.ones_like(x), np.ones_like(x), -1 / s, np.ones_like(x)
         for k in range(1, 14):
             u = u * (6 * k - 5) * (6 * k - 3) * (6 * k - 1) / (216 * k * (2 * k - 1))
-            a = a + u * (-1 / s) ** k
-            b = b - u * (6 * k + 1) / (6 * k - 1) * (-1 / s) ** k
+            q = q * p
+            a += u * q
+            b -= u * (6 * k + 1) / (6 * k - 1) * q
         e = np.exp(-s) / (2 * np.sqrt(np.pi))
-        out[~small], der[~small] = e * x ** -0.25 * a, -e * x ** 0.25 * b
+        out[~small], der[~small] = e / fourth * a, -e * fourth * b
     return out, der
 
 
