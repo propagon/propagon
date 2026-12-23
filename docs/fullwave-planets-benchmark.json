@@ -305,7 +305,7 @@
     "apollo17-1.5m",
     "moon-59m"
    ],
-   "mean_m": -0.9,
+   "mean_m": -0.8,
    "spread_m": 4.6,
    "heights_spread_m": 7.6
   },
@@ -315,17 +315,29 @@
     "moon-south-5m"
    ],
    "mean_m": -0.1,
-   "spread_m": 0.7,
-   "heights_spread_m": 4.2
+   "spread_m": 0.6,
+   "heights_spread_m": 4.1
   },
   "Gale crater": {
    "maps": [
     "gale-1m",
     "mars-463m"
    ],
-   "mean_m": -10.8,
+   "mean_m": -11.1,
    "spread_m": 5.6,
-   "heights_spread_m": 12.7
+   "heights_spread_m": 12.8
+  },
+  "hills around Apollo 17": {
+   "maps": [
+    "apollo17-1.5m",
+    "moon-59m"
+   ],
+   "mean_deg": 0.0,
+   "spread_deg": 0.01,
+   "lowest_and_highest_deg": [
+    0.8,
+    14.1
+   ]
   }
  },
  "warmth": {
@@ -373,28 +385,57 @@
     "period_h": 30.0,
     "lowest_km": 1748,
     "highest_km": 17409,
-    "above_10_degrees_percent": 82.4
+    "above_10_degrees_percent": 82.4,
+    "in view from a ridge near Shackleton crater, percent": 86.6,
+    "in view from the floor of Shackleton crater, percent": 77.1,
+    "in view from the floor of Haworth crater, percent": 83.8
    },
    "LCNS": {
     "period_h": 24.0,
     "lowest_km": 1187,
     "highest_km": 14834,
-    "above_10_degrees_percent": 81.0
+    "above_10_degrees_percent": 81.0,
+    "in view from a ridge near Shackleton crater, percent": 85.7,
+    "in view from the floor of Shackleton crater, percent": 73.7,
+    "in view from the floor of Haworth crater, percent": 82.5
    },
    "LNSS": {
     "period_h": 13.2,
     "lowest_km": 879,
     "highest_km": 8729,
-    "above_10_degrees_percent": 73.4
+    "above_10_degrees_percent": 73.4,
+    "in view from a ridge near Shackleton crater, percent": 78.7,
+    "in view from the floor of Shackleton crater, percent": 66.9,
+    "in view from the floor of Haworth crater, percent": 75.0
    },
    "polar": {
     "period_h": 6.0,
     "lowest_km": 2133,
     "highest_km": 2133,
-    "above_10_degrees_percent": 30.0
+    "above_10_degrees_percent": 30.0,
+    "in view from a ridge near Shackleton crater, percent": 35.8,
+    "in view from the floor of Shackleton crater, percent": 24.0,
+    "in view from the floor of Haworth crater, percent": 31.6
    },
    "at least one": {
-    "above_10_degrees_percent": 99.3
+    "above_10_degrees_percent": 99.3,
+    "in view from a ridge near Shackleton crater, percent": 99.5,
+    "in view from the floor of Shackleton crater, percent": 98.9,
+    "in view from the floor of Haworth crater, percent": 99.4
+   },
+   "hills in degrees": {
+    "a ridge near Shackleton crater": [
+     -2.8,
+     -0.2
+    ],
+    "the floor of Shackleton crater": [
+     19.8,
+     23.5
+    ],
+    "the floor of Haworth crater": [
+     3.3,
+     10.2
+    ]
    }
   }
  },

@@ -320,6 +320,11 @@ def maps():
         e = np.r_[x[0] - x[1], x[2] - x[3]]
         out[name] = dict(maps=[a, b], mean_m=round(float(e.mean()), 1), spread_m=round(float(e.std()), 1), heights_spread_m=round(float(np.r_[x[0], x[2]].std()), 1))
         print(f"{name:20s}", out[name])
+    # the line of hills around Apollo 17, from the fine map of its valley and from the global map alone
+    a, b = (pp.skyline("moon", 20.19, 30.77, source=s)[1] for s in (None, "moon-59m"))
+    out["hills around Apollo 17"] = dict(maps=["apollo17-1.5m", "moon-59m"], mean_deg=round(float((a - b).mean()), 2), spread_deg=round(float((a - b).std()), 2),
+                                         lowest_and_highest_deg=[round(float(a.min()), 1), round(float(a.max()), 1)])
+    print("hills around Apollo 17", out["hills around Apollo 17"])
     return out
 
 
@@ -343,9 +348,12 @@ def warmth():
     return out
 
 
+LANDERS = {"a ridge near Shackleton crater": (-89.45, -137.3), "the floor of Shackleton crater": (-89.67, 129.78), "the floor of Haworth crater": (-87.45, -5.0)}
+
+
 def relays(days=30):
-    """Four planned relay orbits of the Moon, seen from a ridge at its south pole."""
-    from propagon.orbit import lunar_relays
+    """Four planned relay orbits of the Moon, seen from a ridge at its south pole, and over the hills around three landers."""
+    from propagon.orbit import ecef_to_enu, lunar_relays
     c = lunar_relays()
     t = np.arange(0, days * 86400, 600.0)
     v = c.ue_perspective(-89.45, -137.3, 0.0, t, min_elevation_deg=10)
@@ -353,6 +361,17 @@ def relays(days=30):
                    above_10_degrees_percent=round(100 * float(s.mean()), 1))
            for n, p, a, e, s in zip(c.names, c.orbit_period(), c.semi_major_axis, c.eccentricity, v["visible"])}
     out["at least one"] = dict(above_10_degrees_percent=round(100 * float(v["visible"].any(0).mean()), 1))
+    # over the real hills around three landers
+    for place, at in LANDERS.items():
+        az, top = pp.skyline("moon", *at, height=5.0)
+        ground = pp.fetch_profile("moon", at, azimuth=0.0, length=100)[1][0]
+        see = []
+        for i in range(len(c.names)):
+            e, n, u = np.moveaxis(ecef_to_enu(c.ecef(t)[i], *at, ground + 5.0, c.radius), -1, 0)
+            see.append(np.degrees(np.arctan2(u, np.hypot(e, n))) > np.interp(np.degrees(np.arctan2(e, n)) % 360, np.r_[az, 360], np.r_[top, top[0]]))
+            out[c.names[i]][f"in view from {place}, percent"] = round(100 * float(see[-1].mean()), 1)
+        out["at least one"][f"in view from {place}, percent"] = round(100 * float(np.any(see, 0).mean()), 1)
+        out.setdefault("hills in degrees", {})[place] = [round(float(top.min()), 1), round(float(top.max()), 1)]
     for k_, x in out.items():
         print(f"{k_:14s}", x)
     every = slice(None, 48 * 3 + 1)

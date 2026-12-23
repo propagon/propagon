@@ -10,7 +10,7 @@ import propagon.fullwave as fw
 from propagon import planets as pp
 from propagon.orbit import Constellation, ecef_to_enu, lunar_relays, orbit_period
 from propagon.raytrace import KIND_LOS, RayTracer
-from propagon.terrain import MapProjection, Terrain, geotiff_info, read_window, sample_map
+from propagon.terrain import MapProjection, Terrain, coarser_copy, geotiff_info, read_window, sample_map
 
 C = 299792458.0
 R = pp.MOON.radius
@@ -23,17 +23,9 @@ MAPS = {
 PLACE = {"equirectangular": (20.2, 30.7), "polar": (-89.4, -137.0), "mercator": (20.2, 30.7)}
 
 
-def write_map(path, z, x0, y0, step, keys, integers=False, tile=None, nodata=None):
-    """A small uncompressed GeoTIFF on a sphere; ``x0, y0``: outer corner in the north-west."""
-    h, w = z.shape
-    data = np.asarray(z, "<i2" if integers else "<f4")
-    if tile:
-        th = tw = tile
-        full = np.zeros((-(-h // th) * th, -(-w // tw) * tw), data.dtype)
-        full[:h, :w] = data
-        blocks = [full[a:a + th, b:b + tw].tobytes() for a in range(0, h, th) for b in range(0, w, tw)]
-    else:
-        blocks = [row.tobytes() for row in data]
+def write_map(path, z, x0, y0, step, keys, integers=False, tile=None, nodata=None, copy=0):
+    """A small uncompressed GeoTIFF on a sphere; ``x0, y0``: outer corner in the north-west.
+    ``copy``: also a copy whose pixels are the means of ``copy x copy`` pixels."""
     doubles, geo = [], [1, 1, 0, len(keys) + 1, 1025, 0, 1, 1]
     for k, v in keys.items():
         if isinstance(v, float):
@@ -41,31 +33,47 @@ def write_map(path, z, x0, y0, step, keys, integers=False, tile=None, nodata=Non
             doubles.append(v)
         else:
             geo += [k, 0, 1, v]
-    tags = [(256, 3, [w]), (257, 3, [h]), (258, 3, [16 if integers else 32]), (259, 3, [1]), (277, 3, [1]), (339, 3, [2 if integers else 3]),
-            (33550, 12, [step, step, 0.0]), (33922, 12, [0, 0, 0, x0, y0, 0.0]), (34735, 3, geo), (34736, 12, doubles)]
-    tags += [(322, 3, [tile]), (323, 3, [tile])] if tile else [(278, 3, [1])]
-    text = [] if nodata is None else [(42113, 2, f"{nodata}\0".encode())]
+    place = [(33550, 12, [step, step, 0.0]), (33922, 12, [0, 0, 0, x0, y0, 0.0]), (34735, 3, geo), (34736, 12, doubles)]
+    if nodata is not None:
+        place.append((42113, 2, f"{nodata}\0".encode()))
     if integers:
-        text.append((42112, 2, b'<GDALMetadata><Item name="OFFSET" sample="0" role="offset">100</Item><Item name="SCALE" sample="0" '
-                               b'role="scale">0.5</Item></GDALMetadata>\0'))
-    fmt = {3: "H", 4: "I", 12: "d"}
-    where, count = (324, 325) if tile else (273, 279)
+        place.append((42112, 2, b'<GDALMetadata><Item name="OFFSET" sample="0" role="offset">100</Item><Item name="SCALE" sample="0" '
+                                b'role="scale">0.5</Item></GDALMetadata>\0'))
+    fmt, where, count = {3: "H", 4: "I", 12: "d"}, 324 if tile else 273, 325 if tile else 279
 
-    def body(start):
-        at = np.cumsum([0] + [len(b) for b in blocks[:-1]]) + start
-        rows = sorted(tags + text + [(where, 4, [int(a) for a in at]), (count, 4, [len(b) for b in blocks])])
-        head, extra = bytearray(struct.pack("<H", len(rows))), bytearray()
-        for tag, typ, v in rows:
-            raw = v if typ == 2 else struct.pack("<" + fmt[typ] * len(v), *v)
-            if len(raw) > 4:
-                val = struct.pack("<I", 8 + 2 + 12 * len(rows) + 4 + len(extra))
-                extra += raw
-            else:
-                val = raw.ljust(4, b"\0")
-            head += struct.pack("<HHI", tag, typ, len(v)) + val
-        return bytes(head + struct.pack("<I", 0) + extra)
-    start = 8 + len(body(0))
-    path.write_bytes(b"II*\0" + struct.pack("<I", 8) + body(start) + b"".join(blocks))
+    def image(z, more, start, last):
+        h, w = z.shape
+        data = np.asarray(z, "<i2" if integers else "<f4")
+        if tile:
+            full = np.zeros((-(-h // tile) * tile, -(-w // tile) * tile), data.dtype)
+            full[:h, :w] = data
+            blocks = [full[a:a + tile, b:b + tile].tobytes() for a in range(0, h, tile) for b in range(0, w, tile)]
+        else:
+            blocks = [row.tobytes() for row in data]
+        tags = [(256, 3, [w]), (257, 3, [h]), (258, 3, [16 if integers else 32]), (259, 3, [1]), (277, 3, [1]), (339, 3, [2 if integers else 3])] + more
+        tags += [(322, 3, [tile]), (323, 3, [tile])] if tile else [(278, 3, [1])]
+
+        def head(first):
+            at = np.cumsum([0] + [len(b) for b in blocks[:-1]]) + first
+            rows = sorted(tags + [(where, 4, [int(a) for a in at]), (count, 4, [len(b) for b in blocks])])
+            out, extra = bytearray(struct.pack("<H", len(rows))), bytearray()
+            for tag, typ, v in rows:
+                raw = v if typ == 2 else struct.pack("<" + fmt[typ] * len(v), *v)
+                if len(raw) > 4:
+                    val = struct.pack("<I", start + 2 + 12 * len(rows) + 4 + len(extra))
+                    extra += raw
+                else:
+                    val = raw.ljust(4, b"\0")
+                out += struct.pack("<HHI", tag, typ, len(v)) + val
+            after = 0 if last else first + sum(len(b) for b in blocks)
+            return bytes(out + struct.pack("<I", after) + extra)
+        return head(start + len(head(0))) + b"".join(blocks)
+    file = b"II*\0" + struct.pack("<I", 8)
+    file += image(z, place, 8, not copy)
+    if copy:
+        n = z.shape[0] // copy
+        file += image(z.reshape(n, copy, n, copy).mean((1, 3)), [(254, 4, [1])], len(file), True)
+    path.write_bytes(file)
     return path
 
 
@@ -129,6 +137,38 @@ def test_only_a_strip_of_each_row_is_read(tmp_path):
     assert np.array_equal(kept, part, equal_nan=True) and np.array_equal(again, part, equal_nan=True)
     g = made(tmp_path, "polar", height=lambda X, Y: np.where(X > x, 1.0, 5.0), nodata=5.0)[0]
     assert np.isnan(read_window(g, 0, 4, 0, 4)).all()
+
+
+@pytest.mark.parametrize("more", [dict(copy=4), dict(copy=4, tile=16), {}])
+def test_coarse_samples_come_from_a_smaller_copy(tmp_path, more):
+    x, y = (float(v) for v in MapProjection(dict(keys=MAPS["polar"])).to_map(*PLACE["polar"]))
+    f, P, height, _ = made(tmp_path, "polar", height=lambda X, Y: 5 + 0.02 * (X - x) - 0.03 * (Y - y), **more)
+    info = geotiff_info(f)
+    small = coarser_copy(f, info, 100.0)
+    if more:                                                                                    # a copy of 80 m; without copies every fifth row
+        assert (small["width"], small["height"], small["dx"], small["dy"]) == (40, 40, 80, 80)
+    else:
+        assert (small["width"], small["height"], small["dx"], small["dy"]) == (160, 32, 20, 100)
+    assert coarser_copy(f, info, 30.0) is info and coarser_copy(f, info, 79.0)["dx"] == 20
+    X, Y = x + np.linspace(-900, 900, 40), y + np.linspace(700, -800, 40)
+    for spacing in (None, 40.0, 100.0):                                                         # a sloping plane is the same in every copy
+        assert np.allclose(sample_map(f, *P.to_latlon(X, Y), spacing=spacing, cache_dir=tmp_path / "kept"), height(X, Y), atol=2e-3)
+
+
+def test_the_line_of_hills_around_a_place(tmp_path):
+    P = MapProjection(dict(keys=MAPS["polar"]))
+    here = PLACE["polar"]
+    x, y = (float(v) for v in P.to_map(*here))
+    east = [float(v) for v in P.to_map(*pp.travel("moon", here, 90.0, 1500.0))]                 # a round hill 400 m high, 1.5 km to the east
+    f = made(tmp_path, "polar", step=20.0, n=320, height=lambda X, Y: 100 + 400 * np.exp(-((X - east[0]) ** 2 + (Y - east[1]) ** 2) / 2 / 200 ** 2), copy=4)[0]
+    az, up = pp.skyline("moon", *here, height=5.0, azimuths=36, source=str(f), reach=3000)
+    r = np.linspace(1000, 1500, 200)
+    slope = np.degrees(np.arctan2(400 * np.exp(-(r - 1500) ** 2 / 2 / 200 ** 2) - 5 - r ** 2 / 2 / R, r)).max()
+    assert az[9] == 90 and abs(up[9] - slope) < 0.1 and up.argmax() == 9
+    level = -np.degrees(np.sqrt(2 * 5 / R))                                                     # the horizon of smooth ground
+    assert np.all(np.abs(up[18:] - level) < 0.02)
+    one = pp.skyline("moon", *here, height=5.0, azimuths=[90.0], source=str(f), reach=3000)[1]
+    assert abs(one[0] - up[9]) < 1e-9
 
 
 def test_profiles_and_terrains_from_a_map(tmp_path):

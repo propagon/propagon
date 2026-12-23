@@ -28,9 +28,9 @@ import math
 
 import numpy as np
 
-from .terrain import MapProjection, Terrain, geotiff_info, sample_map
+from .terrain import MapProjection, Terrain, coarser_copy, geotiff_info, sample_map
 
-__all__ = ["World", "EARTH", "MOON", "MARS", "HeightMap", "HEIGHT_MAPS", "fetch_heights", "fetch_profile", "travel", "lunar_soil", "martian_soil",
+__all__ = ["World", "EARTH", "MOON", "MARS", "HeightMap", "HEIGHT_MAPS", "fetch_heights", "fetch_profile", "skyline", "travel", "lunar_soil", "martian_soil",
            "regolith", "mars_air", "mars_dust", "lunar_temperature", "ground_temperature", "sky_temperature", "antenna_temperature"]
 
 
@@ -95,13 +95,15 @@ def travel(world, start, azimuth, distance):
 
 @dataclasses.dataclass(frozen=True)
 class HeightMap:
-    """A public height map: ``spacing`` in m, address of the GeoTIFF, credit line."""
+    """A public height map: ``spacing`` in m, address of the GeoTIFF, credit line.
+    ``copies``: the file also holds coarser copies, so that large areas are read quickly."""
 
     world: str
     spacing: float
     url: str
     covers: str
     credit: str
+    copies: bool = False
 
 
 _S3 = "https://asc-pds-services.s3.us-west-2.amazonaws.com/mosaic/"
@@ -110,7 +112,7 @@ HEIGHT_MAPS = {
     "moon-118m": HeightMap("moon", 118.45, _S3 + "Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014.tif", "the whole Moon", _LOLA),
     "moon-59m": HeightMap("moon", 59.225, _S3 + "LolaKaguya_Topo/Lunar_LRO_LOLAKaguya_DEMmerge_60N60S_512ppd.tif",
                           "60 degrees south to 60 degrees north", _LOLA + " and JAXA, SELENE Terrain Camera"),
-    "moon-south-5m": HeightMap("moon", 5.0, _S3 + "Lunar_safed/LMAP/SouthPolar/ldem_87s_5mpp_cog.tif", "south of 87 degrees south", _LOLA),
+    "moon-south-5m": HeightMap("moon", 5.0, _S3 + "Lunar_safed/LMAP/SouthPolar/ldem_87s_5mpp_cog.tif", "south of 87 degrees south", _LOLA, True),
     "haworth-1m": HeightMap("moon", 1.0, _S3 + "Lunar_Photoclinometry/Haworth-SfS/Lunar_LROnac_Haworth_sfs-dem_1m_v3.tif",
                             "Haworth crater", "NASA/GSFC/Arizona State University, Lunar Reconnaissance Orbiter Camera; USGS"),
     "apollo17-1.5m": HeightMap("moon", 1.5, _S3 + "Apollo17/APOLLO17_DTM_150CM.TIFF", "the Taurus-Littrow valley of Apollo 17",
@@ -128,7 +130,7 @@ def _info(name):
     return _INFO[name]
 
 
-def _choose(world, lat, lon, spacing, source):
+def _choose(world, lat, lon, spacing, source, skip=None):
     """The map to use: the coarsest that is fine enough, else the finest that covers the places."""
     if source is not None:
         if source not in HEIGHT_MAPS and not str(source).lower().endswith((".tif", ".tiff")):
@@ -137,25 +139,34 @@ def _choose(world, lat, lon, spacing, source):
     names = sorted((n for n, m in HEIGHT_MAPS.items() if m.world == world.name.lower()), key=lambda n: -HEIGHT_MAPS[n].spacing)
     if not names:
         raise ValueError(f"no height maps of {world.name} here; for the Earth use propagon.terrain.fetch_dem")
-    fits = []
-    for n in names:
-        info = _info(n)
-        x, y = MapProjection(info).to_map(lat, lon)
-        c, r = (x - info["x0"]) / info["dx"], (info["y0"] - y) / info["dy"]
-        if c.min() > 3 and r.min() > 3 and c.max() < info["width"] - 3 and r.max() < info["height"] - 3:
-            fits.append(n)
+    fits = [n for n in names if n != skip and _covered(_info(n), lat, lon).all()]
     if not fits:
         raise ValueError("no height map covers this place")
     fine = [n for n in fits if spacing is not None and HEIGHT_MAPS[n].spacing <= spacing * 1.001]
-    return fine[0] if fine else fits[-1]
+    return ([n for n in fine if HEIGHT_MAPS[n].copies] or fine or fits[-1:])[0]
 
 
-def _heights(source, lat, lon, cache_dir):
+def _covered(info, lat, lon):
+    """Which places lie on a map, a few of its pixels from the edge."""
+    x, y = MapProjection(info).to_map(np.asarray(lat, float), np.asarray(lon, float))
+    c, r = (x - info["x0"]) / info["dx"], (info["y0"] - y) / info["dy"]
+    return (c > 3) & (r > 3) & (c < info["width"] - 3) & (r < info["height"] - 3)
+
+
+def _heights(source, lat, lon, cache_dir, spacing=None, inside=False):
+    """Heights from a map; ``inside``: NaN for places outside of it."""
     from .scene import _default_cache
 
-    if source in HEIGHT_MAPS:
-        return sample_map(HEIGHT_MAPS[source].url, lat, lon, _info(source), cache_dir or _default_cache("planets"))
-    return sample_map(source, lat, lon, None, cache_dir)
+    known = source in HEIGHT_MAPS
+    src, info = (HEIGHT_MAPS[source].url, _info(source)) if known else (source, geotiff_info(source))
+    info, cache_dir = coarser_copy(src, info, spacing), cache_dir or (_default_cache("planets") if known else None)
+    if not inside:
+        return sample_map(src, lat, lon, info, cache_dir)
+    lat, lon = np.broadcast_arrays(np.asarray(lat, float), np.asarray(lon, float))
+    out, on = np.full(lat.shape, np.nan), _covered(info, lat, lon)
+    if on.any():
+        out[on] = sample_map(src, lat[on], lon[on], info, cache_dir)
+    return out
 
 
 def fetch_profile(world, start, end=None, azimuth: float | None = None, length: float | None = None, spacing: float | None = None,
@@ -178,7 +189,7 @@ def fetch_profile(world, start, end=None, azimuth: float | None = None, length: 
     source = _choose(w, *travel(w, start, azimuth, np.linspace(0, length, 200)), spacing, source)
     step = spacing or (HEIGHT_MAPS[source].spacing if source in HEIGHT_MAPS else geotiff_info(source)["dx"])
     x = np.linspace(0, length, max(int(round(length / step)), 2) + 1)
-    return x, _heights(source, *travel(w, start, azimuth, x), cache_dir)
+    return x, _heights(source, *travel(w, start, azimuth, x), cache_dir, spacing)
 
 
 def fetch_heights(world, lat: float, lon: float, size, spacing: float | None = None, source: str | None = None, cache_dir=None,
@@ -201,7 +212,7 @@ def fetch_heights(world, lat: float, lon: float, size, spacing: float | None = N
     X, Y = np.meshgrid(x, y)
     d = np.hypot(X, Y)
     ground = 2 * w.radius * np.arcsin(np.minimum(d / (2 * w.radius), 1)) if not flat else w.radius * np.arcsin(np.minimum(d / w.radius, 1))
-    z = _heights(source, *travel(w, (lat, lon), np.degrees(np.arctan2(X, Y)), ground), cache_dir)
+    z = _heights(source, *travel(w, (lat, lon), np.degrees(np.arctan2(X, Y)), ground), cache_dir, spacing)
     z0 = float(z[len(y) // 2, len(x) // 2])
     if flat:
         z = (w.radius + z) * np.cos(ground / w.radius) - (w.radius + z0)
@@ -210,6 +221,40 @@ def fetch_heights(world, lat: float, lon: float, size, spacing: float | None = N
     credit = HEIGHT_MAPS[source].credit if source in HEIGHT_MAPS else str(source)
     return Terrain(x, y, z, origin=(lat, lon), material=material, elevation_at_origin=z0, source=credit,
                    radius=None if flat else w.effective_radius + z0, curve=w.radius + z0 if flat else None)
+
+
+def skyline(world, lat: float, lon: float, height: float = 2.0, azimuths=72, reach: float | None = None, source: str | None = None, cache_dir=None):
+    """Elevation angle of the highest ground in every direction, in degrees above
+    the level plane, seen from ``height`` m above the ground. Satellites, the Earth
+    and the sun are hidden below it.
+
+    ``azimuths``: a number of directions all around, or a list in degrees from
+    north. ``reach``: how far to look in m, by default as far as a mountain of 6 km
+    sticks out over a smooth horizon. Close ground is read from the finest map and
+    far ground from coarser ones. Near the poles nothing outside the map of the
+    polar region is read. Returns the azimuths and the angles."""
+    w = _world(world)
+    az = np.arange(azimuths) * 360.0 / azimuths if np.ndim(azimuths) == 0 else np.asarray(azimuths, float)
+    R, here = w.effective_radius, (lat, lon)
+    near = _choose(w, *travel(w, here, az, 100.0), None, source)
+    known = near in HEIGHT_MAPS
+    b, reach = (HEIGHT_MAPS[near].spacing if known else geotiff_info(near)["dx"]), reach or math.sqrt(2 * R * 6000.0)
+    eye = R + float(_heights(near, *travel(w, here, 0.0, 0.0), cache_dir)) + height
+    top, start, step = np.full(len(az), -90.0), b, b
+    while start < reach:
+        stop = min(400 * step, reach)
+        r = np.arange(start, stop + step / 2, step)
+        la, lo = travel(w, here, az[:, None], r)
+        z = np.full(la.shape, np.nan)
+        if not known or HEIGHT_MAPS[near].copies or step <= 16 * b:
+            z = _heights(near, la, lo, cache_dir, step, inside=True)
+        out = np.isnan(z)
+        if known and out.any() and np.abs(la).max() < 80:                   # the global maps are slow to read near the poles
+            z[out] = _heights(_choose(w, la[out], lo[out], max(step, 100.0), None, near), la[out], lo[out], cache_dir, step)
+        up = np.degrees(np.arctan2((R + z) * np.cos(r / R) - eye, (R + z) * np.sin(r / R)))
+        top = np.fmax(top, np.where(np.isnan(up), -90.0, up).max(1))
+        start, step = stop, 4 * step
+    return az, top
 
 
 # ---- the ground ------------------------------------------------------------------------

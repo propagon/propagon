@@ -139,15 +139,19 @@ _TYPES = {1: ("B", 1), 2: ("s", 1), 3: ("H", 2), 4: ("I", 4), 5: ("II", 8), 6: (
           8: ("h", 2), 9: ("i", 4), 10: ("ii", 8), 11: ("f", 4), 12: ("d", 8), 16: ("Q", 8), 17: ("q", 8)}
 
 
-def _read_ifd(src: _Source):
-    head = src.read(0, 16)
-    end = {b"II": "<", b"MM": ">"}[head[:2]]
-    magic = struct.unpack(end + "H", head[2:4])[0]
-    big = magic == 43
-    off = struct.unpack(end + "Q", head[8:16])[0] if big else struct.unpack(end + "I", head[4:8])[0]
+def _read_ifd(src: _Source, at=None):
+    """Tags of the first image of a TIFF, or of the one at ``at = (byte order, big, offset)``, and ``at`` of the next (``None``: last)."""
+    if at is None:
+        head = src.read(0, 16)
+        end = {b"II": "<", b"MM": ">"}[head[:2]]
+        big = struct.unpack(end + "H", head[2:4])[0] == 43
+        off = struct.unpack(end + "Q", head[8:16])[0] if big else struct.unpack(end + "I", head[4:8])[0]
+    else:
+        end, big, off = at
     nsz, esz, cnt_fmt = (8, 20, "Q") if big else (2, 12, "H")
     n = struct.unpack(end + cnt_fmt, src.read(off, nsz))[0]
-    raw = src.read(off + nsz, n * esz)
+    raw = src.read(off + nsz, n * esz + (8 if big else 4))
+    after = struct.unpack(end + ("Q" if big else "I"), raw[n * esz:])[0]
     tags = {}
     for i in range(n):
         e = raw[i * esz:(i + 1) * esz]
@@ -165,7 +169,7 @@ def _read_ifd(src: _Source):
         else:
             vals = struct.unpack(end + fmt[0] * (count * len(fmt)), data[:nbytes])
             tags[tag] = vals
-    return end, tags
+    return end, tags, (end, big, after) if after else None
 
 
 def _undo_predictor(buf: bytes, w: int, h: int, dtype: np.dtype, predictor: int, end: str):
@@ -193,7 +197,7 @@ def geotiff_info(src) -> dict:
     """Size, georeferencing and layout of a GeoTIFF (path or URL)."""
     s = _Source(src)
     try:
-        end, tags = _read_ifd(s)
+        end, tags, after = _read_ifd(s)
     finally:
         s.close()
     scale = tags.get(33550)
@@ -209,13 +213,45 @@ def geotiff_info(src) -> dict:
             keys[gk[i]] = tags[34736][gk[i + 3]]
     pixel_is_point = keys.get(1025) == 2                # RasterPixelIsPoint
     item = dict(re.findall(r'<Item name="(SCALE|OFFSET)"[^>]*>([^<]+)<', tags.get(42112) or ""))      # GDAL's metadata
-    return dict(end=end, tags=tags, width=tags[256][0], height=tags[257][0], dtype=_dtype(tags),
-                compression=tags.get(259, (1,))[0], predictor=tags.get(317, (1,))[0],
-                tile=(tags[322][0], tags[323][0]) if 322 in tags else None,
-                rows_per_strip=tags.get(278, (tags[257][0],))[0],
-                dx=scale[0], dy=scale[1], x0=tie[3] - tie[0] * scale[0], y0=tie[4] + tie[1] * scale[1],
+    return dict(end=end, dx=scale[0], dy=scale[1], x0=tie[3] - tie[0] * scale[0], y0=tie[4] + tie[1] * scale[1],
                 nodata=float(nodata) if nodata not in (None, "") else None, pixel_is_point=pixel_is_point,
-                keys=keys, z_scale=float(item.get("SCALE", 1)), z_offset=float(item.get("OFFSET", 0)))
+                keys=keys, z_scale=float(item.get("SCALE", 1)), z_offset=float(item.get("OFFSET", 0)), copy="", after=after, copies=[], **_layout(tags))
+
+
+def _layout(tags):
+    """Size and storage of one image of a TIFF."""
+    return dict(tags=tags, width=tags[256][0], height=tags[257][0], dtype=_dtype(tags), compression=tags.get(259, (1,))[0],
+                predictor=tags.get(317, (1,))[0], tile=(tags[322][0], tags[323][0]) if 322 in tags else None,
+                rows_per_strip=tags.get(278, (tags[257][0],))[0])
+
+
+def coarser_copy(src, info: dict, spacing: float | None) -> dict:
+    """Many map files hold smaller copies of the map. This returns the layout of
+    the smallest one whose pixels are not larger than ``spacing``. In a file
+    without copies and compression it returns the layout of every n-th row."""
+    if not spacing or spacing < 1.9 * info["dy"]:
+        return info
+    copies, s, half = info["copies"], None, 0.5 if info["pixel_is_point"] else 0.0
+    try:
+        while info["after"] and (not copies or copies[-1]["dx"] <= spacing):
+            s = s or _Source(src)
+            _, tags, info["after"] = _read_ifd(s, info["after"])
+            if tags.get(254, (0,))[0] & 1:                                             # a copy at reduced size, not a mask
+                q = _layout(tags)
+                dx, dy = info["dx"] * info["width"] / q["width"], info["dy"] * info["height"] / q["height"]
+                copies.append(dict(info, **q, dx=dx, dy=dy, x0=info["x0"] + half * (dx - info["dx"]), y0=info["y0"] - half * (dy - info["dy"]),
+                                   copy=f"{q['width']}px_", after=None, copies=[]))
+    finally:
+        if s is not None:
+            s.close()
+    if not copies and not info["tile"] and info["compression"] == 1 and info["predictor"] == 1:
+        m, off = int(spacing / info["dy"] + 1e-6), 0.5 - half
+        r, rps = np.arange(m // 2, info["height"], m), info["rows_per_strip"]
+        row = info["width"] * info["dtype"].itemsize
+        at = np.asarray(info["tags"][273], np.int64)[r // rps] + (r % rps) * row
+        return dict(info, tags={**info["tags"], 273: at, 279: np.full(len(r), row)}, height=len(r), rows_per_strip=1, dy=m * info["dy"],
+                    y0=info["y0"] + info["dy"] * (off * (m - 1) - m // 2), copy=f"every{m}_", after=None, copies=[])
+    return max((c for c in copies if c["dx"] <= 1.001 * spacing), key=lambda c: c["dx"], default=info)
 
 
 def _read_block(s: _Source, info, offset: int, count: int, w: int, h: int):
@@ -248,7 +284,7 @@ def read_window(src, r0: int, r1: int, c0: int, c1: int, info=None, cache_dir=No
         return bool(np.any((spans[a:b, 0] < (tx + 1) * tw) & (spans[a:b, 1] > tx * tw) & (spans[a:b, 1] > spans[a:b, 0])))
 
     def kept(name, read):
-        f = cache / f"{Path(str(src)).stem}_{name}.npy" if cache else None
+        f = cache / f"{Path(str(src)).stem}_{info.get('copy', '')}{name}.npy" if cache else None
         if f is not None and f.exists():
             return np.load(f)
         block = read()
@@ -321,10 +357,11 @@ def _cubic(t):
     return np.stack([((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t])
 
 
-def sample_map(src, lat, lon, info=None, cache_dir=None):
+def sample_map(src, lat, lon, info=None, cache_dir=None, spacing: float | None = None):
     """Heights of a projected GeoTIFF (path or URL) at any places, by cubic
-    interpolation. Only the parts of the file around the places are read."""
-    info = info or geotiff_info(src)
+    interpolation. Only the parts of the file around the places are read, from a
+    smaller copy of the map in the file if samples every ``spacing`` m are enough."""
+    info = coarser_copy(src, info or geotiff_info(src), spacing)
     lat, lon = np.broadcast_arrays(np.asarray(lat, float), np.asarray(lon, float))
     x, y = MapProjection(info).to_map(lat.ravel(), lon.ravel())
     off = 0.0 if info["pixel_is_point"] else 0.5
