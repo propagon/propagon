@@ -27,7 +27,8 @@ Walls that are not solid, windows and antenna panels (7.2):
   direction, every extra direction into which a periodic wall sends power, the loss, and the field inside (`field`).
 - `wall_material` turns such a cell into a material of the ray tracer (`wall_model="slab"`): reflection, transmission,
   and the extra directions as paths of kind 8. Ready-made: `hollow_blocks`, `stud_wall`, `reinforced_wall`,
-  `coated_window` (with or without a pattern of lines in the coating) and `corrugated_sheet`.
+  `coated_window` (with or without a pattern of lines in the coating) and `corrugated_sheet`. The cell of a wall repeats
+  along the wall, that of a roof or floor along the longest side of its house.
 - `Cell.element_pattern`: the pattern of one element inside a large antenna panel, coupling and mismatch included.
 - Checks (`tools/check_walls.py`, results in `docs/fullwave-walls-benchmark.json`): plain and layered walls are at most
   0.0016 of the incident field from the exact solution, brick walls at most 0.003 from a second method (Fourier modal
@@ -201,8 +202,9 @@ The ray tracer, fixed on the way (`tools/check_ray_tracer.py`, results in `docs/
   a mirrored building: up to 20 dB in horizontal polarization around metal, 0.5 to 2.5 dB around concrete, and up to 15 dB for
   single paths with both ends on the same side of the corner. Now it is the same, also in `propagon.difftrace`. Behind corners
   of concrete, brick and glass the loss is 0.8 to 1.2 dB (rms) from an exact solution, before 1.9 to 2.3 dB. The channels of
-  the four-tool comparison contain such corners, thus `docs/cross-tool.json` was computed again: Sionna and MATLAB still decide
-  the same for every block.
+  the four-tool comparison contain such corners, thus `docs/cross-tool.json` was computed again: MATLAB decides the same for all
+  4,320 blocks, Sionna for all but one. Its decoder runs all 20 iterations, where Propagon and MATLAB stop at the first valid
+  codeword; that block is right after 17 iterations and has one wrong bit after 20.
 - `refraction=True` missed most pairs of reflections behind a wall, because the rays that look for them stopped at the first
   wall. In random towns, half of the links into a house lacked more than 0.1 dB of their power, and 5 to 11 % more than 1 dB.
   The rays now go on behind up to `max_transmissions` walls, and with up to about 60 houses every pair of faces is tried, thus

@@ -108,6 +108,21 @@ def test_extra_directions():
     assert np.allclose(n, np.round(n), atol=1e-6)
 
 
+def test_roofs_turn_with_the_house():
+    mat = fw.wall_material("bricks", _brick(4.0 - 0.1j), base="itu-brick", register=False, detail=0.6)
+    levels = []
+    for turn in (0.0, 0.7, 2.5):
+        A = np.array([[np.cos(turn), np.sin(turn)], [-np.sin(turn), np.cos(turn)]])
+        s = pg.Scene()
+        s.add_building(np.array([(-6, -4), (6, -4), (6, 4), (-6, 4)]) @ A, 5.0, material=mat)
+        rt = pg.RayTracer(s, wall_model="slab", refraction=True, max_depth=1, diffraction=False)
+        tx, rx = np.array([-5.0, -9.0, 25.0]), np.array([[1.0, 1.5, 1.2], [8.0, 12.0, 30.0]])      # in the house and over its roof
+        p = rt.trace(np.r_[tx[:2] @ A, tx[2]], np.c_[rx[:, :2] @ A, rx[:, 2]], FC)
+        assert (p.kind[p.valid] == 8).any()                           # extra directions of the roof
+        levels.append(np.sum(np.abs(p.a) ** 2, axis=(1, 2, 3)))
+    assert np.allclose(levels[1:], levels[0], rtol=1e-6, atol=0)
+
+
 def test_array_element():
     lam = pg.wavelength(FC)
     a, h = 0.5 * lam, 0.03 * lam
