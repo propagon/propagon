@@ -146,7 +146,7 @@ People and other moving bodies in a link, antennas that people wear and hold (7.
 - Checks (`tools/check_people.py`, results in `docs/fullwave-people-benchmark.json`): behind a person of metal the field is 1.2 to
   2.4 dB (rms) from the method of moments at 1.2 and 2.45 GHz. A published simulation of a person at 2.49 GHz (Zenodo
   11243471, exact shape not published) differs by 0.8 to 3.3 dB.
-- Antennas 1 cm to 1 m from a ball of skin that stand up on it are 0.2 to 0.5 dB (rms) from the exact series between 2.45 and
+- Antennas 1 cm to 1 m from a ball of skin that stand up on it are 0.3 to 0.5 dB (rms) from the exact series between 2.45 and
   60 GHz. On a metal forearm, forearm and shank, chest, trunk and whole person the method of moments differs by 0.3 to 2.4 dB
   where the antennas see each other, by 2.2 to 2.7 dB behind the chest and the trunk, by 2.4 to 7.4 dB behind arms and legs
   and by 5.8 dB behind the whole person at 1.2 GHz.
