@@ -103,6 +103,9 @@ cosim = CoSimulation(network=network, flows={"data": 9, "voice": 1})
 - `duration` is the longest time that the network simulates; the other simulator may end earlier.
 - `flows` gives the packets their quality of service: a 5QI, a `BearerConfig`, or `(5QI, Slice)`. The other simulator
   names the flow of a packet, for example by its port.
+- Phones begin without a connection, as real ones do. The first packet of a phone takes about 60 ms, and the first packet
+  to a phone up to 1.3 s, because the network can only call it when it listens. With `control=None` the phones are
+  connected from the start and stay in their cell.
 - Everything else goes on as usual: `apps` of other phones, `traffic`, `ControlConfig` with sleep and handovers,
   `slices`, a `Ric` with xApps. `cosim.result().network` has their results.
 - `LiveCells` looks at the propagation on a lattice of `step` (1 m) and lets the phones measure every 10 ms. A ray-traced

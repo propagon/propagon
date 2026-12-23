@@ -47,6 +47,15 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -e ".[test,interop]"
       - run: python -m pytest -q tests/test_interop.py tests/test_interop_links.py tests/test_sceneio.py
+  hil:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[test,hil]" onnx onnxruntime
+      - run: python -m pytest -q -rs tests/test_hil_*.py tests/test_realtime.py
   package:
     runs-on: ubuntu-latest
     steps:

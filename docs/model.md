@@ -110,7 +110,9 @@ from the Word file by `tools/extract_38901_tables.py`.
 7.5-6 part 1) with the 7-24 GHz measurement campaigns, and the values apply across
 0.5-100 GHz. `release=19` is the default; `release=18` (`Simulation("UMa", release=18)` or
 `UMa(release=18)`) gives the Rel-14 to Rel-18 tables used by the original calibration
-campaign. The IRR-glass loss changed from 23 + 0.3 f to 25.4 + 0.11 f dB.
+campaign. The IRR-glass loss changed from 23 + 0.3 f to 25.4 + 0.11 f dB. The release also
+holds for the TR 38.901 scenarios named on a track. Scenarios of other reports (ITU-R,
+WINNER II, mmMAGIC, TR 36.873, TR 37.885) always keep their own tables.
 
 **SMa (suburban macro).** Table 7.2-5 layout (ISD 1299 or 1732 m, h_BS 35 m, 80 % indoor
 UTs, 90 % of them in one- or two-floor residential buildings), RMa-type path loss with

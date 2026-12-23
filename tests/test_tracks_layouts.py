@@ -47,6 +47,35 @@ def test_segment_scenarios_in_simulation():
     assert np.isfinite(ch.coeff).all() and ch.coeff.shape[0] == tr.n_snapshots
 
 
+def test_scenarios_named_on_a_track_keep_their_tables():
+    from propagon.scenarios import SCENARIOS, get_scenario
+
+    def named(own, name, **kw):
+        tr = pg.Track.linear([20, 5, 1.5], heading=20, distance=30, spacing=1).add_segment([34, 10, 1.5], name)
+        sim = pg.Simulation(own, fc=3.5e9, seed=3, **kw)
+        ch = sim.run(pg.Transmitter([0, 0, 6]), pg.Receiver(track=tr))
+        assert np.isfinite(ch.coeff).all() and ch.coeff.shape[0] == tr.n_snapshots
+        return sim._scenario_sims[name].scenario
+    names = [n for n in SCENARIOS if not n.startswith("NTN")]
+    for own in names:                                                 # no scenario needs a 3GPP release of the other
+        assert named(own, "WINNER-C2").release == get_scenario("WINNER-C2").release == 2
+    for n in names:                                                   # and each keeps the tables of its own report
+        assert named("WINNER-C2", n).release == named("UMa", n).release == get_scenario(n).release, n
+    assert named("mmMAGIC-UMi", "UMa").release == 19
+    assert named("UMa", "UMi", release=18).release == named("WINNER-C2", "UMi", release=18).release == 18
+    assert named(get_scenario("UMa", 18), "UMi").release == 18        # the release chosen with the object
+    assert get_scenario("M.2412-UMa_B", 19).release == 18
+    with pytest.raises(ValueError, match="release must be"):
+        get_scenario("WINNER-C2", 17)
+
+
+def test_one_scenario_on_a_track():
+    t = pg.Track.linear([120, 40, 1.5], heading=40, distance=60, spacing=0.5).set_scenario("WINNER-C2", rng=1)
+    assert {d["scenario"] for d in t.segments} == {"WINNER-C2"}
+    ch = pg.Simulation("WINNER-C2", fc=3.5e9, seed=1).run(pg.Transmitter([0, 0, 25]), pg.Receiver(track=t))
+    assert {d["scenario"] for d in ch.segments} == {"WINNER-C2"} and np.isfinite(ch.coeff).all()
+
+
 def test_channel_tools(tmp_path):
     tr = pg.Track.linear([100, 0, 1.5], heading=90, distance=5, spacing=0.005)
     rx = pg.Receiver(track=tr, array=pg.AntennaArray(1, 2, "V", "omni"))
