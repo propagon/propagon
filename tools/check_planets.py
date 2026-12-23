@@ -4,6 +4,7 @@
     python tools/check_planets.py hills        # rugged ground, against an integral equation with waves in all directions
     python tools/check_planets.py joined       # the ray tracer over hills: from either end, and against plain rays
     python tools/check_planets.py sites        # real hills of the Moon and Mars, against the formula of ITU-R P.526
+    python tools/check_planets.py resolution   # how fine a height map must be
     python tools/check_planets.py coverage     # maps of 8 x 8 km around a mast at the south pole and in the Apollo 17 valley
     python tools/check_planets.py maps         # independent height maps of the same places
     python tools/check_planets.py warmth       # the Moon as radio telescopes see it
@@ -13,8 +14,8 @@
     python tools/check_planets.py denmark --data hills.json  # measured: 10 km of road in Denmark at 970 MHz
 
 Each prints a table and, with ``--json FILE``, updates its entry in the file; ``--web FILE`` does
-the same with the curves for the website. ``sites``, ``coverage``, ``maps`` and ``relays`` download parts
-of public height maps.
+the same with the curves for the website. ``sites``, ``resolution``, ``coverage``, ``maps`` and
+``relays`` download parts of public height maps.
 
 The two sets of measurements are not part of the package, because the papers that print them do
 not allow copies. ``a17.json``: ``{"4.0V": [[distance in m, level in dB, 1.0], ...], ...}`` with the
@@ -65,9 +66,9 @@ def _dipole(lam):
 
 def exact(fc=1e9):
     """Flat ground (Sommerfeld's integrals) and balls (Mie's series) at 1 GHz."""
-    lam, k, soil = C / fc, 2 * np.pi * fc / C, fw.LayeredGround([(SOIL, None)])
+    lam, k, dry = C / fc, 2 * np.pi * fc / C, fw.LayeredGround([(SOIL, None)])
     out, web = {}, {}
-    for ht, hr in ((5.0, 1.5), (0.6, 0.3)):
+    for kind, soil, ht, hr in (("flat", dry, 5.0, 1.5), ("flat", dry, 0.6, 0.3), ("flat sea water", fw.LayeredGround([(70 - 90j, None)]), 5.0, 1.5)):
         r = np.geomspace(2.4 * ht, 1000, 60)
         pts = np.c_[r, 0 * r, 0 * r + hr]
         for pol, ax, el in (("vertical", (0, 0, 1.0), _dipole(lam)), ("horizontal", (0, 1.0, 0), ((0, 1),))):
@@ -77,7 +78,7 @@ def exact(fc=1e9):
             got = fw.TerrainWave([0, 1200.0], [0, 0], fc, ht, ground=soil, elements=el).field(r, hr, pol)
             if pol == "vertical":
                 got = got / np.cos(np.arctan2(hr - ht, r))
-            out[f"flat, {ht:g} m to {hr:g} m, {pol}"] = dict(rms_db=rms(db(got) - db(want)), worst_field=round(float(np.abs(got - want).max()), 3))
+            out[f"{kind}, {ht:g} m to {hr:g} m, {pol}"] = dict(rms_db=rms(db(got) - db(want)), worst_field=round(float(np.abs(got - want).max()), 3))
     for a, ht, hr in ((60.0, 3.0, 1.0), (200.0, 3.0, 1.0), (200.0, 0.5, 0.3)):
         d = np.linspace(6, 0.5 * a, 40)
         turn = d / a
@@ -86,8 +87,8 @@ def exact(fc=1e9):
         for pol, ax, el in (("vertical", (0, 0, 1.0), _dipole(lam)), ("horizontal", (0, 1.0, 0), ((0, 1),))):
             E = sphere_dipole(a, fc, src, obs, ax, SOIL)
             want = db((np.linalg.norm(E, axis=1) if pol == "vertical" else np.abs(E[:, 1])) * r)
-            got = db(fw.TerrainWave([0, 0.6 * a], [0, 0], fc, ht, ground=soil, radius=a, elements=el).field(d, hr, pol)) - 10 * np.log10(np.sin(turn) / turn)
-            see, dark = d < horizon, (d >= horizon) & (want > -50)
+            got = db(fw.TerrainWave([0, 0.6 * a], [0, 0], fc, ht, ground=dry, radius=a, elements=el).field(d, hr, pol)) - 10 * np.log10(np.sin(turn) / turn)
+            see, dark = d < horizon, (d >= horizon) & (want > -60)
             out[f"ball of {a:g} m, {ht:g} m to {hr:g} m, {pol}"] = dict(seen_rms_db=rms((got - want)[see]), shadow_rms_db=rms((got - want)[dark]),
                                                                         horizon_m=round(float(horizon), 1))
             web[f"{a:g} {ht:g} {pol}"] = dict(d=d.round(2).tolist(), exact=want.round(2).tolist(), ours=got.round(2).tolist(), horizon=round(float(horizon), 1))
@@ -275,6 +276,13 @@ def _formula(x, z, r, ht, hr, fc, radius):
     return np.array(out)
 
 
+def _mean_loss(w, r, hr, over=20.0):
+    """Loss beyond free space ``(polarization, r)``, from the mean power along 20 m."""
+    near = (r[:, None] + (np.arange(16) / 16 - 0.5) * over).ravel()
+    F = np.stack(w._radiate(near, hr + w.surface(near))).reshape(2, len(r), -1)
+    return -10 * np.log10(np.mean(np.abs(F) ** 2, -1))
+
+
 def sites(ht=5.0, hr=1.5):
     """4 km in eight directions from three places, antennas 5 m and 1.5 m high."""
     out, web = {}, {}
@@ -288,10 +296,8 @@ def sites(ht=5.0, hr=1.5):
             keep = {}
             for fc in (0.45e9, 2.4e9):
                 t = time.time()
-                w = fw.TerrainWave(x, z, fc, ht, ground=soil, radius=w_.effective_radius)
-                near = (r[:, None] + (np.arange(16) / 16 - 0.5) * 20).ravel()                    # power over 20 m
-                F = np.stack(w._radiate(near, hr + w.surface(near))).reshape(2, len(r), -1)
-                L, t = -10 * np.log10(np.mean(np.abs(F) ** 2, -1)), time.time() - t
+                w = fw.TerrainWave(x, z, fc, ht, ground=soil, radius=w_.effective_radius, detail=0.1)
+                L, t = _mean_loss(w, r, hr), time.time() - t
                 I = _formula(x, z, r, ht, hr, fc, w_.effective_radius)
                 rows.setdefault(fc, []).append(np.c_[r, w.visible(r, hr + w.surface(r)), L.T, I, np.full(len(r), t)])
                 keep[f"{fc / 1e9:g}"] = dict(wave=L[0].round(1).tolist(), formula=I.round(1).tolist())
@@ -302,7 +308,7 @@ def sites(ht=5.0, hr=1.5):
             a = np.concatenate(a)
             see, e = a[:, 1] > 0, a[:, 4] - a[:, 2]
             got = dict(seconds_for_4_km=round(float(a[:, 5].mean()), 2))
-            for part, sel in (("seen", see), ("hidden", ~see), ("hidden, loss below 40 dB", ~see & (a[:, 2] < 40))):
+            for part, sel in (("seen", see), ("hidden, loss below 60 dB", ~see & (a[:, 2] < 60)), ("hidden, loss above 60 dB", ~see & (a[:, 2] >= 60))):
                 got[part] = dict(places=int(sel.sum()), wave_loss_median_db=round(float(np.median(a[sel, 2])), 1), formula_minus_wave_mean_db=round(float(e[sel].mean()), 1),
                                  formula_minus_wave_median_db=round(float(np.median(e[sel])), 1), spread_db=round(float(e[sel].std()), 1)) if sel.any() else dict(places=0)
             out[name][f"{fc / 1e9:g} GHz"] = got
@@ -310,6 +316,30 @@ def sites(ht=5.0, hr=1.5):
             for k_, v in got.items():
                 print("   ", k_, v)
     return dict(tx_m=ht, rx_m=hr, places=out, _web=web)
+
+
+def resolution(ht=5.0, hr=1.5):
+    """How fine a height map must be: the loss in the Apollo 17 valley when the map keeps fewer points (means of 1.5 m)."""
+    soil, r, rows, out = pp.lunar_soil(26), np.arange(100, 3900, 50.0), {}, {}
+    for az in np.arange(8) * 45.0 + 10:
+        x, z = pp.fetch_profile("moon", (20.19, 30.77), azimuth=az, length=4000, spacing=1.5, source="apollo17-1.5m")
+        for fc in (0.45e9, 2.4e9):
+            for n in (1, 4, 8, 16, 32):
+                at = np.arange(0, len(x), n)
+                w = fw.TerrainWave(x[at], [z[max(0, i - n // 2):i + n // 2 + 1].mean() for i in at], fc, ht, ground=soil, radius=pp.MOON.radius)
+                L = _mean_loss(w, r, hr)[0]
+                if n == 1:
+                    best, see = L, w.visible(r, hr + w.surface(r))
+                else:
+                    rows.setdefault(f"{fc / 1e9:g} GHz", {}).setdefault(f"{1.5 * n:g} m", []).append(np.c_[L - best, best, see])
+    for band, maps_ in rows.items():
+        for spacing, a in maps_.items():
+            a = np.concatenate(a)
+            see, dark = a[:, 2] > 0, (a[:, 2] == 0) & (a[:, 1] < 60)
+            out.setdefault(band, {})[spacing] = {k: dict(places=int(s.sum()), median_db=round(float(np.median(a[s, 0])), 1), rms_db=rms(a[s, 0]))
+                                                 for k, s in (("seen", see), ("hidden, loss below 60 dB", dark))}
+            print(band, spacing, out[band][spacing])
+    return out
 
 
 def coverage(fc=2.4e9):
@@ -470,7 +500,7 @@ def denmark(data, ht=10.4, hr=2.4, fc=970e6):
 
 # --------------------------------------------------------------------------- #
 def main():
-    parts = {f.__name__: f for f in (exact, hills, joined, sites, coverage, maps, warmth, air, relays, apollo, denmark)}
+    parts = {f.__name__: f for f in (exact, hills, joined, sites, resolution, coverage, maps, warmth, air, relays, apollo, denmark)}
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("part", nargs="*", default=[], help=", ".join(parts))
     p.add_argument("--data", type=Path, help="the file with the measurements of apollo or denmark")

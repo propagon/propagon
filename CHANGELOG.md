@@ -163,31 +163,35 @@ People and other moving bodies in a link, antennas that people wear and hold (7.
 
 Radio on the Moon and Mars, and over hills on Earth (8.0):
 - `propagon.fullwave.TerrainWave`: the wave over a height profile, from an integral equation on the ground that is solved in
-  one pass from the transmitter outwards. Crests, craters, slopes that reflect, the round world and any ground. 3 km at 2.4 GHz
-  take 0.3 s; without Numba 1.4 s.
+  one pass from the transmitter outwards. Crests, craters, slopes that reflect, the round world and any ground. 4 km between
+  450 MHz and 2.4 GHz take 0.1 to 0.6 s; without Numba 2 to 17 s.
 - `RayTracer(terrain_waves=True)`: this wave joined to the ray tracer (path kind 11), for links, moving receivers and coverage maps, next
   to the paths over buildings, people and trees. `terrain_waves=dict(average=40)` gives powers averaged over 40 m.
   Transmitters far outside the map, such as satellites, are solved from the receiver.
 - `propagon.planets`: `MOON`, `MARS` and `EARTH` with radius, gravity and horizon; `fetch_heights` and `fetch_profile` read
-  height maps of the Moon and Mars from the archives of NASA and the USGS, only the part that is needed, down to 1 to 5 m
-  spacing; lunar soil after its measured density and its iron and titanium, Martian soil, the air of Mars, dust storms,
+  height maps of the Moon and Mars from the archive of the USGS, only the part that is needed: all of the Moon at 118 m
+  (59 m up to 60 degrees north and south), its south pole at 5 m, Haworth crater and the Apollo 17 valley at 1 and 1.5 m,
+  all of Mars at 200 and 463 m, Gale and Jezero crater at 1 m; lunar soil after its measured density and its iron and titanium, Martian soil, the air of Mars, dust storms,
   ground temperatures at any hour and depth, and the noise that an antenna picks up from ground and sky.
 - `propagon.planets.skyline`: how high the hills around a place stand in every direction. They hide satellites, the Earth
   and the sun. From the floor of Shackleton crater the walls stand 19.8 to 23.5 degrees high.
 - `propagon.fullwave.LayeredGround`: ground in layers with sharp or gradual borders: reflection for any angle, and
   the exact field of a wire antenna that lies on it (`wire_field`).
 - `propagon.orbit`: orbits around the Moon and Mars (`body=`), and `lunar_relays`, four planned kinds of lunar relay orbits.
-- Checks (`tools/check_planets.py`, results in `docs/fullwave-planets-benchmark.json`): flat ground is within 0.05 dB (rms) of the exact
-  solution and balls of 60 and 200 m within 0.01 to 0.5 dB, 50 dB deep into the shadow. Hills with slopes up to 36 degrees are
-  within 0.04 dB of a complete solution of the same ground, hills of 55 degrees 0.2 to 2 dB. A link has the same loss in both directions:
-  median difference 0.007 dB.
+- Checks (`tools/check_planets.py`, results in `docs/fullwave-planets-benchmark.json`): flat ground and flat sea water are within
+  0.06 dB (rms) of the exact solution and balls of 60 and 200 m within 0.01 to 0.3 dB, 60 dB deep into the shadow. Hills with slopes
+  up to 36 degrees are within 0.04 dB of a complete solution of the same ground, hills of 55 degrees 0.2 to 2.2 dB. A link has the
+  same loss in both directions: median difference 0.006 dB.
+- Height maps with points every 12 m instead of 1.5 m change the loss in the Apollo 17 valley at 2.4 GHz by 0.9 to 1.6 dB
+  (rms), points every 48 m by 3.4 to 4.5 dB.
 - Against measurements: the levels that Apollo 17 recorded on the Moon from 2 to 16 MHz are met within 2.7 to 3.2 dB (rms).
   Over 10 km of Danish hills at 970 MHz the computed loss follows the measured one with 5.5 dB spread (ITU-R
   P.526: 6.4 dB); it is 9.5 dB lower on average, and the profile shows no trees or houses. The computed Moon
   radiates like a body of 234 K at 1.4 GHz, measured 233 K.
-- Against ITU-R P.526 over real hills at 2.4 GHz (medians behind hills): the formula is 17 dB too optimistic at the lunar south pole, 4 dB
-  in the Apollo 17 valley, and 3 dB too careful in Gale crater on Mars.
-- Limits: a wave travels in the vertical slice between two antennas, waves around the side of a hill are missing.
+- Against ITU-R P.526 at 2.4 GHz, at hidden places that lose less than 60 dB beyond free space (medians): the formula gives 10 dB
+  less loss than the wave at the lunar south pole, 2 dB less in the Apollo 17 valley, and 3 dB more in Gale crater on Mars.
+- Limits: a wave travels in the vertical slice between two antennas, waves around the side of a hill are missing. Losses of
+  more than about 70 dB beyond free space are uncertain by several dB (`detail=0.075` helps), and there other ways would win.
 - Example `examples/87_moon_and_mars.py`.
 
 ## 7.0.0 - Hardware in the loop

@@ -880,8 +880,11 @@ pp.lunar_soil(26, rock=18.0).wire_field(4e6, 51.0, 0.05, points)         # anten
 pg.fullwave.TerrainWave(x, z, 450e6, height=10, ground=soil).loss_db(d, 1.5)   # one profile, without a scene
 ```
 
-Over hills with slopes up to 36 degrees the field is within 0.04 dB (rms) of a complete solution. Behind real hills the usual
-formula of ITU-R P.526 is 17 dB too optimistic at the lunar south pole and 4 dB in the Apollo 17 valley (medians at 2.4 GHz).
+Over hills with slopes up to 36 degrees the field is within 0.04 dB (rms) of a complete solution, and behind the horizon of
+balls within 0.3 dB of the exact one, down to 60 dB below free space. Where hidden places lose less than 60 dB beyond free
+space, the usual formula of ITU-R P.526 gives 10 dB less loss at the lunar south pole and 2 dB less in the Apollo 17 valley
+(medians at 2.4 GHz). Points every 5 to 10 m are enough for the height map. The solver compiles with
+`pip install propagon[fast]`: 4 km then take 0.1 to 0.6 s, without it 2 to 17 s.
 Checks: `tools/check_planets.py`, results in `docs/fullwave-planets-benchmark.json`.
 Example: `examples/87_moon_and_mars.py`.
 
