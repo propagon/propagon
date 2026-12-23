@@ -34,7 +34,7 @@ jobs:
           git clone -q --depth 1 --branch ns-3.49 https://gitlab.com/nsnam/ns-3-dev.git ../ns3
           git clone -q --depth 1 --branch v5.3 https://gitlab.com/cttc-lena/nr.git ../ns3/contrib/nr
       - run: propagon cosim ns3 ../ns3
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: .ccache
           key: ns3-3.49-nr-5.3-${{ hashFiles('propagon/cosim/ns3/**', 'propagon/cosim/cpp/**') }}
@@ -44,6 +44,10 @@ jobs:
             --enable-modules "propagon;applications;point-to-point;wifi;nr"
           ./ns3 build propagon-channel propagon-wifi propagon-phones propagon-nr
         working-directory: ../ns3
+      - uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: ns3-3.49-nr-5.3-${{ hashFiles('propagon/cosim/ns3/**', 'propagon/cosim/cpp/**') }}
       - run: python tools/check_ns3.py ../ns3 --json cosim-ns3.json
       - uses: actions/upload-artifact@v4
         if: always()
@@ -59,6 +63,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: sudo apt-get update && sudo apt-get install -y bison flex libsqlite3-dev
+      - name: Let programs link with this Python
+        run: echo "LIBRARY_PATH=$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
       - run: |
           curl -fsSL https://github.com/omnetpp/omnetpp/releases/download/omnetpp-6.5.0/omnetpp-6.5.0-core.tgz | tar xz -C ..
           curl -fsSL https://github.com/inet-framework/inet/releases/download/v4.8.0/inet-4.8.0-src.tgz | tar xz -C ..

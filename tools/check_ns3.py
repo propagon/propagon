@@ -65,10 +65,12 @@ class Array:
 
 
 def program(ns3: Path, name: str) -> str:
-    found = sorted((ns3 / "build" / "contrib" / "propagon" / "examples").glob(f"ns3*-{name}-*"))
+    """The newest build of a program. ns-3 adds the profile to the name, except for ``release``."""
+    folder = ns3 / "build" / "contrib" / "propagon" / "examples"
+    found = [*folder.glob(f"ns3*-{name}"), *folder.glob(f"ns3*-{name}-*")]
     if not found:
         raise SystemExit(f"{name} is missing: write the module, configure ns-3 with --enable-examples and build it")
-    return str(found[0])
+    return str(max(found, key=lambda f: f.stat().st_mtime))
 
 
 def street() -> Scene:
