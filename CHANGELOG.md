@@ -3,8 +3,8 @@
 ## 8.0.0 - Full-wave accuracy
 Releases 7.1 to 8.0 of the roadmap in one: Maxwell's equations solved where the assumptions of a ray tracer end, and the
 rays joined to the results. Every part is compared with exact solutions or public measurements, and its limits are named.
-Three older errors are fixed: the sign of radar echoes (7.3), echoes from the far side of closed radar targets (7.4), and the
-angles of waves around the corners of buildings (7.6).
+Older errors are fixed as well: the sign of radar echoes (7.3), echoes from the far side of closed radar targets (7.4), and in
+the ray tracer the loss around the corners of buildings and paths that its search missed, mostly inside houses.
 
 Antennas, and objects about as large as the wavelength (7.1):
 - New package `propagon.fullwave`: a method of moments with triangles (`Model`, `Body`, `Port`). It solves metal
@@ -123,16 +123,6 @@ Ray tracing over a whole band (7.6):
   the band need, or one (`taps=1`).
 - `BandAntenna`: an antenna with a pattern of its own at every frequency. `BandAntenna.over(band, pattern)` finds out how many
   solutions of `propagon.fullwave` it takes.
-- Fixed: waves around the corner of a building used wrong angles for its two walls when the scene listed the wall next to
-  the source second. The loss was then different on the way back or for a mirrored building: up to 20 dB in horizontal
-  polarization around metal, 0.5 to 2.5 dB around concrete. Now the same from both sides, also in `propagon.difftrace`.
-  The same was wrong where both ends stand on the same side of a corner: a path could change by up to 15 dB on the way back.
-  There the wave from the corner now has 36 to 42 % of error in its amplitude next to an exact solution for concrete, before 42 to
-  57 %. The channels of the four-tool comparison contain such corners, thus `docs/cross-tool.json` was computed again: Sionna and
-  MATLAB still decide the same for every block.
-- Fixed: `mixed=True` missed about 0.4 % of the paths over a corner and a wall or roof, mostly those that graze a low roof, and
-  missed others on the way back. Scenes with up to about 25 houses now try every face, which is faster as well. Larger ones look
-  for the faces in sight, now also by their centres, and miss 0.2 to 1 % of these paths.
 - Checks (`tools/check_band.py`, results in `docs/fullwave-band-benchmark.json`): amplitudes over a band agree with one trace per
   frequency within 0.03 %; pulses from 3.1 to 10.6 GHz around a metal corner agree with the exact solution (Biot and
   Tolstoy) within 0.3 %. Around corners of concrete, brick and glass the loss is 0.8 to 1.2 dB (rms) from an integral
@@ -205,6 +195,25 @@ Radio on the Moon and Mars, and over hills on Earth (8.0):
   side of a hill are missing. Losses of more than about 70 dB beyond free space are uncertain by several dB (`detail=0.075`
   helps), and there other ways would win.
 - Example `examples/87_moon_and_mars.py`.
+
+The ray tracer, fixed on the way (`tools/check_ray_tracer.py`, results in `docs/ray-tracer-checks.json`):
+- Waves around the corner of a building used wrong angles for its two walls. The loss was then different on the way back or for
+  a mirrored building: up to 20 dB in horizontal polarization around metal, 0.5 to 2.5 dB around concrete, and up to 15 dB for
+  single paths with both ends on the same side of the corner. Now it is the same, also in `propagon.difftrace`. Behind corners
+  of concrete, brick and glass the loss is 0.8 to 1.2 dB (rms) from an exact solution, before 1.9 to 2.3 dB. The channels of
+  the four-tool comparison contain such corners, thus `docs/cross-tool.json` was computed again: Sionna and MATLAB still decide
+  the same for every block.
+- `refraction=True` missed most pairs of reflections behind a wall, because the rays that look for them stopped at the first
+  wall. In random towns, half of the links into a house lacked more than 0.1 dB of their power, and 5 to 11 % more than 1 dB.
+  The rays now go on behind up to `max_transmissions` walls, and with up to about 60 houses every pair of faces is tried, thus
+  nothing is missed. In a town of 250 houses 3 % of these links still lack more than 1 dB, with `n_rays=200_000` none.
+- `mixed=True` missed about 0.4 % of the paths over a corner and a wall or roof, mostly those that graze a low roof. With up to
+  about 25 houses it now tries every corner with every face. In larger scenes it looks for the faces in sight as before, now
+  also by their centres, and misses 1 to 2 % of these paths.
+- 1,780 links in random scenes of houses, masts, people and trees now lose the same in both directions within 0.02 dB, and
+  the same when the scene is turned, moved or mirrored.
+- In scenes of 10 to 60 houses, where all pairs are tried, `trace` takes 1 to 1.9 times as long as before. In towns of 1,000
+  houses it takes half the time, and `mixed=True` is 1.7 to 2.5 times faster with up to about 10 houses.
 
 ## 7.0.0 - Hardware in the loop
 The new package `propagon.hil` connects Propagon's channels and receivers with radios, lab equipment and the programs of

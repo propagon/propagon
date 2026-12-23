@@ -90,8 +90,9 @@ def _houses(rng, n=6):
 def test_random_scenes_lose_the_same_turned_mirrored_and_backwards(all_faces, monkeypatch):
     if not all_faces:
         monkeypatch.setattr(R, "ALL_FACES", 0)                        # as in large scenes: only faces that are in sight
+        monkeypatch.setattr(R, "ALL_PAIRS", 0)
     rng = np.random.default_rng(9)
-    for wall_model in ("half-space", "slab"):
+    for wall_model, walls in (("half-space", False), ("slab", False), ("slab", True)):
         houses, t = _houses(rng), rng.uniform(0, 2 * np.pi)
         turn = np.array([[np.cos(t), np.sin(t)], [-np.sin(t), np.cos(t)]])
         ends = np.c_[rng.uniform(-50, 50, (40, 2)), rng.uniform(1.5, 20, 40)]
@@ -101,13 +102,36 @@ def test_random_scenes_lose_the_same_turned_mirrored_and_backwards(all_faces, mo
             for corners, h, material in houses:
                 sc.add_building((corners @ A)[::int(np.sign(np.linalg.det(A)))], h, material=material)
             p = np.c_[ends[:, :2] @ A, ends[:, 2]]
-            p = p[sc.inside(p) < 0]
-            rt = R.RayTracer(sc, max_depth=2, mixed=True, wall_model=wall_model)
+            p = p if walls else p[sc.inside(p) < 0]
+            rt = R.RayTracer(sc, max_depth=2, mixed=True, refraction=walls, wall_model=wall_model)
             gains.append(np.sum(np.abs(rt.trace(p[0], p[1:], FC).a) ** 2, axis=(1, 2, 3)))
         gains.append([np.sum(np.abs(rt.trace(q, p[:1], FC).a) ** 2) for q in p[1:]])
         assert (np.array(gains[0]) > 0).sum() > 20
         # a search by sight can miss a weak path from one of the two ends
         assert np.allclose(gains[1:], gains[0], rtol=1e-4 if all_faces else 0.1, atol=0)
+
+
+@pytest.mark.parametrize("small", [True, False])
+def test_waves_reflect_twice_in_rooms_and_behind_houses(small, monkeypatch):
+    if not small:
+        monkeypatch.setattr(R, "ALL_PAIRS", 0)                        # as in large scenes: the faces that rays hit
+    rng = np.random.default_rng(3)
+    houses = _houses(rng)
+    sc = pg.Scene()
+    for corners, h, material in houses:
+        sc.add_building(corners, h, material=material)
+    rooms = np.array([[*(corners.mean(0) + rng.uniform(-2, 2, 2)), 1.5] for corners, _, material in houses if material != "itu-metal"])
+    rx = np.r_[rooms, np.c_[rng.uniform(-50, 50, (20, 2)), np.full(20, 1.5)]]
+    tx = np.array([2.0, -48.0, 12.0])
+    rt = R.RayTracer(sc, max_depth=2, diffraction=False, refraction=True, wall_model="slab")
+    p = rt.trace(tx, rx, FC)
+    found = np.sum(np.abs(p.a) ** 2 * (p.valid & (p.order == 2))[..., None, None], axis=(1, 2, 3))
+    # one after the other, every pair of faces in the scene
+    faces = [R.GROUND, *range(len(rt.faces.normal))]
+    each = rt._trace_sequences(tx, rx, np.array([(a, b) for a in faces for b in faces if a != b]), FC)
+    every = np.bincount(each["rx"], np.sum(np.abs(each["a"]) ** 2, axis=(1, 2)), len(rx))
+    assert (every[:len(rooms)] > 0).sum() > 3 and (every[len(rooms):] > 0).sum() > 10
+    assert np.allclose(found, every, rtol=1e-9 if small else 0.05, atol=0)
 
 
 def test_mixed_path_geometry(metal_grid):
