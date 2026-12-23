@@ -179,6 +179,9 @@ simulator connects to the address in `PROPAGON_COSIM`, sends a request and waits
 | `STATE` | | cell, RSRP and SINR of every phone |
 | `BYE` | | |
 
+The [live demo](https://propagon.github.io/stack/#vehicle-demo) on the website has such a client in JavaScript, about 50
+lines (`class Propagon` in `stack.js`), and shows what the two say to each other.
+
 ## Checks
 
 | Check | Result |
