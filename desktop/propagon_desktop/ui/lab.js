@@ -84,6 +84,13 @@ function labForm(s) {
         return mk('label', { className: 'check' }, b, t);
       }));
     }
+    if (f.type === 'file') {
+      const pick = mk('button', { type: 'button', className: 'pick' }), none = mk('button', { type: 'button', textContent: 'Remove' });
+      const say = () => { pick.textContent = V[f.key] ? base(V[f.key]) : 'Choose a file'; pick.title = V[f.key]; none.hidden = !V[f.key]; }; say();
+      pick.onclick = () => guard(async () => { const path = await api('study_file', { key: s.key, field: f.key }); if (path) { put(path); say(); } });
+      none.onclick = () => { put(''); say(); };
+      return mk('fieldset', { className: 'set' }, mk('legend', { textContent: f.label }), mk('div', { className: 'line' }, pick, none));
+    }
     let el;
     if (f.type === 'choice') { el = mk('select', {}, ...f.options.map(([k, t]) => new Option(t, k))); el.value = V[f.key]; el.onchange = () => put(f.options.find(o => String(o[0]) === el.value)[0]); }
     else {

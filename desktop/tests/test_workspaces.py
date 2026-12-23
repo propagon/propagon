@@ -12,7 +12,7 @@ from propagon_desktop import library, server, studies  # noqa: E402
 from propagon_desktop.studies import pool  # noqa: E402
 
 FAST = dict(blocks=10, drops=2, frames=10, slots=60, n=2000, rows=2, errors=5)
-SMALL = dict(noma={"users": "4", "snr": "-4, 2"}, streets={"seconds": 0.5, "vehicles": 6, "people": 4}, dataset={"n": 20})
+SMALL = dict(noma={"users": "4", "snr": "-4, 2"}, streets={"seconds": 0.5, "vehicles": 6, "people": 4}, dataset={"n": 20}, benchmark={"m_beam-spatial": ""})
 CATALOG = studies.catalog()
 
 
@@ -81,6 +81,48 @@ def test_study_saves_a_capture_for_wireshark(api):
     api.study("connect", {})
     folder = Path(api.study_save("connect")["path"])
     assert (folder / "connections.pcap").read_bytes()[:4] in (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x0a\x0d\x0d\x0a", b"\x4d\x3c\xb2\xa1")
+
+
+@pytest.fixture
+def small_benchmarks(tmp_path, monkeypatch):
+    """The first samples of every benchmark file, so that nothing is downloaded."""
+    import shutil
+
+    from propagon.benchmarks import core
+    small, files = Path(__file__).parents[2] / "tests" / "data" / "benchmarks", {}
+    (tmp_path / "bench").mkdir()
+    for f in small.glob("*.npz"):
+        for split in core.SPLITS:
+            to = tmp_path / "bench" / f"{f.stem}_{split}.npz"
+            shutil.copy(f, to)
+            files[to.name] = dict(bytes=to.stat().st_size, sha256=core._sha(to), n=0)
+    published = core.index()
+    monkeypatch.setenv(core.ENV_DIR, str(tmp_path / "bench"))
+    monkeypatch.setattr(core, "index", lambda: dict(published, files=files))
+
+
+@pytest.mark.parametrize("task", ["radio-map", "csi-compression", "csi-prediction", "beam-spatial", "beam-temporal", "positioning", "materials", "measured-rss"])
+def test_benchmark_runs_a_method_and_ranks_own_predictions(task, small_benchmarks, tmp_path):
+    from propagon import benchmarks
+    method = next(k for k, v in benchmarks.baselines(task).items())
+    out = tmp_path / "out"
+    out.mkdir()
+    r = json.loads(json.dumps(pool.run("benchmark", {"task": task, f"m_{task}": method}, out=str(out)), allow_nan=False))
+    assert len(r["charts"]) >= 2 and set(r["files"]) == {"start.py", f"{task}_test.npz", f"{task}_shift.npz"}
+    compile((out / "start.py").read_text(encoding="utf-8"), "start.py", "exec")
+    own = {k: str(out / f"{task}_{k}.npz") for k in ("test", "shift")}
+    mine = pool.run("benchmark", {"task": task, f"m_{task}": "", **own})
+    assert dict(mine["kpis"])["Yours, same kind of data"] == dict(r["kpis"])["This run, same kind of data"] and "Your place" in dict(mine["kpis"])
+    if task != "positioning":
+        with pytest.raises(ValueError, match="do not fit"):
+            pool.run("benchmark", {"task": "positioning", **own})
+
+
+def test_benchmark_says_what_is_wrong_with_the_files(tmp_path):
+    (tmp_path / "a.npz").write_text("nothing")
+    for own, match in (({"test": str(tmp_path / "a.npz")}, "both files"), ({"test": str(tmp_path / "b.npz")}, "not there")):
+        with pytest.raises(ValueError, match=match):
+            pool.run("benchmark", own)
 
 
 def test_dataset_and_its_file_come_back_from_the_history(api):

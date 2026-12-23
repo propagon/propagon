@@ -246,6 +246,10 @@ class Api:
     def study_stop(self):
         self._lab.stop()
 
+    def study_file(self, key, field):
+        from .studies import catalog
+        return self._dialogs.open_file((next(f["kind"] for f in catalog()[key].fields if f["key"] == field and f["type"] == "file"),))
+
     def study_save(self, key):
         from .studies import save
         folder = self._dialogs.choose_folder() if key in self._studies else None

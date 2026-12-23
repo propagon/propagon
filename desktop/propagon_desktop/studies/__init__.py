@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-GROUPS = {"link": ("link",), "system": ("system", "stack", "streets")}
+GROUPS = {"link": ("link",), "system": ("system", "stack", "streets", "bench")}
 # how the list on the left is grouped
 SECTIONS = {
     "link": {"Performance": ("coded", "adaptation", "harq", "conformance"),
@@ -33,7 +33,7 @@ SECTIONS = {
                "Energy and 6G": ("energy", "imt2030"),
                "Phones and apps": ("apps", "webpage", "queues", "drive", "sleep"),
                "Protocols and control": ("latency", "connect", "rush", "slices", "protocols"),
-               "Data for machine learning": ("streets", "dataset")},
+               "Data for machine learning": ("streets", "dataset", "benchmark")},
 }
 _CATALOG: dict[str, "Study"] = {}
 
@@ -68,6 +68,11 @@ def several(key, label, value, options, when=None):
     """Check boxes: a list of the chosen values."""
     return dict(key=key, label=label, type="several", value=list(value), options=[[k, v] for k, v in options.items()],
                 when=when, hint="")
+
+
+def file(key, label, kind, when=None):
+    """A file on this computer; empty when none is chosen. ``kind``: what the dialog shows, like ``Predictions (*.npz)``."""
+    return dict(key=key, label=label, type="file", value="", kind=kind, when=when, hint="")
 
 
 def parse_numbers(text) -> list[float]:
@@ -130,6 +135,10 @@ class Study:
                 if str(v) not in keys:
                     raise ValueError(f"{f['label']}: unknown choice {v!r}")
                 v = keys[str(v)]
+            elif f["type"] == "file":
+                v = str(v or "")
+                if v and not Path(v).is_file():
+                    raise ValueError(f"{f['label']}: {Path(v).name} is not there any more")
             else:
                 v = [k for k, _ in f["options"] if k in v]
                 if not v:
