@@ -11,7 +11,6 @@ import multiprocessing as mp
 import os
 import re
 import threading
-import time
 import traceback
 from pathlib import Path
 from urllib.parse import urlsplit

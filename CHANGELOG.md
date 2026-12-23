@@ -16,8 +16,11 @@ The new package `propagon.twin`: a model of a real network that keeps up with it
   (`tools/check_twin_changes.py`).
 - Feeds: `Replay` for recordings, `Inbox` for a UDP port or your own program, RRC MeasurementReport messages of TS 38.331 with
   positions after TS 37.355, tables of any network, and `PracticeNetwork`, which stands in for a real one.
-- `SiteModel`: buildings, cells and vehicles in one JSON document, changed by operations that can be undone.
-- `propagon edit` and `propagon twin`: a 3D scene editor and the live view in the browser, served on your own computer.
+- `SiteModel`: buildings, cells and vehicles in one JSON document, changed by operations that can be undone. It keeps the
+  credit that the maker of a map asks for, and the page shows it.
+- `propagon edit` and `propagon twin`: a 3D scene editor and the live view in the browser, served on your own computer. A
+  recording, a UDP port or a practice network can be connected from the command line or in the page.
+- `load_scene` recognizes data of OpenStreetMap in `.json` and `.xml` files, such as the answers that `fetch_osm` keeps.
 - The ray tracer uses one thread for few rays with numba, up to 15 ms faster per query beside a busy BLAS library.
 
 Limits: the twin has not followed a commercial 5G network yet, it ignores diffuse scattering and phones indoors, and it was

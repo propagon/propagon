@@ -133,12 +133,17 @@ def test_a_map_is_never_overwritten(tmp_path):
     before = osm.read_text()
     s = Studio(str(osm))
     assert len(s.twin.site.things["building"]) == 1 and s.save()["saved"] is None and osm.read_text() == before
+    assert "OpenStreetMap" in s.twin.site.settings["credit"]    # whom to name stays with the site
     f = tmp_path / "mine.json"
     assert s.save_as(f)["saved"] == str(f) and s.site()["file"] == "mine.json"
     s.apply([dict(op="settings", value=dict(name="Mine"))])
     assert s.save()["saved"] == str(f) and SiteModel.load(f).settings["name"] == "Mine" and SiteModel.load(f).file == f
+    assert SiteModel.load(f).settings["credit"] == s.site()["doc"]["settings"]["credit"] != ""
     assert s.load(osm)["file"] is None and s.save()["saved"] is None and s.load(f)["file"] == "mine.json"
     assert Studio(LiveTwin(f)).path == f and SiteModel.load(osm).file is None and osm.read_text() == before
+    (tmp_path / "city.geojson").write_text(json.dumps(dict(type="Feature", attribution="City of Somewhere", properties=dict(height=9),
+        geometry=dict(type="Polygon", coordinates=[[[0, 0], [1e-4, 0], [1e-4, 1e-4], [0, 0]]]))))
+    assert SiteModel.load(tmp_path / "city.geojson").settings["credit"] == "City of Somewhere"
 
 
 def test_connect_a_recording_a_port_and_nobody(studio):

@@ -684,7 +684,7 @@ twin.what_if(dict(op="set", what="cell", id="mast-1", value=dict(downtilt_deg=2)
 ```
 
 ```bash
-propagon edit site.json                               # 3D scene editor in the browser
+propagon edit site.json                               # 3D scene editor in the browser, where a network can be connected too
 propagon twin site.json --replay monday.jsonl         # the live view; --udp 5005 for a live feed, --practice 20 to try it
 ```
 
