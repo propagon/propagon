@@ -37,6 +37,7 @@
     undo: "M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3", redo: "M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h3", play: "M7 4.5v15l12-7.5z", pause: "M8 5v14M16 5v14",
     plus: "M12 5v14M5 12h14", minus: "M5 12h14", fit: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", top: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5", compass: "M12 3l4.5 17L12 16.5 7.500 20z",
     trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5", copy: "M9 9h11v11H9zM5 15H4V4h11v1", close: "M6 6l12 12M18 6L6 18",
+    expand: "M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7", shrink: "M20 10h-6V4M14 10l6-6M4 14h6v6M10 14l-6 6",
     silent: "M5 5l14 14M9.200 9.500a4 4 0 0 0 0 5M6.500 7a8 8 0 0 0 0 10M14.800 14.500a4 4 0 0 0 0-5M17.500 17a8 8 0 0 0 0-10", back: "M5 12.500l4.500 4.500L19 7",
     power: "M12 20V5M6 11l6-6 6 6", weaker: "M12 4v15M6 13l6 6 6-6", azimuth: "M20 12a8 8 0 1 1-2.500-5.800M20 3v5h-5", tilt: "M4 6h16M4 6l14 9M18 9v6h-6", info: "M12 11v6M12 7.500v.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z" };
   function icon(name) {
@@ -146,7 +147,8 @@
         h("button", { type: "button", onclick: () => this.save() }, "Save"), $.file,
         h("i.ps-sep"),
         $.undo = this._button("Undo (Ctrl+Z)", "undo", () => this.back("undo"), ".ps-icon.ps-plain"), $.redo = this._button("Redo (Ctrl+Shift+Z)", "redo", () => this.back("redo"), ".ps-icon.ps-plain"),
-        h("i.ps-gap"), $.busy = h("i.ps-busy", { hidden: true, role: "status", "aria-label": "Working" }), $.clock);
+        h("i.ps-gap"), $.busy = h("i.ps-busy", { hidden: true, role: "status", "aria-label": "Working" }), $.clock,
+        this.opts.expand ? $.expand = this._button("Use the whole window", "expand", () => this.expand(), ".ps-icon.ps-plain") : null);
       const viewEl = h("div.ps-view");
       const v = this.view = new root.PropagonView3D(viewEl, { preserve: this.opts.preserve });
       if (!v.ok) viewEl.append(h("div.ps-empty", {}, "This browser cannot draw in 3D (WebGL 2 is missing or switched off)."));
@@ -172,6 +174,17 @@
       this._pointer(v.canvas);
       (this.opts.embedded ? el : document).addEventListener("keydown", e => this._key(e));
       this.setTool("select");
+    }
+
+    // the whole window, or the place on the page again
+    expand(on = !this.el.classList.contains("ps-wide")) {
+      this.el.classList.toggle("ps-wide", on);
+      document.documentElement.classList.toggle("ps-noscroll", on);
+      const b = this.ui.expand;
+      b.replaceChildren(icon(on ? "shrink" : "expand"));
+      b.title = on ? "Back to the page (Esc)" : "Use the whole window";
+      b.setAttribute("aria-label", b.title);
+      this.view.canvas.focus({ preventScroll: true });
     }
 
     say(text, bad) {
@@ -477,7 +490,7 @@
       if (this._mapping) { this._again = true; return; }
       if (!Object.keys(this.doc.cell).length) { this.maps = null; this._paint(); this._numbers(); return; }
       this._mapping = true;
-      const t0 = performance.now(), fine = this.now && this.now.running ? 1200 : this.opts.points || 3000, first = !this.maps && fine > 900;
+      const t0 = performance.now(), fine = this.now && this.now.running ? this.opts.livePoints || 1200 : this.opts.points || 3000, first = !this.maps && fine > 900 && this.opts.rough !== false;
       try {
         for (const points of first ? [500, fine] : [fine]) {      // a rough one first
           const r = await this.call("map", { points, live: this.learned }, true);
@@ -796,7 +809,7 @@
         if (hit && hit.id) this.frame({ what: hit.what, id: hit.id });
       });
       cv.addEventListener("wheel", e => {
-        if (this.opts.embedded && !e.ctrlKey && document.activeElement !== cv) return;      // the page around it scrolls until one clicks here
+        if (this.opts.embedded && !e.ctrlKey && document.activeElement !== cv && !this.el.classList.contains("ps-wide")) return;      // the page around it scrolls until one clicks here
         e.preventDefault(); v.halt();
         v.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY * (e.deltaMode ? 16 : 1))) * 0.0032), ...at(e));
       }, { passive: false });
@@ -1060,6 +1073,7 @@
         if (this.drag) return;
         if (this.tool !== "select") { this.setTool("select"); return did(); }
         if (this.sel) { this.select(null); return did(); }
+        if (this.el.classList.contains("ps-wide")) { this.expand(false); return did(); }
         return;
       }
       if (typing) return;
@@ -1215,7 +1229,7 @@
       box.append(h("div.ps-tiles", {}, h("div", {}, h("b", {}, num(r.sinr, 1), h("small", {}, "dB")), h("span", {}, "SINR")), h("div", {}, h("b", {}, rate(r.rate)), h("span", {}, "for one user alone"))));
       const n = {};
       r.paths.forEach(p => { n[p.kind] = (n[p.kind] || 0) + 1; });
-      box.append(h("div.ps-keys", { style: "margin-top:10px" }, Object.keys(PATHS).filter(k => n[k]).map(k => h("span", {}, h("i", { style: `background:rgb(${PATHS[k][1].map(x => Math.round(255 * x))})` }), `${n[k]} ${PATHS[k][0]}`)), r.paths.length ? null : h("span", {}, "No direct path: only a weak background.")));
+      box.append(h("div.ps-keys", { style: "margin-top:10px" }, Object.keys(PATHS).filter(k => n[k]).map(k => h("span", {}, h("i", { style: `background:rgb(${PATHS[k][1].map(x => Math.round(255 * x))})` }), `${n[k]} ${PATHS[k][0]}${k === "reflection" && n[k] > 1 ? "s" : ""}`)), r.paths.length ? null : h("span", {}, "No direct path: only a weak background.")));
       const phone = s.what === "phone";
       box.append(h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Cell"), phone ? h("th", {}, "Measured") : null, h("th", {}, "Expected"), h("th", {}, "±"), h("th", {}, "Sees it"))),
         h("tbody", {}, r.levels.slice(0, 8).map(q => h("tr.ps-pick" + (q.cell === r.cell ? ".ps-on" : ""), { onclick: () => { s.cell = q.cell; this._look(); } }, h("td", {}, h("button", { type: "button", title: "Show the paths of this cell" }, q.cell)),

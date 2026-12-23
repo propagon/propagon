@@ -97,6 +97,34 @@ def test_live_tracer_from_street_to_roof_and_from_copy_to_copy():
     assert not LiveTracer(changed.scene).take_over(lt) and not LiveTracer(s, max_depth=1).take_over(lt)
 
 
+def test_live_tracer_remembers(tmp_path):
+    m = small_site()
+    m.scene.add_object(ob.bus("bus", position=[0, -10, 0], velocity=[8, 0, 0]))
+    P = np.c_[np.linspace(-90, 90, 40), np.zeros(40), np.full(40, 1.5)]
+    a = LiveTracer(m.scene)
+    want = [a.trace([-80, 0, 32], P, FC), a.trace([80, 0, 32], P[:9], FC, group="map")]
+    f, g = a.save(tmp_path / "paths.npz"), a.save(tmp_path / "small.npz", small=True)
+    assert g.stat().st_size < 0.8 * f.stat().st_size
+    for path, tol in ((f, 0), (g, 1e-6)):
+        s = m.copy().scene
+        s.add_object(ob.bus("bus", position=[0, -10, 0], velocity=[8, 0, 0]))
+        b = LiveTracer(s).load(path)
+        got = [b.trace([-80, 0, 32], P, FC)]
+        assert b.stats["retraced"] == 0                     # known already
+        got.append(b.trace([80, 0, 32], P[:9], FC, group="map"))
+        for x, y in zip(want, got):
+            np.testing.assert_allclose(y.path_gain(), x.path_gain(), rtol=tol)
+            np.testing.assert_allclose(y.doppler, x.doppler, rtol=10 * tol, atol=1e-3)
+    other = m.copy()
+    other.set("building", next(iter(other.things["building"])), height=50.0)
+    for t in (LiveTracer(other.scene), LiveTracer(m.scene, max_depth=1)):
+        with pytest.raises(ValueError, match="another scene"):
+            t.load(f)
+    np.savez(tmp_path / "other.npz", x=np.arange(3))
+    with pytest.raises(ValueError, match="does not hold"):
+        a.load(tmp_path / "other.npz")
+
+
 def test_live_tracer_follows_edits():
     s = pg.city_grid(4, 4)
     lt = LiveTracer(s, max_depth=1)
@@ -289,6 +317,23 @@ def test_twin_answers(followed):
     assert r[0] == 0 and (np.diff(r) > 0).all() and 0.4e9 < r[-1] < 0.8e9
     q = tw.simulate(p.points[~p.indoor][::60][:4], n_slots=60)
     assert q.summary()["cell_throughput_mbps"] > 0
+
+
+def test_map_stays_where_it_is():
+    site = small_site()
+    tw = LiveTwin(site)
+    where = tw.area()
+    site.add("object", "bus", kind="bus", position=[400, -300, 0])      # outside of the city
+    assert tw.area() == where
+    tw.map(spacing=20)
+    site.set("object", "bus", position=[380, -300, 0])
+    tw.map(spacing=20)
+    assert tw.tracer.stats["retraced"] == 0
+    # one building with a mast on it: the map shows the street around it
+    lone = SiteModel()
+    lone.add("building", "house", footprint=[[0, 0], [20, 0], [20, 15], [0, 15]], height=20)
+    lone.add("cell", "a", position=[10, 7, 25])
+    assert LiveTwin(lone).area() == ((-140.0, 160.0), (-143.0, 157.0))
 
 
 def test_twin_only_watches_when_told_so():

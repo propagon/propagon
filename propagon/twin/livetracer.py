@@ -18,7 +18,10 @@ missed, as they can be by rays launched evenly in all directions.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import time
+from pathlib import Path
 
 import numpy as np
 
@@ -160,6 +163,11 @@ class _Objects:
         self._edges.building = n_buildings + self.edge_obj
 
 
+# what the paths depend on besides the scene
+_SETTINGS = ("max_depth", "use_los", "use_reflection", "use_diffraction", "use_ground", "n_rays", "roughness",
+             "max_edge_distance", "wall_model", "diffraction_lit_region")
+
+
 class _TwoLevel(RayTracer):
     """A ray tracer over a still scene and its objects, each with its own
     hierarchy, so moving an object does not rebuild the city."""
@@ -237,6 +245,7 @@ class LiveTracer:
     >>> scene.objects["bus 7"].position = [12, 3, 0]
     >>> paths = live.trace(tx, rx, 3.5e9)          # later calls only what changed
     >>> live.stats                                  # what the last call did, and its time
+    >>> live.save("city.npz")                       # LiveTracer(scene).load("city.npz") goes on from here
     """
 
     def __init__(self, scene: Scene, max_depth: int = 2, object_rays: int = 16, **kw):
@@ -307,6 +316,82 @@ class LiveTracer:
                                  point_velocity=V)
         return p
 
+    def bounds(self):
+        """``(min xyz, max xyz)`` of everything that stands still."""
+        self.tracer.update()
+        t = self.tracer._still_tris.reshape(-1, 3)
+        return (t.min(0), t.max(0)) if len(t) else (np.zeros(3), np.zeros(3))
+
+    # ------------------------------------------------------------------ #
+    # what is known of the still scene, for the next start
+    # ------------------------------------------------------------------ #
+    def _fingerprint(self) -> str:
+        """The same for equal still scenes and settings."""
+        rt = self.tracer
+        rt.update()
+        still = [rt._still_faces.material[rt._still_faces.tri_face], *(getattr(rt._still_edges, k) for k in ("mat0", "matn"))]
+        h = hashlib.sha256((np.round(rt._still_tris, 4) + 0.0).tobytes())
+        for x in still:
+            h.update(np.asarray(x, np.int64).tobytes())
+        h.update(repr([self.scene.materials, self.scene.ground_material, self.scene.ground_z,
+                       [(k, getattr(rt, k)) for k in _SETTINGS]]).encode())
+        return h.hexdigest()
+
+    def save(self, path, small: bool = False) -> Path:
+        """Write down the paths of the still scene that are known now, so that
+        :meth:`load` need not trace them again after a restart. ``small``:
+        rounded to single precision, in half the space."""
+        path, data, keys = Path(path), {}, []
+
+        def put(name, x):
+            x = np.asarray(x)
+            if small and x.dtype.kind in "fc":
+                x = x.astype(np.float32 if x.dtype.kind == "f" else np.complex64)
+            elif x.dtype.kind == "i":
+                x = x.astype(np.result_type(np.min_scalar_type(int(x.min(initial=0))), np.min_scalar_type(int(x.max(initial=0)))))
+            data[name] = x
+        for i, ((tx, fc, group), e) in enumerate(self._still.items()):
+            data[f"{i}/tx"], data[f"{i}/rx"] = np.frombuffer(tx, float), e["rx"]    # places are compared bit by bit
+            keys.append(dict(fc=fc, group=group, street=e["seqs"]["street"], faces=sorted(e["seqs"]["faces"]), recs=len(e["recs"])))
+            put(f"{i}/edges", e["seqs"]["edges"])
+            for m, f in e["seqs"]["faces"].items():
+                put(f"{i}/faces/{m}", f)
+            for j, r in enumerate(e["recs"]):
+                for k, x in r.items():
+                    put(f"{i}/rec/{j}/{k}", x)
+        about = json.dumps(dict(format="propagon paths", version=1, scene=self._fingerprint(), entries=keys))
+        with open(path, "wb") as f:
+            np.savez_compressed(f, about=np.frombuffer(about.encode(), np.uint8), **data)
+        return path
+
+    def load(self, path) -> LiveTracer:
+        """Take up what :meth:`save` wrote for the same scene and settings."""
+        wide = {"f": np.float64, "c": np.complex128, "i": np.int64, "u": np.int64}
+        with np.load(path, allow_pickle=False) as z:
+            about = json.loads(bytes(z["about"])) if "about" in z else {}
+            if about.get("format") != "propagon paths" or about.get("version") != 1:
+                raise ValueError(f"{Path(path).name} does not hold the paths of a scene")
+            if about["scene"] != self._fingerprint():
+                raise ValueError(f"{Path(path).name} was made for another scene or other settings")
+            parts = {}
+            for name in z.files:
+                if name == "about":
+                    continue
+                i, rest = name.split("/", 1)
+                x = z[name]
+                parts.setdefault(int(i), {})[rest] = x.astype(wide[x.dtype.kind])
+        for i, k in enumerate(about["entries"]):
+            p = parts[i]
+            recs = [{} for _ in range(k["recs"])]
+            for name, x in p.items():
+                if name.startswith("rec/"):
+                    _, j, field = name.split("/")
+                    recs[int(j)][field] = x
+            seqs = dict(faces={m: p[f"faces/{m}"] for m in k["faces"]}, edges=p["edges"], street=k["street"])
+            self._still[p["tx"].tobytes(), float(k["fc"]), k["group"]] = dict(seqs=seqs, rx=p["rx"], recs=recs)
+        self._still_version = self.scene._static_version
+        return self
+
     # ------------------------------------------------------------------ #
     # the still scene
     # ------------------------------------------------------------------ #
@@ -317,8 +402,7 @@ class LiveTracer:
         mine, its = self.tracer, other.tracer
         for t in (mine, its):
             t.update()
-        if any(getattr(mine, k) != getattr(its, k) for k in ("max_depth", "n_rays", "use_reflection", "use_diffraction", "use_ground")) \
-                or not np.array_equal(mine._still_tris, its._still_tris) or other._still_version != other.scene._static_version:
+        if any(getattr(mine, k) != getattr(its, k) for k in _SETTINGS) or not np.array_equal(mine._still_tris, its._still_tris) or other._still_version != other.scene._static_version:
             return False
         self._still = {k: dict(seqs=e["seqs"], rx=np.zeros((0, 3)), recs=[]) for k, e in other._still.items()}
         self._still_version = self.scene._static_version

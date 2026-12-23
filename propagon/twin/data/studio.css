@@ -3,6 +3,8 @@
 .ps-page #studio{height:100%}
 .ps-root{--bg:#05070a;--panel:#0a0c0f;--field:#14181d;--line:#24282e;--ink:#f2f4f7;--mute:#9aa3ae;--blue:#3d7bff;--good:#0aac23;--warn:#fbb315;--bad:#ff6b6b;
  container-type:inline-size;color-scheme:dark;position:relative;height:100%;min-height:0;background:var(--bg);color:var(--ink);font:400 14px/1.45 Barlow,system-ui,-apple-system,"Segoe UI",sans-serif;text-align:left}
+.ps-root.ps-wide{position:fixed;inset:0;height:100vh;height:100dvh;z-index:1000;border:0;overflow:auto}
+.ps-noscroll{overflow:hidden}
 .ps-root *{box-sizing:border-box;min-width:0}
 .ps-root [hidden]{display:none!important}
 .ps-frame{display:grid;height:100%;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 316px}

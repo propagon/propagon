@@ -76,6 +76,8 @@ class Studio:
     speed : how many seconds of the twin pass in one real second.
     record : a file for everything that a practice network reports
         (:class:`~propagon.twin.Recorder`).
+
+    ``progress`` tells how far the map in the works is (0 to 1, or ``None``).
     threaded : the twin runs in a thread of its own. ``False``: it moves on
         whenever the page asks for its :meth:`state` (in a browser without threads).
     """
@@ -93,7 +95,7 @@ class Studio:
         self.running, self.edits, self.error = False, 0, None
         self._lock, self._waiting = threading.RLock(), 0
         self._thread = self._stop = self._last = None
-        self._progress = self._server = None
+        self.progress = self._server = None
         self._asked = _time.perf_counter()                  # when the page last asked for the state
         self._snapshot = self._look_around()
 
@@ -361,7 +363,7 @@ class Studio:
             events = 0
         new = [dict(i=i, time=e.time, kind=e.kind, cell=e.cell, text=e.text, since=e.since, old=e.old, new=e.new,
                     change=e.change, corrected=e.corrected) for i, e in enumerate(t.events[:s["events"]]) if i >= events]
-        return dict(s, new_events=new, progress=self._progress)
+        return dict(s, new_events=new, progress=self.progress)
 
     # ------------------------------------------------------------------ questions
     def _spacing(self, points: int):
@@ -391,7 +393,7 @@ class Studio:
         parts, size, group = [], 400 if self.threaded else 100, f"map {d:g}"
         try:
             for a in range(0, len(P), size):
-                self._progress = a / len(P)
+                self.progress = a / len(P)
                 with self._turn():
                     if self.edits == edits and self.twin is t:
                         parts.append(t.predict(P[a:a + size], live, group=f"{group} {a}"))
@@ -401,7 +403,7 @@ class Studio:
                     break
                 yield None
         finally:
-            self._progress = None
+            self.progress = None
         if parts is None:
             yield dict(old=True, edits=self.edits)
             return

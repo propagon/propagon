@@ -26,6 +26,7 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
+from .diffuse import Diffuse
 from .document import OBJECT_KINDS, SiteModel
 from .feed import Report, Track
 from .follow import FollowConfig, Follower
@@ -146,7 +147,7 @@ class LiveTwin:
     phone_time : phones that have been quiet for so long (s) are no longer shown.
     diffuse_db : the ray tracer finds no path to every corner. Below its paths
         lies a weak background, this many dB under the TR 38.901 street-canyon
-        path loss without line of sight.
+        path loss without line of sight (:class:`~propagon.twin.diffuse.Diffuse`).
     The other arguments go to :class:`~propagon.twin.LiveTracer`.
 
     >>> twin = LiveTwin("site.json", feeds=[Replay("monday.jsonl")])
@@ -181,7 +182,7 @@ class LiveTwin:
         self._fresh: dict[str, list] = {}                   # [event, measurements left] of cells found changed just now
         self.revised = 0                                    # how often an event was made more precise
         self._tracked: dict[str, float] = {}
-        self._rate = None
+        self._rate = self._diffuse = None
 
     # ------------------------------------------------------------------ levels
     @property
@@ -198,31 +199,29 @@ class LiveTwin:
         masts = sorted(set(pos))
         return np.array(masts).reshape(-1, 3), [masts.index(p) for p in pos]
 
-    def _background(self, mast, points):
-        """The weak level where the ray tracer finds nothing (path gain, dB)."""
-        from ..scenarios import get_scenario
-        d2 = np.maximum(np.hypot(*(points[:, :2] - mast[:2]).T), 10.0)
-        d3 = np.hypot(d2, points[:, 2] - mast[2])
-        pl, _ = get_scenario("UMi").pathloss(d2, d3, max(mast[2], 3.0), np.maximum(points[:, 2], 1.5),
-                                             self.site.settings["fc"] / 1e9, np.zeros(len(points), bool))
-        return -np.asarray(pl, float) - self.diffuse_db
+    @property
+    def diffuse(self) -> Diffuse:
+        """The weak level where the ray tracer finds nothing."""
+        d, fc = self._diffuse, self.site.settings["fc"]
+        if d is None or (d.fc, d.below_db) != (fc, self.diffuse_db):
+            d = self._diffuse = Diffuse(fc, self.diffuse_db)
+        return d
 
-    @staticmethod
-    def _gain(cell, paths, background, fc):
+    def _gain(self, cell, paths, points, background, fc):
         """Path gain with the cell's antenna, dB ``(N,)``."""
         g = paths.path_gain() * np.where(paths.valid, 10 ** (cell.antenna_gain_db(paths.dod, fc) / 10), 0.0)
-        return 10 * np.log10(g.sum(1) + 10 ** (background / 10))
+        return 10 * np.log10(g.sum(1) + 10 ** (background / 10) * self.diffuse.antenna_gain(cell, points))
 
     def _model(self, points, cells, tracer=None, group="phones"):
         """The model alone: ``level, los (C, N)`` and the paths per mast."""
         fc = self.site.settings["fc"]
         masts, mast_of = self._masts(cells)
         paths = (tracer or self.tracer).trace_many(masts, points, fc, group=group) if len(masts) else []
-        back = [self._background(m, points) for m in masts]
+        back = [self.diffuse.path_gain_db(m, points) for m in masts]
         los = [p.los() for p in paths]
         level = np.zeros((len(cells), len(points)))
         for i, (c, m) in enumerate(zip(cells.values(), mast_of)):
-            level[i] = c.power_dbm + self._per_re() + self._gain(c, paths[m], back[m], fc)
+            level[i] = c.power_dbm + self._per_re() + self._gain(c, paths[m], points, back[m], fc)
         return level, np.array([los[m] for m in mast_of]).reshape(len(cells), len(points)), paths, back, mast_of
 
     def _points(self, points):
@@ -285,11 +284,10 @@ class LiveTwin:
             from ..link.abstraction import system_abstraction
             ab = system_abstraction(table=2)
             x = np.arange(-12.0, 40.5, 0.5)
-            thr = ab.thresholds_db(n)
             y = np.zeros(len(x))
-            for m, t in zip(ab.mcs, thr):
-                if np.isfinite(t):
-                    tb = ab.tbs(m.index, n)
+            for m in ab.mcs:
+                tb = ab.tbs(m.index, n)
+                if tb:
                     ok = 1 - np.asarray(ab.bler(10 ** (x / 10), m.index, tb, ab.n_re(n)), float)
                     y = np.maximum(y, np.where(ok >= 0.5, ok, 0) * tb / 0.5e-3)
             self._rate = n, x, y
@@ -298,13 +296,15 @@ class LiveTwin:
         return np.interp(np.where(np.isfinite(s), s, -99.0), x, y, left=0.0) * (self.n_prb / n)
 
     def area(self, margin: float = 150.0):
-        """((x0, x1), (y0, y1)) around the cells, within the map."""
-        lo, hi = self.site.scene.bounds()
+        """((x0, x1), (y0, y1)): ``margin`` metres around the cells, but not
+        beyond the buildings (unless less than ``margin`` would be left)."""
+        lo, hi = self.tracer.bounds()                       # vehicles aside, or the map would start over with each of their moves
         c = np.array([v["position"] for v in self.site.things["cell"].values()], float).reshape(-1, 3)
         if len(c):
             a, b = c[:, :2].min(0) - margin, c[:, :2].max(0) + margin
-            if self.site.scene.n_triangles:
-                a, b = np.maximum(a, lo[:2]), np.minimum(b, hi[:2])
+            in_a, in_b = np.maximum(a, lo[:2]), np.minimum(b, hi[:2])
+            wide = in_b - in_a >= margin
+            a, b = np.where(wide, in_a, a), np.where(wide, in_b, b)
         else:
             a, b = lo[:2], hi[:2]
         return (float(a[0]), float(b[0])), (float(a[1]), float(b[1]))
@@ -536,10 +536,11 @@ class LiveTwin:
             G = np.concatenate([x[1] if x[1] is not None else x[2].path_gain()[x[3], x[2].valid[x[3]]] for x in q]) \
                 if n.sum() else np.zeros(0)
             at = np.repeat(np.arange(W), n)
-            floor = 10 ** (np.array([x[4] for x in q]) / 10)
+            floor, places = 10 ** (np.array([x[4] for x in q]) / 10), np.array([x[2].rx[x[3]] for x in q])
 
             def level(c):
-                return 10 * np.log10(np.bincount(at, G * 10 ** (c.antenna_gain_db(D, fc) / 10), W) + floor)
+                return 10 * np.log10(np.bincount(at, G * 10 ** (c.antenna_gain_db(D, fc) / 10), W)
+                                     + floor * self.diffuse.antenna_gain(c, places))
             now = level(cell)
             az = np.r_[-180:180:10, -5, 5, -15, 15]
             az = az[az != 0]
