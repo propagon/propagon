@@ -35,10 +35,6 @@ NAMES = {"peak_data_rate": "Peak data rate", "user_data_rate": "User data rate, 
          "reliability": "Reliability", "composite": "Video both ways", "positioning": "Positioning error, 90 %",
          "bandwidth": "Bandwidth", "sensing": "Sensing", "ai": "AI functions", "energy": "Energy, share of full load",
          "resilience": "Resilience"}
-UNITS = {"composite/DU-IC/rate": "Mbit/s", "composite/DU-IC/latency": "ms", "composite/DU-IC/users": "per TRxP",
-         "bandwidth/maximum": "MHz", "horizontal_m": "m", "vertical_m": "m", "velocity_ms": "m/s"}
-METRICS = {"horizontal_m": "horizontal error", "vertical_m": "vertical error", "velocity_ms": "speed error",
-           "false_alarm": "false alarms", "success": "frames in time", "users": "users", "maximum": "largest"}
 
 
 def setup(r) -> str:
@@ -55,15 +51,15 @@ def setup(r) -> str:
 def result_rows(ev) -> list:
     """(requirement, where, required, result, configuration, met) of every row with a number or a statement."""
     from propagon.imt2030.report import format_required, format_value
-    from propagon.imt2030.spec import ENVIRONMENTS
+    from propagon.imt2030.spec import ENVIRONMENTS, PARTS
     out = []
     for r in ev.rows():
         env = {"RU-IC-D": "Rural, 4 km between sites (optional)"}.get(r["environment"]) or \
             (ENVIRONMENTS[r["environment"]][0] if r["environment"] in ENVIRONMENTS else "")
         where = [x for x in (env, {"DL": "down", "UL": "up"}.get(r["direction"]), f"{r['speed_kmh']:g} km/h" if r["speed_kmh"] else None,
-                             METRICS.get(r["metric"], r["metric"]), r["load"],
+                             PARTS[r["metric"]][0] if r["metric"] else None, r["load"],
                              {"IC": "immersive", "HRLLC": "low latency"}.get(r["usage_scenario"]) if r["key"].endswith("latency") else None) if x]
-        unit = UNITS.get(r["id"]) or UNITS.get(r["metric"]) or (r["unit"] or "").replace("m2", "m²").replace("km2", "km²")
+        unit = (r["unit"] or "").replace("m2", "m²")
         met = {True: "yes", False: "no", None: "open"}[r["met"]]
         if r["op"] is None:
             met = "stated" if r["met"] else met
