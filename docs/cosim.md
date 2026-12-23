@@ -78,9 +78,9 @@ takes some milliseconds, the rays of a statistical channel about one.
 - Path gains are for isotropic antennas with vertical polarization. The other simulator adds the gains of its
   antennas. Rays have a 2 x 2 polarization matrix, delay, directions at both ends and a Doppler shift from moving objects.
 - A link is the same in both directions, and at the same place the same whenever it is asked for.
-- In a `StatisticalChannel` the higher node counts as the base station. Its clusters are those of `propagon.Simulation`
-  at the place where the link began. After `segment` (20 m) new ones take their place, over a distance of `overlap`
-  (10 m).
+- In a `StatisticalChannel` the node that is higher at the first question counts as the base station. The clusters are
+  those of `propagon.Simulation` at the place where the link began. After `segment` (20 m) new ones take their place,
+  over a distance of `overlap` (10 m).
 - A channel of your own is a class with `gains(time, fc, links)` and, for antenna arrays, `rays(time, fc, link)`; see
   `LiveChannel`.
 
@@ -195,6 +195,7 @@ simulator connects to the address in `PROPAGON_COSIM`, sends a request and waits
 - IPv4 packets. Networks of `StackSimulation` can't be led from outside; use `LiveCells`.
 - The parts for ns-3 and OMNeT++ and the client in C++ run on Linux and macOS, and in WSL on Windows. They were tested
   on Linux.
+- A `CoSimulation` is one run of the other simulator. Make a new one for the next run.
 - There is no password on the connection. Propagon only listens to programs on the same computer, for one connection.
 - Licences: the parts in `propagon/cosim/ns3`, `omnetpp` and `cpp` are under the MIT licence, so they may be combined
   with the GPL of ns-3 and with OMNeT++. No code of ns-3, 5G-LENA, INET or OMNeT++ is in Propagon. OMNeT++ is free for

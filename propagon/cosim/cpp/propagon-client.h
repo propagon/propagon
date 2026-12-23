@@ -125,6 +125,10 @@ inline std::vector<uint8_t> udpPacket(uint32_t source,
                                       uint16_t number,
                                       uint8_t tos = 0)
 {
+    if (size > 65535 - 28)
+    {
+        throw std::runtime_error("a datagram has 65507 bytes at most");
+    }
     std::vector<uint8_t> p(28 + size, 0);
     const auto put = [&p](size_t at, uint32_t x, size_t bytes) {
         for (size_t i = 0; i < bytes; ++i)
@@ -464,7 +468,7 @@ class Client
         freeaddrinfo(found);
         if (m_socket < 0)
         {
-            throw std::runtime_error("Propagon does not answer at " + address);
+            throw std::runtime_error("Propagon does not answer at " + address + "; it works for one run of a simulation");
         }
         const int on = 1;
         setsockopt(m_socket, IPPROTO_TCP, TCP_NODELAY, &on, sizeof on);

@@ -126,4 +126,6 @@ One second with two downloads takes 8 s of computing, 2 s of them in Propagon.
 - IPv4 only for the 5G network. INET leaves out the checksums of its packets by default; Propagon then gets the headers
   with the right length and zeros instead of the data, which changes nothing.
 - A channel holds until both ends together have moved `step` (0.1 m, an argument of the channel in Python).
+- One `CoSimulation` goes with one run. If an ini file describes several, start each with a `CoSimulation` of its own
+  and name it, such as `["./run", "-u", "Cmdenv", "-r", "3", ...]`.
 - Two radios of the same node hear each other without loss. If that disturbs, give them different channels.

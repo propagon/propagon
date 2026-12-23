@@ -3,6 +3,7 @@ import math
 import sys
 import textwrap
 import threading
+import time
 
 import numpy as np
 import pytest
@@ -68,6 +69,17 @@ def test_new_clusters_replace_the_old_ones():
     g = 10 ** (ch.gains(0, FC, link(1, (0, 0, 10.0), 2, (x[-1], 0, 1.5)))[0, 0] / 10)
     assert 0.2 < p[-1] / (2 * g) < 5                                     # two polarizations
     assert n.max() > 1.5 * n.min()                                       # both sets of clusters during the change
+
+
+def test_a_node_that_rises_above_the_base_station_keeps_its_channel():
+    ch = StatisticalChannel("UMa", FC, seed=3)
+    z = np.arange(24.0, 26.01, 0.1)
+    a = [ch.rays(0, FC, link(7, (0, 0, 25.0), 2, (80, 0, h))[0]) for h in z]
+    assert all(np.array_equal(x["cluster"], a[0]["cluster"]) for x in a)
+    p = np.array([(np.abs(x["a"]) ** 2).sum() for x in a])
+    assert np.abs(np.diff(10 * np.log10(p))).max() < 0.5
+    fresh = StatisticalChannel("UMa", FC, seed=3).rays(0, FC, link(7, (0, 0, 25.0), 2, (80, 0, z[-1]))[0])
+    assert abs(10 * np.log10((np.abs(fresh["a"]) ** 2).sum() / p[-1])) > 0.5       # the ends would have changed roles
 
 
 def test_ray_traced_channel():
@@ -224,14 +236,34 @@ def test_over_a_socket_and_as_a_program(tmp_path):
     assert r.output.strip() == "-7.5" and r.returncode == 0 and r.asked == {"gains": 1}
 
 
-@pytest.mark.parametrize("code, error, match", [
-    ("import sys; print('no'); sys.exit(3)", RuntimeError, "code 3"),
-    ("print('hello')", RuntimeError, "without asking"),
-    ("import time; time.sleep(60)", TimeoutError, "stopped after"),
-    ("from propagon.cosim import Client; Client().rays(0, (0, 0, 0), 1, (1, 0, 0))", ValueError, "no rays")])
-def test_what_can_go_wrong(code, error, match):
+ENDLESS = """
+from propagon.cosim import Client
+c = Client()
+while True:
+    c.gains([(0, (0, 0, 0), 1, (1, 0, 0))])
+"""
+
+
+@pytest.mark.parametrize("code, error, match, timeout", [
+    ("import sys; print('no'); sys.exit(3)", RuntimeError, "code 3", 60),
+    ("print('hello')", RuntimeError, "without asking", 60),
+    ("import time; time.sleep(60)", TimeoutError, "stopped after", 2),
+    (f"import subprocess, sys; subprocess.run([sys.executable, '-c', {ENDLESS!r}])", TimeoutError, "stopped after", 8),
+    ("from propagon.cosim import Client; Client().rays(0, (0, 0, 0), 1, (1, 0, 0))", ValueError, "no rays", 60),
+    ("from propagon.cosim import Client; Client().close(); Client()", RuntimeError, "code 1", 60)])
+def test_what_can_go_wrong(code, error, match, timeout):
+    start = time.perf_counter()
     with pytest.raises(error, match=match):
-        CoSimulation(FunctionChannel(lambda *_: 0.0)).run([sys.executable, "-c", code], timeout=3.0)
+        CoSimulation(FunctionChannel(lambda *_: 0.0)).run([sys.executable, "-c", code], timeout=timeout)
+    assert time.perf_counter() - start < 30 + timeout
+
+
+def test_a_partner_that_goes_away_while_propagon_works():
+    code = "import os, struct; from propagon.cosim import Client, wire; c = Client(); " \
+           "c._stream.write(wire.Kind.GAINS, c._links(0.0, 0.0, [(0, (0, 0, 0), 1, (1, 0, 0))])); os._exit(4)"
+    cosim = CoSimulation(FunctionChannel(lambda *_: time.sleep(0.5) or 0.0))
+    with pytest.raises(RuntimeError, match="code 4"):
+        cosim.run([sys.executable, "-c", code], timeout=60)
 
 
 def test_marks_lost_and_dropped_packets():
