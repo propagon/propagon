@@ -219,6 +219,31 @@ def test_follower_notices_a_weaker_cell():
     assert f.test() is None
 
 
+def test_follower_calculates_in_small_pieces():
+    from propagon.twin.follow import _times, _whiten
+    rng = np.random.default_rng(4)
+    for n in (1, 47, 48, 49, 200, 397):
+        x, b = rng.normal(size=(n, n)), rng.normal(size=(n, 3))
+        K = x @ x.T + n * np.eye(n)
+        np.testing.assert_allclose(_whiten(K, b), np.linalg.solve(np.linalg.cholesky(K), b), atol=1e-12)
+        np.testing.assert_allclose(_times(x, b), x @ b, atol=1e-12)
+    assert _times(np.zeros((0, 2)), np.ones((2, 5))).shape == (0, 5)
+
+
+def test_follower_stays_in_one_thread():
+    """Threads of a BLAS library wait for each other, and beside a busy program
+    the twin fell behind the network."""
+    t, xy, r = fake_cell(np.random.default_rng(5), 600)
+    f, D = Follower(), np.ones((90, 80))
+    f.add(t[:500], xy[:500], r[:500])
+    time.sleep(0.2)                                         # threads of an earlier test come to rest
+    every, this = time.process_time(), time.thread_time()
+    for k in range(500, 600):
+        f.add(t[k:k + 1], xy[k:k + 1], r[k:k + 1])
+        f.test(), f.gain(D), f.predict(xy[:90], t[k])
+    assert time.process_time() - every < 1.3 * (time.thread_time() - this)
+
+
 # --------------------------------------------------------------------------- document
 def test_site_edits_undo_and_scene():
     m = small_site()
