@@ -94,6 +94,28 @@ def test_ready_made_platforms():
     assert 0.3 < m.metal.solid.mean() < 0.9 and np.ptp(m.metal.v[:, 1]) == pytest.approx(2.0, rel=0.02)
 
 
+def test_antenna_under_a_round_hull():
+    fuselage = fw.aircraft(6.0, 0.1)[0]
+    hull, foot = fw.mount(fuselage, (0.5, 0, -5), width=0.03)                      # across a ridge of the mesh
+    assert foot.normal[2] < -0.99
+    rod, port = fw.monopole(0.36, width=0.03, base=foot.base, axis=foot.normal, across=foot.across, segments=6)
+    m = fw.Model([hull, rod], port)
+    z = m.solve(0.62 * FC, method="direct").impedance()
+    assert 25 < z.real < 60 and abs(z.imag) < 40
+
+
+def test_iterative_solver_says_when_it_stops_early():
+    pytest.importorskip("scipy")
+    from propagon.fullwave.fast import gmres
+    rng = np.random.default_rng(1)
+    A = np.eye(60) + 0.4 * rng.normal(size=(60, 60)) / np.sqrt(60)
+    b = rng.normal(size=60)
+    x, n = gmres(A, b, tol=1e-8)
+    assert n < 60 and np.allclose(A @ x, b, atol=1e-6)
+    with pytest.warns(RuntimeWarning, match="stopped after 4 steps"):
+        gmres(A, b, tol=1e-8, max_steps=4)
+
+
 def test_installed_antenna_by_physical_optics():
     size, at = (2.0, 1.5, 0.5), (0.3, 0.1, 0.25)
     rod = dict(height=0.24, width=0.02, segments=5)

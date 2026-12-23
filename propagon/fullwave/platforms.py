@@ -212,6 +212,7 @@ def mount(platform: Body, base, width: float, across=(0.0, 1.0, 0.0), growth: fl
     foot = Foot(V[index[:2]].mean(0), n, ex)
     e = V[index[1]] - V[index[0]]
     foot.across = e / np.linalg.norm(e)
+    V[index[:2]] = foot.base + np.outer([-half, half], foot.across)             # across a ridge the lifted edge is a little longer
     foot.normal = n - (n @ foot.across) * foot.across
     foot.normal /= np.linalg.norm(foot.normal)
     return Body(V[used], F.reshape(-1, 3), platform.material, platform.name), foot

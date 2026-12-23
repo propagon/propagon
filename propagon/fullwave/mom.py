@@ -433,10 +433,15 @@ class Model:
             m = np.nonzero((S.edge == ij).all(1))[0]
             if not len(m):
                 raise ValueError(f"port edge {np.round(ends, 6).tolist()} is not an interior edge of the mesh")
-            mid = ends.mean(0)
+            mid, e = ends.mean(0), (ends[1] - ends[0]) / np.linalg.norm(ends[1] - ends[0])
+
+            def along(t):                                    # how far triangle t leaves the edge in the direction d
+                u = S.T[t].mean(0) - mid
+                u = u - (u @ e) * e
+                return u @ d / np.linalg.norm(u)
+            above = 0.9 * max(along(t) for q in m for t in (S.tp[q], S.tm[q]) if t >= 0)
             for q in m:
-                up = (S.T[S.tp[q]].mean(0) - mid) @ d > 1e-9 * self.size
-                um = S.tm[q] >= 0 and (S.T[S.tm[q]].mean(0) - mid) @ d > 1e-9 * self.size
+                up, um = along(S.tp[q]) > above > 0, S.tm[q] >= 0 and along(S.tm[q]) > above > 0
                 if up != um:                             # the function crosses the gap
                     g[q] = S.elen[q] * (-1.0 if up else 1.0)
         if not np.any(g):

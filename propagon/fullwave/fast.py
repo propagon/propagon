@@ -19,6 +19,8 @@ Needs SciPy, and numba for a tolerable speed: ``pip install propagon[fast]``.
 """
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 
 from .. import rtcore
@@ -264,11 +266,16 @@ class FastOperator:
         m = self.near
         return m.data.nbytes + m.indices.nbytes + m.indptr.nbytes + self.grid.G.nbytes * (4 if self.curl else 1)
 
-    def preconditioner(self, size: int = 300, overlap: float = 1.0):
+    def preconditioner(self, size: int | None = None, overlap: float | None = None):
         """Inverse of the close interactions, block by block: a function of a vector.
 
         ``size``: unknowns per block; ``overlap``: each block also sees the
-        unknowns within this many mean edges around it."""
+        unknowns within this many mean edges around it. Larger blocks need more
+        memory and fewer steps, above all on thin sheets (default 600 and 2 up
+        to 40,000 unknowns, 300 and 1 above)."""
+        small = self.n <= 40000
+        size = size or (600 if small else 300)
+        overlap = (2.0 if small else 1.0) if overlap is None else overlap
         from concurrent.futures import ThreadPoolExecutor
         sp, S = _need_scipy(), self.S
         mid = 0.5 * (S.v[S.edge[:, 0]] + S.v[S.edge[:, 1]])
@@ -333,17 +340,19 @@ class FastFactor:
         return X[:, 0] if one else X
 
 
-def gmres(A, b, precondition=None, tol: float = 1e-3, restart: int = 80, max_steps: int = 600, x0=None, callback=None):
+def gmres(A, b, precondition=None, tol: float = 1e-3, restart: int | None = None, max_steps: int = 600, x0=None, callback=None):
     """Solve ``A x = b`` for every column of ``b (N, K)`` at the same time.
 
     ``precondition(r)`` is an approximate inverse, applied from the right.
     Stops when each residual is below ``tol`` times its right-hand side.
-    Returns ``x`` and the number of steps."""
+    ``restart``: steps kept in memory (default as many as fit in 1.5 GB, between
+    60 and 400). Returns ``x`` and the number of steps."""
     b = np.asarray(b, complex)
     one = b.ndim == 1
     B = b[:, None] if one else b
     P = precondition or (lambda r: r)
     N, K = B.shape
+    restart = restart or int(np.clip(1.5e9 / (16 * N * K), 60, 400))
     x = np.zeros((N, K), complex) if x0 is None else np.array(x0, complex).reshape(N, K)
     norm = np.linalg.norm(B, axis=0)
     norm = np.where(norm == 0, 1.0, norm)
@@ -351,7 +360,11 @@ def gmres(A, b, precondition=None, tol: float = 1e-3, restart: int = 80, max_ste
     while True:
         r = B - (A @ x) if steps or x0 is not None else B.copy()
         beta = np.linalg.norm(r, axis=0)
-        if np.all(beta <= tol * norm) or steps >= max_steps:
+        if np.all(beta <= tol * norm):
+            break
+        if steps >= max_steps:
+            warnings.warn(f"the iterative solver stopped after {steps} steps with a residual of {np.max(beta / norm):.1e}",
+                          RuntimeWarning, stacklevel=3)
             break
         m = min(restart, max_steps - steps)
         V = np.zeros((m + 1, N, K), complex)
