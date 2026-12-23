@@ -729,6 +729,31 @@ On a real campus (POWDER dataset), learning from the measurements brings the err
 [propagon.github.io/docs/live-twin](https://propagon.github.io/docs/live-twin/), example:
 [examples/73_live_twin.py](examples/73_live_twin.py).
 
+## Hardware in the loop (v7.0)
+
+`propagon.hil` takes the channels out of the simulation: samples stream through them from one radio to another, or between
+the gNB and the UE of an open 5G stack.
+
+```python
+import numpy as np
+from propagon.hil import ChannelEmulator, FadingSource, LoopbackRadio, RfsimBridge, measure, test_model
+
+e = ChannelEmulator(FadingSource("A", max_doppler=70, delay_spread=100e-9, n_rx=2), 30.72e6)
+y = e.process(0.1 * np.ones((1, 30720), np.complex64))        # 1 ms in, 1 ms out; the next call goes on from there
+e.speed                                                       # above 1 it keeps up with a radio
+
+w = test_model("NR-FR1-TM3.1", bandwidth_mhz=20)              # a test signal of TS 38.141-1
+w.save("tm31.wv")                                             # for a signal generator
+print(measure(w.samples, w, loop=True))                       # EVM, frequency and clock error
+
+RfsimBridge(e).start()                                        # OpenAirInterface's gNB and UE over this channel
+```
+
+Propagon's receivers, classical and trained, can decode the signals of a running stack and help it; `Chamber` tests a
+phone in a ring of probe antennas (TS 38.151), and `Sounder` measures a channel through any radio. It ran with software
+radios, OpenAirInterface and srsRAN, **not yet with a real radio**. Guide: [docs/hil.md](docs/hil.md), example:
+[examples/75_hardware_in_the_loop.py](examples/75_hardware_in_the_loop.py).
+
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
 ```bash
