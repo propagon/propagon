@@ -71,7 +71,7 @@ class Air:
 
 def record(a):
     kept = []
-    i16 = lambda z: np.round(np.ascontiguousarray(z).view(np.float32) * 32768).astype(np.int16)  # noqa: E731
+    i16 = lambda z: np.round(np.ascontiguousarray(z).view(np.float32) * 32768).astype(np.int16)
     air = Air(a, lambda at, x, y: kept.append((at, i16(x), i16(y))) if len(kept) < a.blocks else None)
     air.run(lambda: len(kept) >= a.blocks)
     if not kept:

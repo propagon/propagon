@@ -1,0 +1,91 @@
+{
+ "walk": {
+  "mcs": 13.0,
+  "doppler": 10.0,
+  "snr": 8.0,
+  "gain": -10.0,
+  "delay_spread": 100.0,
+  "blocks": 420,
+  "lost": {
+   "OpenAirInterface": 62,
+   "Propagon, LMMSE": 9,
+   "Propagon, least squares": 28,
+   "Propagon, trained": 15
+  }
+ },
+ "strong": {
+  "mcs": 13.0,
+  "doppler": 10.0,
+  "snr": 25.0,
+  "gain": -10.0,
+  "delay_spread": 100.0,
+  "blocks": 291,
+  "lost": {
+   "OpenAirInterface": 0,
+   "Propagon, LMMSE": 0,
+   "Propagon, least squares": 0,
+   "Propagon, trained": 0
+  }
+ },
+ "300": {
+  "mcs": 13.0,
+  "doppler": 1006.0,
+  "snr": 14.0,
+  "gain": -10.0,
+  "delay_spread": 100.0,
+  "blocks": 120,
+  "lost": {
+   "OpenAirInterface": 112,
+   "Propagon, LMMSE": 0,
+   "Propagon, least squares": 0,
+   "Propagon, trained": 0
+  }
+ },
+ "500": {
+  "mcs": 13.0,
+  "doppler": 1677.0,
+  "snr": 14.0,
+  "gain": -10.0,
+  "delay_spread": 100.0,
+  "blocks": 173,
+  "lost": {
+   "OpenAirInterface": 173,
+   "Propagon, LMMSE": 90,
+   "Propagon, least squares": 93,
+   "Propagon, trained": 21
+  }
+ },
+ "500 with none": {
+  "mcs": 13,
+  "doppler": 1677.0,
+  "snr": 14.0,
+  "gain": -10,
+  "delay_spread": 100,
+  "in_front": "none",
+  "blocks": 92,
+  "lost_by_propagon": 49,
+  "lost_by_ue": 92
+ },
+ "500 with lmmse": {
+  "mcs": 13,
+  "doppler": 1677.0,
+  "snr": 14.0,
+  "gain": -10,
+  "delay_spread": 100,
+  "in_front": "lmmse",
+  "blocks": 169,
+  "lost_by_propagon": 93,
+  "lost_by_ue": 93
+ },
+ "500 with neural": {
+  "mcs": 13,
+  "doppler": 1677.0,
+  "snr": 14.0,
+  "gain": -10,
+  "delay_spread": 100,
+  "in_front": "neural",
+  "blocks": 201,
+  "lost_by_propagon": 21,
+  "lost_by_ue": 22
+ }
+}

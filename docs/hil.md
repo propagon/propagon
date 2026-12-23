@@ -78,7 +78,7 @@ adds the channel. The stacks wait for the samples, so nothing is lost when the c
 OpenAirInterface, in its test mode without a core network, with two antennas in the phone:
 
 ```sh
-nr-softmodem -O gnb.conf --rfsim --phy-test --noS1 --rfsimulator.[0].serveraddr server
+nr-softmodem -O gnb.conf --rfsim --phy-test --noS1 -m 13 --rfsimulator.[0].serveraddr server
 python -m propagon.hil bridge rfsim --channel A --doppler 70 --delay-spread 100 --antennas 1x2
 nr-uesoftmodem --rfsim --phy-test --noS1 -r 106 --numerology 1 --band 78 -C 3619200000 --ssb 516 \
     --reconfig-file reconfig.raw --rbconfig-file rbconfig.raw --ue-nb-ant-rx 2 \
@@ -123,7 +123,7 @@ pdsch = DataChannel(Carrier(n_rb=106, scs_khz=30), mcs=13, frequency=3619.2e6, s
                     channel=SharedChannel(start_symbol=1, n_symbols=13, n_rb=50, rnti=0x1234,
                                           dmrs=DMRSConfig(additional_position=1, cdm_groups_without_data=1)))
 ear = Listener(pdsch, NativeReceiver(load_receiver("16qam")), help=True)
-down = ChannelEmulator(FadingSource("A", 1677, 2, 1, 100e-9), 61.44e6, gain_db=-10, noise_power=2e-7)
+down = ChannelEmulator(FadingSource("A", 1677, 2, 1, 100e-9), 61.44e6, gain_db=-10, noise_power=5e-7)
 with RfsimBridge(down, tap=ear.tap("down")) as b:
     b.wait()
 print(ear.first, ear.first_errors)
@@ -132,7 +132,32 @@ print(ear.first, ear.first_errors)
 The listener must be told where the data channel lies and how it is coded, as in the test modes: it does not read the
 control channel.
 
-@@RESULTS@@
+### Whose receiver is better?
+
+`tools/compare_oai_receivers.py` records the signals that the UE of OpenAirInterface receives and decodes them again with
+Propagon's receivers. OpenAirInterface's gNB sends 16QAM (MCS 13, 50 resource blocks) from one antenna to a UE with two,
+over TDL-A with a delay spread of 100 ns. A block is lost when its first transmission cannot be decoded:
+
+| Speed at 3.6 GHz | SNR | Blocks | OpenAirInterface's UE | Propagon, LMMSE | Propagon, trained |
+|---|---|---|---|---|---|
+| 3 km/h | 25 dB | 291 | 0 % | 0 % | 0 % |
+| 3 km/h | 8 dB | 420 | 15 % | 2 % | 4 % |
+| 300 km/h | 14 dB | 120 | 93 % | 0 % | 0 % |
+| 500 km/h | 14 dB | 173 | 100 % | 52 % | 12 % |
+
+* The trained receiver pays off in a very fast train only. At walking speed the classical one is as good.
+* The comparison favours Propagon at 8 dB: the listener knows where the data channel is, while the UE misses about one
+  control message in twelve.
+* Both decoders use 20 iterations. The signal has the level at which OpenAirInterface's UE loses the fewest blocks;
+  much weaker or stronger signals cost it more. Why it fails at high speed was not looked into.
+
+With `help=True`, at 500 km/h and 14 dB, the UE then loses only what Propagon loses:
+
+| In front of the UE | Blocks | Lost by the UE at the first attempt |
+|---|---|---|
+| nothing | 92 | 92 (100 %) |
+| Propagon, LMMSE | 169 | 93 (55 %) |
+| Propagon, trained | 201 | 22 (11 %) |
 
 The C files of `export_c` have no dependencies and can be compiled into a stack; that was not tried. The receivers that
 come with Propagon have 164,200 weights and take 130 ms of one processor core for a slot of 106 resource blocks, which
@@ -175,6 +200,12 @@ LoopbackRadio(s.channel(), fs)                          # and play it back
 All values that TS 38.151 gives for the two channel models at its nine test frequencies are met within its limits:
 delay profile, Doppler, polarization, and correlation between places. With 8 probes in place of 16 the correlation is
 wrong by up to 0.84 at 3.6 GHz.
+
+A passed test does not mean that the signal behaves as in the street everywhere in the test zone. Sixteen probes are too
+few for short waves, and at 3.6 and 4.7 GHz the reference values are those of a ring with 16 probes, not those of the
+channel model itself. At 3.6 GHz, two places on opposite sides of the 20 cm zone have a correlation of 0.93 in the ring
+and 0.14 in the street (`spatial_correlation(..., chamber=False)`). With `probes=24` the ring follows the street within
+0.07, and is then outside the limits.
 
 ## Files for lab equipment
 
