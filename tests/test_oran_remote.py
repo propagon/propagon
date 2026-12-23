@@ -115,8 +115,13 @@ def changed(rows, n):
 
 def answer(s):
     """The next message on a connection, None: it was closed."""
-    head = s.recv(4, socket.MSG_WAITALL)
-    return e2ap_decode(s.recv(int.from_bytes(head, "big"), socket.MSG_WAITALL)) if head else None
+    def read(n):
+        data = b""
+        while len(data) < n and (x := s.recv(n - len(data))):
+            data += x
+        return data
+    head = read(4)
+    return e2ap_decode(read(int.from_bytes(head, "big"))) if head else None
 
 
 def test_broken_messages_from_a_base_station():
