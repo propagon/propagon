@@ -7,7 +7,7 @@ that the numbers can be reproduced. The technology is 5G NR: no 6G radio
 interface is specified yet.
 
     python examples/90_imt2030_evaluation.py            # about 3 minutes
-    python examples/90_imt2030_evaluation.py --full     # every requirement, hours, 10 GB of memory
+    python examples/90_imt2030_evaluation.py --full     # every requirement, hours, 11 GB of memory
 """
 import os
 import sys
