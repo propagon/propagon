@@ -117,6 +117,37 @@ def test_field_behind_a_ball_is_the_exact_one(fc, eps, limit):
         assert np.abs(got - want).max() < limit
 
 
+def test_flat_sides_have_the_radius_that_the_wave_feels():
+    k = 2 * np.pi * 28e9 / SPEED_OF_LIGHT
+    # the middle of a flat side: no curvature in the point itself, but next to it
+    for p in (4.0, 6.0):
+        box = movers.RoundBox((0.27, 0.3, 0.36), power=(p, p), material="skin")
+        rho = bodies.felt_radius(box, np.array([[0, 0.15, 0.0]]), np.array([[1.0, 0, 0]]), k)[0]
+        s = rho / np.cbrt(k * rho / 2)
+        h = 2 * 0.15 * ((1 + (s / 0.135) ** p) ** (1 / p) - 1)               # heights of the tangent over the surface on both sides
+        assert rho == pytest.approx(s ** 2 / h - h / 4, rel=0.01), (p, rho)
+    ball = movers.Ellipsoid((0.3, 0.3, 0.3))
+    assert np.allclose(bodies.felt_radius(ball, np.eye(3) * 0.15, np.roll(np.eye(3), 1, 1), k), 0.15, rtol=0.02)
+
+
+def test_no_place_near_a_person_gets_too_much():
+    # base stations straight in front, beside and behind see the flat sides of the body edge on
+    rng, fc = np.random.default_rng(5), 28e9
+    scene = open_air()
+    ben = scene.add_person("ben", position=(0, 0, 1.0))
+    ben.hold("browse")
+    rt = RayTracer(scene, max_depth=0)
+    P = rng.uniform((-0.7, -0.7, 1.0), (0.7, 0.7, 2.9), (250, 3))
+    P = P[np.all([(shape.gauge((P - c) @ R) - 1) * shape.semi.min() > 0.005 for shape, R, c in ben.parts()], 0)]
+    for tx in ((-40, 0, 1.9), (0, 30, 2.6), (20, 0, 2.3), (0, -25, 1.5)):
+        paths, tx = rt.trace(tx, P, fc), np.array(tx, float)
+        R0 = np.linalg.norm(P - tx, axis=1)
+        E = np.linalg.norm(field(paths, np.array([0, 0, 1.0])), axis=1) * R0
+        free = np.sqrt(1 - ((P - tx)[:, 2] / R0) ** 2)
+        assert np.all(np.isfinite(E)) and E.max() < 2.3, (tx, E.max())
+        assert np.median(E / free) == pytest.approx(1, abs=0.2)
+
+
 @pytest.mark.parametrize("case, fc, turn, limits", [("front_1200", 1.2e9, 0, (2.4, 1.6)), ("front_2450", 2.45e9, 0, (2.8, 2.0)),
                                                     ("side_2450", 2.45e9, 90, (1.6, 1.5))])
 def test_metal_person_against_the_exact_solver(case, fc, turn, limits):

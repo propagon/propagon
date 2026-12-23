@@ -292,17 +292,30 @@ def shadow_lines(shapes, S, n: int):
     return x, nn
 
 
-def felt_radius(shape, x, d, k, steps: int = 6):
+def felt_radius(shape, x, d, k, steps: int = 9):
     """Radius of the circle that a wave along ``d (N, 3)`` feels at the points ``x`` of the surface: from the height of the
     tangent over the surface at the distance ``rho / m`` on both sides, ``m = (k rho / 2)^(1/3)``."""
     _, dg, H = shape.gauge(x, True)
     size = np.linalg.norm(dg, axis=1)
-    rho = np.clip(size / np.maximum(np.einsum("ni,nij,nj->n", d, H, d), 1e-9), 1e-3, 1e2)
-    for _ in range(steps):
+    low, high = np.log(1e-3), np.log(1e2)
+    z = np.clip(np.log(size / np.maximum(np.einsum("ni,nij,nj->n", d, H, d), 1e-9)), low, high)
+    lo, hi, old = np.full(len(x), low), np.full(len(x), high), None
+    for _ in range(steps):                                                   # one root over log(rho): flat sides need the slope
+        rho = np.exp(z)
         s = rho / np.cbrt(k * rho / 2)
         h = sum((shape.gauge(x + q * s[:, None] * d) - 1) / size for q in (1, -1))
-        rho = np.clip(s ** 2 / np.maximum(h, 1e-12) - h / 4, 1e-3, 1e2)
-    return rho
+        f = np.clip(np.log(np.maximum(s ** 2 / np.maximum(h, 1e-12) - h / 4, 1e-3)), low, high) - z
+        if np.abs(f).max(initial=0) < 1e-3:
+            break
+        lo, hi = np.where(f > 0, z, lo), np.where(f > 0, hi, z)
+        slope = -1.0
+        if old is not None:
+            dz = z - old[0]
+            slope = np.clip(np.where(np.abs(dz) > 1e-9, (f - old[1]) / np.where(np.abs(dz) > 1e-9, dz, 1), -1), -8, -0.2)
+        old = z, f
+        z = z - f / slope
+        z = np.where((z >= lo) & (z <= hi), z, 0.5 * (lo + hi))
+    return np.exp(z)
 
 
 @dataclass
@@ -431,7 +444,6 @@ def element_fields(o: Outline, P, k: float, eps, taper=(0.5, 0.9), near: bool = 
     rh = r / rl[:, None]
     n = _unit(o.n - _dot(o.n, rh)[:, None] * rh)
     b = np.cross(rh, n)
-    m = np.cbrt(k * o.rho / 2)
     dl = o.x[o.b] - o.x[o.a]
     dlb = 0.5 * (_dot(dl, b[o.a]) + _dot(dl, b[o.b]))
     v0 = P - o.source
@@ -444,14 +456,15 @@ def element_fields(o: Outline, P, k: float, eps, taper=(0.5, 0.9), near: bool = 
     d = r[None] - np.einsum("ni,mi->mn", r, u)[..., None] * u[:, None]
     da, db = d[:, o.a], d[:, o.b]
     dphi = np.arctan2(np.einsum("mei,mi->me", np.cross(da, db), u), _dot(da, db))
-    # way over the circle that fits the surface, in the plane of the ray and the normal
-    rho = o.rho
+    # way over the circle that fits the surface, in the plane of the ray and the normal; no larger than the one through the observer
+    sxy = np.hypot(wx, wy)
+    rho = np.minimum(o.rho, sxy ** 2 / np.maximum(-2 * wy, 1e-12))
+    m = np.cbrt(k * rho / 2)
     dist = np.maximum(np.hypot(wx, wy + rho), rho)
     az = np.arctan2(wy + rho, wx)
     az = np.where((wx < 0) & (wy < 0), np.mod(az, 2 * np.pi) - 2 * np.pi, az)
     th = np.pi / 2 - az - np.arccos(np.minimum(rho / dist, 1))
     l2 = np.sqrt(np.maximum(dist ** 2 - rho ** 2, 0))
-    sxy = np.hypot(wx, wy)
     cb = sxy / s
     delta = cb * (rho * th + l2 - sxy)
     xi = m * th * np.cbrt(cb)
@@ -470,18 +483,17 @@ def element_fields(o: Outline, P, k: float, eps, taper=(0.5, 0.9), near: bool = 
     L = rl + s + delta
     pa, pb = -k * (L[:, o.a] - R0), -k * (L[:, o.b] - R0)
     osc = np.sinc((pb - pa) / (2 * np.pi)) * np.exp(0.5j * (pa + pb))
-    M = np.broadcast_to(m, xi.shape)
     kinds = sorted(set(eps), key=str)
     if len(kinds) == 1:
-        c = surface_wave(xi, M, kinds[0])
+        c = surface_wave(xi, m, kinds[0])
     else:
         c = np.zeros((2,) + xi.shape, complex)
         for q in kinds:
             on = np.array([v == q for v in eps])[o.part]
-            c[:, :, on] = surface_wave(xi[:, on], M[:, on], q)
+            c[:, :, on] = surface_wave(xi[:, on], m[:, on], q)
     c = -front * 2 * m / PRE * c
     if near:                                                                 # an antenna close to the surface
-        a, h = np.broadcast_to(m * rl / rho, xi.shape), m * l2 / rho
+        a, h = m * rl / rho, m * l2 / rho
         close = (np.minimum(a, h) < NEAR_H[-1]) & (xi > NEAR_XI[0]) & (xi < NEAR_XI[-1]) & (fade > 0)
         if close.any():
             add = np.zeros((2, close.sum()), complex)
@@ -489,7 +501,7 @@ def element_fields(o: Outline, P, k: float, eps, taper=(0.5, 0.9), near: bool = 
             for q in kinds:
                 on = np.array([v == q for v in eps])[own]
                 if on.any():
-                    add[:, on] = _near_surface(xi[close][on], a[close][on], h[close][on], M[close][on], q)
+                    add[:, on] = _near_surface(xi[close][on], a[close][on], h[close][on], m[close][on], q)
             straight = np.exp(1j * k * cb * (rl + rho * th + l2 - np.hypot(rl + wx, wy)))
             c[:, close] += add * (np.where(xi < 0, straight, 1) * np.sqrt(1j * k * R0 / (2 * np.pi * rl * s)) * fade)[close]
     F = (e + 0.5 * (c[..., o.a] + c[..., o.b]) * dlb) * osc

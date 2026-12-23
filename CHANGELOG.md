@@ -130,6 +130,30 @@ Ray tracing over a whole band (7.6):
   at 30, 40, 50 and 60 degrees. The level is 1.5 to 3.9 dB too high (the size of the board is not published).
 - Example `examples/85_one_trace_for_a_whole_band.py`.
 
+People and other moving bodies in a link, antennas that people wear and hold (7.7):
+- `Scene.add_person` and `add_body`: people, cyclists, cars and drones of `propagon.movers` now block the paths of the ray
+  tracer, bend them around their outline and reflect them, while they walk (`trace_series`) and with the Doppler shifts of
+  every arm and leg. Paths of kind 9 are the waves around a body. The field behind a body is the diffraction integral along
+  its outline with the waves that creep over round skin (Fock); there is no jump at the edge of the shadow.
+- `Body.wear` and `Body.hold`: antennas at 26 places on a person, or in a phone in front of the chest or at the ear. They
+  stand wherever the ray tracer takes a position, move with the arm or leg that carries them, and `to_channel` turns their
+  patterns along. Between two antennas on one body the waves take the shortest ways over the skin (`propagon.onbody`).
+- `propagon.bodies.factor`: the field behind a person relative to free space, without a scene.
+- `propagon.fullwave.fuse` makes one closed surface around a person at any moment, for the exact solver, and
+  `propagon.fullwave.mie.sphere_dipole` gives the exact field of a dipole near a sphere of any material.
+- The 3D viewer draws people, cyclists, cars and drones.
+- Checks (`tools/check_people.py`, results in `docs/fullwave-people-benchmark.json`): behind a person of metal the field is 1.2 to
+  2.4 dB (rms) from the method of moments at 1.2 and 2.45 GHz. A published simulation of a person at 2.49 GHz (Zenodo
+  11243471, exact shape not published) differs by 0.8 to 3.3 dB. Antennas 1 cm to 1 m from a ball of skin are 0.1 to 1.4 dB
+  (median) from the exact series between 2.45 and 60 GHz.
+- People who walk through a link at 73 GHz take 29 to 49 dB at the deepest and stay 3 dB below the free field for 250 to 265 ms;
+  published measurements say more than 30 dB and 200 to 300 ms. Between 75 and 215 GHz the deepest level in links of 1.75
+  and 2.5 m is on average 3.2 and 1.7 dB above the published fit of measurements, whose spread is 6.2 dB.
+- Limits: a dipole that lies flat on a metal body comes out 4 to 10 dB too strong around the trunk, one that stands on
+  it within 2 to 4 dB (median). Waves that bounce between two parts of a body are left out. In a link of 1 m a person who walks sideways
+  casts a shadow 19 to 37 dB deeper than measured.
+- Example `examples/86_people_and_worn_antennas.py`.
+
 ## 6.0.0 - A live digital twin and a 3D scene editor
 Release 6.0 of the roadmap. The new package `propagon.twin` is a model of a real network that keeps up with it.
 

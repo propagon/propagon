@@ -823,6 +823,20 @@ In a street at 57 to 66 GHz one amplitude per path misses 12 to 30 % of the chan
 Checks: `tools/check_band.py`, results in `docs/fullwave-band-benchmark.json`.
 Example: `examples/85_one_trace_for_a_whole_band.py`.
 
+People block links, and they carry antennas (v7.7). They stand or walk through a scene like any other object:
+
+```python
+anna = scene.add_person("anna", position=(4, 1.5), heading=90, speed=1.4)
+rt.trace_series(tx_pos, rx_pos, 28e9, times)                   # paths blocked, bent around her and reflected, step by step
+phone, watch = anna.hold("browse"), anna.wear("left wrist")    # or "call"; 26 places from the forehead to the feet
+rt.trace(tx_pos, [phone, watch], 5.8e9)                        # antennas that move and turn with the arm
+rt.trace_series(watch, anna.wear("belly"), 2.45e9, times)      # over the skin from the wrist to the belt
+```
+
+Behind a person the field is 1.2 to 2.4 dB (rms) from an exact solution of the same body.
+Checks: `tools/check_people.py`, results in `docs/fullwave-people-benchmark.json`.
+Example: `examples/86_people_and_worn_antennas.py`.
+
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
 ```bash
