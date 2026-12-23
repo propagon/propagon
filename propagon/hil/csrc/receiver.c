@@ -48,7 +48,7 @@ static void pg_features(const float *y, const float *h, float n0, const float *d
     }
 }
 
-/* log(1 / (1 + exp(x))) */
+/* Second stage, left out of receivers with one stage: log(1 / (1 + exp(x))). */
 static float pg_log_sigmoid_neg(float x)
 {
     return x > 0 ? -x - log1pf(expf(-x)) : -log1pf(expf(x));

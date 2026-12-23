@@ -36,7 +36,8 @@ def bridge(a):
     end = time.time() + a.seconds if a.seconds else None
     try:
         with b:
-            while not b.wait(5.0) and (end is None or time.time() < end):
+            while not b.wait(5.0 if end is None else max(min(5.0, end - time.time()), 0.0)) and (
+                    end is None or time.time() < end):
                 s = b.stats
                 print(f"down {s['down'].seconds:.2f} s, {s['down'].power_out:.1f} dBFS; "
                       f"up {s['up'].seconds:.2f} s, {s['up'].power_out:.1f} dBFS", flush=True)

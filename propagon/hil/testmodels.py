@@ -523,13 +523,16 @@ def measure(samples, waveform: TestWaveform, loop: bool = False, smoothing: int 
     parts = [p for p in w.parts if p.measured] or w.parts[1:]         # TM1.2 is not made for this
     dm = np.any([p.dmrs for p in parts], 0)[:, which] & (I != 0)
     data = {p.name: p.data[:, which] & (I != 0) for p in parts}
-    part = (which // (L * w.period)) + (starts - delay - st[which]) // ref.size * (w.n_slots // w.period)
+    # Intervals of 10 ms from the first symbol on; a rest of less than half of one belongs to the one before.
+    number = which + L * w.n_slots * ((starts - delay - st[which]) // ref.size)
+    number, whole = number - number[0], L * w.period
+    part = np.minimum(number // whole, max(round((number[-1] + 1) / whole), 1) - 1)
     results = []
     for shift in (-(width // 2), width // 2):
         begin = centre + shift
         Y = _spectra(x, c, starts, begin, cp - begin) * lean
         err, points, eq_first = {}, {}, None
-        for q in np.unique(part):                                     # intervals of 10 ms
+        for q in np.unique(part):
             here = part == q
             mask = dm[:, here]
             some = np.flatnonzero(mask.any(1))
@@ -551,9 +554,9 @@ def measure(samples, waveform: TestWaveform, loop: bool = False, smoothing: int 
                 eq[a0:a1] = np.interp(j, s, g) * np.exp(1j * np.interp(j, s, a))
             eq_first = eq if eq_first is None else eq_first
             for p in parts:
-                m = data[p.name][:, here]
+                m = data[p.name][:, here] & (eq != 0)[:, None]
                 rows = np.broadcast_to(eq[:, None], m.shape)[m]
-                got = Y[:, here][m] / np.where(rows == 0, 1, rows)
+                got = Y[:, here][m] / rows
                 want = I[:, here][m]
                 e = err.setdefault(p.scheme, [0.0, 0.0])
                 # the document sums over blocks with the same number of elements in a slot

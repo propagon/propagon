@@ -298,7 +298,8 @@ def export_c(model, folder, name: str = "propagon_rx") -> list[Path]:
         title = (f"Trained receiver for {model.scheme}, one layer, {model.n_rx} antennas, "
                  f"{model.n_params} weights.")
         header = _RX_HEADER.format(R=model.n_rx, Qm=model.qm, scheme=model.scheme, pad=" " * (len(name) + 10), **key)
-        engine.append(native.source("receiver.c").read_text())
+        around = native.source("receiver.c").read_text()
+        engine.append(around if model.stages == 2 else around[:around.index("/* Second stage")])
         code = _receiver_source(model, name)
         y, H, n0, sg = _example(model)
         yy, hh, d, data = _grids(model, y, H, sg)
