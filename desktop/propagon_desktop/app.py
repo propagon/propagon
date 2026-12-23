@@ -148,8 +148,7 @@ def _test_workspaces(window, result, wait):
     wait("!!window.suggested", 120)
     result["suggested"] = window.evaluate_js("window.suggested")
     window.evaluate_js("document.getElementById('b-x-env').click(); envDo(() => api('env_create', {name: 'self-test', python: '3.13'})); 1")
-    wait("!!envs.job", 20)
-    wait("!envs.job", 420)
+    wait("!envs.job && (envs.selected === 'self-test' || !!document.getElementById('env-err').textContent)", 440)
     result["environment"] = window.evaluate_js("envs.error || envs.selected")
     if result["environment"] != "self-test":
         raise RuntimeError(result["environment"] + "\n" + window.evaluate_js("envs.log"))
