@@ -1,9 +1,9 @@
 """Co-simulation (v5.0): Propagon together with another simulator, step by step.
 
 The other simulator leads. It asks for the channel between its nodes while
-they move, and sends its packets through a 5G network of Propagon. Parts 1 to
-3 need nothing else and take a minute. Parts 4 and 5 start ns-3 and OMNeT++,
-if they are installed with the parts that ``propagon cosim ns3`` and
+they move, and sends its packets through a 5G network of Propagon. Most of
+this script needs nothing else and takes a minute. The last two parts start
+ns-3 and OMNeT++, if they are installed with what ``propagon cosim ns3`` and
 ``propagon cosim omnetpp`` write, and if NS3 and OMNETPP name their folders:
 
     NS3=~/ns-3.49 OMNETPP=~/simulations/propagon python 71_cosimulation.py
@@ -94,7 +94,7 @@ class Vehicle:
         self.clock.at(self.clock.now + 1 / 30, self.picture)
 
 
-# 3. The network moves the vehicle, and the vehicle moves in the network
+# 3. The network and the vehicle change each other
 # The way leads away from the base station, around two corners and back. Where
 # the signal is weak, the pictures of the camera wait. If the reports wait behind them,
 # the vehicle brakes, just where the signal is weak, and stays there. With a
@@ -125,7 +125,7 @@ for name, flow in (("without a network in between", None), ("in the queue of the
     print(f"{name:28s}: {x['metres']:3.0f} m, stands for {x['stands_s']:4.1f} s, at most {x['beside_m']:.2f} m beside "
           f"the way, answers after {x['median_ms']:3.0f} ms (99 %: {x['p99_ms']:4.0f} ms)")
 
-# 4. ns-3
+# 4. Together with ns-3
 # Now the internet is that of ns-3: a server, a cable and the TCP of ns-3 in
 # front of the 5G network of Propagon. Then the other way round: 5G-LENA, the
 # 5G network of ns-3, gets the rays of the street from Propagon.
@@ -146,9 +146,9 @@ if ns3:
         OUT["lena"].append((y, sinr, rate))
         print(f"5G-LENA, phone at 76 m, {y:2d} m: SINR {sinr:4.1f} dB, {rate:.1f} Mbit/s")
 else:
-    print("part 4 needs ns-3: say where it is with NS3=folder")
+    print("this part needs ns-3: say where it is with NS3=folder")
 
-# 5. OMNeT++
+# 5. Together with OMNeT++
 # Wi-Fi of the INET framework in the same street. The phone crosses its end,
 # and is in sight of the station for a few metres only.
 project = os.environ.get("OMNETPP")
@@ -170,7 +170,7 @@ if project:
         level = f"signal to noise {OUT['wifi'][-1][2]:.1f} dB" if here.any() else "the signal is too weak"
         print(f"Wi-Fi in OMNeT++, phone at 76 m, {y:3d} m: {here.sum():3d} packets, {level}")
 else:
-    print("part 5 needs OMNeT++ and INET: say where the project is with OMNETPP=folder")
+    print("this part needs OMNeT++ and INET: say where the project is with OMNETPP=folder")
 
 if len(sys.argv) > 1:
     Path(sys.argv[1]).write_text(json.dumps(OUT, indent=1) + "\n")
