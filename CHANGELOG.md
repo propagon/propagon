@@ -1,5 +1,32 @@
 # Changelog
 
+## 6.0.0 - A live digital twin and a 3D scene editor
+Release 6.0 of the roadmap. The new package `propagon.twin` is a model of a real network that keeps up with it.
+
+- `LiveTwin`: vehicles move as their tracks say, paths are brought up to date, and every measurement report makes the
+  forecast better. A map, a place or a "what if" question is answered at any time, with Propagon Link's data rates, and
+  `simulate` serves users with the schedulers of Propagon System on the twin's channels.
+- `LiveTracer`: the paths of a scene in which something moves. Only what a vehicle blocks, frees or reflects is traced
+  again, with the same paths as `RayTracer`: 0.17 to 0.24 s instead of 1.7 to 2.6 s in a Chicago scene of 1,571 buildings
+  on 4 processor cores. `save` and `load` keep the known paths.
+- `Follower`: what the measurements say about the error of the model, by cell, place and time, with an honest standard
+  deviation. On the POWDER campus dataset the error falls from 8.3 to 5.9 dB, and from 8.7 to 5.1 dB at receivers that
+  were new to the model (`tools/check_live_twin.py`).
+- A cell that was turned, tilted, made weaker or silent is noticed, and the twin corrects itself. With 25 phones it found
+  83 of 90 hidden changes within 40 s, most with the first reports, without a false alarm in 40 quiet minutes
+  (`tools/check_twin_changes.py`).
+- Feeds: `Replay` for recordings, `Inbox` for a UDP port or your own program, RRC MeasurementReport messages of TS 38.331 with
+  positions after TS 37.355, tables of any network, and `PracticeNetwork`, which stands in for a real one.
+- `SiteModel`: buildings, cells and vehicles in one JSON document, changed by operations that can be undone. It keeps the
+  credit that the maker of a map asks for, and the page shows it.
+- `propagon edit` and `propagon twin`: a 3D scene editor and the live view in the browser, served on your own computer. A
+  recording, a UDP port or a practice network can be connected from the command line or in the page.
+- `load_scene` recognizes data of OpenStreetMap in `.json` and `.xml` files, such as the answers that `fetch_osm` keeps.
+- The ray tracer uses one thread for few rays with numba, up to 15 ms faster per query beside a busy BLAS library.
+
+Limits: the twin has not followed a commercial 5G network yet, it ignores diffuse scattering and phones indoors, and it was
+timed on processors only. Example `examples/73_live_twin.py`.
+
 ## 5.0.0 - The network stack: together with ns-3, OMNeT++ and other simulators
 Release 5.0 of the roadmap, the last of seven parts of the full network stack. Another network simulator runs at the
 same time as Propagon, with one clock, and uses its channels and its 5G network.

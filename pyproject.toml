@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "propagon"
-version = "5.0.0"
+version = "6.0.0"
 description = "Open-source Python channel model simulator for 6G (3GPP TR 38.901 and beyond). Powered by JuliaSpace LLC."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -61,6 +61,7 @@ propagon = ["data/*.json", "data/*.js", "data/scenarios/*.json", "py.typed"]
 "propagon.cosim" = ["cpp/*", "ns3/**/*", "omnetpp/**/*"]
 "propagon.benchmarks" = ["data/*.json"]
 "propagon.stack" = ["data/*.json"]
+"propagon.twin" = ["data/*.json", "data/*.js", "data/*.html", "data/*.css"]
 "propagon.oran" = ["data/*.json", "data/*.asn"]
 
 [tool.pytest.ini_options]

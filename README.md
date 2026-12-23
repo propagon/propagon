@@ -703,6 +703,32 @@ Python (also with SimPy) and C++ have a client as well. Guides: [docs/cosim.md](
 [docs/cosim-ns3.md](docs/cosim-ns3.md) and [docs/cosim-omnetpp.md](docs/cosim-omnetpp.md), example:
 [71](examples/71_cosimulation.py).
 
+## Live digital twin (v6.0)
+
+`propagon.twin` keeps a model of a real network in step with it. Vehicles move as they do in the street, every measurement
+report makes the forecast better, and a cell that was turned, tilted or silent is noticed and corrected.
+
+```python
+from propagon.twin import LiveTwin, PracticeNetwork, SiteModel
+
+site = SiteModel.from_scene(pg.city_grid(4, 4, seed=1))
+site.add("cell", "mast-1", position=[0, 0, 32], azimuth_deg=30, downtilt_deg=8)
+twin = LiveTwin(site, feeds=PracticeNetwork(site, phones=20, vehicles=6))   # or Replay("monday.jsonl"), Inbox(...)
+twin.run(until=60, interval=2)
+twin.events, twin.accuracy(1000)                      # what it noticed, how well it foresaw the last 1000 reports
+twin.map(spacing=10).summary()                        # level, SINR and rate in the street
+twin.what_if(dict(op="set", what="cell", id="mast-1", value=dict(downtilt_deg=2))).table()
+```
+
+```bash
+propagon edit site.json                               # 3D scene editor in the browser, where a network can be connected too
+propagon twin site.json --replay monday.jsonl         # the live view; --udp 5005 for a live feed, --practice 20 to try it
+```
+
+On a real campus (POWDER dataset), learning from the measurements brings the error from 8.3 to 5.9 dB. Guide:
+[propagon.github.io/docs/live-twin](https://propagon.github.io/docs/live-twin/), example:
+[examples/73_live_twin.py](examples/73_live_twin.py).
+
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
 ```bash

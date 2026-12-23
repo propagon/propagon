@@ -23,13 +23,16 @@ from . import engine, jobs, scripts, system
 from .ide import brain, envs
 from .ide.files import Files
 from .library import Library
+from .twin import Twin
 from .worker import Runner, Stopped
 
 UI = Path(__file__).resolve().parent / "ui"
+STUDIO = Path(propagon.__file__).resolve().parent / "twin" / "data"          # the page of the Twin workspace
 TYPES = {".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".woff2": "font/woff2"}
 SETUP_TYPES = ("Propagon setup (*.toml;*.json;*.zip)",)
 CODE_TYPES = ("Python program (*.py)", "All files (*.*)")
 MAP_TYPES = ("Maps (*.geojson;*.json;*.osm;*.xml;*.obj;*.ply)",)
+SITE_TYPES = ("Sites and maps (*.json;*.geojson;*.osm;*.xml;*.glb;*.gltf;*.obj;*.ply;*.stl)",)
 
 
 ANSWER_WITHIN = 20      # seconds; the web view of macOS gives up on a request after 60
@@ -66,6 +69,7 @@ class Api:
         self._script = self._console = None
         self._files = Files(Path(state_dir or system.data_dir()) / "code.json")
         self._envs, self._brain = envs.Environments(state_dir), brain.Client()
+        self._twin = Twin(Path(state_dir or system.data_dir()) / "twin.json")
         self.is_dirty = False
         self._job = None
 
@@ -89,6 +93,7 @@ class Api:
         self.library.pause()
         self._runner.close()
         self._lab.close()
+        self._twin.close()
         shutil.rmtree(self._tmp, ignore_errors=True)
 
     def hello(self):
@@ -397,6 +402,36 @@ class Api:
             shutil.rmtree(self._console.box.parent, ignore_errors=True)
             self._console = None
 
+    # Twin: the calls of the studio's page, and the files that the window opens and saves for it
+    def twin(self, name, args=None):
+        return self._twin.call(name, args)
+
+    def twin_file(self):
+        return self._twin.ask("file")
+
+    def twin_new(self, sample=False):
+        return self._twin.ask("new", sample=bool(sample))
+
+    def twin_setup(self, setup):
+        return self._twin.ask("setup", setup=setup)
+
+    def twin_open(self):
+        path = self._dialogs.open_file(SITE_TYPES)
+        return self._twin.ask("load", path=path) if path else None
+
+    def twin_place(self, lat, lon, radius):
+        return self._twin.ask("load", path=engine.download_map(lat, lon, radius, self._maps)["osm"], name=f"{float(lat):.4f}, {float(lon):.4f}")
+
+    def twin_save(self, other=False):
+        f, path = self._twin.ask("file"), None
+        if other or not f["name"]:
+            path = self._dialogs.save_file(f["name"] or f["suggested"], ("Propagon site (*.json)",))
+            if not path:
+                return None
+            if Path(path).suffix.lower() != ".json":
+                path = str(path) + ".json"
+        return self._twin.ask("save", path=path)
+
     # datasets: folders that are filled part by part and can be continued
     def job_plan(self, spec):
         return jobs.plan(spec)
@@ -526,8 +561,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(403, b"{}")
             page = (UI / "index.html").read_text(encoding="utf-8").replace("{{token}}", self.server.token)
             return self._send(200, page.encode(), "text/html")
-        f = (UI / path.lstrip("/")).resolve()
-        if UI not in f.parents or not f.is_file():
+        root = STUDIO if path.startswith("/twin/") else UI
+        f = (root / path.removeprefix("/twin/").lstrip("/")).resolve()
+        if root not in f.parents or not f.is_file():
             return self._send(404, b"{}")
         kind = TYPES.get(f.suffix) or mimetypes.guess_type(f.name)[0] or "application/octet-stream"
         self._send(200, f.read_bytes(), kind)
