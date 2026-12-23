@@ -237,3 +237,35 @@ def test_bundled_library_1_index():
         assert h["carriers_ghz"] == [3.5, 7.0, 15.0, 28.0, 60.0, 140.0]
     assert library.scenario_url("chicago-loop").endswith("/atlas-1/chicago-loop.pgs")
     assert len(atlas.search(city="Chicago", carrier=28e9)) == 2
+
+
+def test_city_scene_from_openstreetmap_tiles(tmp_path, monkeypatch):
+    """--source osm: buildings come from the cached tiles and stand on the cleaned terrain."""
+    from propagon import scene as S
+    from propagon import terrain as T
+    lat0, lon0 = 10.0, 20.0
+    dlat, dlon = 1.0 / 111_000.0, 1.0 / (111_000.0 * np.cos(np.radians(lat0)))
+    els = []
+    for k, (ex, ny) in enumerate([(-60, -40), (30, 20), (70, -80)]):
+        ring = [(ex, ny), (ex + 25, ny), (ex + 25, ny + 20), (ex, ny + 20), (ex, ny)]
+        els.append({"type": "way", "id": 100 + k, "tags": {"building": "yes", "height": "15"},
+                    "geometry": [{"lat": lat0 + y * dlat, "lon": lon0 + x * dlon} for x, y in ring]})
+    s, w, n, e = atlas.city.bbox_around(lat0, lon0, 120.0)
+    for t in S.osm_tiles(s, w, n, e):
+        (tmp_path / f"osm_{t[0]:+.6f}_{t[1]:+.6f}_0.01.json").write_text(json.dumps({"elements": els}))
+    monkeypatch.setattr(S, "OVERPASS_URL", "http://invalid.invalid/")
+
+    def slope(south, west, north, east, origin=None, spacing=10.0, material=None):
+        x = np.arange(-450, 451, spacing)
+        return T.Terrain(x, x, np.tile(0.05 * x, (len(x), 1)), origin=origin, material=material)
+
+    monkeypatch.setattr(T, "fetch_dem", slope)
+    flat, attrib = atlas.city.city_scene(lat0, lon0, 120.0, source="osm", terrain=False, cache_dir=tmp_path)
+    assert flat.n_buildings == 3 and all(b.base == 0 for b in flat.buildings)
+    assert any("OpenStreetMap" in a for a in attrib)
+    hilly, attrib = atlas.city.city_scene(lat0, lon0, 120.0, source="osm", terrain=True, cache_dir=tmp_path)
+    assert hilly.n_buildings == 3 and hilly.terrain is not None
+    bases = sorted((float(np.mean(b.footprint[:, 0])), b.base) for b in hilly.buildings)
+    assert bases[0][1] < bases[-1][1] - 3.0           # the ground rises 5 m per 100 m east
+    for x, base in bases:
+        assert abs(base - 0.05 * x) < 2.0

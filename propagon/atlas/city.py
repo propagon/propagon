@@ -227,8 +227,8 @@ def city_scene(lat: float, lon: float, radius_m: float = 250.0, source: str = "o
                                               ground_material="itu-medium-dry-ground")
         attrib.append(ATTRIBUTION["overture"])
     elif source == "osm":
-        doc = _scene.fetch_osm_bbox(s, w, n, e, cache_dir=cache_dir)
-        build = lambda t: _scene.from_osm(doc, origin=(lat, lon), bbox=box,  # noqa: E731
+        files = _scene.osm_tile_files(s, w, n, e, cache_dir=cache_dir)
+        build = lambda t: _scene.from_osm(files, origin=(lat, lon), bbox=box, terrain=t,  # noqa: E731
                                           ground_material="itu-medium-dry-ground")
         attrib.append(ATTRIBUTION["osm"])
     else:
@@ -246,10 +246,8 @@ def city_scene(lat: float, lon: float, radius_m: float = 250.0, source: str = "o
                 ter = None
         if ter is None:
             attrib = [a for a in attrib if a != ATTRIBUTION["dem"]]
-        elif source != "osm":
-            sc = build(ter)
-            ter.add_to(sc)
         else:
+            sc = build(ter)                  # buildings stand on the cleaned ground
             ter.add_to(sc)
     assign_materials(sc, glass_height)
     return sc, attrib
