@@ -467,9 +467,11 @@ class SystemSimulation:
         self.rx_res = rx                                                   # (U, C) DL residual per PRB
         g = 10 ** (lb.coupling_db / 10)
         self.g_lin = g                                                     # (U, C) UL large-scale gain
-        pl = self.pl_db
-        self.p_ue_prb_dbm = lambda m: np.minimum(self.p_max_dbm - 10 * np.log10(m),
-                                                 self.p0_dbm + 10 * math.log10(2 ** self.mu) + self.alpha * pl)
+        # power per PRB with m PRBs. The function holds values, not self: referring to the simulation from its own
+        # attribute would keep it, with gigabytes of channels, in memory until the garbage collector runs
+        p_max = self.p_max_dbm
+        open_loop = self.p0_dbm + 10 * math.log10(2 ** self.mu) + self.alpha * self.pl_db
+        self.p_ue_prb_dbm = lambda m: np.minimum(p_max - 10 * np.log10(m), open_loop)
         # traffic
         tr = self.traffic
         self.full = tr is None or isinstance(tr, FullBuffer)

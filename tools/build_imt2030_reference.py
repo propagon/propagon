@@ -6,7 +6,7 @@ Usage (from the repository root):
     python tools/build_imt2030_reference.py merge a.json b.json # join parts that ran separately, then the tables
     python tools/build_imt2030_reference.py tables              # only the tables, from the saved evaluation
 
-``run`` needs several hours of processor time and up to 11 GB of memory per
+``run`` needs several hours of processor time and up to 5 GB of memory per
 process. It writes docs/imt2030-nr.json (the evaluation, for ``propagon imt2030
 verify``) and docs/imt2030-nr.md (its report). The tables replace the text
 between the markers of docs/imt2030.md and of an HTML page with the same
@@ -41,8 +41,19 @@ METRICS = {"horizontal_m": "horizontal error", "vertical_m": "vertical error", "
            "false_alarm": "false alarms", "success": "frames in time", "users": "users", "maximum": "largest"}
 
 
+def setup(r) -> str:
+    """Test configuration and carrier behind a result, e.g. ``"B, 7 GHz"``."""
+    from propagon.imt2030 import configuration
+    name = ((r["result"] or {}).get("inputs") or {}).get("configuration")
+    if not name:
+        return ""
+    env, letter = name.split("/")
+    q = configuration(env, letter, r["key"] if r["key"] in ("positioning", "sensing") else None)
+    return f"{letter}, {q['fc'] / 1e9:g} GHz"
+
+
 def result_rows(ev) -> list:
-    """(requirement, where, required, result, met) of every row with a number or a statement."""
+    """(requirement, where, required, result, configuration, met) of every row with a number or a statement."""
     from propagon.imt2030.report import format_required, format_value
     from propagon.imt2030.spec import ENVIRONMENTS
     out = []
@@ -57,7 +68,7 @@ def result_rows(ev) -> list:
         if r["op"] is None:
             met = "stated" if r["met"] else met
         out.append((NAMES[r["key"]], ", ".join(where), format_required(r).replace(">=", "≥").replace("<=", "≤") + (f" {unit}" if unit and r["op"] else ""),
-                    format_value(r), met + (" (uncertain)" if r["certain"] is False else "")))
+                    format_value(r), setup(r), met + (" (uncertain)" if r["certain"] is False else "")))
     return out
 
 
@@ -142,7 +153,7 @@ def tables(html_path=None, json_path=None):
     from propagon.imt2030.report import format_value
     ev = Evaluation.load(SAVED)
     report(ev, DOCS / "imt2030-nr.md")
-    parts = {"reference results": (result_rows(ev), ("Requirement", "Where", "Required", "5G NR", "Met"))}
+    parts = {"reference results": (result_rows(ev), ("Requirement", "Where", "Required", "5G NR", "Configuration", "Met"))}
     companies = DOCS / "imt2030-companies.json"
     if companies.exists():
         parts["companies"] = (company_rows(json.loads(companies.read_text())), ("Uplink of IMT-2020", "Propagon", "Companies"))
