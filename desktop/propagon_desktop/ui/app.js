@@ -271,7 +271,10 @@ const actions = {
     if (running) return;
     if (document.activeElement) document.activeElement.blur();
     const t0 = Date.now(), sent = snapshot();
-    running = setInterval(() => status(`Running, ${Math.round((Date.now() - t0) / 1000)} s`), 500); status('Running');
+    running = setInterval(async () => {
+      const sec = (Date.now() - t0) / 1000, [share] = await api('run_progress').catch(() => [0]);
+      if (running) status(share > 0 ? `Running, ${Math.round(100 * share)} %` + (sec > 4 ? `, about ${time(sec / share - sec)} left` : '') : `Running, ${Math.round(sec)} s`);
+    }, 500); status('Running');
     $('b-run').hidden = true; $('b-stop').hidden = false;
     try {
       const r = await api('run', { setup: S });

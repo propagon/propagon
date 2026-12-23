@@ -158,3 +158,23 @@ def test_server_refuses_strangers(api, monkeypatch):
     bad = json.loads(call(root + "api/toml", json.dumps({"setup": {}}).encode(), **token)[1])
     assert "transmitters" in bad["error"]
     s.shutdown()
+
+
+@pytest.mark.parametrize("rt", [{"max_depth": 2, "diffraction": True}, {"max_depth": 1, "refraction": True}])
+def test_coverage_on_all_cores_gives_the_same_map(rt, monkeypatch):
+    from propagon_desktop import parallel
+    from propagon_desktop.studies import pool
+    monkeypatch.setattr(parallel, "WORTH_IT", 0)
+    setup = {"simulation": {"model": "coverage", "fc": 28e9, "seed": 1}, "scene": engine.sample_scene(), "raytrace": rt,
+             "transmitters": [{"position": [12, -20, 10]}, {"position": [-60, 89, 20]}],
+             "receivers": {"grid": {"x": [-160, 160, 41], "y": [-150, 150, 37], "z": 1.5}}}
+    one = config.run_config(setup, write=False)["coverage"]
+    shares = []
+    try:
+        with parallel.all_cores(lambda share, text: shares.append(share), 2):
+            many = config.run_config(setup, write=False)["coverage"]
+    finally:
+        pool.close()
+    assert shares[-1] == 1.0 and len(shares) > 4 and shares == sorted(shares)
+    for k in ("gain_db", "los", "delay_spread", "angular_spread", "sinr_db"):
+        np.testing.assert_allclose(getattr(many, k), getattr(one, k), rtol=1e-9, atol=1e-5 if k == "angular_spread" else 1e-12, err_msg=k)

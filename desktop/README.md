@@ -24,6 +24,13 @@ The studies start small, so that a first result takes seconds to about two minut
 smooth curves. The four examples that need PyTorch or pyarrow say so; create an
 environment with them in the Code workspace.
 
+## Runs
+
+Every finished simulation of Channel, Link and System is kept on this computer with its settings, results and a picture
+of the map. **Runs** lists them: open one again, tick up to six of a kind to compare their curves, results and settings,
+or make a report, one HTML page that any browser opens and prints. The oldest go after 300 runs or 2 GB; runs marked
+Keep stay.
+
 ## Writing programs
 
 - **Editor**: suggestions while you type (Tab or Enter takes one), the parameters of a call, documentation on hover,
@@ -80,6 +87,8 @@ python desktop/packaging/build.py             # installer for this system, in di
 ```
 
 - `propagon_desktop/engine.py`: what the window asks the simulator to do, JSON in and JSON out.
+- `propagon_desktop/parallel.py`: large coverage maps on every processor core, with the numbers of one core.
+- `propagon_desktop/history.py`: the finished runs. `ui/home.js`: Home, Runs, comparisons and reports.
 - `propagon_desktop/worker.py`: runs simulations in a process of their own, so Stop works at once.
 - `propagon_desktop/jobs.py`: dataset folders, filled part by part.
 - `propagon_desktop/server.py`: serves the page and the calls on 127.0.0.1, protected by a token.

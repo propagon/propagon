@@ -18,7 +18,7 @@ class Stopped(Exception):
 def _task(name):
     if name == "setup":
         from propagon_desktop import engine
-        return lambda report, **a: engine.run(**a)
+        return engine.run
     if name == "study":
         from propagon_desktop.studies import pool
         return pool.run

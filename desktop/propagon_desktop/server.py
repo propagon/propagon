@@ -157,6 +157,9 @@ class Api:
         self._results = out
         return self._keep(r, "channel", r["summary"]["model"], TITLES[r["summary"]["model"]], setup, out)
 
+    def run_progress(self):
+        return list(self._runner.progress)
+
     def stop(self):
         self._runner.stop()
 

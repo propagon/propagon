@@ -183,12 +183,13 @@ def warm_up() -> None:
                        "receivers": {"grid": {"x": [-60, 60, 4], "y": [-60, 60, 4]}}}, write=False)
 
 
-def run(setup: dict, out_dir) -> dict:
+def run(setup: dict, out_dir, report=None, cores=None) -> dict:
     """Run a setup, write its files to ``out_dir`` and return what the window draws."""
     t0 = time.perf_counter()
     cfg = config.load_config(setup)
     cfg["output"]["dir"] = str(out_dir)
-    with warnings.catch_warnings(record=True) as caught:
+    from .parallel import all_cores
+    with warnings.catch_warnings(record=True) as caught, all_cores(report, cores):
         warnings.simplefilter("always")
         res = config.run_config(cfg, base_dir=str(out_dir))
     notes = list(dict.fromkeys(str(w.message) for w in caught
