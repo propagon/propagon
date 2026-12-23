@@ -1,0 +1,164 @@
+{
+ "ns3": "3.49",
+ "nr": "5.3",
+ "channels": {
+  "ray tracing, 3.5 GHz, one polarization": {
+   "gain": 0.0,
+   "delay_ns": 0.4649340785512117,
+   "wideband": 6.750292265873005e-15,
+   "arrays": 1.9698558241597373e-10
+  },
+  "ray tracing, 3.5 GHz, two polarizations": {
+   "gain": 0.0,
+   "delay_ns": 0.4649340785512117,
+   "wideband": 6.750292265873005e-15,
+   "arrays": 1.9702801282450402e-10
+  },
+  "ray tracing, 28 GHz, two polarizations": {
+   "gain": 0.0,
+   "delay_ns": 0.4649340785512117,
+   "wideband": 2.6036841596938673e-14,
+   "arrays": 1.5342401776760472e-10
+  },
+  "UMi, 3.5 GHz, one polarization": {
+   "gain": 0.0,
+   "delay_ns": 0.4649340785512382,
+   "wideband": 2.1697367997449015e-14,
+   "arrays": 7.199832801552958e-10
+  },
+  "UMi, 3.5 GHz, two polarizations": {
+   "gain": 0.0,
+   "delay_ns": 0.4649340785512382,
+   "wideband": 2.1697367997449015e-14,
+   "arrays": 3.702337620858514e-10
+  },
+  "UMi, 28 GHz, two polarizations": {
+   "gain": 0.0,
+   "delay_ns": 0.4649340785512382,
+   "wideband": 9.064678185600803e-14,
+   "arrays": 4.1816806959363574e-10
+  },
+  "InH-Office, 3.5 GHz, one polarization": {
+   "gain": 0.0,
+   "delay_ns": 0.4649340785512382,
+   "wideband": 1.92865493310657e-14,
+   "arrays": 2.5986793000647154e-10
+  },
+  "InH-Office, 3.5 GHz, two polarizations": {
+   "gain": 0.0,
+   "delay_ns": 0.4649340785512382,
+   "wideband": 1.92865493310657e-14,
+   "arrays": 2.5935394346682935e-10
+  },
+  "InH-Office, 28 GHz, two polarizations": {
+   "gain": 0.0,
+   "delay_ns": 0.4649340785512382,
+   "wideband": 3.809093492885501e-14,
+   "arrays": 2.2032953955250606e-10
+  }
+ },
+ "wifi": {
+  "ray tracing": {
+   "packets": 101,
+   "worst_db": 1.537021029207608e-05
+  },
+  "UMi": {
+   "packets": 101,
+   "worst_db": 0.003048199748931779
+  }
+ },
+ "network": {
+  "TCP download": {
+   "packets": 13199,
+   "arrived": 11908,
+   "worst_ns": 0.5714286821500991
+  },
+  "UDP echo": {
+   "packets": 560,
+   "arrived": 558,
+   "worst_ns": 0.5714286821500991
+  },
+  "on the move": {
+   "packets": 2204,
+   "arrived": 2125,
+   "worst_ns": 0.571428904194704,
+   "cells": [
+    2,
+    2
+   ]
+  }
+ },
+ "speeds": {
+  "250 bits per PRB, 0% of the blocks lost": {
+   "ns3": 5.98314,
+   "own": 5.931852,
+   "off": 0.008646203580264578
+  },
+  "700 bits per PRB, 10% of the blocks lost": {
+   "ns3": 15.1982,
+   "own": 15.07124,
+   "off": 0.008423991655630125
+  },
+  "2500 bits per PRB, 10% of the blocks lost": {
+   "ns3": 54.1176,
+   "own": 53.574732,
+   "off": 0.010132911164166147
+  }
+ },
+ "lena": {
+  "free space, 60 m, 3 m aside": {
+   "lena_db": 59.2463,
+   "own_db": 59.246318892677834,
+   "worst_db": 1.8892677836390703e-05,
+   "mbits": 72.8,
+   "asked": {
+    "rays": 1
+   }
+  },
+  "free space, 40 m, -8 m aside": {
+   "lena_db": 62.5101,
+   "own_db": 62.51014942653288,
+   "worst_db": 4.942653287542953e-05,
+   "mbits": 72.8,
+   "asked": {
+    "rays": 1
+   }
+  },
+  "free space, 200 m, 60 m aside": {
+   "lena_db": 48.5042,
+   "own_db": 48.504216339930295,
+   "worst_db": 1.6339930297704086e-05,
+   "mbits": 72.8,
+   "asked": {
+    "rays": 1
+   }
+  },
+  "street, 60 m, 3 m aside": {
+   "lena_db": 58.685,
+   "own_db": 58.68584054544162,
+   "worst_db": 0.000840545441619156,
+   "mbits": 72.8,
+   "asked": {
+    "rays": 1
+   }
+  },
+  "street, 40 m, -8 m aside": {
+   "lena_db": 60.4756,
+   "own_db": 60.47588102645982,
+   "worst_db": 0.0002810264598167578,
+   "mbits": 72.8,
+   "asked": {
+    "rays": 1
+   }
+  },
+  "street, 200 m, 60 m aside": {
+   "lena_db": 37.4064,
+   "own_db": 37.4067007566793,
+   "worst_db": 0.0003007566793016281,
+   "mbits": 72.8,
+   "asked": {
+    "rays": 1
+   }
+  }
+ }
+}

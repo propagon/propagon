@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased - Hardware in the loop (7.0)
+## 7.0.0 - Hardware in the loop
 The new package `propagon.hil` connects Propagon's channels and receivers with radios, lab equipment and the programs of
 real base stations and phones. It was tested with software radios, OpenAirInterface and srsRAN, not yet with a real radio.
 - `ChannelEmulator`: a stream of samples through any Propagon channel (3GPP delay lines, scenarios, ray tracing,
   measurements). C code that is compiled on first use, NumPy without a compiler; how the stream is cut makes no
-  difference. On one processor core, one antenna pair at 30.72 MS/s runs 2.4 times faster than real time, 2 x 2 antennas
-  at 7.68 MS/s 3 times.
+  difference. On one processor core, one antenna pair at 30.72 MS/s runs at 2.4 times real time, 2 x 2 antennas at
+  7.68 MS/s at 3 times.
 - Radios with the same few methods: `LoopbackRadio`, `FileRadio`, `LiveRadio` (loses late samples, as hardware does),
   `ZmqRadio` (srsRAN, OpenAirInterface) and `SoapyRadio` (USRP, bladeRF, LimeSDR and others through SoapySDR).
   `EmulatorBox` is a channel emulator between two of them.
@@ -24,6 +24,61 @@ real base stations and phones. It was tested with software radios, OpenAirInterf
 - Checks: the emulator differs from Propagon Link's channel by -73 dB; `tools/compare_oai_receivers.py` compares the
   receivers on the signals of a running OpenAirInterface link.
 - Propagon Link: `phase_compensation`, the phase of every OFDM symbol after TS 38.211 clause 5.4, which real gNBs apply.
+
+## 6.0.0 - A live digital twin and a 3D scene editor
+Release 6.0 of the roadmap. The new package `propagon.twin` is a model of a real network that keeps up with it.
+
+- `LiveTwin`: vehicles move as their tracks say, paths are brought up to date, and every measurement report makes the
+  forecast better. A map, a place or a "what if" question is answered at any time, with Propagon Link's data rates, and
+  `simulate` serves users with the schedulers of Propagon System on the twin's channels.
+- `LiveTracer`: the paths of a scene in which something moves. Only what a vehicle blocks, frees or reflects is traced
+  again, with the same paths as `RayTracer`: 0.17 to 0.24 s instead of 1.7 to 2.6 s in a Chicago scene of 1,571 buildings
+  on 4 processor cores. `save` and `load` keep the known paths.
+- `Follower`: what the measurements say about the error of the model, by cell, place and time, with an honest standard
+  deviation. On the POWDER campus dataset the error falls from 8.3 to 5.9 dB, and from 8.7 to 5.1 dB at receivers that
+  were new to the model (`tools/check_live_twin.py`).
+- A cell that was turned, tilted, made weaker or silent is noticed, and the twin corrects itself. With 25 phones it found
+  83 of 90 hidden changes within 40 s, most with the first reports, without a false alarm in 40 quiet minutes
+  (`tools/check_twin_changes.py`).
+- Feeds: `Replay` for recordings, `Inbox` for a UDP port or your own program, RRC MeasurementReport messages of TS 38.331 with
+  positions after TS 37.355, tables of any network, and `PracticeNetwork`, which stands in for a real one.
+- `SiteModel`: buildings, cells and vehicles in one JSON document, changed by operations that can be undone. It keeps the
+  credit that the maker of a map asks for, and the page shows it.
+- `propagon edit` and `propagon twin`: a 3D scene editor and the live view in the browser, served on your own computer. A
+  recording, a UDP port or a practice network can be connected from the command line or in the page.
+- `load_scene` recognizes data of OpenStreetMap in `.json` and `.xml` files, such as the answers that `fetch_osm` keeps.
+- The ray tracer uses one thread for few rays with numba, up to 15 ms faster per query beside a busy BLAS library.
+
+Limits: the twin has not followed a commercial 5G network yet, it ignores diffuse scattering and phones indoors, and it was
+timed on processors only. Example `examples/73_live_twin.py`.
+
+## 5.0.0 - The network stack: together with ns-3, OMNeT++ and other simulators
+Release 5.0 of the roadmap, the last of seven parts of the full network stack. Another network simulator runs at the
+same time as Propagon, with one clock, and uses its channels and its 5G network.
+
+- New package `propagon.cosim`. `CoSimulation(channel=..., network=...)` starts the other simulator (`run`) or waits for
+  one (`serve`). The other simulator leads: Propagon tells it when something can come out of the network next, and is
+  asked again at exactly that time. Where a phone goes can therefore depend on what the network does.
+- Channels between nodes that move while it runs: `RayTracedChannel`, `StatisticalChannel` (TR 38.901 and every other
+  scenario, with spatial consistency) and `FunctionChannel`. They give path gains, or all rays for antenna arrays and
+  wide bands.
+- 5G networks: `LiveCells`, a `DriveTest` whose phones are where the other simulator moves them, also with
+  ray-traced cells (`RayTracedCells`), and `ProtocolBench` and `DriveTest` as they are.
+- `propagon cosim ns3 FOLDER` writes a module for ns-3 3.49: loss, delay and wideband models, channel matrices for
+  5G-LENA, and phones and a gateway of Propagon's 5G network as network devices.
+- `propagon cosim omnetpp FOLDER` writes a project for OMNeT++ 6 and INET 4.8: path loss, fading and delay for its
+  radios, and 5G interfaces for its hosts and routers.
+- `propagon cosim cpp FOLDER` writes a client in one C++ header. `Client` and `LiveNetwork` are for simulators in
+  Python, such as SimPy. `propagon.cosim.wire` describes the messages for every other language.
+- Checks against Propagon alone (`tools/check_ns3.py`, `tools/check_omnetpp.py`, on GitHub with every release): signal
+  levels within 0.003 dB in ns-3 and 1e-13 dB in INET, the SINR of 5G-LENA within 0.001 dB, 28,439 packets that leave
+  the 5G network at the same times to the last digit of the other clock, downloads within 1 %.
+- Licences: the files for the other simulators are under the MIT licence, so they may be built together with the
+  GPL code of ns-3 and with OMNeT++. No code of ns-3, 5G-LENA, INET or OMNeT++ is in Propagon. OMNeT++ is free for use
+  that is not commercial; companies need OMNEST.
+- Limits: IPv4 only. A `CoSimulation` is one run. The parts for ns-3 and OMNeT++ were built on Linux; Windows needs WSL.
+
+Guides `docs/cosim.md`, `docs/cosim-ns3.md` and `docs/cosim-omnetpp.md`; example 71.
 
 ## 4.6.0 - The network stack: real programs in real time
 Release 4.6 of the roadmap, the sixth part of the full network stack. The simulated network runs at the speed of the

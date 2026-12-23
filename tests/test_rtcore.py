@@ -133,3 +133,15 @@ def test_fresnel_tail_vectorised():
         f = np.exp(-1j * x ** 2)
         ref.append(0.5 * np.sqrt(np.pi) * np.exp(-0.25j * np.pi) - np.trapezoid(f, x))
     assert np.max(np.abs(_fresnel_tail(a) - np.array(ref))) < 1e-6
+
+
+def test_few_rays_run_on_one_thread(grid):
+    numba = pytest.importorskip("numba")
+    from propagon.kernels import threads_for
+    n = numba.get_num_threads()
+    with pytest.raises(RuntimeError), threads_for(10):
+        assert numba.get_num_threads() == 1
+        raise RuntimeError
+    assert numba.get_num_threads() == n                     # given back, also after a fault
+    with threads_for(threads_for.FEW):
+        assert numba.get_num_threads() == n

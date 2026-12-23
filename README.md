@@ -678,6 +678,57 @@ propagon emulate --server "iperf3 -s" --phone "iperf3 -c 10.45.0.1 -R" --pcap ph
 `RicServer` is an O-RAN controller in a program of its own. All packets come out at the times of the exact simulation.
 Guide: [docs/stack-emulation.md](docs/stack-emulation.md), example: [70](examples/70_real_time_emulation.py).
 
+## Co-simulation with ns-3 and OMNeT++ (v5.0)
+
+ns-3, OMNeT++ with INET, or a simulator of your own runs at the same time as Propagon, step by step. It gets Propagon's
+channels for its radios, ray-traced or from TR 38.901, and Propagon's 5G network for its packets:
+
+```bash
+propagon cosim ns3 ~/ns-3.49                                  # writes the module for ns-3
+propagon cosim omnetpp ~/simulations                          # writes the project for OMNeT++ and INET
+```
+
+```python
+from propagon.cosim import CoSimulation, LiveCells, RayTracedChannel
+
+r = CoSimulation(channel=RayTracedChannel(scene, fc=3.5e9)).run(["./ns3", "run", "propagon-nr"], cwd="ns-3.49")
+r = CoSimulation(network=LiveCells(net=net, n_users=2, duration=6.0)).run(
+    ["./ns3", "run", "propagon-phones --phones=2 --seconds=6 --speed=15"], cwd="ns-3.49")
+r.flows(), r.network.moves()                                  # rates and delays of the packets of ns-3; handovers
+```
+
+The other simulator leads, and nothing has to be known in advance: where a phone goes can depend on what the network does.
+Signal levels, packets and arrival times are those of Propagon alone, to the last digit of the other clock. Simulators in
+Python (also with SimPy) and C++ have a client as well. Guides: [docs/cosim.md](docs/cosim.md),
+[docs/cosim-ns3.md](docs/cosim-ns3.md) and [docs/cosim-omnetpp.md](docs/cosim-omnetpp.md), example:
+[71](examples/71_cosimulation.py).
+
+## Live digital twin (v6.0)
+
+`propagon.twin` keeps a model of a real network in step with it. Vehicles move as they do in the street, every measurement
+report makes the forecast better, and a cell that was turned, tilted or silent is noticed and corrected.
+
+```python
+from propagon.twin import LiveTwin, PracticeNetwork, SiteModel
+
+site = SiteModel.from_scene(pg.city_grid(4, 4, seed=1))
+site.add("cell", "mast-1", position=[0, 0, 32], azimuth_deg=30, downtilt_deg=8)
+twin = LiveTwin(site, feeds=PracticeNetwork(site, phones=20, vehicles=6))   # or Replay("monday.jsonl"), Inbox(...)
+twin.run(until=60, interval=2)
+twin.events, twin.accuracy(1000)                      # what it noticed, how well it foresaw the last 1000 reports
+twin.map(spacing=10).summary()                        # level, SINR and rate in the street
+twin.what_if(dict(op="set", what="cell", id="mast-1", value=dict(downtilt_deg=2))).table()
+```
+
+```bash
+propagon edit site.json                               # 3D scene editor in the browser, where a network can be connected too
+propagon twin site.json --replay monday.jsonl         # the live view; --udp 5005 for a live feed, --practice 20 to try it
+```
+
+On a real campus (POWDER dataset), learning from the measurements brings the error from 8.3 to 5.9 dB. Guide:
+[propagon.github.io/docs/live-twin](https://propagon.github.io/docs/live-twin/), example:
+[examples/73_live_twin.py](examples/73_live_twin.py).
+
 ## Hardware in the loop (v7.0)
 
 `propagon.hil` takes the channels out of the simulation: samples stream through them from one radio to another, or between
