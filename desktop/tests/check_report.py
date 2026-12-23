@@ -34,6 +34,9 @@ if __name__ == "__main__":                         # studies start processes of 
         ref = json.loads(json.dumps(pool.run(key, values, cores=2)))
         assert same(ref["charts"][0], chart) and same(ref["kpis"], kpis), key
         print("same numbers:", key)
+    twin = report["twin"]
+    assert twin["cells"] == 9 and twin["n"] > 100 and twin["rms_db"] < 12, twin
+    print("the twin follows its practice network:", twin)
     assert "Users in line of sight" in report["city"] and "best -" in report["program"], report
     assert "RayTracer" in report["suggested"] and "linspace" in report["suggested"], report["suggested"]
     assert report["in_environment"].splitlines()[-1] == report["program"].splitlines()[-1], report["in_environment"]

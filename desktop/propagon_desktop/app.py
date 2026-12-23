@@ -61,7 +61,7 @@ def _menus(window):
                             MenuAction("Undo Change", do("undo")), MenuAction("Redo Change", do("redo"))]),
         Menu("Map", [MenuAction("2D", do("view2")), MenuAction("3D", do("view3")), MenuAction("Fit", do("fit"))]),
         Menu("Workspace", [MenuAction(t, lambda k=k: window.run_js(f"act('workspace', {k!r})")) for k, t in
-                           (("channel", "Channel"), ("link", "Link"), ("system", "System"), ("library", "Cities"), ("code", "Code"))]),
+                           (("channel", "Channel"), ("link", "Link"), ("system", "System"), ("library", "Cities"), ("twin", "Twin"), ("code", "Code"))]),
         Menu("Help", [MenuAction("Documentation", lambda: webbrowser.open(SITE + "/docs/")),
                       MenuAction("Propagon Website", lambda: webbrowser.open(SITE))]),
     ]
@@ -110,7 +110,7 @@ def main(argv=None) -> int:
 
 
 def _test_workspaces(window, result, wait):
-    """One study of Link and of System, a downloaded city, and a program."""
+    """One study of Link and of System, a downloaded city, a twin that follows its practice network, and a program."""
     hold = float(os.environ.get("PROPAGON_TEST_HOLD", "0"))
     result["studies"] = {}
     for ws, key, values in (("link", "modulation", {"drops": 2}), ("system", "city", {"slots": 60})):
@@ -130,6 +130,15 @@ def _test_workspaces(window, result, wait):
     if window.evaluate_js("!!lib.error"):
         raise RuntimeError("the city: " + result["city"])
     time.sleep(hold)
+    window.evaluate_js("act('workspace', 'twin'); 1")
+    wait("!!twin && !!twin.maps", 180)
+    window.evaluate_js("twin.startPractice(); 1")
+    wait("twin.now.live && twin.now.stats.used > 40", 180)
+    time.sleep(hold)
+    result["twin"] = json.loads(window.evaluate_js("JSON.stringify({cells: Object.keys(twin.doc.cell).length, in_3d: !!twin.view.ok, "
+                                                   "seconds: twin.now.stats.seconds, ...twin.now.accuracy})"))
+    window.evaluate_js("twin.follow('connect'); 1")
+    wait("!twin.now.live", 60)
     window.evaluate_js("act('workspace', 'code').then(() => act('run')); 1")
     wait("!!codeNow && !codeNow.running && document.querySelectorAll('#x-pics img').length > 0", 180)
     result["program"] = window.evaluate_js("codeNow.text")
