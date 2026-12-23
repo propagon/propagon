@@ -42,8 +42,9 @@ edges per wavelength a metal surface of 20 square wavelengths has about 7,000
 unknowns and takes under a minute on four cores. Larger metal bodies are solved
 without the matrix: a car with 60,000 unknowns needs about 1 GB.
 """
-from . import cell, edges, fast, integrals, join, kernels, mie, mom, platforms, shapes, walls  # noqa: F401
+from . import cell, creeping, edges, fast, integrals, join, kernels, mie, mom, platforms, shapes, walls  # noqa: F401
 from .cell import *  # noqa: F401,F403
+from .creeping import *  # noqa: F401,F403
 from .edges import *  # noqa: F401,F403
 from .join import *  # noqa: F401,F403
 from .mom import *  # noqa: F401,F403

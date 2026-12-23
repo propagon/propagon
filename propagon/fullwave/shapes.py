@@ -153,7 +153,13 @@ def revolve(profile, h: float, center=(0.0, 0.0, 0.0), material=None, name="body
     for (o0, t0), (o1, t1) in zip(rings[:-1], rings[1:]):
         f += _zip_rings(o0, t0, o1, t1)
     V, F = _weld_exact(np.concatenate(v), np.array(f))
-    return Body(V + np.asarray(center, float), F, material, name)
+    return Body(V + np.asarray(center, float), _outwards(V, F), material, name)
+
+
+def _outwards(V, F):
+    """The faces ``F``, all turned if they enclose a negative volume."""
+    p = V[F]
+    return F if np.einsum("ti,ti->", p[:, 0], np.cross(p[:, 1], p[:, 2])) >= 0 else F[:, ::-1]
 
 
 def _zip_rings(o0, t0, o1, t1):
@@ -224,7 +230,8 @@ def _elliptic_rings(x, a, c, h, multiple=2):
     f = []
     for (o0, t0), (o1, t1) in zip(rings[:-1], rings[1:]):
         f += _stitch(V, o0, len(t0), o1, len(t1))
-    return Body(*_weld_exact(V, np.array(f)))
+    V, F = _weld_exact(V, np.array(f))
+    return Body(V, _outwards(V, F))
 
 
 def _stitch(V, o0, n0, o1, n1):

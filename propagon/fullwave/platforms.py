@@ -206,7 +206,8 @@ def mount(platform: Body, base, width: float, across=(0.0, 1.0, 0.0), growth: fl
     del x
     V = np.concatenate([v, lift(flat)])
     index = np.r_[len(v) + np.arange(top), loop]
-    F = np.concatenate([f[~out], index[np.array(new)]])
+    new = index[np.array(new)]
+    F = np.concatenate([f[~out], new if nor[t0] @ n > 0 else new[:, ::-1]])       # turned like the old ones
     used, F = np.unique(F, return_inverse=True)
     foot = Foot(V[index[:2]].mean(0), n, ex)
     e = V[index[1]] - V[index[0]]
@@ -360,7 +361,7 @@ class Installed:
             raise ValueError("give the carrier frequency fc")
         self.k = 2 * np.pi * self.fc / SPEED_OF_LIGHT
         self.source = _SolvedSource(antenna, self.position, R, gain, z0) if isinstance(antenna, Solution) \
-            else _PatternSource(antenna, self.position, R, self.k)
+            else _PatternSource(antenna.with_fc(self.fc), self.position, R, self.k)
         T = _triangles_of(platform)
         self.bvh = rtcore.BVH(T) if shadowing else None
         closed = closed_outwards(T)

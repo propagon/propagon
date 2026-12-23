@@ -64,3 +64,136 @@ def test_echo_of_a_large_plate_has_the_sign_of_a_reflection():
     p = np.array([[0.01, 0.0, 8.0]])
     S = pg.radar.rcs((v, f), 3e9, source=p, observer=p, reference=np.zeros(3), edges=True)[0]
     assert np.allclose(S, -np.sqrt(4 * np.pi) * 8.0 / 2 * np.eye(2), atol=0.12 * np.sqrt(4 * np.pi) * 4)
+
+
+# --------------------------------------------------------------------------- #
+# antennas on platforms
+# --------------------------------------------------------------------------- #
+
+def test_mount_connects_an_antenna_to_a_curved_mesh():
+    body = fw.cylinder(0.4, 1.6, 0.2)
+    turned = fw.Body(body.vertices[:, [2, 0, 1]], body.faces)                       # lies along x
+    mesh, foot = fw.mount(turned, (0.13, 0.05, 0.6), width=0.02)
+    assert abs(foot.normal[2]) > 0.95 and abs(foot.normal @ foot.across) < 1e-12
+    rod, port = fw.monopole(0.24, width=0.02, base=foot.base, axis=foot.normal, across=foot.across, segments=5)
+    m = fw.Model([mesh, rod], port)
+    assert m.metal.solid.sum() == len(mesh.faces)                                  # still closed
+    assert np.sum(np.unique(m.metal.edge, axis=0, return_counts=True)[1] > 1) == 1  # joined along one edge
+    v = np.einsum("ti,ti->", mesh.triangles()[:, 0], np.cross(mesh.triangles()[:, 1], mesh.triangles()[:, 2])) / 6
+    w = np.einsum("ti,ti->", turned.triangles()[:, 0], np.cross(turned.triangles()[:, 1], turned.triangles()[:, 2])) / 6
+    assert w > 0 and 0.97 * w < v <= w                                             # the new points lie on the old faces
+    with pytest.raises(ValueError):
+        fw.mount(turned, (0.8, 0, 0.4), width=0.02)                                # on the rim
+
+
+def test_ready_made_platforms():
+    c = fw.car_body(0.3)
+    lo, hi = c.vertices.min(0), c.vertices.max(0)
+    assert np.allclose(hi - lo, [4.5, 1.8, 1.2]) and edges.closed_outwards((c.vertices, c.faces)) is not None
+    m = fw.Model(fw.aircraft(2.0, 0.12))
+    assert 0.3 < m.metal.solid.mean() < 0.9 and np.ptp(m.metal.v[:, 1]) == pytest.approx(2.0, rel=0.02)
+
+
+def test_installed_antenna_by_physical_optics():
+    size, at = (2.0, 1.5, 0.5), (0.3, 0.1, 0.25)
+    rod = dict(height=0.24, width=0.02, segments=5)
+    alone = fw.Model(*fw.monopole(**rod), ground=True).solve(FC)
+    mesh, foot = fw.mount(fw.box(size, 0.16), at, width=0.02)
+    s = fw.Model([mesh, fw.monopole(base=foot.base, across=foot.across, **rod)[0]],
+                 fw.monopole(base=foot.base, across=foot.across, **rod)[1]).solve(FC, method="direct")
+    V = s.z_matrix()
+    scale = -1j * np.sqrt(4 * np.pi / (2 * fw.ETA0) / s.input_power(V))
+    t = np.radians(np.arange(0, 360, 10.0))
+    d = np.c_[np.sin(t) * np.cos(0.5), np.sin(t) * np.sin(0.5), np.cos(t)]
+    X = s._far_cartesian(d, s._combined(V))[..., 0] * scale
+    inst = fw.Installed(alone, fw.box(size, 9.0), position=at, gain="gain")
+    ant, po, rim = inst.field(d, parts=True)[..., 0]
+    err = [np.linalg.norm(F - X) / np.linalg.norm(X) for F in (ant, ant + po, ant + po + rim)]
+    assert err[2] < 0.25 < 0.5 < err[0] and err[2] < 0.9 * err[1]
+    # the same as an antenna of Propagon, phase referred to its place on the platform
+    a = inst.pattern_array(res_deg=5)
+    th, ph = np.radians([35.0, 80.0, 120.0]), np.radians([20.0, -60.0, 150.0])
+    F = inst.far_field(th, ph)[..., 0] * np.exp(-1j * inst.k * fw.platforms.unit_vector(th, ph) @ np.array(at))[:, None]
+    assert np.allclose(np.stack(a.field_local(th, ph), 1)[..., 0], F, atol=1e-9)
+    # an antenna far from the platform keeps its own pattern where the platform is dark
+    far = fw.Installed(pg.AntennaArray(), fw.box((0.5, 0.5, 0.5), 9), position=(0, 0, 200.0), fc=FC)
+    assert np.linalg.norm(far.field(d[:4]), axis=1).max() == pytest.approx(1.0, abs=0.02)
+
+
+# --------------------------------------------------------------------------- #
+# round pillars
+# --------------------------------------------------------------------------- #
+
+@pytest.mark.parametrize("eps", [None, 40 - 15j])
+def test_creeping_waves_match_the_exact_cylinder(eps):
+    pytest.importorskip("scipy")
+    mat = "itu-metal" if eps is None else pg.materials.Material("skin", eps.real, 0, -eps.imag * 2 * np.pi * FC * 8.8541878128e-12, 0)
+    p = fw.Pillar((0, 0), 1.0, 3.0, material=mat)
+    phi = np.radians(np.arange(3, 181, 6.0))
+    src, obs = np.array([-10.0, 0, 1.5]), np.c_[5 * np.cos(np.pi - phi), 5 * np.sin(np.pi - phi), np.full(len(phi), 1.5)]
+    waves, lit = fw.pillar_field(p, src, obs, FC)
+    R, k = np.linalg.norm(obs - src, axis=1), 2 * np.pi
+    for j, pol in enumerate(("soft", "hard")):
+        u = lit + sum(np.where(w["ok"], w["f"][:, j] * np.sqrt(R / w["length"]) * np.exp(-1j * k * (w["length"] - R)), 0) for w in waves)
+        x = fw.cylinder_field(1.0, src[:2], obs[:, :2], 1.0, pol, eps)
+        assert np.abs(u - x).max() < 0.05
+        assert np.abs(20 * np.log10(np.abs(u[~lit] / x[~lit]))).max() < 0.5
+
+
+def test_fock_integral_limits():
+    # deep in the light the reflection is that of a flat surface
+    x = np.array([-6.0, -7.0])
+    for q, r in ((np.inf, -1.0), (0.0, 1.0)):
+        R = -np.sqrt(-4 / x + 0j) * np.exp(-1j * x ** 3 / 12) * (fw.fock_integral(x, q) - np.exp(-0.25j * np.pi) / (2 * np.sqrt(np.pi) * x))
+        assert np.allclose(R, r, atol=0.02)
+    # deep in the shadow it decays like the first creeping mode
+    P = np.abs(fw.fock_integral(np.array([5.0, 6.0]), np.inf) - np.exp(-0.25j * np.pi) / (2 * np.sqrt(np.pi) * np.array([5.0, 6.0])))
+    assert np.log(P[0] / P[1]) == pytest.approx(2.33811 * np.sqrt(3) / 2, rel=0.01)
+
+
+def test_pillar_in_a_traced_scene():
+    pytest.importorskip("scipy")
+    fc, a = 3e9, 0.4
+    lam = pg.wavelength(fc)
+    sc = pg.Scene(ground_material="itu-metal")
+    p = sc.add_pillar("mast", (0, 0), a, height=40, velocity=(3.0, 1.0, 0))
+    rt = pg.RayTracer(sc, max_depth=1, diffraction=False)
+    tx, y = np.array([-20.0, 0, 2.0]), np.linspace(-2.5, 2.5, 21)
+    rx = np.c_[0 * y + 12, y, 0 * y + 1.5]
+    P = rt.trace(tx, rx, fc)
+    k = 2 * np.pi / lam
+    tot = np.einsum("npij,np->nij", P.a, np.where(P.valid, np.exp(-2j * np.pi * fc * P.delay), 0)) * 4 * np.pi / lam
+    for q, pol in enumerate(("soft", "hard")):
+        x = 0
+        for s, g in ((tx, 1.0), (tx * [1, 1, -1], 1.0 - 2 * q)):                    # the ground doubles vertical fields
+            R = np.linalg.norm(rx - s, axis=1)
+            sina = np.linalg.norm((rx - s)[:, :2], axis=1).mean() / R.mean()
+            x = x + g * fw.cylinder_field(a, tx[:2], rx[:, :2], lam / sina, pol) * np.exp(-1j * k * R) / R
+        assert np.linalg.norm(tot[:, q, q] * (1 - 2 * q) - x) < 0.01 * np.linalg.norm(x)
+    mid = 10
+    kinds = P.kind[mid][P.valid[mid]]
+    assert set(kinds) == {9} and len(kinds) == 4                                    # each side, with and without the ground
+    # Doppler shift from the motion of the pillar
+    dt = 1e-5
+    before = P.delay[mid][P.valid[mid]]
+    p.step(dt)
+    after = rt.trace(tx, rx[mid:mid + 1], fc)
+    assert np.allclose(-(after.delay[0][after.valid[0]] - before) * fc / dt, P.doppler[mid][P.valid[mid]], rtol=0.02, atol=0.05)
+    sc.remove("mast")
+    assert set(rt.trace(tx, rx, fc).kind.ravel()) <= {-1, 0, 1}
+
+
+def test_a_wall_reflection_goes_around_a_pillar():
+    sc = pg.Scene(ground_material="concrete")
+    sc.ground_plane = False
+    sc.add_mesh([[-20, 8, -5], [20, 8, -5], [20, 8, 15], [-20, 8, 15]], [[0, 1, 2], [0, 2, 3]], material="itu-metal")
+    rt = pg.RayTracer(sc, max_depth=1, diffraction=False)
+    tx, rx = np.array([-10.0, 0, 2]), np.array([[10.0, 0, 2]])
+    free = rt.trace(tx, rx, 5e9)
+    sc.add_pillar("column", (5.0, 4.05), 0.3, height=10, base=-2)                   # on the way from the wall to the receiver
+    P = rt.trace(tx, rx, 5e9)
+    v = P.valid[0]
+    bent = np.nonzero(v & (P.kind[0] == 9) & (P.order[0] == 3))[0]
+    assert len(bent) == 2 and free.valid[0].sum() == 2
+    assert np.all(P.delay[0, bent] > free.delay[0, 1]) and np.all(np.abs(P.a[0, bent, 0, 0]) < 0.6 * np.abs(free.a[0, 1, 0, 0]))
+    assert np.sum(v & (P.kind[0] == 0)) == 1
