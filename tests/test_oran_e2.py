@@ -76,7 +76,7 @@ ACTIONS = [
 
 @pytest.mark.parametrize("a", ACTIONS)
 def test_action_definitions_survive_the_trip(a):
-    b = KpmAction.decode(a.encode())
+    b = KpmAction.decode(data=a.encode())
     assert b == a and b.encode() == a.encode() and b.style == a.style
 
 
