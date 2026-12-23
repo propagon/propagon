@@ -1,0 +1,103 @@
+{
+ "site": "Chicago, South Loop",
+ "buildings": 81,
+ "cells": 9,
+ "reports_every_s": 2.0,
+ "watched_s": 40.0,
+ "by_phones": {
+  "12": {
+   "quiet": {
+    "minutes": 20.0,
+    "reports": 7200,
+    "false_alarms": 0,
+    "rms_db": 2.615725046886357
+   },
+   "turned by 60 degrees": {
+    "tried": 18,
+    "found": 17,
+    "median_s": 0.0,
+    "first_guess_other_kind": 1,
+    "untrue_events": 0,
+    "mean_abs_error": 3.5294117647058822
+   },
+   "turned by 30 degrees": {
+    "tried": 18,
+    "found": 11,
+    "median_s": 0.0,
+    "first_guess_other_kind": 0,
+    "untrue_events": 1,
+    "mean_abs_error": 1.8181818181818181
+   },
+   "tilted by 8 degrees": {
+    "tried": 18,
+    "found": 9,
+    "median_s": 4.0,
+    "first_guess_other_kind": 0,
+    "untrue_events": 0,
+    "mean_abs_error": 0.3333333333333333
+   },
+   "6 dB weaker": {
+    "tried": 18,
+    "found": 7,
+    "median_s": 2.0,
+    "first_guess_other_kind": 0,
+    "untrue_events": 0,
+    "mean_abs_error": 0.390526658727378
+   },
+   "silent": {
+    "tried": 18,
+    "found": 17,
+    "median_s": 2.0,
+    "first_guess_other_kind": 0,
+    "untrue_events": 0
+   }
+  },
+  "25": {
+   "quiet": {
+    "minutes": 20.0,
+    "reports": 15000,
+    "false_alarms": 0,
+    "rms_db": 2.6200520851405944
+   },
+   "turned by 60 degrees": {
+    "tried": 18,
+    "found": 18,
+    "median_s": 0.0,
+    "first_guess_other_kind": 0,
+    "untrue_events": 0,
+    "mean_abs_error": 3.888888888888889
+   },
+   "turned by 30 degrees": {
+    "tried": 18,
+    "found": 17,
+    "median_s": 0.0,
+    "first_guess_other_kind": 0,
+    "untrue_events": 0,
+    "mean_abs_error": 1.4705882352941178
+   },
+   "tilted by 8 degrees": {
+    "tried": 18,
+    "found": 13,
+    "median_s": 0.0,
+    "first_guess_other_kind": 0,
+    "untrue_events": 0,
+    "mean_abs_error": 0.46153846153846156
+   },
+   "6 dB weaker": {
+    "tried": 18,
+    "found": 17,
+    "median_s": 0.0,
+    "first_guess_other_kind": 0,
+    "untrue_events": 0,
+    "mean_abs_error": 0.4845067377318549
+   },
+   "silent": {
+    "tried": 18,
+    "found": 18,
+    "median_s": 0.0,
+    "first_guess_other_kind": 0,
+    "untrue_events": 0
+   }
+  }
+ }
+}

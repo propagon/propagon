@@ -30,6 +30,7 @@ header{display:flex;align-items:center;gap:14px;height:52px;flex:none;padding:0 
 #status{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #status.bad{color:var(--red)}
 main{flex:1;display:flex;min-height:0}
+#twin{flex:1;min-width:0}
 aside{width:292px;flex:none;overflow-y:auto;border-right:1px solid var(--line);background:var(--panel)}
 aside section{padding:14px 16px 16px;border-bottom:1px solid var(--line)}
 h2{font-size:15px;font-weight:600;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center;min-height:24px}

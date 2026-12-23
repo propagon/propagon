@@ -3,21 +3,22 @@ const mk = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 const sayAt = (where, text, bad) => status(text, bad, where);
 
 // ------------------------------------------------------------------ switching
-const ROOT = { channel: 'w-channel', link: 'w-lab', system: 'w-lab', library: 'w-library', code: 'w-code' };
-const FILES = { channel: ['New', 'Open', 'Save'], code: ['New', 'Open', 'Save'] };
+const ROOT = { channel: 'w-channel', link: 'w-lab', system: 'w-lab', library: 'w-library', twin: 'w-twin', code: 'w-code' };
+const FILES = { channel: ['New', 'Open', 'Save'], twin: ['New', 'Open', 'Save'], code: ['New', 'Open', 'Save'] };
 function go(to) {
   ws = to;
   document.querySelectorAll('[data-ws]').forEach(b => b.classList.toggle('on', b.dataset.ws === to));
   for (const id of new Set(Object.values(ROOT))) $(id).hidden = id !== ROOT[to];
-  document.querySelector('.file').hidden = to !== 'channel'; $('files').hidden = !FILES[to];
+  document.querySelector('.file').hidden = to !== 'channel'; $('files').hidden = !FILES[to]; $('b-t-place').hidden = to !== 'twin';
   buttons(); showStatus();
   if (to === 'link' || to === 'system') return guard(() => openLab(to));
   if (to === 'library') return guard(openLibrary);
+  if (to === 'twin') return guard(openTwin);
   if (to === 'code') return guard(openCode);
 }
 function buttons() {
-  const on = { channel: !!running, link: labRun === 'link', system: labRun === 'system', library: false, code: !!(codeNow && codeNow.running) || !!(conNow && conNow.busy) }[ws];
-  $('b-run').hidden = on || ws === 'library'; $('b-stop').hidden = !on;
+  const on = { channel: !!running, link: labRun === 'link', system: labRun === 'system', library: false, twin: false, code: !!(codeNow && codeNow.running) || !!(conNow && conNow.busy) }[ws];
+  $('b-run').hidden = on || ws === 'library' || ws === 'twin'; $('b-stop').hidden = !on;
 }
 document.querySelectorAll('[data-ws]').forEach(b => { b.onclick = () => go(b.dataset.ws); });
 const own = { ...actions };

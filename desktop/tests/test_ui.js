@@ -53,6 +53,19 @@ const fs = require('fs'), assert = require('assert');
   // cities: search and filters without a download
   await p.click('[data-ws=library]'); await p.waitForFunction(() => document.querySelectorAll('.city').length === 100);
   await p.fill('#c-find', 'tunis'); await p.waitForFunction(() => document.querySelectorAll('.city').length === 1); await p.fill('#c-find', '');
+  // the twin: turn a cell, undo and redo, save, follow the practice network, start with nothing, take the map of Channel
+  const turned = a => p.waitForFunction(a => twin.doc.cell['A-1'].azimuth_deg === a && !twin.pending, a);
+  await p.click('[data-ws=twin]'); await p.waitForFunction(() => twin && twin.maps, null, { timeout: 60000 }); await p.locator('#twin tr.ps-pick', { hasText: 'A-1' }).click();
+  await p.fill('#twin label:has-text("Direction") input', '77'); await p.keyboard.press('Enter'); await turned(77); await p.click('#twin .ps-tools button >> nth=0'); await p.keyboard.press('Control+z'); await turned(30);
+  await p.evaluate(() => act('redo')); await turned(77); await p.keyboard.press('Control+s'); await p.waitForFunction(() => /^Saved Chicago, South Loop\.json/.test(document.querySelector('#status').textContent));
+  await p.click('#twin >> text=Start a practice network'); await p.waitForFunction(() => twin.now.live && twin.now.stats.used > 20, null, { timeout: 60000 });
+  // the graphics fail and come back while it follows
+  await p.evaluate(() => { window.card = twin.view.gl.getExtension('WEBGL_lose_context'); card.loseContext(); }); await p.waitForSelector('#twin >> text=cannot draw in 3D now');
+  await p.evaluate(() => card.restoreContext()); await p.waitForFunction(() => twin.view.ok && twin.view.buf.city.n > 1000); assert(!await p.isVisible('#twin .ps-empty'));
+  await p.click('[data-ws=channel]'); await p.keyboard.press('Control+z'); assert.equal(await p.evaluate(() => ws), 'channel'); await p.click('[data-ws=twin]');
+  await p.click('#twin >> text=Stop following'); await p.waitForFunction(() => !twin.now.live); await p.click('#b-new'); await p.click('#ask-buttons >> text=Empty site'); await p.waitForFunction(() => !Object.keys(twin.doc.building).length);
+  await p.click('#twin >> text=Start with a sample city'); await p.waitForFunction(() => Object.keys(twin.doc.building).length === 16); await p.click('#b-open'); await p.click('#ask-buttons >> text=Cancel');
+  await p.click('[data-ws=channel]'); await p.click('#b-totwin'); await p.click("#ask-buttons >> text=Don't save"); await p.waitForFunction(() => ws === 'twin' && twin.doc.cell['mast 1-3'] && twin.maps, null, { timeout: 60000 });
   // code: run, a figure, suggestions with Tab, problems, tabs, the question before a change is lost, the console, stop
   const finished = () => p.waitForFunction(() => codeNow && !codeNow.running, null, { timeout: 60000 }), code = () => p.evaluate(() => textOf(cur()));
   await p.click('[data-ws=code]'); await p.waitForFunction(() => shelf && document.querySelector('.cm-content')); await p.click('#b-run');
