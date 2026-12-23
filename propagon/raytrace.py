@@ -57,9 +57,11 @@ transmission, direction unchanged), so indoor receivers get paths as well.
 ``mixed=True`` adds paths that combine one edge diffraction or one diffuse
 scattering with a reflection before and/or after it (R-D, D-R, R-D-R, R-S, S-R,
 R-S-R), found by the image method from the reflected source or receiver.
-Candidates come from ray fans: faces seen from the transmitter, from three points
-on every edge and from every receiver, with an extra band of low-elevation rays
-for walls seen at grazing angles down long streets. Diffuse scattering takes a
+In small scenes (up to ``ALL_FACES`` pairs of an edge and a face, about 25 houses)
+the edge paths try every face. Otherwise candidates come from ray fans: faces seen
+from the transmitter, from three points on every edge and from every receiver, with
+an extra band of low-elevation rays for walls seen at grazing angles down long
+streets, and faces with a centre in sight. Diffuse scattering takes a
 :mod:`propagon.scattering` pattern (Lambertian, directive, backscattering) per
 material and a cross-polarization share; ``diffraction_lit_region=False`` keeps
 only diffraction into the shadow. ``Paths.interactions`` gives the type of every
@@ -88,6 +90,7 @@ GROUND = -2           # face id of the ground plane in path records
 # interaction types along a path (Paths.interactions, 2.5)
 INTER_NONE, INTER_REFLECTION, INTER_DIFFRACTION, INTER_SCATTERING = 0, 1, 2, 3
 NO_FACE = -9          # "no reflection here" in mixed-path candidates
+ALL_FACES = 30_000    # up to this many pairs of an edge and a face, mixed paths try all of them
 
 
 # --------------------------------------------------------------------------- #
@@ -936,7 +939,7 @@ class RayTracer:
     scattering_xpd : (2.5) share ``K_x`` of the scattered power that goes into
         the cross polarization (0 keeps the polarization).
     mixed_rays, mixed_band : (2.5) rays per fan (over the sphere) and azimuths of
-        the low-elevation band used to find the faces of mixed paths.
+        the low-elevation band used to find the faces of mixed paths in larger scenes.
     volume_rays, volume_walks : (7.5) rays per receiver and random walks for the waves that trees,
         forests and weather scatter.
     body_rays : (7.7) rays that bend around a person or another body per path, at most; the rest joins the strongest.
@@ -1419,15 +1422,15 @@ class RayTracer:
         lim = nw * np.pi
         sin_b0 = np.linalg.norm(np.cross(ki, ev), axis=1)
         Lp = s * sp / (s + sp) * sin_b0 ** 2
-        # Luebbers: Fresnel coefficients of the two faces, at the angle of the arriving ray for the face next to
-        # the source and of the leaving ray for the other one, whichever of them the scene calls the first
-        far = phi_p > 0.5 * lim
+        # Luebbers: Fresnel coefficients of the two faces, each at the angle of the ray that runs closer to it, the
+        # arriving or the leaving one: the loss is then the same in both directions
+        close, wide = np.minimum(phi, phi_p), np.maximum(phi, phi_p)
         u0, i0 = np.unique(E.mat0[pe], return_inverse=True)
         un, i_n = np.unique(E.matn[pe], return_inverse=True)
         eps0 = self._eps(u0, fc)[i0]
         epsn = self._eps(un, fc)[i_n]
-        r0 = fresnel_coefficients(eps0, np.sin(np.where(far, phi, phi_p)))
-        rn = fresnel_coefficients(epsn, np.sin(np.where(far, lim - phi_p, lim - phi)))
+        r0 = fresnel_coefficients(eps0, np.sin(close))
+        rn = fresnel_coefficients(epsn, np.sin(lim - wide))
         Ds, Dh = utd_coefficients(phi + 1e-7, phi_p, nw, k, Lp, sin_b0, r0=r0, rn=rn)
         phi_i = -_unit(np.cross(ev, ki))
         beta_i = np.cross(phi_i, ki)
@@ -1624,6 +1627,25 @@ class RayTracer:
             out[int(i)].add(int(f))
         return out
 
+    def _centres_seen(self, points, max_pairs: int = 1_000_000):
+        """Faces with a centre that each point sees, a list of sets: small ones and those seen at a grazing angle, such
+        as the roof of a lower house, which the rays of a fan can miss."""
+        out = [set() for _ in range(len(points))]
+        F = self.faces
+        if not len(F.normal):
+            return out
+        w = (F.tri >= 0)[:, :, None, None]
+        cen = (self.tris[np.maximum(F.tri, 0)] * w).sum((1, 2)) / np.maximum(3 * w.sum((1, 2)), 1)
+        step = max(1, max_pairs // len(cen))
+        for c0 in range(0, len(points), step):
+            p = points[c0:c0 + step]
+            side = p @ F.normal.T - np.sum(cen * F.normal, 1)
+            i, f = np.nonzero(np.abs(side) > 1e-3)
+            seen = ~self._blocked(p[i], cen[f] + 0.01 * np.sign(side[i, f])[:, None] * F.normal[f])
+            for a, b in zip(i[seen], f[seen]):
+                out[c0 + a].add(int(b))
+        return out
+
     def _edge_fans(self):
         """Faces seen from the middle of every edge (cached, TX independent)."""
         if getattr(self, "_edge_fan_cache", None) is None:
@@ -1644,33 +1666,8 @@ class RayTracer:
                 a = np.mod(np.arctan2(np.sum(u * E.n0[e_], 1), np.sum(u * E.t0[e_], 1)), 2 * np.pi)
                 return a <= E.n[e_] * np.pi
             sets = self._fan_faces(pts, None, self.mixed_rays, keep, band=self.mixed_band)
-            fan = [set().union(*(sets[k * nE + e] for k in range(len(fr)))) for e in range(nE)]
-            # plus every face whose centre is in front of the edge, inside its
-            # exterior wedge and visible from one of the three points
-            F = len(self.faces.normal)
-            if F:
-                T = self.tris[np.maximum(self.faces.tri, 0)]                      # (F, K, 3, 3)
-                w = (self.faces.tri >= 0)[:, :, None, None]
-                cen = (T * w).sum((1, 2)) / np.maximum(w.sum((1, 2)), 1)
-                ee, ff = np.meshgrid(np.arange(nE), np.arange(F), indexing="ij")
-                ee, ff = ee.ravel(), ff.ravel()
-                mid = E.p0[ee] + 0.5 * E.length[ee][:, None] * E.e[ee]
-                v = cen[ff] - mid
-                side = np.sum(-v * self.faces.normal[ff], 1)
-                front = np.abs(side) > 1e-3                                # the edge is not in the face plane
-                ev = E.e[ee]
-                u = v - np.sum(v * ev, 1)[:, None] * ev
-                ang = np.mod(np.arctan2(np.sum(u * E.n0[ee], 1), np.sum(u * E.t0[ee], 1)), 2 * np.pi)
-                ok = front & (ang <= E.n[ee] * np.pi) & (np.linalg.norm(u, axis=1) > 1e-3)
-                ee, ff, side = ee[ok], ff[ok], np.sign(side[ok])
-                vis = np.zeros(len(ee), bool)
-                for frac in fr:
-                    pp = E.p0[ee] + (frac * E.length[ee])[:, None] * E.e[ee] + 0.01 * E.out[ee]
-                    tgt = cen[ff] + 0.01 * side[:, None] * self.faces.normal[ff]
-                    left = np.nonzero(~vis)[0]
-                    vis[left] = ~self._blocked(pp[left], tgt[left])
-                for e_, f_ in zip(ee[vis], ff[vis]):
-                    fan[int(e_)].add(int(f_))
+            centres = self._centres_seen(pts)
+            fan = [set().union(*(s[k * nE + e] for k in range(len(fr)) for s in (sets, centres))) for e in range(nE)]
             self._edge_fan_cache = fan
         return self._edge_fan_cache
 
@@ -1842,12 +1839,24 @@ class RayTracer:
         recs = []
         if self.max_depth < 2:
             return recs
-        vis = self._first_faces(tx) | set(first_valid)
-        if self.use_diffraction and len(self.edges.length):
+        near = np.nonzero(np.linalg.norm(self.edges.p0 + 0.5 * self.edges.length[:, None] * self.edges.e - tx,
+                                         axis=1) <= self.max_edge_distance)[0] if self.use_diffraction else []
+        all_faces = self.max_depth < 3 and len(near) * len(self.faces.normal) <= ALL_FACES
+        if all_faces and len(near):
+            # a small scene: trying every face takes less time than looking for the ones in sight, and misses none
+            f = np.r_[[GROUND] * bool(self.use_ground), np.arange(len(self.faces.normal))].astype(int)
+            (e0, f0), (e1, f1) = (np.meshgrid(np.asarray(e, int), f, indexing="ij") for e in (near, lit_edges))
+            before, after = np.full((e0.size, 3), NO_FACE), np.full((e1.size, 3), NO_FACE)
+            before[:, 0], before[:, 1] = f0.ravel(), e0.ravel()
+            after[:, 1], after[:, 2] = e1.ravel(), f1.ravel()
+            r = self._mixed_paths(tx, rx, fc, np.r_[before, after], "edge")
+            if r is not None:
+                recs.append(r)
+        if self.use_scattering or not all_faces:
+            vis = self._first_faces(tx) | set(first_valid) | self._centres_seen(tx[None])[0]
+        if len(near) and not all_faces:
             fans = self._edge_fans()
             lit = set(int(e) for e in lit_edges)
-            near = np.nonzero(np.linalg.norm(self.edges.p0 + 0.5 * self.edges.length[:, None] * self.edges.e - tx,
-                                             axis=1) <= self.max_edge_distance)[0]
             # reflection before the edge: the face is seen from the TX and from the edge
             pre = {int(e): sorted(fans[e] & vis) for e in near}
             rows = [(a, e, NO_FACE) for e, fl in pre.items() for a in fl]
@@ -1855,7 +1864,7 @@ class RayTracer:
             if r is not None:
                 recs.append(r)
             # reflection after the edge: the face is seen from the receiver
-            post_rx = self._fan_faces(rx, None, self.mixed_rays, band=self.mixed_band)
+            post_rx = [a | b for a, b in zip(self._fan_faces(rx, None, self.mixed_rays, band=self.mixed_band), self._centres_seen(rx))]
             rows = []
             for ri, gs in enumerate(post_rx):
                 if not gs:

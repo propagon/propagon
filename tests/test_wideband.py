@@ -39,7 +39,7 @@ def test_a_band_gives_what_single_frequencies_give(options, tol):
         assert np.all(np.abs(H[:, i] - h) <= tol * size + 1e-12)
         assert np.allclose(p.at(x).a[p.valid], q.a[q.valid], atol=tol * size.max())
     assert np.allclose(p.gain_db(), rt.trace(tx, rx, p.fc).gain_db(), atol=0.1)
-    assert np.allclose(p.power([p.fc])[:, 0], p.path_gain().sum(1))
+    assert np.allclose(p.power([p.fc])[:, 0], p.path_gain().sum(1), atol=0)
 
 
 def test_the_search_for_paths_runs_once(monkeypatch):

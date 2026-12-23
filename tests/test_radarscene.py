@@ -244,7 +244,7 @@ def test_measured_samples_fit_in():
     r = Radar.automotive()
     d = r.record(ball((10, 0, 0), (-2, 0, 0)), frames=1, noise=False)
     e = RadarData.from_samples(np.conj(d.samples), r, conjugate=True)
-    assert np.allclose(e.range_doppler().power, d.range_doppler().power)
+    assert np.allclose(e.range_doppler().power, d.range_doppler().power, atol=0)
     with pytest.raises(ValueError):
         RadarData.from_samples(d.samples[..., :-1], r)
 

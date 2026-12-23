@@ -126,8 +126,13 @@ Ray tracing over a whole band (7.6):
 - Fixed: waves around the corner of a building used wrong angles for its two walls when the scene listed the wall next to
   the source second. The loss was then different on the way back or for a mirrored building: up to 20 dB in horizontal
   polarization around metal, 0.5 to 2.5 dB around concrete. Now the same from both sides, also in `propagon.difftrace`.
-  The channels of the four-tool comparison contain such corners, thus `docs/cross-tool.json` was computed again: Sionna and
+  The same was wrong where both ends stand on the same side of a corner: a path could change by up to 15 dB on the way back.
+  There the wave from the corner now has 36 to 42 % of error in its amplitude next to an exact solution for concrete, before 42 to
+  57 %. The channels of the four-tool comparison contain such corners, thus `docs/cross-tool.json` was computed again: Sionna and
   MATLAB still decide the same for every block.
+- Fixed: `mixed=True` missed about 0.4 % of the paths over a corner and a wall or roof, mostly those that graze a low roof, and
+  missed others on the way back. Scenes with up to about 25 houses now try every face, which is faster as well. Larger ones look
+  for the faces in sight, now also by their centres, and miss 0.2 to 1 % of these paths.
 - Checks (`tools/check_band.py`, results in `docs/fullwave-band-benchmark.json`): amplitudes over a band agree with one trace per
   frequency within 0.03 %; pulses from 3.1 to 10.6 GHz around a metal corner agree with the exact solution (Biot and
   Tolstoy) within 0.3 %. Around corners of concrete, brick and glass the loss is 0.8 to 1.2 dB (rms) from an integral

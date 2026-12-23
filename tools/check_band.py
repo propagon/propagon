@@ -3,6 +3,7 @@
     python tools/check_band.py scenes             # a band against one trace per frequency
     python tools/check_band.py edges              # exact: pulses around a metal corner (Biot and Tolstoy)
     python tools/check_band.py corners            # corners of concrete, brick, ...: an integral equation solved for the whole block
+    python tools/check_band.py beside             # the same with both ends on one side of the corner (two minutes)
     python tools/check_band.py copies             # channels made of several copies per path
     python tools/check_band.py antenna            # a wire antenna solved at a few frequencies, and at the ones between
     python tools/check_band.py board --data ZIP   # measured: a gypsum board from 8 to 12 GHz
@@ -259,6 +260,46 @@ def corners():
     return out
 
 
+def beside():
+    """Both ends on the same side of a corner: the exact field of the whole block without its direct and reflected waves.
+
+    The other corners of the block answer as well. Six sizes of the block, 1/8 wavelength apart, average them away."""
+    from scipy.special import hankel2
+    from propagon.raytrace import fresnel_coefficients, utd_coefficients
+    fc, rs, rr, k = 5e9, 4.0, 3.0, 2 * np.pi
+    lam = C / fc
+    a_s, a_r = np.arange(6.0, 135.0, 8.0), np.arange(6.4, 135.0, 8.0)
+    P = lambda r, a: r * np.stack([np.cos(np.radians(a)), np.sin(np.radians(a))], -1)     # noqa: E731
+    H = lambda r: -0.25j * hankel2(0, k * r)                                               # noqa: E731
+    src, obs = P(rs, a_s), P(rr, a_r)
+    php, phi = np.radians(np.meshgrid(a_s, a_r))
+    image = np.linalg.norm(obs[:, None] - src[None] * [1, -1], axis=-1)
+    grazing = np.abs(obs[:, None, 1] + src[None, :, 1]) / image
+    out = {}
+    for name, eps in (("concrete", 5.31 - 0.43j), ("brick", 3.91 - 0.5j), ("glass", 6.3 - 0.8j), ("wood", 2.0 - 0.4j)):
+        m = pg.Material(name, eps.real, 0.0, -eps.imag * 5 * 0.05563, 0.0, (0.1, 100.0))
+        rt = corner(m)
+        now = np.zeros((2, len(a_r), len(a_s)), complex)
+        for j, b in enumerate(a_s):
+            p = rt.trace(around(rs * lam, b), np.array([around(rr * lam, a) for a in a_r]), fc)
+            i, q = np.nonzero(p.valid & np.isclose(p.delay * C, (rs + rr) * lam))
+            for pol in (0, 1):
+                np.add.at(now[pol][:, j], i, p.a[i, q][:, pol, pol])
+        now = np.abs(now) * 4 * np.pi * (rs + rr)                                   # against free space
+        # as it was up to version 7.0: the angles of the arriving ray for the wall that it is closer to, of the leaving ray for the other
+        r0, rn = (fresnel_coefficients(np.full(phi.shape, eps), np.sin(x)) for x in (php, 1.5 * np.pi - phi))
+        old = np.abs(utd_coefficients(phi, php, 1.5, k, np.full(phi.shape, rs * rr / (rs + rr)), np.ones(phi.shape), r0=r0, rn=rn)) * np.sqrt((rs + rr) / (rs * rr))
+        exact = []
+        for hard in (False, True):
+            field = np.mean([np.subtract(*block(eps, hard, 11 + s / 8, src, obs, per=8)) for s in range(6)], 0)      # without the direct wave
+            mirror = fresnel_coefficients(np.full(phi.shape, eps), grazing)[1 if hard else 0] * H(image)
+            exact.append(np.abs((field - np.where(phi + php < np.pi, mirror, 0)) / H(rs + rr)))
+        off = lambda x: [round(100 * float(np.sqrt(np.mean((a - e) ** 2) / np.mean(e ** 2))), 1) for a, e in zip(x, exact)]      # noqa: E731
+        out[name] = dict(links=phi.size, error_percent=off(now), error_before_percent=off(old))
+        print(name, out[name])
+    return out
+
+
 # --------------------------------------------------------------------------- #
 def copies():
     """Error of the frequency response of a channel, for a phone behind the walls of a street and for a large array."""
@@ -354,7 +395,7 @@ def board(data):
 
 
 def main():
-    parts = {"scenes": scenes, "edges": edges, "corners": corners, "copies": copies, "antenna": antenna, "board": board}
+    parts = {"scenes": scenes, "edges": edges, "corners": corners, "beside": beside, "copies": copies, "antenna": antenna, "board": board}
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("part", nargs="*", default=[], help=", ".join(parts))
     p.add_argument("--data", type=Path, help="the file with the measured walls")

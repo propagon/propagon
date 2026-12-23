@@ -91,7 +91,7 @@ def test_buildings_block_and_reflect():
     assert set(b.kind[0, b.valid[0]]) == {KIND_DIFFRACTION}                                      # only over the roof and around the corners
     assert KIND_REFLECTION in b.kind[1, b.valid[1]]                                              # off the wall
     v = np.isin(b.kind[1], (KIND_LOS, TERRAIN)) & b.valid[1]
-    assert np.allclose(b.a[1, v], a.a[1, a.valid[1]])                                            # the rest is as before
+    assert np.allclose(b.a[1, v], a.a[1, a.valid[1]], atol=0)                                         # the rest is as before
 
 
 def test_maps_share_slices():
