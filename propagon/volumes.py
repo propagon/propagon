@@ -23,6 +23,7 @@ fading, ``Paths.doppler`` the shifts.
 """
 from __future__ import annotations
 
+import copy
 import functools
 import json
 from importlib import resources
@@ -32,6 +33,7 @@ import numpy as np
 from .geometry import SPEED_OF_LIGHT, phi_hat, theta_hat
 from .particles import (_ELEVATIONS, SCATTER_ANGLES, Branches, Drops, Leaves, Optics, _drop_sizes, _solid, drop_axis_ratio,
                         fall_speed, gamma_spectrum)
+from .pieces import Pieces, piece
 
 __all__ = ["Medium", "Volume", "Fitted", "Air", "rain", "fog", "snowfall", "air", "foliage", "oak", "conifer", "vegetation",
            "vegetation_species", "get_medium", "ret_loss", "KIND_VOLUME"]
@@ -152,7 +154,7 @@ class _Equal:
         return Optics.of(fc, n * a, n * b, n * s[0].real, n * s[1].real, n * s[2], np.zeros(len(SCATTER_ANGLES)))
 
 
-def foliage(leaves=(), branches=(), name: str = "foliage", sway: float = 1e-3) -> Medium:
+def foliage(leaves=(), branches=(), name: str = "foliage", sway: float = 7e-4) -> Medium:
     """Leaves and branches of your own (:class:`~propagon.particles.Leaves`,
     :class:`~propagon.particles.Branches`)."""
     one = lambda v: list(v) if isinstance(v, (list, tuple)) else [v]     # noqa: E731
@@ -167,16 +169,16 @@ def oak(in_leaf: bool = True, density: float = 1.0) -> Medium:
     parts = [Branches(r / 100, h / 100, n * density, tilt) for r, h, n, tilt in wood]
     if in_leaf:
         parts.append(Leaves(0.037, 0.0002, number=420 * density))
-    return Medium("oak in leaf" if in_leaf else "oak out of leaf", *parts, sway=1e-3)
+    return Medium("oak in leaf" if in_leaf else "oak out of leaf", *parts, sway=7e-4)
 
 
-def conifer(needle_area: float = 1.0, needle_length: float = 0.05, needle_width: float = 1e-3, density: float = 1.0) -> Medium:
+def conifer(needle_area: float = 0.3, needle_length: float = 0.05, needle_width: float = 1e-3, density: float = 1.0) -> Medium:
     """The crown of a pine or cedar: needles with ``needle_area`` square
     metres of width times length per m3, on the thinner branches of :func:`oak`."""
     from .dielectrics import leaf
     needles = Branches(needle_width / 2, needle_length, needle_area * density / (needle_width * needle_length), 90, leaf)
     return Medium("conifer", needles, *(Branches(r / 100, h / 100, n * density) for r, h, n in ((2.8, 82, 0.41), (0.7, 54, 5.1),
-                                                                                               (0.2, 12, 56))), sway=1e-3)
+                                                                                               (0.2, 12, 56))), sway=7e-4)
 
 
 @functools.lru_cache(maxsize=1)
@@ -212,7 +214,7 @@ def vegetation(species: str, season: str = "in leaf") -> Medium:
     """The crown of one of twelve tree species with the parameters fitted to
     measurements from 1.3 to 61.5 GHz (ITU-R P.833-10, Tables 5 to 8), linear between
     the measured frequencies and constant outside. See :func:`vegetation_species`."""
-    return Medium(f"{species}, {season}", _Species(species, season), sway=1e-3)
+    return Medium(f"{species}, {season}", _Species(species, season), sway=7e-4)
 
 
 def get_medium(m) -> Medium:
@@ -220,7 +222,11 @@ def get_medium(m) -> Medium:
     a species such as ``"london plane"``, also with ``", out of leaf"``."""
     if isinstance(m, Medium):
         return m
-    key = str(m).lower().strip()
+    return copy.copy(_named(str(m).lower().strip()))                         # the copies share the optics computed so far
+
+
+@functools.lru_cache(maxsize=64)
+def _named(key):
     own = {"oak": oak, "oak in leaf": oak, "oak out of leaf": functools.partial(oak, False), "conifer": conifer}
     if key in own:
         return own[key]()
@@ -328,17 +334,11 @@ class Volume:
         self.time += float(dt)
         self.shift = self.shift + self.velocity * float(dt)
 
-    # one convex piece: sum g (x - c)^2 <= s and n . x <= h for every plane
-    @staticmethod
-    def _piece(center=(0, 0, 0), g=(0, 0, 0), s=1.0, planes=(), sphere=None):
-        return dict(c=np.asarray(center, float), g=np.asarray(g, float), s=float(s),
-                    planes=np.asarray(planes, float).reshape(-1, 4), sphere=sphere)
-
     @classmethod
     def ellipsoid(cls, medium, center, size, **kw) -> "Volume":
         """An ellipsoid with the full widths ``size (x, y, z)`` around ``center``."""
         r = np.broadcast_to(np.asarray(size, float), (3,)) / 2
-        p = cls._piece(center, 1 / r ** 2, 1.0, sphere=(np.asarray(center, float), float(r.max())))
+        p = piece(center, 1 / r ** 2, ball=(center, float(r.max())))
         return cls(medium, [p], outline=dict(shape="ellipsoid", center=list(map(float, center)), size=list(map(float, 2 * r))), **kw)
 
     @classmethod
@@ -346,15 +346,15 @@ class Volume:
         """An upright cylinder with the axis at ``center (x, y)`` and the ``width`` across."""
         r = float(width) / 2
         c = np.array([center[0], center[1], (base + top) / 2], float)
-        p = cls._piece(c, (1 / r ** 2, 1 / r ** 2, 0), 1.0, [(0, 0, 1, top), (0, 0, -1, -base)], (c, float(np.hypot(r, (top - base) / 2))))
+        p = piece(c, (1 / r ** 2, 1 / r ** 2, 0), 1.0, [(0, 0, 1, top), (0, 0, -1, -base)], (c, float(np.hypot(r, (top - base) / 2))))
         return cls(medium, [p], outline=dict(shape="cylinder", center=[float(c[0]), float(c[1])], width=2 * r, base=float(base), top=float(top)), **kw)
 
     @classmethod
     def cone(cls, medium, center, width, base: float, top: float, **kw) -> "Volume":
         """An upright cone, ``width`` across at the ``base`` and its tip at ``top``."""
         r, h = float(width) / 2, float(top) - float(base)
-        p = cls._piece((center[0], center[1], top), (1 / r ** 2, 1 / r ** 2, -1 / h ** 2), 0.0, [(0, 0, 1, top), (0, 0, -1, -base)],
-                       (np.array([center[0], center[1], (base + top) / 2], float), float(np.hypot(r, h / 2))))
+        p = piece((center[0], center[1], top), (1 / r ** 2, 1 / r ** 2, -1 / h ** 2), 0.0, [(0, 0, 1, top), (0, 0, -1, -base)],
+                  ((center[0], center[1], (base + top) / 2), float(np.hypot(r, h / 2))))
         return cls(medium, [p], outline=dict(shape="cone", center=[float(center[0]), float(center[1])], width=2 * r, base=float(base), top=float(top)), **kw)
 
     @classmethod
@@ -384,107 +384,89 @@ class Volume:
             n = np.stack([d[:, 1], -d[:, 0]], 1) / np.linalg.norm(d, axis=1)[:, None]
             planes = [(a, b, 0, a * x + b * y) for (a, b), (x, y) in zip(n, Q)] + [(0, 0, 1, top), (0, 0, -1, -base)]
             c = np.r_[(Q.min(0) + Q.max(0)) / 2, (base + top) / 2]
-            pieces.append(cls._piece(planes=planes, sphere=(c, float(np.sqrt(np.max(np.sum((Q - c[:2]) ** 2, 1)) + ((top - base) / 2) ** 2)))))
+            pieces.append(piece(planes=planes, ball=(c, float(np.sqrt(np.max(np.sum((Q - c[:2]) ** 2, 1)) + ((top - base) / 2) ** 2)))))
         return cls(medium, pieces, outline=dict(shape="block", footprint=P.tolist(), base=float(base), top=float(top)), **kw)
 
     @classmethod
     def everywhere(cls, medium, base: float = -np.inf, top: float = np.inf, **kw) -> "Volume":
         """All space between two heights: weather."""
         planes = [p for p in ((0, 0, 1, top), (0, 0, -1, -base)) if np.isfinite(p[3])]
-        return cls(medium, [cls._piece(planes=planes)], outline=dict(shape="everywhere"), **kw)
+        return cls(medium, [piece(planes=planes)], outline=dict(shape="everywhere"), **kw)
+
+    def mesh(self, n: int = 24):
+        """The outline as triangles, to draw it: vertices ``(V, 3)`` and faces ``(F, 3)``, ``None``
+        for weather that is everywhere."""
+        o = self.outline or {}
+        kind, t = o.get("shape"), np.arange(n) * 2 * np.pi / n
+        circle = np.stack([np.cos(t), np.sin(t)], 1)
+        if kind == "ellipsoid":
+            z = np.cos(np.linspace(0, np.pi, n // 2 + 1))
+            rings = [np.c_[np.sqrt(max(1 - c * c, 0)) * circle, np.full(n, c)] for c in z]
+            V = np.concatenate(rings) * np.array(o["size"]) / 2 + o["center"]
+        elif kind in ("cylinder", "cone"):
+            r = o["width"] / 2 * np.array([0, 1, 1, 0] if kind == "cylinder" else [0, 1, 0])
+            z = [o["base"], o["base"], o["top"], o["top"]][:len(r)]
+            V = np.concatenate([np.c_[q * circle + o["center"], np.full(n, h)] for q, h in zip(r, z)])
+        elif kind == "block":
+            from .scene import triangulate
+            P = np.asarray(o["footprint"], float)
+            m = len(P)
+            V = np.concatenate([np.c_[P, np.full(m, o["base"])], np.c_[P, np.full(m, o["top"])]])
+            flat = np.asarray(triangulate(P), int).reshape(-1, 3)
+            i, j = np.arange(m), np.roll(np.arange(m), -1)
+            return V + self.shift, np.concatenate([flat[:, ::-1], flat + m, np.c_[i, j, j + m], np.c_[i, j + m, i + m]])
+        else:
+            return None
+        i = np.arange(len(V) - n).reshape(-1, n)
+        j = np.roll(i, -1, 1)
+        F = np.concatenate([np.stack([i, i + n, j + n], -1), np.stack([i, j + n, j], -1)]).reshape(-1, 3)
+        F = F if kind == "ellipsoid" else F[:, ::-1]                         # its rings go down, those of the others up
+        a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+        return V + self.shift, F[np.linalg.norm(np.cross(b - a, c - a), axis=1) > 1e-12]
 
     def depth(self, a, b) -> np.ndarray:
         """Metres of the straight way from ``a`` to ``b`` ``(.., 3)`` inside the volume."""
         a, b = np.broadcast_arrays(np.atleast_2d(np.asarray(a, float)), np.atleast_2d(np.asarray(b, float)))
-        L = np.linalg.norm(b - a, axis=1)
-        t0, t1 = _Pack([self]).intervals(a, (b - a) / np.maximum(L, 1e-12)[:, None], L)
-        return (t1 - t0).sum(1)
+        return Pieces(self.pieces, [self.shift] * len(self.pieces)).depth(a, b)
 
 
-class _Pack:
-    """All pieces of several volumes as arrays, and what happens along rays."""
+class _Pack(Pieces):
+    """All pieces of several volumes with their media at one frequency. ``pillars`` stop every wave."""
 
-    def __init__(self, volumes, fc=None):
-        P = [(i, p, v) for i, v in enumerate(volumes) for p in v.pieces]
+    def __init__(self, volumes, fc, pillars=()):
+        P = [(i, p, v.shift) for i, v in enumerate(volumes) for p in v.pieces] + [(-1, p.piece(), np.zeros(3)) for p in pillars]
+        super().__init__([p for _, p, _ in P], [x for _, _, x in P])
         self.volumes = list(volumes)
         self.owner = np.array([i for i, _, _ in P], int)
-        shift = np.array([v.shift for _, _, v in P]).reshape(-1, 3)
-        self.c = np.array([p["c"] for _, p, _ in P]).reshape(-1, 3) + shift
-        self.g = np.array([p["g"] for _, p, _ in P]).reshape(-1, 3)
-        self.s = np.array([p["s"] for _, p, _ in P])
-        n = max([len(p["planes"]) for _, p, _ in P] + [1])
-        self.n, self.h = np.zeros((len(P), n, 3)), np.full((len(P), n), 1.0)
-        for i, (_, p, _) in enumerate(P):
-            m = len(p["planes"])
-            self.n[i, :m], self.h[i, :m] = p["planes"][:, :3], p["planes"][:, 3] + p["planes"][:, :3] @ shift[i]
-        self.spheres = [None if p["sphere"] is None else (p["sphere"][0] + v.shift, p["sphere"][1]) for _, p, v in P]
-        if fc is not None:
-            self.optics = [v.medium.optics(fc) for v in volumes]
-            L = np.array([o.loss for o in self.optics])                      # (V, E, 2)
-            F = np.array([o.phase for o in self.optics])
-            self.loss, self.phase = L[self.owner], F[self.owner]
-            self.even = bool(np.allclose(L[..., 0], L[..., 1]) and np.allclose(F[..., 0], F[..., 1]))
-            self.level = bool(np.allclose(L, L[:, :1]) and np.allclose(F, F[:, :1]))
-            self.active = np.array([v.scatter and o.scatter > 0 for v, o in zip(volumes, self.optics)])[self.owner]
-            self.source = np.nonzero(self.active)[0]                         # the pieces that scatter
-            self.albedo = np.array([o.albedo for o in self.optics])
-            self.scattering = _Scatter(self.optics)
-            self.ball = (np.array([[0.0, 0, 0] if b is None else b[0] for b in self.spheres]),
-                         np.array([np.inf if b is None else b[1] for b in self.spheres]))
+        self.optics = [v.medium.optics(fc) for v in volumes]
+        L, F = np.array([o.loss for o in self.optics]), np.array([o.phase for o in self.optics])       # (V, E, 2)
+        self.even = bool(np.allclose(L[..., 0], L[..., 1]) and np.allclose(F[..., 0], F[..., 1]))
+        self.level = bool(np.allclose(L, L[:, :1]) and np.allclose(F, F[:, :1]))
+        self.loss = np.concatenate([L, np.full((1,) + L.shape[1:], 1e9)])[self.owner]
+        self.phase = np.concatenate([F, np.zeros((1,) + F.shape[1:])])[self.owner]
+        self.active = np.array([v.scatter and o.scatter > 0 for v, o in zip(volumes, self.optics)] + [False])[self.owner]
+        self.source = np.nonzero(self.active)[0]                             # the pieces that scatter
+        self.albedo = np.array([o.albedo for o in self.optics])
+        self.scattering = _Scatter(self.optics)
 
-    def intervals(self, o, d, length):
-        """Entry and exit ``(R, M)`` of the rays ``o + t d``, ``0 <= t <= length``, for every piece."""
-        R, M = len(o), len(self.owner)
-        t0, t1 = np.zeros((R, M)), np.broadcast_to(np.asarray(length, float)[:, None], (R, M)).copy()
-        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
-            for j in range(self.n.shape[1]):
-                den = d @ self.n[:, j].T
-                num = self.h[:, j] - o @ self.n[:, j].T
-                t = num / den
-                t1 = np.where(den > 1e-12, np.minimum(t1, t), t1)
-                t0 = np.where(den < -1e-12, np.maximum(t0, t), t0)
-                t1 = np.where((np.abs(den) <= 1e-12) & (num < 0), -1.0, t1)
-            if np.any(self.g):
-                A = (d ** 2) @ self.g.T
-                x = o[:, None] - self.c
-                B = np.einsum("rmi,mi,ri->rm", x, self.g, d)
-                C = np.einsum("rmi,mi,rmi->rm", x, self.g, x) - self.s
-                D = B ** 2 - A * C
-                q = np.sqrt(np.maximum(D, 0))
-                lo, hi = (-B - q) / A, (-B + q) / A
-                round_ = np.any(self.g, 1)
-                flat = np.abs(A) < 1e-14                                      # along the axis of a cylinder
-                pos = round_ & (A >= 1e-14)
-                t0 = np.where(pos, np.maximum(t0, lo), t0)
-                t1 = np.where(pos, np.where(D > 0, np.minimum(t1, hi), -1.0), t1)
-                t1 = np.where(round_ & flat & (C > 0), -1.0, t1)
-                neg = round_ & (A <= -1e-14)                                  # steeper than a cone: inside outside of the roots
-                down = d[:, 2:3] < 0
-                t0 = np.where(neg & down & (D > 0), np.maximum(t0, np.maximum(lo, hi)), t0)
-                t1 = np.where(neg & ~down & (D > 0), np.minimum(t1, np.minimum(lo, hi)), t1)
-        return t0, np.maximum(t1, t0)
-
-    def rates(self, d, table):
-        """Loss or phase per metre ``(R, M, 2)`` along the directions ``d``."""
+    def rates(self, d, col, table):
+        """Loss or phase per metre ``(R, K, 2)`` in the pieces ``col`` along the directions ``d``."""
         if self.level:
-            return np.broadcast_to(table[:, 0], (len(d),) + table[:, 0].shape)
+            return table[col, 0]
         c = np.cos(np.deg2rad(_ELEVATIONS)) ** 2                              # falls from 1 to 0
         x = 1 - d[:, 2] ** 2
         i = np.clip(np.searchsorted(-c, -x) - 1, 0, len(c) - 2)
         a = ((c[i] - x) / (c[i] - c[i + 1]))[:, None, None]
-        return (1 - a) * np.moveaxis(table[:, i], 1, 0) + a * np.moveaxis(table[:, i + 1], 1, 0)
+        return (1 - a) * table[col, i[:, None]] + a * table[col, i[:, None] + 1]
 
     def along(self, a, b, phase: bool = True):
         """Loss exponent and phase ``(R, 2)`` of both polarizations on the ways from ``a`` to ``b``."""
         L = np.linalg.norm(b - a, axis=1)
         d = (b - a) / np.maximum(L, 1e-12)[:, None]
-        out = np.zeros((2, len(a), 2))
-        size = max(1, 1_500_000 // max(len(self.owner), 1))
-        for s in range(0, len(a), size):
-            t0, t1 = self.intervals(a[s:s + size], d[s:s + size], L[s:s + size])
-            for i, table in enumerate((self.loss, self.phase)[:1 + phase]):
-                out[i, s:s + size] = np.einsum("rm,rmp->rp", t1 - t0, self.rates(d[s:s + size], table))
-        return out[0], out[1]
+        col, t0, t1 = self.hits(a, d, L)
+        w = t1 - t0
+        return (np.einsum("rk,rkp->rp", w, self.rates(d, col, self.loss)),
+                np.einsum("rk,rkp->rp", w, self.rates(d, col, self.phase)) if phase else None)
 
 
 # --------------------------------------------------------------------------- #
@@ -521,15 +503,14 @@ def weaken(pack, tx, rx, r):
 
 def _cones(origin, pack):
     """Axes, cosines of the half angle and shares of the cones around all scattering volumes, seen from ``origin``."""
-    use = pack.source
-    c, r = pack.ball
-    v = c[use] - origin
+    r = pack.radius[pack.source]
+    v = pack.center[pack.source] - origin
     L = np.linalg.norm(v, axis=1)
-    far = L > 1.001 * r[use]
+    far = L > 1.001 * r
     axis = np.where(far[:, None], v / np.maximum(L, 1e-9)[:, None], [0.0, 0.0, 1.0])
-    cosine = np.where(far, np.sqrt(np.maximum(1 - (r[use] / np.maximum(L, 1e-9)) ** 2, 0)), -1.0)
+    cosine = np.where(far, np.sqrt(np.maximum(1 - np.where(far, r, 0) ** 2 / np.maximum(L, 1e-9) ** 2, 0)), -1.0)
     omega = 2 * np.pi * (1 - cosine)
-    return axis, cosine, 0.5 * omega / omega.sum() + 0.5 / len(use)
+    return axis, cosine, 0.5 * omega / omega.sum() + 0.5 / len(r)
 
 
 def _in_cones(cones, n, rng):
@@ -563,13 +544,12 @@ def _aim(tx, rx, pack, n, rng):
         rx = rx[np.linspace(0, len(rx) - 1, 64).astype(int)]
     L = np.linalg.norm(rx - tx, axis=1)
     d = (rx - tx) / np.maximum(L, 1e-9)[:, None]
-    t0, t1 = pack.intervals(np.repeat(tx[None], len(d), 0), d, L)
-    t0, t1 = t0[:, pack.source], t1[:, pack.source]
-    hit = (t1 > t0).any(1) & (L > 1e-6)
+    col, t0, t1 = pack.hits(np.repeat(tx[None], len(d), 0), d, L)
+    on = (t1 > t0) & pack.active[col]
+    hit = on.any(1) & (L > 1e-6)
     if hit.any():
-        k = pack.loss[pack.source].mean((1, 2))
-        end = np.where(t1 > t0, t1, 0).max(1)[hit]                           # where the way leaves the last volume
-        free = 1 / np.maximum(np.where(t1 > t0, k, 0).max(1)[hit], 1e-6)      # mean way between two particles
+        end = np.where(on, t1, 0).max(1)[hit]                                # where the way leaves the last volume
+        free = 1 / np.maximum(np.where(on, pack.loss.mean((1, 2))[col], 0).max(1)[hit], 1e-6)       # mean way between two particles
         near = [np.cos(np.minimum(np.arctan2(q * free, end), np.pi / 2)) for q in (0.3, 1.0, 4.0)]
         axis, cosine = np.concatenate([axis] + 3 * [d[hit]]), np.concatenate([cosine] + near)
         w = np.r_[0.4 * w, np.full(3 * hit.sum(), 0.6 / (3 * hit.sum()))]
@@ -577,23 +557,31 @@ def _aim(tx, rx, pack, n, rng):
 
 
 class _Scatter:
-    """The scattering of the media, ready to draw from."""
+    """The scattering of the media, ready to draw from. Media with the same optics count once."""
 
     def __init__(self, optics):
-        self.o = optics
-        self.phase = [o.phase_function for o in optics]
+        first = {}
+        self.same = np.array([first.setdefault(id(o), len(first)) for o in optics], int)
+        self.o = [optics[int(np.argmax(self.same == i))] for i in range(len(first))]
+        self.phase = [o.phase_function for o in self.o]
         c = np.cos(SCATTER_ANGLES)
         self.cdf = []
         for p in self.phase:
             q = np.r_[0, np.cumsum(0.25 * (p[1:] + p[:-1]) * (c[:-1] - c[1:]))]
             self.cdf.append(q / q[-1] if q[-1] > 0 else np.linspace(0, 1, len(q)))
 
+    def _each(self, which):
+        """Every kind of optics with the rows of ``which`` that have it."""
+        if len(self.o) == 1:
+            return [(0, slice(None))] if len(which) else []
+        kind = self.same[which]
+        return [(i, np.nonzero(kind == i)[0]) for i in np.unique(kind)]
+
     def draw(self, which, u):
         """Scattering angles for the random numbers ``u`` and ``p / q``: the
         phase function over the density of the draw (both per solid angle)."""
         th, ratio = np.empty(len(u)), np.empty(len(u))
-        for i in np.unique(which):
-            on = which == i
+        for i, on in self._each(which):
             F = self.cdf[i]
             j = np.clip(np.searchsorted(F, u[on], side="right") - 1, 0, len(F) - 2)
             step = F[j + 1] - F[j]
@@ -603,19 +591,16 @@ class _Scatter:
             ratio[on] = np.interp(t, SCATTER_ANGLES, self.phase[i]) / (4 * np.pi) / np.maximum(q, 1e-300)
         return th, ratio
 
-    def density(self, i, th):
-        """Density per solid angle of the angles that :meth:`draw` gives for the medium ``i``."""
-        F = self.cdf[i]
+    def density(self, medium, th):
+        """Density per solid angle of the angles that :meth:`draw` gives for one ``medium``."""
+        F = self.cdf[self.same[medium]]
         j = np.clip(np.searchsorted(SCATTER_ANGLES, th, side="right") - 1, 0, len(F) - 2)
         return (F[j + 1] - F[j]) / (SCATTER_ANGLES[j + 1] - SCATTER_ANGLES[j]) / (2 * np.pi * np.maximum(np.sin(th), 1e-9))
 
     def at(self, which, th):
         """The phase function at the angles ``th``."""
-        if len(self.phase) == 1:
-            return np.interp(th, SCATTER_ANGLES, self.phase[0])
         out = np.empty(len(th))
-        for i in np.unique(which):
-            on = which == i
+        for i, on in self._each(which):
             out[on] = np.interp(th[on], SCATTER_ANGLES, self.phase[i])
         return out
 
@@ -624,9 +609,8 @@ class _Scatter:
         in and across the scattering plane, of mean power 1, with the four random phases ``turn (R, 4)``."""
         p, M = np.empty(len(th)), np.empty((len(th), 2, 2), complex)
         g = np.exp(2j * np.pi * turn)
-        for i in np.unique(which):
-            on = np.nonzero(which == i)[0]
-            at = lambda y: np.interp(th[on], SCATTER_ANGLES, y)     # noqa: E731
+        for i, on in self._each(which):
+            at = lambda y: np.interp(th[on], SCATTER_ANGLES, y)     # noqa: B023, E731
             o = self.o[i]
             p2, p1, px = at(o.p2), at(o.p1), at(o.px)
             mean = np.maximum(0.5 * (p1 + p2) + px, 1e-300)
@@ -678,35 +662,30 @@ def _meet(rt, pack, o, d, reach, u):
     ``u (R, 2)``: random numbers. Returns the distance, the piece, the share of the power that
     meets a particle times the loss in volumes without scattering, and the uneven
     loss of the two polarizations on the way (amplitude, ``(R, 2)``)."""
-    m = len(o)
-    t0, t1 = pack.intervals(o, d, _open_way(rt, o, d, reach))
-    both = pack.rates(d, pack.loss)
-    k = both.mean(2)
-    ks = k * pack.active
-    depth = (t1 - t0) * ks
-    tau = depth.sum(1)
-    count = max(int((depth > 0).sum(1).max(initial=0)), 1)
-    col = np.argsort(depth <= 0, 1, kind="stable")[:, :count]                # the pieces on the way first
-    at = lambda y: np.take_along_axis(y, col, 1)     # noqa: E731
-    a0, a1, kk = at(t0), at(t1), np.where(at(depth) > 0, at(np.broadcast_to(ks, t0.shape)), 0)
+    col, t0, t1 = pack.hits(o, d, _open_way(rt, o, d, reach))
+    both = pack.rates(d, col, pack.loss)
+    k, on = both.mean(2), pack.active[col]
+    ks = np.where(on & (t1 > t0), k, 0)
+    tau = np.sum((t1 - t0) * ks, 1)
     share = -np.expm1(-tau)
     goal = -np.log1p(-u[:, 0] * share)
-    cut, slope = np.concatenate([a0, a1], 1), np.concatenate([kk, -kk], 1)
+    # the loss grows in steps of constant slope: from one entry or exit to the next
+    cut, slope = np.concatenate([t0, t1], 1), np.concatenate([ks, -ks], 1)
     s = np.argsort(cut, 1, kind="stable")
     cut, slope = np.take_along_axis(cut, s, 1), np.cumsum(np.take_along_axis(slope, s, 1), 1)
-    filled = np.c_[np.zeros(m), np.cumsum(slope[:, :-1] * np.diff(cut, axis=1), 1)]
-    j = np.clip((filled <= goal[:, None]).sum(1) - 1, 0, 2 * count - 1)
-    r = np.arange(m)
-    t = cut[r, j] + np.where(slope[r, j] > 0, (goal - filled[r, j]) / np.maximum(slope[r, j], 1e-300), 0)
-    inside = kk * ((a0 <= t[:, None]) & (t[:, None] <= a1))
+    filled = np.c_[np.zeros(len(o)), np.cumsum(slope[:, :-1] * np.diff(cut, axis=1), 1)]
+    j = np.clip((filled <= goal[:, None]).sum(1) - 1, 0, cut.shape[1] - 1)
+    r = np.arange(len(o))
+    t = cut[r, j] + np.where(slope[r, j] > 1e-12, (goal - filled[r, j]) / np.maximum(slope[r, j], 1e-12), 0)
+    inside = ks * ((t0 <= t[:, None]) & (t[:, None] <= t1))
     total = inside.sum(1)
-    pick = (np.cumsum(inside, 1) < (u[:, 1] * total)[:, None]).sum(1).clip(0, count - 1)
+    pick = (np.cumsum(inside, 1) < (u[:, 1] * total)[:, None]).sum(1).clip(0, col.shape[1] - 1)
     run = np.clip(t[:, None] - t0, 0, t1 - t0)
-    share = np.where((tau > 1e-12) & (total > 0), share, 0) * np.exp(-np.sum(run * k * ~pack.active, 1))
+    share = np.where((tau > 1e-12) & (total > 0), share, 0) * np.exp(-np.sum(run * k * ~on, 1))
     uneven = None
     if not pack.even:
         uneven = np.exp(-0.5 * np.einsum("rm,rmp->rp", run, both - k[..., None])
-                        - 1j * np.einsum("rm,rmp->rp", run, pack.rates(d, pack.phase)))
+                        - 1j * np.einsum("rm,rmp->rp", run, pack.rates(d, col, pack.phase)))
     return t, col[r, pick], share, uneven
 
 
@@ -718,14 +697,11 @@ def _walk(rt, pack, tx, rx, n, reach, max_order=200):
     w = 1 / _density(cones, d)
     x, E, L = np.repeat(tx[None], n, 0), np.swapaxes(_bases(d), 1, 2).astype(complex), np.zeros(n)
     start, alive = w.copy(), np.arange(n)
-    pillars = list(rt.scene.pillars.values())
     chain, out = dict(x=[], turn=[], medium=[], noise=[]), []
     for order in range(1, max_order + 1):
         u = rng.random((len(alive), 9))
         t, piece, share, uneven = _meet(rt, pack, x[alive], d[alive], reach, u)
         new = x[alive] + t[:, None] * d[alive]
-        for p in pillars:
-            share = np.where(p.crosses(x[alive], new), 0, share)
         if uneven is not None:
             E[alive] = _dim(E[alive], d[alive], uneven)
         medium = pack.owner[piece]
@@ -767,9 +743,9 @@ class _FromReceiver:
         self.pack, self.cones = pack, _cones(r, pack)
         L = np.linalg.norm(tx - r)
         self.back = (tx - r) / max(L, 1e-9)
-        t0, t1 = pack.intervals(r[None], self.back[None], np.array([L]))
-        way = (t1 - t0)[0] * pack.active * pack.loss.mean((1, 2))
-        self.medium = pack.owner[int(np.argmax(way))] if way.max() > 0 else None
+        col, t0, t1 = pack.hits(r[None], self.back[None], np.array([L]))
+        way = ((t1 - t0) * pack.active[col] * pack.loss.mean((1, 2))[col])[0]
+        self.medium = pack.owner[col[0, int(np.argmax(way))]] if way.max() > 0 else None
 
     def draw(self, n, rng):
         m = 0 if self.medium is None else n // 2
@@ -802,7 +778,7 @@ def _single(rt, pack, tx, r, way, n, reach):
     th = np.arccos(np.clip(-np.sum(v * d, 1), -1, 1))
     g = share * pack.albedo[medium] * pack.scattering.at(medium, th) / pdf / n * np.exp(-loss.mean(1)) * _spread(s)
     ok = g > 0
-    ok[ok] = _clear(rt, x[ok], np.repeat(tx[None], ok.sum(), 0)) & ~_shadowed(rt, x[ok], o[ok])
+    ok[ok] = ~rt._blocked(x[ok], np.repeat(tx[None], ok.sum(), 0))
     E = np.swapaxes(_bases(v), 1, 2).astype(complex)
     if not pack.even:                                                        # what differs between the polarizations before the particle
         E = _dim(E, v, np.exp(-0.5 * (loss - loss.mean(1, keepdims=True)) - 1j * phase))
@@ -813,17 +789,6 @@ def _single(rt, pack, tx, r, way, n, reach):
 def _spread(s):
     """``1 / s^2``; particles nearer than 0.3 m count as an even cloud of this size."""
     return np.where(s > 0.3, 1 / np.maximum(s, 1e-9) ** 2, 3 / 0.3 ** 2)
-
-
-def _shadowed(rt, a, b):
-    out = np.zeros(len(a), bool)
-    for p in rt.scene.pillars.values():
-        out |= p.crosses(a, b)
-    return out
-
-
-def _clear(rt, a, b):
-    return ~rt._blocked(a, b) & ~_shadowed(rt, a, b)
 
 
 def _motion(pack, medium, noise):
@@ -884,7 +849,7 @@ def _choose(rt, pack, tx, rx, reach):
             g = g * b / np.maximum(a + b, 1e-300)
             strong = np.nonzero(h > 1e-6 * h.max(initial=0))[0]
             clear = np.zeros(nw, bool)
-            clear[strong] = _clear(rt, W["x"][strong], np.repeat(r[None], len(strong), 0))
+            clear[strong] = ~rt._blocked(W["x"][strong], np.repeat(r[None], len(strong), 0))
             g = np.r_[g, np.where(clear, h, 0)]
         total = g.sum()
         if not total > 0:
@@ -982,9 +947,12 @@ def scattered_paths(rt, pack, tx, rx, fc):
 
 def through(rt, tx, rx, fc, recs):
     """The path records of a :class:`~propagon.raytrace.RayTracer` with the volumes of its scene."""
-    pack = _Pack(list(rt.scene.volumes.values()), fc)
+    volumes = list(rt.scene.volumes.values())
+    pack = _Pack(volumes, fc)
     recs = [weaken(pack, tx, rx, r) if r is not None and len(r["rx"]) else r for r in recs]
     if rt.volume_rays > 0:
+        if rt.scene.pillars:                                                 # scattered waves end at trunks and masts
+            pack = _Pack(volumes, fc, rt.scene.pillars.values())
         new = scattered_paths(rt, pack, tx, rx, fc)
         if new is not None:
             recs.append(new)

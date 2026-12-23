@@ -78,6 +78,36 @@ Radar scenes with moving people, wheels and rotors (7.4):
   recorded, of three drones 1 dB stronger to 8 dB weaker.
 - Example `examples/83_radar_sees_people_and_wheels.py`.
 
+Trees, forests, rain, snow, fog and air that waves pass through (7.5):
+- `propagon.volumes`: `Scene.add_tree`, `add_forest`, `set_weather` and `add_volume` fill parts of a scene with leaves,
+  branches or drops. Every traced path loses power on its way through them, for both polarizations, and the power
+  that is not turned into heat comes back as scattered paths (kind 10) with their delays, directions and turned
+  polarization: random walks that solve the vector radiative transfer equation, to all orders of scattering.
+  `RayTracer(volume_rays=48, volume_walks=4000)` sets the number of paths per receiver and of walks.
+- Leaves that sway in the wind and drops that fall give fading (`trace_series`) and Doppler shifts.
+- Media: `oak` with the leaves and branches measured in ITU-R P.833-10, `conifer`, `vegetation` for twelve species with
+  fitted parameters, `rain`, `snowfall`, `fog`, `air`, or `foliage` with particles of your own. `ret_loss` is the forest
+  model of the recommendation.
+- `propagon.particles`: how one particle scatters. Drops of any size, round or flat (T-matrix), leaves as thin sheets,
+  branches and needles as cylinders of any thickness, with the average over sizes and directions.
+  `propagon.dielectrics`: water, ice, snow, leaves and wood.
+- Trunks and masts (`Scene.add_pillar`) hide what is behind them from scattered waves, and scenes with hundreds of
+  them trace five times faster. The 3D viewer draws trees, forests, rain cells and pillars.
+- Checks (`tools/check_volumes.py`, results in `docs/fullwave-volumes-benchmark.json`): round drops agree with the exact
+  series, leaves with the method of moments within 0.6 dB up to 45 degrees from the front. Behind an even forest the
+  random walks give the loss of the ITU model within 0.6 dB in 19 of 20 cases and within 2.1 dB in the deepest (34 dB).
+  Rain agrees with ITU-R P.838-3 within 15 % at 38 GHz, fog with P.840-9 within 1 % up to 100 GHz.
+- A year of a 38 GHz link over 1.85 km (Zenodo 4923125): in 34 rain events the loss computed from the counted drops
+  follows the measured one with a median correlation of 0.90 and a slope of 0.94. Wet antennas add 1.8 dB, or 1.0 dB
+  with rain shields.
+- A forest of single conifers at 28 GHz loses 10, 24, 24, 42 and 48 dB after 4, 9, 16, 26 and 37 m of foliage; published
+  fits give 10 to 14, 21 to 24, 32 to 33, 35 to 36 and 36 to 38 dB, and stay near 38 dB beyond that, where the simulation goes
+  on to rise. Wind of 10 m/s spreads the level behind a tree at 40 GHz by 2.9 dB (ITU-R P.833: 2.5 dB).
+- Limits: real trees differ by up to ten times in their loss per metre. The built-in oak and conifer lose a third of the
+  measured median below 3 GHz, and the oak in leaf twice the median above 10 GHz: take `vegetation` where the species is known. Echoes
+  behind single trees spread over 0.3 to 3.9 ns at 3.5 GHz, measured ones over 2.6 to 8.2 ns.
+- Example `examples/84_trees_rain_and_forests.py`.
+
 ## 4.6.0 - The network stack: real programs in real time
 Release 4.6 of the roadmap, the sixth part of the full network stack. The simulated network runs at the speed of the
 clock, and real programs use it.

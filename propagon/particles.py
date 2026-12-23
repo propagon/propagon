@@ -98,8 +98,8 @@ class Optics:
 
     @property
     def albedo(self) -> float:
-        """Share of the lost power that is scattered, not turned into heat."""
-        return float(min(self.scatter / max(self.loss.mean(1).max(), 1e-300), 1.0))
+        """Share of the lost power that is scattered, not turned into heat (at level paths)."""
+        return float(min(self.scatter / max(self.extinction, 1e-300), 1.0))
 
     @property
     def phase_function(self) -> np.ndarray:
@@ -355,21 +355,28 @@ class Drops:
     diameter (m); ``permittivity``: a function of the frequency or a number;
     ``axis_ratio``: height over width as a function of the diameter, ``None``
     for spheres; ``smallest``, ``largest``: range of diameters (m);
-    ``canting_deg``: spread of the tilt of the drops in the wind."""
+    ``canting_deg``: spread of the tilt of the drops in the wind.
+    ``classes``: diameters and widths (m) of the size classes of an instrument that counts
+    drops; ``spectrum`` can then be the measured numbers."""
 
     def __init__(self, spectrum, permittivity, axis_ratio=None, smallest=0.1e-3, largest=8e-3, canting_deg: float = 7.0,
-                 sizes: int = 40):
+                 sizes: int = 40, classes=None):
         self.spectrum, self.permittivity, self.axis_ratio = spectrum, permittivity, axis_ratio
         self.canting_deg = float(canting_deg)
-        self.diameter, self.width = _drop_sizes(smallest, largest, sizes)
+        if classes is None:
+            self.diameter, self.width = _drop_sizes(smallest, largest, sizes)
+        else:
+            self.diameter, self.width = (np.asarray(c, float) for c in classes)
 
     def optics(self, fc: float) -> Optics:
         eps = complex(self.permittivity(fc)) if callable(self.permittivity) else complex(self.permittivity)
-        n = self.spectrum(self.diameter) * self.width
-        loss, phase, sca, s = 0.0, 0.0, 0.0, 0.0
+        n = (self.spectrum(self.diameter) if callable(self.spectrum) else np.asarray(self.spectrum, float)) * self.width
+        loss, phase, s = 0.0, 0.0, 0.0
         for d, w in zip(self.diameter, n):
+            if not w:
+                continue
             q = None if self.axis_ratio is None else float(self.axis_ratio(d))
-            a, b, c, e = _one_drop(float(d), q, eps, float(fc))
+            a, b, _, e = _one_drop(float(d), q, eps, float(fc))
             loss, phase, s = loss + w * a, phase + w * b, s + w * e
         # tilted drops are a little less different for the two polarizations
         turn = 0.5 * (1 + np.exp(-2 * np.deg2rad(self.canting_deg) ** 2))
@@ -577,7 +584,7 @@ class Branches:
         # directions of the scattered power: mean over all axes
         ang = SCATTER_ANGLES
         ki, ko, pi, po, s = _bisector_frame(ang)
-        t, wt = np.polynomial.legendre.leggauss(40)
+        t, wt = np.polynomial.legendre.leggauss(24)
         reach = np.minimum(k * self.length * s, 6 * np.pi)                   # argument of the sinc
         tail = np.where(k * self.length * s > 6 * np.pi, np.pi / 3.0886150, 1.0)     # its square integrates to pi, to 3.0886 up to 6 pi
         x = np.outer(np.maximum(reach, 1e-12), t)
@@ -585,7 +592,7 @@ class Branches:
             uu = np.where((k * self.length * s)[:, None] > 1e-9, x / (k * self.length * s)[:, None], t)
         weight = np.where((k * self.length * s)[:, None] > 1e-9, (reach / np.maximum(k * self.length * s, 1e-300))[:, None], 1.0) * wt / 2
         weight = weight * np.sinc(x / np.pi) ** 2 * tail[:, None]
-        npsi = 48
+        npsi = 24
         psi = (np.arange(npsi) + 0.5) * np.pi / npsi                          # the other half is its mirror image
         ring = np.sqrt(np.maximum(1 - uu ** 2, 0))[..., None]
         axis = np.stack(np.broadcast_arrays(ring * np.cos(psi), ring * np.sin(psi), uu[..., None]), -1)      # (A, T, P, 3)
@@ -620,26 +627,22 @@ class Branches:
         m = lambda v: self.number * np.sum(v * weight[..., None], (1, 2)) / npsi     # noqa: E731
         s2, s1, s12 = m(np.abs(S[..., 0, 0]) ** 2), m(np.abs(S[..., 1, 1]) ** 2), m(S[..., 0, 0] * np.conj(S[..., 1, 1]))
         sx = m(0.5 * (np.abs(S[..., 0, 1]) ** 2 + np.abs(S[..., 1, 0]) ** 2))
-        scatter = 4 * np.pi * _solid(ang, 0.5 * (s1 + s2) + sx)
         # loss for both polarizations and all elevations, mean over the tilt
         cb = 1 - (np.arange(12) + 0.5) / 12 * (1 - np.cos(np.deg2rad(self.tilt_deg)))
         az = (np.arange(24) + 0.5) * 2 * np.pi / 24
         sb = np.sqrt(1 - cb ** 2)[:, None]
         ax = np.stack(np.broadcast_arrays(sb * np.cos(az), sb * np.sin(az), cb[:, None]), -1).reshape(-1, 3)
-        loss, phase = np.zeros((len(_ELEVATIONS), 2)), np.zeros((len(_ELEVATIONS), 2))
+        loss, phase, heat = np.zeros((3, len(_ELEVATIONS), 2))
         for e, el in enumerate(np.deg2rad(_ELEVATIONS)):
             d, th = np.array([np.cos(el), 0, np.sin(el)]), np.array([np.sin(el), 0, -np.cos(el)])
             cc = ax @ d
             tt = cc[:, None] * d - ax
             share = (tt @ th) ** 2 / np.maximum(np.sum(tt ** 2, 1), 1e-12)     # of the vertical field along the local theta
             zz = np.arccos(np.abs(cc))
-            for table, res in ((lost, loss), (delay, phase)):
+            for table, res in ((lost, loss), (delay, phase), (lost - sent, heat)):
                 p, q = np.interp(zz, zeta, table[:, 0]), np.interp(zz, zeta, table[:, 1])
                 res[e] = self.number * np.mean(p * share + q * (1 - share)), self.number * np.mean(p * (1 - share) + q * share)
-        # the same for every orientation: heat and scattering of the whole table, to keep the power balance
-        g, wg = np.polynomial.legendre.leggauss(24)
-        g, wg = np.arccos(0.5 * (g + 1)), 0.5 * wg
-        mean = lambda t: self.number * np.sum(wg * 0.5 * (np.interp(g, zeta, t[:, 0]) + np.interp(g, zeta, t[:, 1])))     # noqa: E731
-        total, spread = mean(lost), mean(sent)
-        loss *= (total - spread + scatter) / total
+        # where the power goes was summed over all orientations: how much it is follows from the loss of level paths
+        full = (loss[0].mean() - heat[0].mean()) / (4 * np.pi * _solid(ang, 0.5 * (s1 + s2) + sx))
+        s1, s2, s12, sx = s1 * full, s2 * full, s12 * full, sx * full
         return Optics.of(fc, loss, phase, s2, s1, s12, sx)

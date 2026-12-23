@@ -743,6 +743,21 @@ In nine recorded walks at 60 GHz the fastest foot moves 2.32 times as fast as th
 Checks: `tools/check_radarscene.py`, results in `docs/fullwave-radar-benchmark.json`.
 Example: `examples/83_radar_sees_people_and_wheels.py`.
 
+Leaves, branches, raindrops and fog fill a part of the scene (v7.5). Paths lose power on their way through them, and
+the scattered part comes back as paths of its own, which is most of what arrives behind a tree at 28 GHz:
+
+```python
+scene.add_tree((20, 0), height=9, width=5, medium="oak", wind=5.0)          # or "conifer", "london plane, out of leaf", ...
+scene.add_forest([[40, -30], [90, -30], [90, 30], [40, 30]], height=14, medium="conifer")
+scene.set_weather(rain=25, fog=0.1, gases=True)                # mm/h, g/m3, oxygen and water vapour
+paths = pg.RayTracer(scene).trace(tx_pos, rx_pos, 28e9)        # kind 10: scattered by leaves, branches and drops
+pg.volumes.oak().optics(28e9).loss_db()                        # dB per metre
+```
+
+Over 34 rain events of a measured 38 GHz link the loss computed from the counted drops follows the recorded one with a
+median correlation of 0.90. Checks: `tools/check_volumes.py`, results in `docs/fullwave-volumes-benchmark.json`.
+Example: `examples/84_trees_rain_and_forests.py`.
+
 ## Setup files, command line and ns-3 export (2.0, module 8)
 
 ```bash

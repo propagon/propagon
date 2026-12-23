@@ -224,6 +224,15 @@ class Pillar:
         s0, s1 = np.where(level, np.where(between, 0, 2), np.minimum(z0, z1)), np.where(level, np.where(between, 1, -1), np.maximum(z0, z1))
         return hit & (np.minimum(np.minimum(t1, s1), 1) > np.maximum(np.maximum(t0, s0), 0) + 1e-12)
 
+    def piece(self) -> dict:
+        """The body of the pillar for :class:`propagon.pieces.Pieces`."""
+        from ..pieces import piece
+        h = np.radians(self.heading)
+        e = np.array([[np.cos(h), np.sin(h), 0], [-np.sin(h), np.cos(h), 0]]) / self.axes[:, None]
+        c = np.r_[self.center, self.base + self.height / 2]
+        return piece(c, e.T @ e, 1.0, [(0, 0, 1, self.base + self.height), (0, 0, -1, -self.base)],
+                     (c, float(np.hypot(self.axes.max(), self.height / 2))))
+
     def _along(self, table, t0, t1):
         """Difference of a cumulated table from ``t0`` to ``t1 >= t0``."""
         f = lambda t: np.interp(np.mod(t, 2 * np.pi), self._t, table) + np.floor(t / (2 * np.pi)) * table[-1]      # noqa: E731
@@ -371,19 +380,20 @@ def around_pillars(rt, tx, rx, fc, recs):
     the transmitter and each receiver. Traced paths that a pillar blocks go around it on both
     sides: the wave before and after it is taken as that of the unfolded, straight path, so
     its other reflection points stay where they were."""
+    from ..pieces import Pieces
     pillars = list(rt.scene.pillars.values())
-    for p in pillars:
-        others = [q for q in pillars if q is not p]
-        new = [q for r in recs for q in _bend(p, tx, rx, r, fc)]
-        recs = new + _direct(rt, p, others, tx, rx, fc)
+    bodies, past = Pieces([p.piece() for p in pillars]), []
+    for i, p in enumerate(pillars):
+        recs = [q for r in recs for q in _bend(p, tx, rx, r, fc)]
+        past += _direct(rt, i, p, bodies, tx, rx, fc)
         if rt.use_ground and rt.use_reflection:
-            recs = recs + _direct(rt, p, others, tx, rx, fc, bounce=True)
-    return recs
+            past += _direct(rt, i, p, bodies, tx, rx, fc, bounce=True)
+    return recs + past
 
 
-def _direct(rt, pillar, others, tx, rx, fc, bounce=False):
+def _direct(rt, number, pillar, bodies, tx, rx, fc, bounce=False):
     """Waves from the transmitter past one pillar to the receivers, also (``bounce``)
-    with a reflection on the ground on the way."""
+    with a reflection on the ground on the way. They end at all other ``bodies``."""
     from ..raytrace import GROUND
     zg = rt.scene.ground_z
     above = rx[:, 2] >= zg - 1e-6
@@ -393,10 +403,9 @@ def _direct(rt, pillar, others, tx, rx, fc, bounce=False):
     up = np.array([1.0, 1.0, -1.0])
 
     def free(a, b):
-        clear = ~rt._blocked(a, b)
-        for o in others:
-            clear &= ~o.crosses(a, b)
-        return clear
+        L = np.linalg.norm(b - a, axis=1)
+        which, t0, t1 = bodies.hits(a, (b - a) / np.maximum(L, 1e-12)[:, None], L)
+        return ~rt._blocked(a, b) & ~((t1 > t0) & (which != number)).any(1)
     for w in parts:
         i = np.nonzero(w["ok"] & above & (np.abs(w["f"]).max(1) > 1e-6))[0]
         if not len(i):
