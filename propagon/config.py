@@ -319,8 +319,9 @@ def write_outputs(res: dict, out_dir) -> list:
 # command line
 # --------------------------------------------------------------------------- #
 def main(argv=None) -> int:
-    """The ``propagon`` command line (run, example, check, version, dataset, benchmark, emulate, cosim); returns the exit
-    code."""
+    """The ``propagon`` command line: run, example, check, version, dataset, benchmark, emulate, cosim.
+
+    Returns the exit code."""
     from . import __version__
     ap = argparse.ArgumentParser(prog="propagon", description="Propagon channel simulator")
     sub = ap.add_subparsers(dest="cmd")

@@ -27,13 +27,15 @@ from pathlib import Path
 
 import numpy as np
 
-from propagon import AntennaArray, RayTracer, Scene, Simulation
+from propagon import AntennaArray, RayTracer, Scene
 from propagon.cosim import Client, CoSimulation, LiveCells, RayTracedChannel, StatisticalChannel, response, wire
 from propagon.geometry import SPEED_OF_LIGHT
 from propagon.stack import Download, Internet, ProtocolBench
 from propagon.system import Network
 
 FC = 3.5e9
+LIMITS = {"gain": 1e-3, "delay_ns": 0.51, "wideband": 1e-6, "arrays": 1e-6, "worst_db": 0.01, "worst_ns": 0.6,
+          "off": 0.03}  # the largest differences allowed; "off" is relative
 
 
 class Array:
@@ -173,7 +175,8 @@ def network(ns3: Path) -> dict:
     """3. The same packets, in a cell and with handovers."""
     out = {}
     with tempfile.TemporaryDirectory() as folder:
-        for name, make, args in (("TCP download", lossy, ("--seconds=1",)), ("UDP echo", lossy, ("--seconds=1", "--tcp=0")),
+        for name, make, args in (("TCP download", lossy, ("--seconds=1",)),
+                                 ("UDP echo", lossy, ("--seconds=1", "--tcp=0")),
                                  ("on the move", cells, ("--seconds=4", "--tcp=0", "--speed=30"))):
             record = Path(folder) / "record.txt"
             CoSimulation(network=make()).run(
@@ -195,9 +198,10 @@ def speeds(ns3: Path, seconds: float = 4.0) -> dict:
         r = CoSimulation(network=ProtocolBench(**bench)).run([program(ns3, "propagon-phones"), f"--seconds={seconds}"])
         cable = Internet(distance_km=0, core_delay=0.01, rate=1e9)
         own = ProtocolBench(apps=[Download(start=0.01)], internet=cable, **bench).run()
-        d = next(iter(own.apps.values()))
+        own = next(iter(own.apps.values())).received * 8e-6 / seconds
+        got = float(r.output.split("received")[1].split()[0])
         out[f"{bits} bits per PRB, {bler:.0%} of the blocks lost"] = {
-            "ns3": float(r.output.split("received")[1].split()[0]), "own": d.received * 8e-6 / seconds}
+            "ns3": got, "own": own, "off": abs(got / own - 1)}
     return out
 
 
@@ -220,15 +224,16 @@ def lena(ns3: Path) -> dict:
             h = response(rays, station, phone, FC, f)[:, 0]
             to = np.subtract(at, (0, 0, 10)) / math.dist(at, (0, 0, 10))
             w = np.exp(-2j * np.pi * station.at @ to) / 4
-            words = r.output.split()
+            words, own = r.output.split(), 30 - noise + 10 * math.log10(np.mean(np.abs(h @ w) ** 2))
             out[f"{name}, {at[0]:g} m, {at[1]:g} m aside"] = {
-                "lena_db": float(words[3]), "own_db": 30 - noise + 10 * math.log10(np.mean(np.abs(h @ w) ** 2)),
-                "mbits": float(words[5]), "asked": r.asked, "seconds": r.seconds}
+                "lena_db": float(words[3]), "own_db": own, "worst_db": abs(float(words[3]) - own),
+                "mbits": float(words[5]), "asked": r.asked}
     return out
 
 
-def together(checks, folder: Path, only, path, **about):
-    """Run the checks at the same time, print and write what comes out."""
+def together(checks, folder: Path, only, path, limits: dict, **about):
+    """Run the checks at the same time, print and write what comes out, and
+    stop with an error when a difference is larger than its limit."""
     out = dict(about)
     with ProcessPoolExecutor() as pool:
         for name, job in {f.__name__: pool.submit(f, folder) for f in checks if only in (None, f.__name__)}.items():
@@ -236,6 +241,10 @@ def together(checks, folder: Path, only, path, **about):
             print(name, json.dumps(out[name], indent=1, default=str), flush=True)
     if path:
         path.write_text(json.dumps(out, indent=1, default=str) + "\n")
+    bad = [f"{part}, {case}: {k} = {x[k]:.3g}, at most {limits[k]:g}" for part in out if part not in about
+           for case, x in out[part].items() for k in limits if x.get(k, 0.0) > limits[k]]
+    if bad:
+        raise SystemExit("too far from Propagon alone:\n" + "\n".join(bad))
 
 
 def main():
@@ -248,7 +257,7 @@ def main():
     lena_is = ns3 / "contrib" / "nr" / "RELEASE_NOTES.md"
     found = re.search(r"Release NR-v([\d.]+)", lena_is.read_text()) if lena_is.exists() else None
     about = {"ns3": (ns3 / "VERSION").read_text().strip(), **({"nr": found.group(1)} if found else {})}
-    together((channels, wifi, network, speeds, *([lena] if found else [])), ns3, a.only, a.json, **about)
+    together((channels, wifi, network, speeds, *([lena] if found else [])), ns3, a.only, a.json, LIMITS, **about)
 
 
 if __name__ == "__main__":

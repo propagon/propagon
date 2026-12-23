@@ -14,8 +14,8 @@ import pytest
 
 import propagon
 from propagon.config import main
-from propagon.cosim import (Client, CoSimulation, FunctionChannel, StatisticalChannel, wire, write_cpp_client,
-                            write_ns3_module, write_omnetpp_project)
+from propagon.cosim import (Client, CoSimulation, StatisticalChannel, wire, write_cpp_client, write_ns3_module,
+                            write_omnetpp_project)
 from propagon.stack import ProtocolBench
 from propagon.stack.ip import udp_packet
 
@@ -101,7 +101,9 @@ def test_the_client_in_cpp(tmp_path):
             for (const auto x : udpPacket(0x0A000001, 1000, 0x0A000002, 65535, 333, 65500, 2))
                 std::cout << int(x) << " ";
             std::cout << "\n";
-            Memory memory(c, [] { return std::map<uint32_t, Vec>{{1, {0, 0, 10}}, {2, {30, 0, 1.5}}, {3, {0, 40, 1.5}}}; });
+            Memory memory(c, [] {
+                return std::map<uint32_t, Vec>{{1, {0, 0, 10}}, {2, {30, 0, 1.5}}, {3, {0, 40, 1.5}}};
+            });
             // from the second node to the first; then a bit further; then too far
             for (const double x : {30.0, 30.05, 30.2})
             {
@@ -148,7 +150,8 @@ def test_the_client_in_cpp(tmp_path):
     alone = Client(exchange=CoSimulation(StatisticalChannel("UMi", 3.5e9, seed=2)).answer)
     first = None
     for i, x in enumerate((30.0, 30.05, 30.2)):
-        g, rays = np.array(printed[2 + 2 * i].split(), float), np.array(printed[3 + 2 * i].split(), float).reshape(-1, 7)
+        g = np.array(printed[2 + 2 * i].split(), float)
+        rays = np.array(printed[3 + 2 * i].split(), float).reshape(-1, 7)
         want = alone.rays(1, (0, 0, 10), 2, (x, 0, 1.5))              # the node with the lower number first
         if i != 1:
             assert np.array_equal(g, alone.gains([(1, (0, 0, 10), 2, (x, 0, 1.5))])[0])

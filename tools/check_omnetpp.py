@@ -24,9 +24,9 @@ from pathlib import Path
 
 import numpy as np
 
-from check_ns3 import cells, lossy, replay, street, together, walk
+from check_ns3 import LIMITS, cells, lossy, replay, street, together, walk
 from propagon import AntennaArray, RayTracer
-from propagon.cosim import CoSimulation, RayTracedChannel, StatisticalChannel, response, wire
+from propagon.cosim import CoSimulation, RayTracedChannel, StatisticalChannel, response
 from propagon.stack import Download, Internet, ProtocolBench
 
 FC = 2.412e9                                                          # channel 1 of Wi-Fi
@@ -90,8 +90,9 @@ def network(project: Path) -> dict:
     """2. The same packets, in a cell and with handovers."""
     out = {}
     with tempfile.TemporaryDirectory() as folder:
+        fast = {"sim-time-limit": "4s", "ANY__phone[*]__mobility__speed": "30mps"}
         for name, make, config, more in (("TCP download", lossy, "Download", {}), ("UDP echo", lossy, "Echo", {}),
-                                         ("on the move", cells, "Echo", {"sim-time-limit": "4s", "ANY__phone[*]__mobility__speed": "30mps"})):
+                                         ("on the move", cells, "Echo", fast)):
             record = Path(folder) / "record.txt"
             go(project, CoSimulation(network=make()), config, "phones", folder,
                ANY__phones=2, ANY__propagon__packetLog=f'"{record}"', **more)
@@ -110,9 +111,9 @@ def speeds(project: Path, seconds: float = 4.0) -> dict:
             text = next(Path(folder).glob("*.sca")).read_text()
         got = float(re.search(r"^scalar \S*phone\[0\]\.app\[0\] bytesRcvd (\S+)", text, re.M).group(1))
         cable = Internet(distance_km=0, core_delay=0.01, rate=1e9)
-        own = ProtocolBench(apps=[Download(start=0.01)], internet=cable, **bench).run()
+        own = next(iter(ProtocolBench(apps=[Download(start=0.01)], internet=cable, **bench).run().apps.values()))
         out[f"{bits} bits per PRB, {bler:.0%} of the blocks lost"] = {
-            "omnetpp": got * 8e-6 / seconds, "own": next(iter(own.apps.values())).received * 8e-6 / seconds}
+            "omnetpp": got * 8e-6 / seconds, "own": own.received * 8e-6 / seconds, "off": abs(got / own.received - 1)}
     return out
 
 
@@ -124,6 +125,7 @@ def main():
     a = a.parse_args()
     version = subprocess.run(["opp_run", "-v"], capture_output=True, text=True).stdout
     together((wifi, network, speeds), a.project.expanduser().resolve(), a.only, a.json,
+             {**LIMITS, "worst_db": 1e-6, "worst_m": 1e-6, "worst_ns": 1e-3},
              omnetpp=re.search(r"Version: ([\d.]+)", version).group(1),
              inet=".".join(str(int(x, 16)) for x in re.search(
                  r"INET_VERSION\s+0x(..)(..)",

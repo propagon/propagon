@@ -1,6 +1,5 @@
 """Co-simulation: messages, channels, a network that another simulator leads."""
 import math
-import subprocess
 import sys
 import textwrap
 import threading
@@ -33,7 +32,8 @@ def street():
 
 
 def packets(n, size=400, start=0.001, step=0.0037, user=0):
-    return [(start + i * step, udp_packet(0x0A000001, 1000, 0x0A000002 + user, 2000, bytes(size), ident=i)) for i in range(n)]
+    return [(start + i * step, udp_packet(0x0A000001, 1000, 0x0A000002 + user, 2000, bytes(size), ident=i))
+            for i in range(n)]
 
 
 # -- channels ---------------------------------------------------------------------------
@@ -250,7 +250,7 @@ def test_marks_lost_and_dropped_packets():
     _, events = c.advance(1.0)
     assert [(e.number, e.what) for e in events] == [(k, "dropped")] and not cosim._network._way[0][0]
     assert cosim.result().flows() == {"voice": {"DL": {"arrived": 0, "dropped": 1}}}
-    from propagon.stack import BearerConfig, QueueConfig, bearer_for
+    from propagon.stack import QueueConfig, bearer_for
     from dataclasses import replace
     l4s = bearer_for(9)
     l4s = replace(l4s, pdcp=replace(l4s.pdcp, queue=QueueConfig(aqm="l4s")))
@@ -338,7 +338,7 @@ def test_the_lattice_of_live_cells():
 def test_fading_has_the_right_statistics():
     from propagon.cosim.cells import _Pattern
     from propagon.system.mobility import TapFading
-    rng, lam = np.random.default_rng(0), SPEED_OF_LIGHT / FC
+    lam = SPEED_OF_LIGHT / FC
     x = np.c_[np.linspace(0, 200 * lam, 4000), np.zeros(4000)]
     g = np.concatenate([_Pattern(TapFading("EPA", 2, 30e3, (12, 3276)), FC, np.random.default_rng(i)).gains(x)[0]
                         for i in range(20)])

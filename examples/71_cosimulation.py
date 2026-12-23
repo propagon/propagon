@@ -137,7 +137,8 @@ if ns3:
         r = cosim.run(["./ns3", "run", "--no-build", "propagon-phones --seconds=2"], cwd=ns3)
         rate = float(re.search(r"received (\S+) Mbit/s", r.output).group(1))
         OUT["ns3"].append({"mbits": rate, "exchanges": r.asked["steps"], "seconds": r.seconds["all"]})
-        print(f"ns-3 downloads with {rate:.1f} Mbit/s; {r.asked['steps']} exchanges, {r.seconds['all']:.1f} s of computing")
+        print(f"ns-3 downloads with {rate:.1f} Mbit/s; {r.asked['steps']} exchanges, "
+              f"{r.seconds['all']:.1f} s of computing")
     for y in (4, 14, 24):
         cosim = CoSimulation(channel=RayTracedChannel(street, fc=3.5e9))
         r = cosim.run(["./ns3", "run", "--no-build", f"propagon-nr --distance=76 --side={y} --seconds=0.5"], cwd=ns3)
@@ -157,7 +158,8 @@ if project:
         cosim = CoSimulation(channel=RayTracedChannel(street, fc=2.412e9))
         where = {"initialX": "76m", "initialY": "-25m", "speed": "5mps", "initialMovementHeading": "90deg"}
         r = cosim.run(["./run", "-u", "Cmdenv", "-c", "Walk", f"--result-dir={folder}", "--sim-time-limit=10s",
-                       "--**.minSnir.result-recording-modes=+vector", *(f"--*.phone.mobility.{k}={v}" for k, v in where.items()),
+                       "--**.minSnir.result-recording-modes=+vector",
+                       *(f"--*.phone.mobility.{k}={v}" for k, v in where.items()),
                        "simulations/wifi/omnetpp.ini"], cwd=Path(project).expanduser())
         text = next(Path(folder).glob("*.vec")).read_text()
     k = re.search(r"^vector (\d+) \S*phone\.wlan\[0\]\.radio minSnir:vector", text, re.M).group(1)

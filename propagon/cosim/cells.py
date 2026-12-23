@@ -62,7 +62,8 @@ class _Lattice:
                 x, y = np.meshgrid(np.arange(n + 1) + a * n, np.arange(n + 1) + b * n, indexing="ij")
                 g = self.propagation.coupling_db(np.c_[x.ravel(), y.ravel()] * self.step, h)
                 g = self.tiles[a, b, h] = g.reshape(n + 1, n + 1, -1)
-            out.append((1 - u) * ((1 - v) * g[i, j] + v * g[i, j + 1]) + u * ((1 - v) * g[i + 1, j] + v * g[i + 1, j + 1]))
+            out.append((1 - u) * ((1 - v) * g[i, j] + v * g[i, j + 1])
+                       + u * ((1 - v) * g[i + 1, j] + v * g[i + 1, j + 1]))
         return np.array(out)
 
 
