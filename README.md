@@ -678,6 +678,44 @@ propagon emulate --server "iperf3 -s" --phone "iperf3 -c 10.45.0.1 -R" --pcap ph
 `RicServer` is an O-RAN controller in a program of its own. All packets come out at the times of the exact simulation.
 Guide: [docs/stack-emulation.md](docs/stack-emulation.md), example: [70](examples/70_real_time_emulation.py).
 
+## Co-simulation with ns-3 and OMNeT++ (v5.0)
+
+ns-3, OMNeT++ with INET, or a simulator of your own runs at the same time as Propagon, step by step. It gets Propagon's
+channels for its radios, ray-traced or from TR 38.901, and Propagon's 5G network for its packets:
+
+```bash
+propagon cosim ns3 ~/ns-3.49                                  # writes the module for ns-3
+propagon cosim omnetpp ~/simulations                          # writes the project for OMNeT++ and INET
+```
+
+```python
+from propagon.cosim import CoSimulation, LiveCells, RayTracedChannel
+
+r = CoSimulation(channel=RayTracedChannel(scene, fc=3.5e9)).run(["./ns3", "run", "propagon-nr"], cwd="ns-3.49")
+r = CoSimulation(network=LiveCells(net=net, n_users=2, duration=6.0)).run(
+    ["./ns3", "run", "propagon-phones --phones=2 --seconds=6 --speed=15"], cwd="ns-3.49")
+r.flows(), r.network.moves()                                  # rates and delays of the packets of ns-3; handovers
+```
+
+The other simulator leads, and nothing has to be known in advance: where a phone goes can depend on what the network does.
+Signal levels, packets and arrival times are those of Propagon alone, to the last digit of the other clock. Simulators in
+Python (also with SimPy) and C++ have a client as well. Guides: [docs/cosim.md](docs/cosim.md),
+[docs/cosim-ns3.md](docs/cosim-ns3.md) and [docs/cosim-omnetpp.md](docs/cosim-omnetpp.md), example:
+[71](examples/71_cosimulation.py).
+
+## Setup files, command line and ns-3 export (2.0, module 8)
+
+```bash
+propagon example > setup.toml        # model, scene, transmitters, receivers, outputs
+propagon run setup.toml --format json --format ns3-qd
+```
+
+```python
+res = pg.run_config("setup.toml")                     # or a dict; same file + seed = same results
+pg.export_ns3_qd(paths, "ns3", scenario="street")      # traces for the ns-3 QdChannelModel
+pg.export_ns3_qd(channels, "ns3", scenario="umi")      # 3GPP drops (omni arrays) too
+```
+
 ## IMT-2030 evaluation toolkit (v9.0)
 
 IMT-2030 is the ITU's name for 6G. In December 2026 the ITU-R published what a 6G radio technology must reach (Report
@@ -704,19 +742,6 @@ propagon imt2030 fill evaluation.json R-REP-M.2578-2026-MSW-E.docx --out submiss
 No 6G radio interface is specified yet, so the technology that comes with the package is 5G NR, as a reference. Guide with
 its full results: [docs/imt2030.md](docs/imt2030.md), example:
 [examples/90_imt2030_evaluation.py](examples/90_imt2030_evaluation.py).
-
-## Setup files, command line and ns-3 export (2.0, module 8)
-
-```bash
-propagon example > setup.toml        # model, scene, transmitters, receivers, outputs
-propagon run setup.toml --format json --format ns3-qd
-```
-
-```python
-res = pg.run_config("setup.toml")                     # or a dict; same file + seed = same results
-pg.export_ns3_qd(paths, "ns3", scenario="street")      # traces for the ns-3 QdChannelModel
-pg.export_ns3_qd(channels, "ns3", scenario="umi")      # 3GPP drops (omni arrays) too
-```
 
 ## Propagon Link: link-level simulator (Link 3.0)
 `propagon.link` turns Propagon channels into bit and block error rates. It has its own version

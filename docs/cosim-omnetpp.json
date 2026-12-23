@@ -1,0 +1,89 @@
+{
+ "omnetpp": "6.5.0",
+ "inet": "4.8",
+ "wifi": {
+  "ray tracing, Walk, gain": {
+   "packets": 22,
+   "worst_db": 9.64327466553287e-16,
+   "worst_m": 1.2424379214337478e-07
+  },
+  "ray tracing, Walk, rays": {
+   "packets": 22,
+   "worst_db": 1.3018420798469397e-14,
+   "worst_m": 1.2424383477593892e-07
+  },
+  "ray tracing, Fading, rays": {
+   "packets": 22,
+   "worst_db": 9.161110932256236e-15,
+   "worst_m": 1.2424383477593892e-07
+  },
+  "UMi, Walk, gain": {
+   "packets": 22,
+   "worst_db": 1.446491199829931e-15,
+   "worst_m": 1.2424379214337478e-07
+  },
+  "UMi, Walk, rays": {
+   "packets": 22,
+   "worst_db": 7.714619732426303e-15,
+   "worst_m": 1.2424383477593892e-07
+  },
+  "UMi, Fading, rays": {
+   "packets": 22,
+   "worst_db": 9.64327466553286e-15,
+   "worst_m": 1.2424383477593892e-07
+  },
+  "InH-Office, Walk, gain": {
+   "packets": 22,
+   "worst_db": 9.643274665532871e-16,
+   "worst_m": 1.2424379214337478e-07
+  },
+  "InH-Office, Walk, rays": {
+   "packets": 21,
+   "worst_db": 1.832222186451242e-14,
+   "worst_m": 1.2424382411779789e-07
+  },
+  "InH-Office, Fading, rays": {
+   "packets": 22,
+   "worst_db": 1.9768713064342432e-14,
+   "worst_m": 1.2424383477593892e-07
+  }
+ },
+ "network": {
+  "TCP download": {
+   "packets": 18162,
+   "arrived": 11165,
+   "worst_ns": 0.0005714595463501837
+  },
+  "UDP echo": {
+   "packets": 560,
+   "arrived": 558,
+   "worst_ns": 0.0005714595463501837
+  },
+  "on the move": {
+   "packets": 2204,
+   "arrived": 2125,
+   "worst_ns": 0.0005715428130770306,
+   "cells": [
+    2,
+    2
+   ]
+  }
+ },
+ "speeds": {
+  "250 bits per PRB, 0% of the blocks lost": {
+   "omnetpp": 5.904832,
+   "own": 5.931852,
+   "off": 0.004555069816306934
+  },
+  "700 bits per PRB, 10% of the blocks lost": {
+   "omnetpp": 15.014816,
+   "own": 15.07124,
+   "off": 0.0037438193539482967
+  },
+  "2500 bits per PRB, 10% of the blocks lost": {
+   "omnetpp": 53.132,
+   "own": 53.574732,
+   "off": 0.008263821086403222
+  }
+ }
+}

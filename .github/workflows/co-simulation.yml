@@ -1,0 +1,102 @@
+# Propagon at the same time as ns-3 (with 5G-LENA) and as OMNeT++ (with INET), against Propagon alone: on every
+# release, and on pull requests that change the co-simulation. The simulators are downloaded and built for the run
+# only. OMNeT++ has a licence of its own, for use that is not commercial; companies need OMNEST. Check that before
+# you run it yourself.
+name: co-simulation
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "propagon/cosim/**"
+      - "propagon/stack/outside.py"
+      - "tools/check_ns3.py"
+      - "tools/check_omnetpp.py"
+      - ".github/workflows/co-simulation.yml"
+concurrency:
+  group: co-simulation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ns3:
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build ccache libeigen3-dev libsqlite3-dev
+      - run: python -m pip install .
+      - run: |
+          git clone -q --depth 1 --branch ns-3.49 https://gitlab.com/nsnam/ns-3-dev.git ../ns3
+          git clone -q --depth 1 --branch v5.3 https://gitlab.com/cttc-lena/nr.git ../ns3/contrib/nr
+      - run: propagon cosim ns3 ../ns3
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ns3-3.49-nr-5.3-${{ hashFiles('propagon/cosim/ns3/**', 'propagon/cosim/cpp/**') }}
+          restore-keys: ns3-3.49-nr-5.3-
+      - run: |
+          ./ns3 configure -G Ninja -d release --enable-examples --filter-module-examples-and-tests propagon \
+            --enable-modules "propagon;applications;point-to-point;wifi;nr"
+          ./ns3 build propagon-channel propagon-wifi propagon-phones propagon-nr
+        working-directory: ../ns3
+      - uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: ns3-3.49-nr-5.3-${{ hashFiles('propagon/cosim/ns3/**', 'propagon/cosim/cpp/**') }}
+      - run: python tools/check_ns3.py ../ns3 --json cosim-ns3.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ns3
+          path: cosim-ns3.json
+  omnetpp:
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y bison flex libsqlite3-dev
+      - name: Let programs link with this Python
+        run: echo "LIBRARY_PATH=$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+      - run: |
+          curl -fsSL https://github.com/omnetpp/omnetpp/releases/download/omnetpp-6.5.0/omnetpp-6.5.0-core.tgz | tar xz -C ..
+          curl -fsSL https://github.com/inet-framework/inet/releases/download/v4.8.0/inet-4.8.0-src.tgz | tar xz -C ..
+          mv ../omnetpp-6.5.0 ../omnetpp
+          mv ../inet-4.8.0 ../inet
+      - run: python -m pip install . -r ../omnetpp/python/requirements.txt
+      - name: Build OMNeT++, without windows
+        run: |
+          . ./setenv -q
+          ./configure WITH_QTENV=no WITH_OSG=no WITH_OSGEARTH=no WITH_SCAVE_PYTHON_BINDINGS=no PREFER_CLANG=no PREFER_LLD=no
+          make MODE=release -j"$(nproc)"
+        working-directory: ../omnetpp
+      - name: Build what is needed of INET
+        run: |
+          . ../omnetpp/setenv -q
+          . ./setenv -q
+          opp_featuretool disable -f all
+          opp_featuretool enable -f AckingMac ApskRadio Clock Ethernet GenericRadio Ieee80211 Ieee8021d Ipv4 Ipv6 \
+            LinkLayerConfiguratorsCommon Loopback Nexthop OtherApplications PhysicalEnvironment PingApplication Power \
+            Ppp Shortcut TcpInet Tun Udp
+          make makefiles
+          make MODE=release -j"$(nproc)"
+        working-directory: ../inet
+      - run: |
+          . ../omnetpp/setenv -q
+          . ../inet/setenv -q
+          mkdir ../project
+          propagon cosim omnetpp ../project
+          make -C ../project/propagon -j"$(nproc)"
+          python tools/check_omnetpp.py ../project/propagon --json cosim-omnetpp.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: omnetpp
+          path: cosim-omnetpp.json

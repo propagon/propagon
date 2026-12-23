@@ -19,7 +19,7 @@ calls, games and downloads over TCP and UDP, with the way to their servers. v4.4
 [O-RAN](stack-oran.md): network slices, measurements, and controllers that steer the network over the E2
 interface. v4.5 adds [two base stations at once](stack-dual.md), [direct links](stack-sidelink.md) between devices
 and [servers at the edge](stack-edge.md). v4.6 runs [in real time](stack-emulation.md) and carries the packets of real
-programs. Live co-simulation follows with v5.0.
+programs. v5.0 runs [together with ns-3 and OMNeT++](cosim.md).
 
 ## Quick start
 
