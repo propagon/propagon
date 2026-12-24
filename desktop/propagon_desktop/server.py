@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import re
 import secrets
 import shutil
 import socketserver
@@ -20,6 +21,7 @@ from pathlib import Path
 import propagon
 
 from . import engine, jobs, scripts, system
+from .history import History
 from .ide import brain, envs
 from .ide.files import Files
 from .library import Library
@@ -29,6 +31,8 @@ from .worker import Runner, Stopped
 UI = Path(__file__).resolve().parent / "ui"
 STUDIO = Path(propagon.__file__).resolve().parent / "twin" / "data"          # the page of the Twin workspace
 TYPES = {".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".woff2": "font/woff2"}
+TITLES = {"raytrace": "Ray tracing", "coverage": "Coverage map", "hybrid": "Ray tracing with 3GPP clusters", "3gpp": "3GPP TR 38.901",
+          "tcsl": "Measurement-based"}
 SETUP_TYPES = ("Propagon setup (*.toml;*.json;*.zip)",)
 CODE_TYPES = ("Python program (*.py)", "All files (*.*)")
 MAP_TYPES = ("Maps (*.geojson;*.json;*.osm;*.xml;*.obj;*.ply)",)
@@ -61,6 +65,7 @@ class Api:
         self._dialogs, self._open_path = dialogs, open_path
         self._maps = Path(maps_dir or Path.home() / "Documents" / "Propagon" / "Maps")
         self._tmp = Path(tempfile.mkdtemp(prefix="propagon-"))
+        self._state = Path(state_dir or system.data_dir())
         self._results = None
         self._runner = Runner()
         self._lab = Runner(warm=False)             # Link, System and Library
@@ -72,6 +77,7 @@ class Api:
         self._twin = Twin(Path(state_dir or system.data_dir()) / "twin.json")
         self.is_dirty = False
         self._job = None
+        self._history = History(Path(state_dir or system.data_dir()) / "runs")
 
     @property
     def is_busy(self) -> bool:
@@ -99,6 +105,10 @@ class Api:
     def hello(self):
         p, self._open_path = self._open_path, None
         return dict(version=propagon.__version__, sample=engine.sample_scene(), open=p)
+
+    def look(self, look):
+        """Remember light, dark or auto for the next start."""
+        system.set_look(look, self._state)
 
     def dirty(self, dirty):
         self.is_dirty = bool(dirty)
@@ -135,6 +145,30 @@ class Api:
         path = self._dialogs.open_file(MAP_TYPES)
         return engine.scene_from_file(path) if path else None
 
+    def antenna(self, path=None):
+        path = path or self._dialogs.open_file(("Antenna pattern (*.msi;*.pln;*.txt)",))
+        return engine.antenna_file(path) if path else None
+
+    # field measurements
+    def measured_open(self, scene):
+        from propagon import config
+
+        from . import measured
+        path = self._dialogs.open_file(("Measurements (*.csv;*.txt;*.tsv)",))
+        return measured.read(path, config._scene({"scene": scene}, os.getcwd()).origin) if path else None
+
+    def measured_compare(self, measured, cover):
+        from .measured import compare
+        return compare(measured, cover)
+
+    def measured_save(self, measured, difference):
+        from .measured import save
+        path = self._dialogs.save_file("comparison.csv", ("Table (*.csv)",))
+        if not path:
+            return None
+        save(path, measured, difference)
+        return dict(path=str(path))
+
     def place(self, lat, lon, radius):
         return engine.download_map(lat, lon, radius, self._maps)
 
@@ -150,7 +184,10 @@ class Api:
         if self._results:
             shutil.rmtree(self._results, ignore_errors=True)
         self._results = out
-        return r
+        return self._keep(r, "channel", r["summary"]["model"], TITLES[r["summary"]["model"]], setup, out)
+
+    def run_progress(self):
+        return list(self._runner.progress)
 
     def stop(self):
         self._runner.stop()
@@ -161,12 +198,76 @@ class Api:
         return dict(studies=[s.describe() for s in catalog().values()], cores=os.cpu_count() or 1)
 
     def study(self, key, values, cores=None, setup=None):
+        out = Path(tempfile.mkdtemp(prefix="study-", dir=self._tmp))
         try:
-            r = self._lab.run("study", key=key, values=values, cores=cores, setup=setup)
-        except Stopped:
-            return dict(stopped=True)
-        self._studies[key] = r
+            r = self._lab.run("study", key=key, values=values, cores=cores, setup=setup, out=str(out))
+        except BaseException as e:
+            shutil.rmtree(out, ignore_errors=True)
+            if isinstance(e, Stopped):
+                return dict(stopped=True)
+            raise
+        self._took(key, r, out)
+        return self._keep(r, r["group"], key, r["title"], values, *([out] if r["files"] else []))
+
+    def _took(self, key, r, folder=None):
+        """The result that Save results saves from now on, with the folder of its files."""
+        old = self._studies.get(key)
+        self._studies[key] = (r, folder)
+        if old and old[1]:
+            shutil.rmtree(old[1], ignore_errors=True)
+
+    def _keep(self, r, *about):
+        """A full disk must not cost the user the result."""
+        group, key, title, settings, *files = about
+        try:
+            return dict(r, run=self._history.add(group, key, title, settings, r, *files))
+        except OSError:
+            traceback.print_exc()
+            return dict(r, run=None)
+
+    # finished runs
+    def runs(self):
+        return self._history.list()
+
+    def run_get(self, run):
+        return self._history.get(run)
+
+    def run_open(self, run):
+        """The same, and what Save results saves is this run's from now on."""
+        r = self._history.get(run)
+        if r["group"] == "channel":
+            old, src, self._results = self._results, self._history.files(run), None
+            if src:
+                self._results = Path(tempfile.mkdtemp(prefix="run-", dir=self._tmp))
+                shutil.copytree(src, self._results, dirs_exist_ok=True)
+            if old:
+                shutil.rmtree(old, ignore_errors=True)
+        else:
+            src, copy = self._history.files(run), None
+            if src:
+                copy = Path(tempfile.mkdtemp(prefix="study-", dir=self._tmp))
+                shutil.copytree(src, copy, dirs_exist_ok=True)
+            self._took(r["key"], r["result"], copy)
         return r
+
+    def run_picture(self, run, data):
+        self._history.picture(run, data)
+
+    def run_change(self, run, name=None, keep=None):
+        self._history.change(run, name, keep)
+        return self.runs()
+
+    def run_remove(self, runs):
+        self._history.remove(runs)
+        return self.runs()
+
+    def report_save(self, html, name="report"):
+        path = self._dialogs.save_file(re.sub(r"[^\w .-]+", "", name).strip() + ".html", ("Report (*.html)",))
+        if not path:
+            return None
+        path = path if Path(path).suffix.lower() in (".html", ".htm") else str(path) + ".html"
+        Path(path).write_text(html, encoding="utf-8")
+        return dict(path=path)
 
     def study_progress(self):
         return list(self._lab.progress)
@@ -174,13 +275,17 @@ class Api:
     def study_stop(self):
         self._lab.stop()
 
+    def study_file(self, key, field):
+        from .studies import catalog
+        return self._dialogs.open_file((next(f["kind"] for f in catalog()[key].fields if f["key"] == field and f["type"] == "file"),))
+
     def study_save(self, key):
         from .studies import save
         folder = self._dialogs.choose_folder() if key in self._studies else None
         if not folder:
             return None
         dest = _free(Path(folder) / f"propagon-{key}")
-        return dict(path=str(dest), files=len(save(self._studies[key], dest)))
+        return dict(path=str(dest), files=len(save(self._studies[key][0], dest, self._studies[key][1])))
 
     # the city library
     def cities(self):
@@ -334,7 +439,7 @@ class Api:
         return self._envs.cancel()
 
     # running
-    def code_run(self, name, code, args="", path=None):
+    def code_run(self, name, code, args="", path=None, breaks=None):
         if self._script and self._script.running:
             raise ValueError("a program is already running")
         try:
@@ -343,7 +448,7 @@ class Api:
             raise ValueError(f"line {e.lineno}: {e.msg}") from None
         if path:
             self._files.read(path)                 # refuses what the user did not open
-        new = scripts.Script(tempfile.mkdtemp(prefix="code-", dir=self._tmp), name, code, args, path, self._envs.python())
+        new = scripts.Script(tempfile.mkdtemp(prefix="code-", dir=self._tmp), name, code, args, path, self._envs.python(), breaks)
         self._script, self._old = new, self._script
         if self._old:
             shutil.rmtree(self._old.box.parent, ignore_errors=True)
@@ -356,6 +461,17 @@ class Api:
         p = self._console if console else self._script
         if p and p.running:
             p.send(text=text)
+
+    def code_go(self, how, breaks=None):
+        if how not in ("go", "over", "into", "out"):
+            raise ValueError("unknown step")
+        if self._script and self._script.running:
+            self._script.go(how, breaks)
+
+    def code_look(self, level=None, code=None):
+        """While the program waits: show another level of its calls, or evaluate ``code`` there."""
+        if self._script and self._script.running:
+            self._script.send(**(dict(level=int(level)) if code is None else dict(code=str(code))))
 
     def code_stop(self):
         if self._script:
@@ -559,7 +675,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             if not secrets.compare_digest(query, "t=" + self.server.token):
                 return self._send(403, b"{}")
-            page = (UI / "index.html").read_text(encoding="utf-8").replace("{{token}}", self.server.token)
+            page = (UI / "index.html").read_text(encoding="utf-8").replace("{{token}}", self.server.token).replace("{{look}}", system.look(self.server.api._state))
             return self._send(200, page.encode(), "text/html")
         root = STUDIO if path.startswith("/twin/") else UI
         f = (root / path.removeprefix("/twin/").lstrip("/")).resolve()

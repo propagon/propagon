@@ -8,6 +8,10 @@ const fs = require('fs'), assert = require('assert');
   await p.goto(url); await p.waitForFunction(() => window.ready);
   // the question of the first start; nothing is downloaded here
   await p.waitForSelector('#d-first[open]'); await p.click('#first-choices label:last-child'); await p.click('#first-go'); await p.waitForFunction(() => !document.querySelector('#d-first').open);
+  // home: an example starts at once, and is kept with its map
+  await p.waitForSelector('.card'); assert.equal(await p.$$eval('.card img', i => i.filter(q => q.naturalWidth > 100).length), 9); await p.click('.card >> nth=0');
+  await p.waitForFunction(() => ws === 'channel' && last && !running, null, { timeout: 60000 }); assert(await p.isVisible('#guide')); await p.click('[data-tab=charts]'); await p.waitForSelector('#t-charts svg[role=img]');
+  await p.click('#g-close'); await p.click('[data-tab=res]'); await p.click('#b-2d'); await p.click('#b-new'); await p.waitForFunction(() => !last);
   const S = () => p.evaluate(() => JSON.parse(JSON.stringify(S))), text = s => p.$eval(s, e => e.textContent);
   const run = async () => { await p.click('#b-run'); await p.waitForFunction(() => !running && (last || document.querySelector('#status.bad')), null, { timeout: 60000 }); assert.equal(await text('#status'), 'Finished'); };
   const at = q => p.evaluate(q => { const r = document.getElementById('map-canvas').getBoundingClientRect(), s = map.screen(q); return [r.left + s[0], r.top + s[1]]; }, q);
@@ -31,7 +35,10 @@ const fs = require('fs'), assert = require('assert');
   // every model
   for (const m of ['hybrid', 'tcsl', '3gpp', 'coverage']) { await p.selectOption('#model', m); await run(); }
   for (const l of ['sinr', 'server', 'delay_spread']) await p.selectOption('#layer', l);
-  await p.click('#b-3d'); await p.click('#b-2d');
+  await p.evaluate(() => change(() => { S.transmitters[0].position = [-95, 70, 25]; })); assert.match(await text('#tx-note'), /^TX1 is inside/); await p.evaluate(() => act('undo')); assert.equal(await text('#tx-note'), ''); await run();
+  // three sectors on the mast: named one by one
+  await p.selectOption('#tx-antenna', 'sector'); await p.selectOption('#tx-sectors', '3'); await run(); await p.selectOption('#layer', 'server'); assert.match(await text('#legend'), /TX1-1.*TX1-3/);
+  await p.selectOption('#tx-antenna', 'omni'); assert.equal(await p.isVisible('#tx-tilt'), false); assert.equal((await S()).transmitters[0].sectors, undefined); await p.click('#b-3d'); await p.click('#b-2d');
   await p.selectOption('#map', 'grid'); await p.waitForFunction(() => scene && scene.buildings.length === 9); await run();
   await p.selectOption('#model', 'raytrace'); assert((await S()).receivers.positions.length === 4, 'points come back after a coverage run'); await run();
   await p.click('#b-export'); await p.waitForFunction(() => /^Saved \d+ files/.test(document.querySelector('#status').textContent));
@@ -50,6 +57,19 @@ const fs = require('fs'), assert = require('assert');
   await p.waitForFunction(() => !labRun, null, { timeout: 60000 }); assert.equal(await text('#status'), 'Finished');
   assert.equal(await p.$$eval('#l-out .chart', c => c.length), await p.$$eval('#l-out .chart svg[role=img]', c => c.length));
   await p.click('#b-l-save'); await p.waitForFunction(() => /^Saved \d+ files/.test(document.querySelector('#status').textContent));
+  // one setting over several values
+  await p.selectOption('#l-sweep', 'drops'); assert.equal(await p.inputValue('#l-sweep-values'), await p.evaluate(() => labValues.modulation.sweep.values)); await p.fill('#l-sweep-values', '1, 2');
+  await p.click('#b-run'); await p.waitForFunction(() => labRun); await p.waitForFunction(() => !labRun, null, { timeout: 60000 }); assert.equal(await text('#status'), 'Finished'); assert.match(await text('#l-out .sheet'), /drops[^\n]* 1[\s\S]*drops[^\n]* 2/);
+  await p.selectOption('#l-sweep', ''); assert.equal(await p.isVisible('#l-sweep-values'), false);
+  await p.fill('#l-find', 'beam'); assert(await p.$$eval('#l-list button', b => b.length) < 12); await p.fill('#l-find', '');
+  // runs: compare two of a kind, name, report, delete, and bring one back
+  await p.click('[data-ws=runs]'); await p.waitForSelector('.runrow'); await p.selectOption('#r-group', 'channel'); const rows = p.locator('.runrow'), kept = await rows.count(); assert(kept >= 6, 'runs ' + kept);
+  await p.locator('.runrow button', { hasText: 'Ray tracing' }).last().click(); await p.waitForSelector('.pics img'); await p.locator('.runrow input:enabled:not(:checked)').first().click();
+  await p.waitForFunction(() => /^2 runs/.test(document.querySelector('#r-title').textContent)); await p.waitForSelector('#r-out .sheet >> text=Settings that differ');
+  await p.click('#b-r-report'); await p.waitForFunction(() => /^Saved 2 runs/.test(document.querySelector('#status').textContent));
+  await p.locator('.runrow button', { hasText: 'Ray tracing' }).last().click(); await p.click('#b-r-name'); await p.fill('#nm-text', 'My street'); await p.click('#nm-ok'); await p.waitForSelector('.runrow >> text=My street');
+  await p.click('#b-r-open'); await p.click("#ask-buttons >> text=Don't save"); await p.waitForFunction(() => ws === 'channel' && last && last.links.length === 4 && !dirty); assert(await p.isEnabled('#b-export'));
+  await p.click('[data-ws=runs]'); await p.waitForSelector('#b-r-del:visible'); await p.click('#b-r-del'); await p.click('#ask-buttons >> text=Delete'); await p.waitForFunction(n => document.querySelectorAll('.runrow').length === n - 1, kept);
   // cities: search and filters without a download
   await p.click('[data-ws=library]'); await p.waitForFunction(() => document.querySelectorAll('.city').length === 100);
   await p.fill('#c-find', 'tunis'); await p.waitForFunction(() => document.querySelectorAll('.city').length === 1); await p.fill('#c-find', '');
@@ -83,10 +103,39 @@ const fs = require('fs'), assert = require('assert');
   await p.evaluate(() => cur().ed.replace('name = input("Name? ")\nprint("hello", name)\nimport time\ntime.sleep(60)')); await p.click('#b-run');
   await p.waitForSelector('#x-ask input:visible', { timeout: 30000 }); await p.fill('#x-ask input', 'Ada'); await p.press('#x-ask input', 'Enter'); await p.waitForFunction(() => /hello Ada/.test(document.querySelector('#x-out').textContent), null, { timeout: 30000 });
   await p.click('#b-stop'); await finished(); await p.waitForFunction(() => /^Stopped/.test(document.querySelector('#x-state').textContent));
+  // stop at a mark, step, look at a value, go on
+  await p.evaluate(() => { cur().ed.replace('def twice(q):\n    r = 2 * q\n    return r\n\nx = twice(21)\nprint("x is", x)\n'); cur().ed.go(5); }); await p.keyboard.press('F9'); assert.deepEqual(await p.evaluate(() => cur().ed.marks()), [5]);
+  await p.click('#b-run'); await p.waitForFunction(() => dbg && dbg.line === 5, null, { timeout: 30000 }); assert.equal(await p.$$eval('.cm-stopped', e => e.length), 1); assert.equal(await text('#b-run'), 'Continue');
+  await p.keyboard.press('F11'); await p.waitForFunction(() => dbg && dbg.stack.length === 2); while (await p.evaluate(() => dbg.line < 3)) { const n = await p.evaluate(() => dbg.n); await p.click('[data-go=over]'); await p.waitForFunction(k => dbg && dbg.n > k, n); }
+  assert.match(await text('#dbg-vars'), /r\s*int\s*42/); await p.fill('#dbg-in', 'r + 1'); await p.press('#dbg-in', 'Enter'); await p.waitForFunction(() => /43/.test(document.querySelector('#dbg-out').textContent));
+  await p.click('#dbg-stack button >> nth=1'); await p.waitForFunction(() => dbg.level === 1); await p.click('[data-go=go]'); await finished(); assert.match(await text('#x-out'), /x is 42/); assert.equal(await p.$$eval('.cm-stopped', e => e.length), 0); assert.equal(await p.isVisible('#x-steps'), false);
   await p.click('#b-x-env'); await p.waitForSelector('.pack >> text=numpy'); assert.equal(await p.isVisible('#env-install'), false, 'the built-in packages are fixed'); await p.click('#env-close');
   // an old state of the environments that arrives late changes nothing
   assert.equal(await p.evaluate(async () => { const s = envs; await envShow({ ...s, number: s.number + 1, log: 'new' }); await envShow({ ...s, log: 'old' }); return envs.log; }), 'new');
   await p.click('[data-ws=channel]'); assert(await p.isVisible('#map-canvas'));
+  // field measurements: 6 dB above the simulated map, seen again as a difference, and gone with another map
+  await p.evaluate(() => { S = fresh(); S.simulation.model = 'coverage'; S.receivers = { grid: gridOf(8, 1.5) }; return opened(null); }); await p.click('#b-run'); await p.waitForFunction(() => last && last.coverage && !running, null, { timeout: 120000 });
+  const table = await p.evaluate(() => { const c = last.coverage, out = ['x,y,rsrp']; c.layers.power.forEach((r, j) => r.forEach((v, i) => { if (v != null && v > -110) out.push([c.x[i], c.y[j], (v + 6).toFixed(1)]); })); return out.join('\n'); });
+  require('fs').writeFileSync((await p.evaluate(() => api('save', { setup: S }))).path, table);
+  await p.click('[data-tab=field]'); await p.click('#b-m-open'); await p.waitForFunction(() => fit_ && fit_.charts.length === 2); assert.equal(await p.evaluate(() => fit_.shift), 6); assert.match(await text('#m-kpis'), /−6\.00 dB/);
+  await p.click('#b-m-shift'); assert.equal(await p.evaluate(() => S.transmitters[0].power_dbm), 36); assert.match(await text('#m-text'), /Press Run to compare/);
+  await p.click('#b-run'); await p.waitForFunction(() => fit_ && fit_.shift === 0, null, { timeout: 120000 });
+  await p.selectOption('#map', 'grid'); await p.waitForFunction(() => !field); await p.click('[data-tab=res]');
+  // the material of all buildings, and of one that is chosen on the map
+  await p.waitForFunction(() => scene && scene.buildings.length === 9); assert.equal(await p.isVisible('#bld'), false); await p.evaluate(() => map.fit()); const roofAt = await p.evaluate(() => { const b = scene.buildings[8], m = v => (Math.min(...v) + Math.max(...v)) / 2, c = document.querySelector('#map-canvas').getBoundingClientRect(), q = map.screen([m(b.x), m(b.y)]); return [c.x + q[0], c.y + q[1]]; });
+  await p.selectOption('#material', 'itu-brick'); await p.mouse.click(...roofAt); assert.equal(await p.evaluate(() => sel.i), 8); assert.equal(await p.inputValue('#bld-walls'), 'itu-brick');
+  await p.selectOption('#bld-walls', 'itu-glass'); assert.deepEqual((await S()).scene.materials, [{ building: 8, walls: 'itu-glass', roof: 'itu-glass' }]); await p.selectOption('#bld-roof', 'itu-metal'); assert.match(await text('#bld-note'), /1 building has its own/);
+  await p.mouse.move(roofAt[0] + 3, roofAt[1]); assert.match(await text('#tip'), /Glass, roof metal/); await run(); await p.fill('#g-nx', '4'); await p.press('#g-nx', 'Tab'); assert.equal((await S()).scene.materials, undefined);
+  // the antenna file of a manufacturer, with its numbers, in the setup
+  const msi = ['NAME Panel', 'FREQUENCY 3500', 'GAIN 15.85 dBd', ...['HORIZONTAL 360', 'VERTICAL 360'].flatMap((h, k) => [h, ...Array.from({ length: 360 }, (_, a) => `${a} ${Math.min(12 * ((a > 180 ? a - 360 : a) / [65, 10][k]) ** 2, 30).toFixed(2)}`)])].join('\n');
+  require('fs').writeFileSync((await p.evaluate(() => api('save', { setup: S }))).path, msi);
+  await p.click('#b-antenna'); await p.waitForFunction(() => S.transmitters[0].antenna === 'file'); await p.waitForFunction(() => /Panel: 18 dBi, beam 65/.test(document.querySelector('#tx-file').textContent)); assert(await p.isVisible('#tx-azimuth'));
+  await p.selectOption('#tx-antenna', 'omni'); assert.equal(await text('#tx-file'), '');
+  // light and dark: the system's at first, then the choice, which stays
+  const mode = () => p.evaluate(() => document.documentElement.dataset.mode), ground = () => p.evaluate(() => { map.now(); return document.querySelector('#map-canvas').getContext('2d').getImageData(1, 1, 1, 1).data[0]; });
+  await p.emulateMedia({ colorScheme: 'light' }); await p.waitForFunction(() => document.documentElement.dataset.mode === 'light'); assert(await ground() > 200);
+  await p.evaluate(() => act('look', 'dark')); assert.equal(await mode(), 'dark'); assert(await ground() < 40);
+  assert.match(await p.evaluate(async () => (await fetch(location.href)).text()), /data-look="dark"/); await p.evaluate(() => act('look', 'auto')); assert.equal(await mode(), 'light');
   assert.deepEqual(errors, []); assert.deepEqual(outside, [], 'the app must work offline');
   console.log('ok'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

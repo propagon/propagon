@@ -18,7 +18,8 @@ plt.xlabel("Position along the street (m)")
 plt.ylabel("Path gain (dB)")
 plt.show()
 `;
-let shelf = null, tabs = [], active = 0, codeNow = null, codeTimer = 0, codeText = '', conNow = null, conTimer = 0, conText = '', envs = null, keepTimer = 0, untitled = 0;
+let shelf = null, tabs = [], active = 0, codeNow = null, codeRan = null, codeTimer = 0, codeText = '', conNow = null, conTimer = 0, conText = '', envs = null, keepTimer = 0, untitled = 0;
+const marksOf = t => t.ed ? t.ed.marks() : t.marks || [];
 const cur = () => tabs[active], textOf = t => t.ed ? t.ed.text() : t.code;
 const say = (t, bad) => sayAt('code', t, bad);
 
@@ -28,7 +29,7 @@ function openCode() { return opening ??= startCode(); }
 async function startCode() {
   const s = await api('code_session');
   drawTree(s.folder);
-  for (const t of s.tabs) addTab({ path: t.path, name: t.name, example: t.example, code: t.code, saved: t.edited ? null : t.code, time: t.time, args: t.args, locked: t.locked }, false);
+  for (const t of s.tabs) addTab({ path: t.path, name: t.name, example: t.example, code: t.code, saved: t.edited ? null : t.code, time: t.time, args: t.args, locked: t.locked, marks: t.marks }, false);
   if (!tabs.length) addTab({ name: 'program.py', code: START, saved: START }, false);
   await envShow(await api('env_state')); show(Math.min(s.active || 0, tabs.length - 1)); buttons();
   api('code_ask', { question: 'warm' }).catch(() => {});
@@ -41,6 +42,7 @@ function addTab(t, on = true) { t.host = mk('div', { hidden: true }); $('x-edito
 function show(i) {
   active = Math.max(0, i); const t = cur(); tabs.forEach(q => { q.host.hidden = q !== t; });
   if (!t.ed) t.ed = PGEditor.create(t.host, t.code, ask4(t), { plain: !/\.pyw?$/.test(t.name), readOnly: !!t.locked });
+  if (t.marks) { t.ed.mark(t.marks); t.marks = null; }
   $('x-args').value = t.args || ''; drawTabs(); t.ed.focus(); keep(); markTree(); $('b-x-format').disabled = !!t.locked;
   $('x-list').querySelectorAll('button').forEach(b => b.classList.toggle('on', 'examples/' + b.dataset.ex === t.example)); showProblems(t.problems || []);
 }
@@ -86,14 +88,17 @@ async function saveTab(t, as = false) {
   Object.assign(t, { path: r.path, name: r.name, time: r.time, saved: text, example: null }); drawTabs(); keep(); say('Saved ' + r.name); refreshTree(); return true;
 }
 function keep() {                                          // open files and unsaved text come back the next time
-  clearTimeout(keepTimer); keepTimer = setTimeout(() => api('code_keep', { tabs: tabs.filter(t => !t.locked).map(t => ({ path: t.path || null, name: t.name, example: t.example || null, args: t.args || '', time: t.time ?? null, code: t.path && !isEdited(t) ? null : textOf(t) })), active: Math.max(0, tabs.filter(t => !t.locked).indexOf(cur())) }).catch(() => {}), 350);
+  clearTimeout(keepTimer); keepTimer = setTimeout(() => api('code_keep', { tabs: tabs.filter(t => !t.locked).map(t => ({ path: t.path || null, name: t.name, example: t.example || null, args: t.args || '', marks: marksOf(t), time: t.time ?? null, code: t.path && !isEdited(t) ? null : textOf(t) })), active: Math.max(0, tabs.filter(t => !t.locked).indexOf(cur())) }).catch(() => {}), 350);
 }
 
 // ------------------------------------------------------------------ what the editor asks
 function ask4(t) {
   const q = (question, args) => api('code_ask', { question, path: t.path || null, ...args });
   return {
-    complete: (code, line, col) => q('complete', { code, line, col }), about: (id, k) => api('code_ask', { question: 'about', id, k }), signature: (code, line, col) => q('signature', { code, line, col }), hover: (code, line, col) => q('hover', { code, line, col }),
+    complete: (code, line, col) => q('complete', { code, line, col }), about: (id, k) => api('code_ask', { question: 'about', id, k }), signature: (code, line, col) => q('signature', { code, line, col }), hover: async (code, line, col) => {
+      const v = dbg && tabOf(dbg.file) === t && variableAt(code.split('\n')[line - 1], col); return v ? { title: `${v[0]} = ${v[3] || v[1]}`, text: [v[1], v[2]].filter(Boolean).join(', ') } : q('hover', { code, line, col });
+    },
+    marked: () => keep(),
     problems: async code => { if (t.locked) return []; const p = await q('problems', { code }) || []; t.problems = p; if (t === cur()) showProblems(p); return p; },
     define: (code, line, col) => guard(async () => { say(''); const d = await q('define', { code, line, col }); if (!d) return say('No definition found here'); if (!d.path || d.path === t.path) t.ed.go(d.line, d.col); else await openPath(d.path, d.line, d.col); }),
     rename: () => guard(() => renameName(t)), format: () => guard(() => formatTab(t)), runSelection: () => guard(runSelection), run: () => act('run'),
@@ -143,14 +148,36 @@ document.querySelectorAll('[data-side]').forEach(b => { b.onclick = () => setSid
 window.addEventListener('focus', () => { if (ws === 'code' && opening) guard(refreshTree); });
 
 // ------------------------------------------------------------------ running
-function pane(p) { document.querySelectorAll('[data-pane]').forEach(b => b.classList.toggle('on', b.dataset.pane === p)); for (const k of ['out', 'con', 'var']) $('p-' + k).hidden = k !== p; $('x-args-l').hidden = $('b-x-save').hidden = $('x-state').hidden = p !== 'out'; $('b-con-restart').hidden = p === 'out'; if (p === 'con') $('con-in').focus(); }
+// where the program waits: at a mark, after a step, or at an error
+let dbg = null, dbgSeen = 0;
+const breaks = () => tabs.filter(t => /\.pyw?$/.test(t.name)).map(t => [t.path || (codeRan === t ? null : false), marksOf(t)]).filter(([f, l]) => f !== false && l.length);
+const tabOf = file => tabs.find(t => t.path ? t.path === file : t === codeRan && file.replace(/\\/g, '/').endsWith('/' + (t.example || t.name).replace(/[^\w./-]/g, '_')));
+const variableAt = (line, col) => { for (const m of (line || '').matchAll(/[A-Za-z_]\w*/g)) if (m.index <= col && col <= m.index + m[0].length) return line[m.index - 1] === '.' ? null : dbg.variables.find(v => v[0] === m[0]); return null; };
+const varTable = v => mk('table', {}, mk('thead', {}, mk('tr', {}, ...['Name', 'Type', 'Size', 'Value'].map(h => mk('th', { textContent: h })))), mk('tbody', {}, ...v.map(q => mk('tr', {}, ...q.map(c => mk('td', { textContent: c, title: c }))))));
+function dbgShow(p) {
+  if (p && p.n <= dbgSeen) return;                          // still the answer from before the last step
+  if (!p) { if (!dbg) return; dbg = null; tabs.forEach(t => t.ed && t.ed.stop(null)); $('x-steps').hidden = $('b-x-dbg').hidden = true; if (!$('p-dbg').hidden) pane('out'); buttons(); return; }
+  if (dbg && p.n === dbg.n) return; const first = !dbg, moved = first || dbg.file !== p.file || dbg.line !== p.line || dbg.level !== p.level; dbg = p; buttons();
+  $('x-steps').hidden = $('b-x-dbg').hidden = false; for (const b of $('x-steps').querySelectorAll('button')) b.hidden = !!p.error && b.dataset.go !== 'go'; $('x-steps').querySelector('[data-go=go]').textContent = p.error ? 'End the program' : 'Continue';
+  const at = p.stack[p.level]; $('x-where').textContent = (p.error ? p.error + ' ' : '') + `Line ${at[2]} of ${base(at[1])}` + (at[0] === '<module>' ? '' : `, in ${at[0]}`); $('x-where').title = $('x-where').textContent; $('x-where').classList.toggle('bad', !!p.error);
+  $('dbg-stack').replaceChildren(mk('h3', { textContent: 'Calls' }), ...p.stack.map(([name, file, line], i) => mk('button', { type: 'button', className: i === p.level ? 'on' : '', title: file, onclick: () => guard(async () => { dbgSeen = dbg.n; await api('code_look', { level: i }); codeSoon(); }) }, name === '<module>' ? 'Program' : name, mk('small', { textContent: `${base(file)}, line ${line}` }))));
+  $('dbg-vars').replaceChildren(p.variables.length ? varTable(p.variables) : mk('p', { className: 'note', textContent: 'No variables yet.' }));
+  $('dbg-out').textContent = p.answer ? `${p.answer[0]}\n${p.answer[1]}` : '';
+  if (first) pane('dbg');
+  if (moved) guard(async () => { tabs.forEach(t => t.ed && t.ed.stop(null)); const t = tabOf(p.file); if (t) { if (t !== cur()) show(tabs.indexOf(t)); } else if (folderNow && p.file.startsWith(folderNow.path)) await openPath(p.file); else return; if (dbg === p) cur().ed.stop(p.line); });
+}
+async function stepOn(how) { if (!dbg) return; dbgSeen = dbg.n; if (how === 'go') dbgShow(null); await api('code_go', { how, breaks: breaks() }); codeSoon(); }
+const codeSoon = () => { clearTimeout(codeTimer); codeTimer = setTimeout(async () => { try { codeShow(await api('code_state')); } catch { codeTimer = setTimeout(() => codeShow(codeNow), 2000); } }, 60); };
+document.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => guard(() => stepOn(b.dataset.go)); });
+$('dbg-form').addEventListener('submit', ev => { ev.preventDefault(); const c = $('dbg-in').value; if (!c.trim() || !dbg) return; $('dbg-in').value = ''; guard(async () => { dbgSeen = dbg.n; await api('code_look', { code: c }); codeSoon(); }); });
+function pane(p) { document.querySelectorAll('[data-pane]').forEach(b => b.classList.toggle('on', b.dataset.pane === p)); for (const k of ['out', 'con', 'var', 'dbg']) $('p-' + k).hidden = k !== p; $('x-args-l').hidden = $('b-x-save').hidden = $('x-state').hidden = p !== 'out'; $('b-con-restart').hidden = p === 'out' || p === 'dbg'; if (p === 'con') $('con-in').focus(); }
 document.querySelectorAll('[data-pane]').forEach(b => { b.onclick = () => pane(b.dataset.pane); });
 $('x-args').addEventListener('input', () => { cur().args = $('x-args').value; keep(); });
 async function runCode() {
-  if (codeNow && codeNow.running) return; const t = cur(); if (!/\.pyw?$/.test(t.name)) return say('Only Python files can run.', true);
+  if (dbg) return stepOn('go'); if (codeNow && codeNow.running) return; const t = cur(); if (!/\.pyw?$/.test(t.name)) return say('Only Python files can run.', true);
   say(''); pane('out'); if (t.path && !t.locked) for (const q of tabs) if (q.path && !q.locked && isEdited(q) && !await saveTab(q)) return;
-  $('x-pics').replaceChildren(); $('x-out').textContent = ''; codeText = ''; say('');
-  try { codeShow(await api('code_run', { name: t.example || t.name, code: textOf(t), args: t.args || '', path: t.locked ? null : t.path || null })); }
+  $('x-pics').replaceChildren(); $('x-out').textContent = ''; codeText = ''; say(''); codeRan = t; dbgSeen = 0;
+  try { codeShow(await api('code_run', { name: t.example || t.name, code: textOf(t), args: t.args || '', path: t.locked ? null : t.path || null, breaks: breaks() })); }
   catch (e) { const m = /^line (\d+): /.exec(e.message); if (m) t.ed.go(+m[1]); throw e; }
 }
 async function stopCode() { if (codeNow && codeNow.running) codeShow(await api('code_stop')); else if (conNow && conNow.busy) conShow(await api('console_interrupt')); }
@@ -163,10 +190,10 @@ function codeShow(r) {
   clearTimeout(codeTimer); if (!r) return; codeNow = r; buttons();
   const box = $('p-out'), end = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
   if (r.text !== codeText) { codeText = r.text; traceLinks($('x-out'), r.text); if (end) box.scrollTop = box.scrollHeight; }
-  const n = r.files.length; $('x-state').textContent = r.running ? `Running, ${time(r.seconds)}` : `${r.stopped ? 'Stopped' : r.failed ? 'Ended with an error' : 'Finished'} after ${time(r.seconds)}.` + (n ? ` It wrote ${n} ${n === 1 ? 'file' : 'files'}.` : '');
+  dbgShow(r.running ? r.paused : null); const n = r.files.length; $('x-state').textContent = r.paused && dbg ? 'Waiting' : r.running ? `Running, ${time(r.seconds)}` : `${r.stopped ? 'Stopped' : r.failed ? 'Ended with an error' : 'Finished'} after ${time(r.seconds)}.` + (n ? ` It wrote ${n} ${n === 1 ? 'file' : 'files'}.` : '');
   $('x-state').classList.toggle('bad', !r.running && r.failed); $('b-x-save').disabled = r.running;
   if ($('x-ask').hidden !== (r.asking == null)) { $('x-ask').hidden = r.asking == null; if (r.asking != null) { $('x-ask').querySelector('input').focus(); box.scrollTop = box.scrollHeight; } }
-  if (r.running) codeTimer = setTimeout(async () => { try { codeShow(await api('code_state')); } catch { codeTimer = setTimeout(() => codeShow(codeNow), 2000); } }, 400);
+  if (r.running) codeTimer = setTimeout(async () => { try { codeShow(await api('code_state')); } catch { codeTimer = setTimeout(() => codeShow(codeNow), 2000); } }, breaks().length || dbg ? 120 : 400);
   else { guard(refreshTree); if (r.pictures.length) guard(async () => { $('x-pics').replaceChildren(...await pictures(r.pictures, false)); }); }
 }
 const pictures = async (names, console) => (await Promise.all(names.map(name => api('code_picture', { name, console })))).map((src, i) => mk('img', { src, alt: names[i] }));
@@ -182,7 +209,7 @@ function conShow(r) {
   clearTimeout(conTimer); conNow = r; buttons(); const box = $('p-con'), text = r ? r.text : '';
   if (text !== conText) { conText = text; traceLinks($('con-out'), text); box.scrollTop = box.scrollHeight; }
   $('con-form').hidden = !!r && r.busy && r.asking == null; $('con-form').firstElementChild.textContent = r && r.asking != null ? '' : '>>>'; const v = r ? r.variables : [];
-  $('p-var').replaceChildren(...(v.length ? [mk('table', {}, mk('thead', {}, mk('tr', {}, ...['Name', 'Type', 'Size', 'Value'].map(h => mk('th', { textContent: h })))), mk('tbody', {}, ...v.map(q => mk('tr', {}, ...q.map(c => mk('td', { textContent: c, title: c })))))) ] : [mk('p', { className: 'note', textContent: 'Variables of the console appear here. Select lines in the editor and press Shift+Enter.' })]));
+  $('p-var').replaceChildren(...(v.length ? [varTable(v)] : [mk('p', { className: 'note', textContent: 'Variables of the console appear here. Select lines in the editor and press Shift+Enter.' })]));
   const p = r ? r.pictures.join() : ''; if (p !== conPics) { conPics = p; guard(async () => { const i = p ? await pictures(p.split(','), true) : []; if (conPics === p) { $('con-pics').replaceChildren(...i); i.forEach(q => { q.onload = () => { box.scrollTop = box.scrollHeight; }; }); } }); }
   if (r && r.busy) conTimer = setTimeout(async () => { try { conShow(await api('console_state')); } catch { conTimer = setTimeout(() => conShow(conNow), 2000); } }, 200);
 }
@@ -235,7 +262,7 @@ $('env-stop').onclick = () => envDo(() => api('env_cancel'));
 $('env-del').onclick = () => envDo(async () => { const e = envs.environments.find(q => q.name === envOn); if (await ask(e.own ? `Delete ${e.name}?` : `Remove ${e.name} from the list?`, e.own ? 'Its packages are deleted. Your programs stay.' : 'The environment itself stays on this computer.', [['cancel', 'Cancel'], ['go', e.own ? 'Delete' : 'Remove']]) !== 'go') return; const r = await api('env_remove', { name: envOn }); envOn = r.selected; await envShow(r); await envPacks(); });
 
 // ------------------------------------------------------------------ the rest
-const KEYS = [['Take the suggestion', 'Tab or Enter'], ['Ask for suggestions', mac ? '⌃Space' : 'Ctrl+Space'], ['Indent, unindent', `Tab, ${SHIFT}Tab`], ['Run the file', mac ? '⌘Enter or F5' : 'Ctrl+Enter or F5'], ['Run the line or selection in the console', `${SHIFT}Enter`], ['Go to the definition', `F12 or ${MOD}click`], ['Rename everywhere', 'F2'], ['Format the file', `${SHIFT}${ALT}F`], ['Comment or uncomment', `${MOD}/`], ['Find and replace', `${MOD}F`], ['Select the next same word', `${MOD}D`], ['Move the line', `${ALT}↑ or ↓`], ['Copy the line', `${SHIFT}${ALT}↑ or ↓`], ['One more cursor', `${ALT}click`], ['New, open, save, close', `${MOD}N, O, S, W`]];
+const KEYS = [['Take the suggestion', 'Tab or Enter'], ['Ask for suggestions', mac ? '⌃Space' : 'Ctrl+Space'], ['Indent, unindent', `Tab, ${SHIFT}Tab`], ['Run the file', mac ? '⌘Enter or F5' : 'Ctrl+Enter or F5'], ['Run the line or selection in the console', `${SHIFT}Enter`], ['Stop at this line, or not', 'F9 or click left of the number'], ['Next line, into, out of a function', `F10, F11, ${SHIFT}F11`], ['Go to the definition', `F12 or ${MOD}click`], ['Rename everywhere', 'F2'], ['Format the file', `${SHIFT}${ALT}F`], ['Comment or uncomment', `${MOD}/`], ['Find and replace', `${MOD}F`], ['Select the next same word', `${MOD}D`], ['Move the line', `${ALT}↑ or ↓`], ['Copy the line', `${SHIFT}${ALT}↑ or ↓`], ['One more cursor', `${ALT}click`], ['New, open, save, close', `${MOD}N, O, S, W`]];
 $('b-x-keys').onclick = () => { $('keys-list').replaceChildren(...KEYS.map(([a, k]) => mk('div', {}, mk('span', { textContent: a }), mk('kbd', { textContent: k })))); $('d-keys').showModal(); };
 $('keys-close').onclick = () => $('d-keys').close();
 $('b-x-format').onclick = () => guard(() => formatTab(cur()));

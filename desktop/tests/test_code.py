@@ -72,6 +72,70 @@ def test_program_errors_stop_and_questions(api):
     assert api.code_stop()["stopped"]
 
 
+def paused(api, after=0):
+    end = time.time() + 60
+    while time.time() < end:
+        s = api.code_state()
+        if s["paused"] and s["paused"]["n"] > after:
+            return s["paused"]
+        assert s["running"], s
+        time.sleep(0.02)
+    raise AssertionError(s)
+
+
+def test_program_stops_at_marks_and_steps(api):
+    code = "import json\n# a remark\ndef area(a, b):\n    c = a * b\n    return c\n\ntotal = 0\nfor k in range(3):\n    total += area(k, 2)\n    json.dumps({})\nprint('total', total)\n"
+    api.code_run("t.py", code, "", breaks=[[None, [2, 9]]])          # the mark on the remark moves to the next code
+    p = paused(api)
+    assert p["line"] == 3 and p["error"] is None and len(p["stack"]) == 1
+
+    def go(how, breaks=None):
+        api.code_go(how, [[None, [9]]] if breaks is None else breaks)
+        return paused(api, p["n"])
+    p = go("go")
+    assert p["line"] == 9 and ["k", "int", "", "0"] in p["variables"]
+    p = go("into")
+    assert p["line"] in (3, 4) and p["stack"][0][0] == "area" and p["stack"][1][2] == 9
+    api.code_look(level=1)
+    p = paused(api, p["n"])
+    assert p["level"] == 1 and "total" in [v[0] for v in p["variables"]]
+    api.code_look(level=0)
+    p = paused(api, p["n"])
+    api.code_look(code="a + b * 10")
+    p = paused(api, p["n"])
+    assert p["answer"] == ["a + b * 10", "20"]
+    api.code_look(code="a / 0")
+    p = paused(api, p["n"])
+    assert "ZeroDivisionError" in p["answer"][1]
+    p = go("out")
+    assert p["stack"][0][0] == "<module>"
+    while p["line"] != 10:
+        p = go("over")
+    p = go("into")                                                   # not into a library
+    assert p["stack"][0][0] == "<module>" and p["line"] == 8
+    api.code_look(code="total = 100")
+    p = paused(api, p["n"])
+    api.code_go("go", [])
+    s = wait(api)
+    assert not s["failed"] and "total 106" in s["text"] and s["paused"] is None
+
+
+def test_debugger_waits_at_an_error_and_in_other_files(api):
+    folder = api.tmp / "project"
+    api.code_folder()
+    (folder / "main.py").write_text("import helper\nx = helper.triple(4)\nprint(x / 0)\n")
+    api.code_run("main.py", (folder / "main.py").read_text(), path=str(folder / "main.py"), breaks=[[str(folder / "helper.py"), [3]]])
+    p = paused(api)
+    assert Path(p["file"]).name == "helper.py" and ["x", "int", "", "4"] in p["variables"]
+    api.code_go("go", [])
+    p = paused(api, p["n"])
+    assert p["line"] == 3 and "ZeroDivisionError" in p["error"] and ["x", "int", "", "12"] in p["variables"]
+    api.code_go("go", [])
+    assert wait(api)["failed"]
+    api.code_run("main.py", (folder / "main.py").read_text(), path=str(folder / "main.py"))
+    assert wait(api)["failed"], "without marks a program never waits"
+
+
 def test_program_of_a_project_runs_in_its_folder(api):
     api.code_folder()
     f = api.code_new("main")

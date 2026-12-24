@@ -29,6 +29,7 @@ if __name__ == "__main__":                         # studies start processes of 
         ref = engine._finite(config.run_config(setup, write=False)["summary"])
         assert same(ref, shown), f"{model}: {ref} != {shown}"
         print("same numbers:", model)
+    assert "median path gain" in report["home"], report["home"]
     assert set(report["models"]) == set(config.MODELS)
     for key, (values, kpis, chart) in report["studies"].items():
         ref = json.loads(json.dumps(pool.run(key, values, cores=2)))

@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -55,6 +56,18 @@ def windows_version_file():
         f"[{strings}])]), VarFileInfo([VarStruct('Translation', [1033, 1200])])])", encoding="utf-8")
 
 
+def disk_image(folder, dmg, tries=6):
+    """macOS looks through the new volume (Spotlight, malware check) while hdiutil wants to close it,
+    which then ends with "Resource busy": wait and make it again."""
+    for left in range(tries - 1, -1, -1):
+        try:
+            return run("hdiutil", "create", "-volname", "Propagon", "-srcfolder", folder, "-ov", "-format", "UDZO", dmg)
+        except subprocess.CalledProcessError:
+            if not left:
+                raise
+            time.sleep(15)
+
+
 def main():
     shutil.rmtree(DIST / "Propagon", ignore_errors=True)
     (HERE / "THIRD_PARTY_LICENSES.txt").write_text(licenses(), encoding="utf-8")
@@ -68,8 +81,7 @@ def main():
         stage.mkdir(parents=True)
         run("ditto", app, stage / "Propagon.app")
         (stage / "Applications").symlink_to("/Applications")
-        run("hdiutil", "create", "-volname", "Propagon", "-srcfolder", stage, "-ov", "-format", "UDZO",
-            DIST / f"Propagon-{VERSION}-mac-{platform.machine()}.dmg")
+        disk_image(stage, DIST / f"Propagon-{VERSION}-mac-{platform.machine()}.dmg")
     elif sys.platform == "win32":
         iscc = shutil.which("ISCC") or r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
         run(iscc, f"/DAppVersion={VERSION}", f"/O{DIST}", HERE / "installer.iss")

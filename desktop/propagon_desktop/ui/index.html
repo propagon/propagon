@@ -1,17 +1,18 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-look="{{look}}">
 <head>
 <meta charset="utf-8">
 <meta name="token" content="{{token}}">
 <title>Propagon</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="theme.js"></script>
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="twin/studio.css">
 </head>
 <body>
 <header>
   <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-  <nav class="group" id="nav" aria-label="Workspace"><button type="button" data-ws="channel" class="on">Channel</button><button type="button" data-ws="link">Link</button><button type="button" data-ws="system">System</button><button type="button" data-ws="library">Cities</button><button type="button" data-ws="twin">Twin</button><button type="button" data-ws="code">Code</button></nav>
+  <nav class="group" id="nav" aria-label="Workspace"><button type="button" data-ws="home" class="on">Home</button><button type="button" data-ws="channel">Channel</button><button type="button" data-ws="link">Link</button><button type="button" data-ws="system">System</button><button type="button" data-ws="library">Cities</button><button type="button" data-ws="twin">Twin</button><button type="button" data-ws="code">Code</button><button type="button" data-ws="runs">Runs</button></nav>
   <div class="file"><b id="file-name">Untitled setup</b><span id="file-dirty" hidden>Edited</span></div>
   <div class="group" id="files">
     <button id="b-new" type="button">New</button><button id="b-open" type="button">Open</button><button id="b-save" type="button">Save</button>
@@ -22,7 +23,25 @@
   <button id="b-stop" type="button" hidden>Stop</button>
   <button id="b-run" type="button" class="primary">Run</button>
 </header>
-<main id="w-channel">
+<div id="guide" hidden><b id="g-title"></b><span id="g-text"></span><span class="grow"></span><button type="button" class="small" id="g-home">More examples</button><button type="button" class="small" id="g-close">Close</button></div>
+<main id="w-home">
+  <div class="scroll"><h1>Start with an example</h1><p class="note">Each one opens ready to run and starts at once. Change anything and run it again.</p><div id="h-cards"></div></div>
+  <aside aria-label="Your work"><section><h2>Your own setup</h2><div class="row"><button type="button" id="h-new">New</button><button type="button" id="h-open">Open file</button></div></section>
+    <section><h2>Recent runs <button type="button" class="small" id="h-all">All runs</button></h2><div id="h-runs"></div></section>
+    <section><h2>Appearance</h2><select id="h-look" aria-label="Appearance"><option value="auto">Same as the system</option><option value="light">Light</option><option value="dark">Dark</option></select></section></aside>
+</main>
+<main id="w-runs" hidden>
+  <aside class="wide" aria-label="Runs">
+    <section class="filters"><input id="r-find" type="search" placeholder="Search runs" aria-label="Search runs"><select id="r-group" aria-label="Show"><option value="">All runs</option><option value="channel">Channel</option><option value="link">Link</option><option value="system">System</option><option value="keep">Kept</option></select></section>
+    <div id="r-list" class="scroll"></div>
+    <section id="r-foot"><p id="r-text" class="note"></p></section>
+  </aside>
+  <div class="out">
+    <div class="tabs" id="r-tools" hidden><h2 id="r-title"></h2><span class="grow"></span><button id="b-r-open" type="button">Open</button><button id="b-r-name" type="button">Rename</button><button id="b-r-keep" type="button">Keep</button><button id="b-r-report" type="button">Make report</button><button id="b-r-del" type="button">Delete</button></div>
+    <div id="r-out" class="scroll"></div>
+  </div>
+</main>
+<main id="w-channel" hidden>
   <aside id="side" aria-label="Setup">
     <section>
       <h2>Simulation</h2>
@@ -48,6 +67,10 @@
         <div class="two"><label>Block<span class="unit" data-u="m"><input id="g-block" type="number" min="5" max="500" step="any"></span></label><label>Street<span class="unit" data-u="m"><input id="g-street" type="number" min="2" max="200" step="any"></span></label></div>
       </div>
       <div class="row"><button id="b-mapfile" type="button">Open map file</button><button id="b-place" type="button">Download a place</button></div>
+      <label id="f-material">Walls and roofs<select id="material"></select></label>
+      <div id="bld" hidden><h3 id="bld-name"></h3>
+        <div class="two"><label>Walls<select id="bld-walls"></select></label><label>Roof<select id="bld-roof"></select></label></div></div>
+      <p id="bld-note" class="note"></p>
       <div class="row"><button id="b-totwin" type="button" title="As a live twin, with a mast at each transmitter">Open in Twin</button></div>
     </section>
     <section id="s-rt">
@@ -60,6 +83,14 @@
     <section>
       <h2>Transmitters <button id="b-addtx" type="button" class="small">Add</button></h2>
       <div id="txs" class="pts"></div>
+      <p id="tx-note" class="note warn"></p>
+      <div id="tx-more" hidden><h3 id="tx-name"></h3>
+        <div class="two"><label>Power<span class="unit" data-u="dBm"><input id="tx-power" type="number" min="-30" max="90" step="any"></span></label><label>Sectors<select id="tx-sectors"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="6">6</option></select></label></div>
+        <label>Antenna<select id="tx-antenna"><option value="omni">Same in all directions</option><option value="sector">Sector, wide beam (8 dBi)</option><option value="column">Sector, column of 8 (17 dBi)</option><option value="file" hidden></option></select></label>
+        <div class="row"><button id="b-antenna" type="button" title="The pattern that the manufacturer publishes for an antenna, in the MSI Planet format">Load antenna file (.msi)</button></div>
+        <p id="tx-file" class="note"></p>
+        <div class="two"><label>Direction<span class="unit" data-u="°"><input id="tx-azimuth" type="number" min="-360" max="360" step="any" title="From east, counter-clockwise: 90 is north"></span></label><label>Downtilt<span class="unit" data-u="°"><input id="tx-tilt" type="number" min="-90" max="90" step="any"></span></label></div>
+        <div class="row"><button id="b-tx-all" type="button">Use for every transmitter</button></div></div>
     </section>
     <section>
       <h2>Receivers <button id="b-addrx" type="button" class="small">Add</button></h2>
@@ -93,7 +124,13 @@
     </div>
     <div id="splitter" role="separator" aria-orientation="horizontal"></div>
     <div id="results">
-      <div class="tabs"><button type="button" data-tab="res" class="on">Results</button><button type="button" data-tab="toml">Setup file</button><button type="button" data-tab="data">Dataset</button><span class="grow"></span><button id="b-export" type="button" disabled>Save results</button></div>
+      <div class="tabs"><button type="button" data-tab="res" class="on">Results</button><button type="button" data-tab="charts">Charts</button><button type="button" data-tab="field">Measurements</button><button type="button" data-tab="toml">Setup file</button><button type="button" data-tab="data">Dataset</button><span class="grow"></span><button id="b-report" type="button" disabled>Make report</button><button id="b-export" type="button" disabled>Save results</button></div>
+      <div id="t-charts" hidden></div>
+      <div id="t-field" hidden>
+        <p id="m-text" class="note"></p>
+        <div class="row"><button type="button" id="b-m-open">Open measurements</button><button type="button" id="b-m-shift" hidden></button><button type="button" id="b-m-save" hidden>Save comparison</button><button type="button" id="b-m-drop" hidden>Remove</button></div>
+        <div id="m-kpis" class="kpis"></div><div id="m-charts" class="charts"></div><ul id="m-notes" class="note"></ul>
+      </div>
       <div id="t-res">
         <p id="empty" class="note">Press Run to simulate this setup.</p>
         <div id="kpis"></div>
@@ -129,13 +166,13 @@
   </div>
 </main>
 <main id="w-lab" hidden>
-  <aside class="list" id="l-list" aria-label="Studies"></aside>
+  <aside class="list" aria-label="Studies"><input id="l-find" type="search" placeholder="Search studies" aria-label="Search studies"><div id="l-list"></div></aside>
   <aside id="l-side" aria-label="Settings">
     <section><h2 id="l-title"></h2><p id="l-about" class="note"></p><div id="l-form"></div><div class="row"><button id="b-l-reset" type="button">Default settings</button></div></section>
     <section><label>Processor cores to use<input id="l-cores" type="number" min="1" step="1"></label></section>
   </aside>
   <div class="out">
-    <div class="tabs"><span id="l-ran" class="note"></span><span class="grow"></span><button id="b-l-save" type="button" disabled>Save results</button></div>
+    <div class="tabs"><span id="l-ran" class="note"></span><span class="grow"></span><button id="b-l-report" type="button" disabled>Make report</button><button id="b-l-save" type="button" disabled>Save results</button></div>
     <div id="l-wait" hidden><progress max="1" value="0"></progress><p class="note"></p></div>
     <div id="l-out" class="scroll"></div>
   </div>
@@ -164,11 +201,13 @@
     <div id="x-editor"></div>
     <div id="x-foot"><span id="x-problems"></span><span class="grow"></span><span id="x-pos"></span><button type="button" class="small" id="b-x-format">Format</button><button type="button" class="small" id="b-x-keys">Shortcuts</button></div>
     <div id="x-split" class="splitter" role="separator" aria-orientation="horizontal"></div>
-    <div id="x-res"><div class="tabs" id="x-panes"><button type="button" data-pane="out" class="on">Output</button><button type="button" data-pane="con">Console</button><button type="button" data-pane="var">Variables</button><span id="x-state" class="note">Press Run to start this program.</span><span class="grow"></span>
+    <div id="x-res"><div class="tabs" id="x-panes"><button type="button" data-pane="out" class="on">Output</button><button type="button" data-pane="con">Console</button><button type="button" data-pane="var">Variables</button><button type="button" data-pane="dbg" id="b-x-dbg" hidden>Stopped</button><span id="x-state" class="note">Press Run to start this program.</span><span class="grow"></span>
       <label class="inline" id="x-args-l">Options<input id="x-args" type="text" spellcheck="false" autocomplete="off"></label><button id="b-x-save" type="button" disabled>Save output</button><button id="b-con-restart" type="button" hidden>Restart</button></div>
+      <div id="x-steps" hidden><button type="button" class="small primary" data-go="go">Continue</button><button type="button" class="small" data-go="over">Next line</button><button type="button" class="small" data-go="into">Into the function</button><button type="button" class="small" data-go="out">Out of the function</button><span id="x-where"></span></div>
       <div class="scroll" id="p-out"><pre id="x-out"></pre><form id="x-ask" hidden><input type="text" aria-label="Answer to the program" autocomplete="off" spellcheck="false"><button type="submit">Send</button></form><div id="x-pics"></div></div>
       <div class="scroll" id="p-con" hidden><pre id="con-out"></pre><div id="con-pics"></div><form id="con-form"><span>&gt;&gt;&gt;</span><textarea id="con-in" rows="1" spellcheck="false" autocomplete="off" aria-label="Python to run"></textarea></form></div>
-      <div class="scroll" id="p-var" hidden></div></div>
+      <div class="scroll" id="p-var" hidden></div>
+      <div class="scroll" id="p-dbg" hidden><div id="dbg-stack"></div><div><form id="dbg-form"><input type="text" id="dbg-in" placeholder="Evaluate here, for example x + 1" aria-label="Evaluate at this line" autocomplete="off" spellcheck="false"></form><pre id="dbg-out"></pre><div id="dbg-vars"></div></div></div></div>
   </div>
 </main>
 <dialog id="d-keys"><h2>Shortcuts</h2><div id="keys-list"></div><div class="row end"><button type="button" class="primary" id="keys-close">Close</button></div></dialog>
@@ -207,9 +246,11 @@
 <script src="map.js"></script>
 <script src="charts.js"></script>
 <script src="app.js"></script>
+<script src="measured.js"></script>
 <script src="editor.js"></script>
 <script src="lab.js"></script>
 <script src="code.js"></script>
+<script src="home.js"></script>
 <script src="twin/view3d.js"></script>
 <script src="twin/studio.js"></script>
 <script src="twin.js"></script>

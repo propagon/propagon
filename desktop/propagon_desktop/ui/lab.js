@@ -3,28 +3,31 @@ const mk = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 const sayAt = (where, text, bad) => status(text, bad, where);
 
 // ------------------------------------------------------------------ switching
-const ROOT = { channel: 'w-channel', link: 'w-lab', system: 'w-lab', library: 'w-library', twin: 'w-twin', code: 'w-code' };
+const ROOT = { home: 'w-home', runs: 'w-runs', channel: 'w-channel', link: 'w-lab', system: 'w-lab', library: 'w-library', twin: 'w-twin', code: 'w-code' };
 const FILES = { channel: ['New', 'Open', 'Save'], twin: ['New', 'Open', 'Save'], code: ['New', 'Open', 'Save'] };
 function go(to) {
   ws = to;
   document.querySelectorAll('[data-ws]').forEach(b => b.classList.toggle('on', b.dataset.ws === to));
   for (const id of new Set(Object.values(ROOT))) $(id).hidden = id !== ROOT[to];
-  document.querySelector('.file').hidden = to !== 'channel'; $('files').hidden = !FILES[to]; $('b-t-place').hidden = to !== 'twin';
+  document.querySelector('.file').hidden = to !== 'channel'; $('files').hidden = !FILES[to]; $('b-t-place').hidden = to !== 'twin'; if (guideFor !== to) guide(null);
   buttons(); showStatus();
   if (to === 'link' || to === 'system') return guard(() => openLab(to));
+  if (to === 'home') return guard(openHome);
+  if (to === 'runs') return guard(openRuns);
   if (to === 'library') return guard(openLibrary);
   if (to === 'twin') return guard(openTwin);
   if (to === 'code') return guard(openCode);
 }
+const RUNS = ['channel', 'link', 'system', 'code'];
 function buttons() {
-  const on = { channel: !!running, link: labRun === 'link', system: labRun === 'system', library: false, twin: false, code: !!(codeNow && codeNow.running) || !!(conNow && conNow.busy) }[ws];
-  $('b-run').hidden = on || ws === 'library' || ws === 'twin'; $('b-stop').hidden = !on;
+  const on = { channel: !!running, link: labRun === 'link', system: labRun === 'system',  code: !!(codeNow && codeNow.running) || !!(conNow && conNow.busy) }[ws];
+  $('b-run').hidden = (on && !(ws === 'code' && dbg)) || !RUNS.includes(ws); $('b-run').textContent = ws === 'code' && dbg && !dbg.error ? 'Continue' : 'Run'; $('b-stop').hidden = !on;
 }
 document.querySelectorAll('[data-ws]').forEach(b => { b.onclick = () => go(b.dataset.ws); });
 const own = { ...actions };
 const inChannel = fn => async (...a) => { if (ws !== 'channel') go('channel'); return fn(...a); };
 for (const n of ['mapfile', 'place', 'undo', 'redo', 'view2', 'view3', 'fit', 'dataset', 'jobopen']) actions[n] = inChannel(own[n]);
-actions.run = async () => { if (ws === 'channel') { try { await own.run(); } finally { buttons(); } } else if (ws === 'code') await runCode(); else if (ws !== 'library') await runStudy(); };
+actions.run = async () => { if (ws === 'channel') { try { await own.run(); } finally { buttons(); } } else if (ws === 'code') await runCode(); else if (ROOT[ws] === 'w-lab') await runStudy(); };
 actions.stop = async () => { if (ws === 'channel') await own.stop(); else if (ws === 'code') await stopCode(); else if (labRun) await api('study_stop'); };
 actions.new = (...a) => ws === 'code' ? newTab() : inChannel(own.new)(...a);
 actions.open = (...a) => ws === 'code' ? openFile() : inChannel(own.open)(...a);
@@ -57,11 +60,20 @@ async function openLab(group) {
   if (!studies) { const r = await api('studies'); studies = r.studies; $('l-cores').max = r.cores; $('l-cores').value = r.cores; }
   if (ws !== group) return;
   labKey[group] ??= studies.find(s => s.group === group).key;
-  $('l-list').replaceChildren(...studies.filter(s => s.group === group).map(s => mk('button', { type: 'button', textContent: s.title, onclick: () => { labKey[group] = s.key; openLab(group); } })));
-  [...$('l-list').children].forEach((b, i) => b.classList.toggle('on', studies.filter(s => s.group === group)[i].key === labKey[group]));
+  labList();
   const s = study(); $('l-title').textContent = s.title; $('l-about').textContent = s.about;
   labForm(s); labOut(s);
 }
+function labList() {
+  const q = $('l-find').value.trim().toLowerCase().split(/\s+/).filter(Boolean), out = []; let sec = '';
+  const list = studies.filter(s => s.group === ws && q.every(w => `${s.title} ${s.about} ${s.section} ${s.fields.map(f => f.label).join(' ')}`.toLowerCase().includes(w)));
+  for (const s of list) {
+    if (s.section !== sec) out.push(mk('h3', { textContent: sec = s.section }));
+    out.push(mk('button', { type: 'button', textContent: s.title, className: s.key === labKey[ws] ? 'on' : '', onclick: () => { labKey[ws] = s.key; openLab(ws); } }));
+  }
+  $('l-list').replaceChildren(...(out.length ? out : [mk('p', { className: 'note', textContent: 'No study matches.' })]));
+}
+$('l-find').oninput = () => labList();
 function labForm(s) {
   const V = labValues[s.key] ??= Object.fromEntries(s.fields.map(f => [f.key, f.value]));
   const rows = s.fields.map(f => {
@@ -72,6 +84,13 @@ function labForm(s) {
         return mk('label', { className: 'check' }, b, t);
       }));
     }
+    if (f.type === 'file') {
+      const pick = mk('button', { type: 'button', className: 'pick' }), none = mk('button', { type: 'button', textContent: 'Remove' });
+      const say = () => { pick.textContent = V[f.key] ? base(V[f.key]) : 'Choose a file'; pick.title = V[f.key]; none.hidden = !V[f.key]; }; say();
+      pick.onclick = () => guard(async () => { const path = await api('study_file', { key: s.key, field: f.key }); if (path) { put(path); say(); } });
+      none.onclick = () => { put(''); say(); };
+      return mk('fieldset', { className: 'set' }, mk('legend', { textContent: f.label }), mk('div', { className: 'line' }, pick, none));
+    }
     let el;
     if (f.type === 'choice') { el = mk('select', {}, ...f.options.map(([k, t]) => new Option(t, k))); el.value = V[f.key]; el.onchange = () => put(f.options.find(o => String(o[0]) === el.value)[0]); }
     else {
@@ -81,16 +100,38 @@ function labForm(s) {
     const inner = f.unit ? mk('span', { className: 'unit' }, el) : el; if (f.unit) { inner.dataset.u = f.unit; el.style.paddingRight = 16 + 8 * f.unit.length + 'px'; }
     return mk('label', {}, f.label, inner);
   });
-  const visible = () => s.fields.forEach((f, i) => { rows[i].hidden = !!f.when && !Object.entries(f.when).every(([k, list]) => list.includes(V[k])); });
-  visible(); $('l-form').replaceChildren(...rows);
+  // one setting over several values
+  const many = mk('select', { id: 'l-sweep' }), list = mk('input', { type: 'text', id: 'l-sweep-values', spellcheck: false, autocomplete: 'off', title: 'Numbers like 1, 2, 5 or a range like 0:2:10 (from:step:to)' }), listRow = mk('label', {}, 'Its values', list), can = f => (f.type === 'number' || f.type === 'choice') && shows(f);
+  const shows = f => !f.when || Object.entries(f.when).every(([k, l]) => l.includes(V[k]));
+  const visible = () => {
+    s.fields.forEach((f, i) => { rows[i].hidden = !shows(f); });
+    many.replaceChildren(new Option('No setting', ''), ...s.fields.filter(can).map(f => new Option(f.label, f.key)));
+    if (V.sweep && !s.fields.some(f => f.key === V.sweep.field && can(f))) delete V.sweep;
+    many.value = V.sweep ? V.sweep.field : ''; const f = s.fields.find(q => V.sweep && q.key === V.sweep.field); listRow.hidden = !f || f.type === 'choice';
+    s.fields.forEach((q, i) => rows[i].classList.toggle('swept', q === f)); if (document.activeElement !== list) list.value = V.sweep ? V.sweep.values : '';
+  };
+  many.onchange = () => { const f = s.fields.find(q => q.key === many.value); if (f) V.sweep = { field: f.key, values: f.type === 'choice' ? '' : around(f) }; else delete V.sweep; visible(); ran(s); };
+  list.oninput = () => { V.sweep.values = list.value; ran(s); };
+  visible(); $('l-form').replaceChildren(...rows, mk('div', { className: 'sweep' }, mk('label', {}, 'Repeat for several values of', many), listRow));
+}
+// a first suggestion: half, once, one and a half times and twice the value, as far as they are allowed
+function around(f) {
+  const v = +f.value, fits = q => (f.min == null || q >= f.min) && (f.max == null || q <= f.max), step = v || Math.min(10, f.max ?? 10) / 4;
+  let out = [...new Set((v ? [0.5, 1, 1.5, 2] : [0, 1, 2, 3]).map(k => +(f.integer ? Math.round(k * step) : k * step).toPrecision(6)))].filter(fits); if (f.key === 'seed') out = [1, 2, 3, 4];
+  return out.join(', ');
 }
 function ran(s) {
-  const r = labResults[s.key]; $('b-l-save').disabled = !r;
+  const r = labResults[s.key]; $('b-l-save').disabled = !r; $('b-l-report').disabled = !(r && r.run);
   $('l-ran').textContent = !r ? '' : `Took ${r.seconds < 1 ? 'less than a second' : time(r.seconds)} on ${r.cores} ${r.cores === 1 ? 'core' : 'cores'}.` + (r.sent === JSON.stringify(labValues[s.key]) ? '' : ' The settings changed since.');
 }
 function labOut(s) {
   const r = labResults[s.key], mine = labRun === s.group && labT.key === s.key; $('l-wait').hidden = !mine; ran(s);
-  if (r) showStudy($('l-out'), r); else $('l-out').replaceChildren(mk('div', { className: 'empty' }, mk('p', { textContent: mine ? '' : 'Press Run to simulate. The settings on the left start small; raise them for smoother curves.' })));
+  if (r) showStudy($('l-out'), r); else if (mine) $('l-out').replaceChildren();
+  else {
+    const old = mk('button', { type: 'button', hidden: true }), box = mk('div', { className: 'empty' }, mk('h2', { textContent: s.title }), mk('p', { textContent: s.about }), mk('p', { textContent: 'The settings on the left start small; raise them for smoother curves.' }), mk('div', { className: 'line' }, mk('button', { type: 'button', className: 'primary', textContent: 'Run', onclick: () => act('run') }), old));
+    $('l-out').replaceChildren(box);
+    api('runs').then(list => { const h = list.find(q => q.key === s.key && q.group === s.group); if (h) { old.hidden = false; old.textContent = `Show the run of ${when(h.time)}`; old.onclick = () => guard(() => reopen(h.id)); } }, () => {});
+  }
 }
 async function runStudy() {
   if (labRun) return sayAt(ws, 'Another study is still running.', true);
@@ -110,6 +151,7 @@ async function runStudy() {
   finally { clearInterval(poll); labRun = null; buttons(); if (ROOT[ws] === 'w-lab') labOut(study()); }
 }
 async function saveStudy() { const s = study(); if (!labResults[s.key]) return; const r = await api('study_save', { key: s.key }); if (r) sayAt(ws, `Saved ${r.files} files in ${base(r.path)}`); }
+$('b-l-report').onclick = () => guard(() => report([labResults[study().key].run]));
 $('b-l-save').onclick = () => guard(saveStudy);
 $('b-l-reset').onclick = () => { const s = study(); delete labValues[s.key]; labForm(s); ran(s); };
 $('l-cores').onchange = () => { const e = $('l-cores'); e.value = Math.min(+e.max, Math.max(1, Math.round(+e.value) || 1)); };

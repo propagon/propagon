@@ -1,9 +1,12 @@
 """Work spread over the processor cores, with progress."""
 from __future__ import annotations
 
+import atexit
 import multiprocessing as mp
 import os
+import shutil
 import sys
+import tempfile
 import threading
 import warnings
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -59,11 +62,19 @@ def close():
 class Context:
     """What a study gets besides its form: ``map`` and ``progress``."""
 
-    def __init__(self, report=None, cores: int | None = None, memory: float = 0.4, setup=None, base=None):
+    def __init__(self, report=None, cores: int | None = None, memory: float = 0.4, setup=None, base=None, out=None):
         most = max(1, int(0.7 * memory_gb() / memory))
         self.cores = max(1, min(int(cores or os.cpu_count() or 1), most))
         self._report = report or (lambda share, text: None)
         self.setup, self.base = setup, base         # of the Channel workspace
+        self._out = out
+
+    def file(self, name) -> str:
+        """Where a study writes a file that belongs to its result."""
+        if self._out is None:
+            self._out = tempfile.mkdtemp(prefix="study-")
+            atexit.register(shutil.rmtree, self._out, True)
+        return os.path.join(self._out, name)
 
     def progress(self, share, text=""):
         self._report(max(0.0, min(1.0, float(share))), text)
@@ -92,24 +103,36 @@ class Context:
         return out
 
 
-def run(key: str, values: dict, report=None, cores=None, setup=None, base=None) -> dict:
-    """Run one study and return its result."""
+def run(key: str, values: dict, report=None, cores=None, setup=None, base=None, out=None) -> dict:
+    """Run one study and return its result. ``values["sweep"] = {"field": ..., "values": ...}``
+    runs it once for each value of one field and compares the results. ``out``: a folder for the files of the study."""
     import time
 
     import propagon
 
-    from . import catalog
+    from . import catalog, sweeps
     s = catalog()[key]
-    p = s.check(values)
-    ctx = Context(report, cores, s.memory, setup, base)
-    t0 = time.perf_counter()
+    values = dict(values)
+    steps = sweeps.steps(s, values, values.pop("sweep", None))
+    forms = [s.check(v) for _, v in steps]                                # all of them before the first one runs
+    report = report or (lambda share, text: None)
+    t0, results = time.perf_counter(), []
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            r = s.fn(p, ctx)
+        for i, ((name, _), p) in enumerate(zip(steps, forms)):
+            ctx = Context(lambda share, text, i=i, name=name: report((i + share) / len(steps), f"{name}: {text}" if name and text else text or name),
+                          cores, s.memory, setup, base, out if len(steps) == 1 else None)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                try:
+                    results.append(s.fn(p, ctx))
+                except ValueError as e:
+                    raise ValueError(f"{name}: {e}" if name else str(e)) from e
     except BaseException:
         close()                                    # stops what still waits, and replaces a broken pool
         raise
-    return dict(study=key, group=s.group, title=s.title, settings=p, version=propagon.__version__, cores=ctx.cores,
+    r = results[0] if steps[0][0] == "" else sweeps.joined(s, steps, results)
+    return dict(study=key, group=s.group, title=s.title, settings=forms[0], version=propagon.__version__, cores=ctx.cores,
                 seconds=round(time.perf_counter() - t0, 1), kpis=[[a, b if isinstance(b, str) else str(b)] for a, b in r.get("kpis", [])],
-                charts=r.get("charts", []), tables=r.get("tables", []), notes=[n for n in r.get("notes", []) if n])
+                charts=r.get("charts", []), tables=r.get("tables", []),
+                notes=[n for n in r.get("notes", []) if n] + [f"Save results also writes {f}" + (", which Wireshark opens." if f.endswith(".pcap") else ".") for f in r.get("files", [])],
+                files=r.get("files", []))

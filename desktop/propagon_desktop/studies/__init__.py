@@ -3,20 +3,38 @@
 A study is a function ``(p, ctx) -> result`` with a form. ``p`` holds the values of
 the form; ``ctx.map`` spreads work over the processor cores and moves the progress
 bar. The result is plain data that the window draws: ``kpis``, ``charts``,
-``tables`` and ``notes``. Every number comes from the public ``propagon`` package.
+``tables``, ``notes`` and ``files``. Every number comes from the public ``propagon`` package.
 """
 from __future__ import annotations
 
+import base64
 import csv
 import importlib
 import json
 import math
 import re
+import shutil
 from pathlib import Path
 
 import numpy as np
 
-GROUPS = {"link": ("link",), "system": ("system",)}
+GROUPS = {"link": ("link",), "system": ("system", "stack", "streets", "bench")}
+# how the list on the left is grouped
+SECTIONS = {
+    "link": {"Performance": ("coded", "adaptation", "harq", "conformance"),
+             "Signals and coding": ("modulation", "codes", "estimation", "waveforms", "filtered", "noma"),
+             "Antennas and beams": ("mimo", "precoding", "beams", "ris"),
+             "Radio hardware": ("amplifier", "impairments"),
+             "Sensing, satellites and AI": ("sensing", "satellite", "neural")},
+    "system": {"Networks": ("layout", "city", "random", "planning", "calibration"),
+               "Capacity and traffic": ("scheduling", "xr", "carriers", "edge"),
+               "Antennas and spectrum": ("mumimo", "cellfree", "beamai", "duplex"),
+               "Movement and satellites": ("mobility", "sidelink", "satellites", "drones"),
+               "Energy and 6G": ("energy", "imt2030"),
+               "Phones and apps": ("apps", "webpage", "queues", "drive", "sleep"),
+               "Protocols and control": ("latency", "connect", "rush", "slices", "protocols"),
+               "Data for machine learning": ("streets", "dataset", "benchmark")},
+}
 _CATALOG: dict[str, "Study"] = {}
 
 
@@ -52,6 +70,11 @@ def several(key, label, value, options, when=None):
                 when=when, hint="")
 
 
+def file(key, label, kind, when=None):
+    """A file on this computer; empty when none is chosen. ``kind``: what the dialog shows, like ``Predictions (*.npz)``."""
+    return dict(key=key, label=label, type="file", value="", kind=kind, when=when, hint="")
+
+
 def parse_numbers(text) -> list[float]:
     if isinstance(text, (int, float)):
         return [float(text)]
@@ -83,7 +106,8 @@ class Study:
         self.fields, self.memory = fields, memory
 
     def describe(self) -> dict:
-        return dict(key=self.key, group=self.group, title=self.title, about=self.about, fields=self.fields)
+        return dict(key=self.key, group=self.group, title=self.title, about=self.about, fields=self.fields,
+                    section=next(s for s, keys in SECTIONS[self.group].items() if self.key in keys))
 
     def check(self, values: dict) -> dict:
         """The values of the form with the right types; ``ValueError`` names the field that is wrong."""
@@ -111,6 +135,10 @@ class Study:
                 if str(v) not in keys:
                     raise ValueError(f"{f['label']}: unknown choice {v!r}")
                 v = keys[str(v)]
+            elif f["type"] == "file":
+                v = str(v or "")
+                if v and not Path(v).is_file():
+                    raise ValueError(f"{f['label']}: {Path(v).name} is not there any more")
             else:
                 v = [k for k, _ in f["options"] if k in v]
                 if not v:
@@ -131,7 +159,8 @@ def catalog() -> dict[str, Study]:
     for modules in GROUPS.values():
         for m in modules:
             importlib.import_module(f"{__name__}.{m}")
-    return _CATALOG
+    order = [k for sections in SECTIONS.values() for keys in sections.values() for k in keys]
+    return {k: _CATALOG[k] for k in sorted(_CATALOG, key=order.index)}
 
 
 # --------------------------------------------------------------------------- #
@@ -174,6 +203,20 @@ def bars(title, y, names, series, note=""):
                 series=[dict(name=str(n), y=_list(v)) for n, v in series])
 
 
+def frames(title, pictures, names, legend=(), note=""):
+    """Pictures of the same thing at several moments, ``(height, width, 3)`` bytes each, with a slider."""
+    import io
+
+    from PIL import Image
+    out = []
+    for a in pictures:
+        f = io.BytesIO()
+        Image.fromarray(np.asarray(a, np.uint8)).save(f, "JPEG", quality=88)
+        out.append("data:image/jpeg;base64," + base64.b64encode(f.getvalue()).decode())
+    h, w = np.shape(pictures[0])[:2]
+    return dict(kind="frames", title=title, frames=out, names=list(names), legend=[list(v) for v in legend], width=w, height=h, note=note)
+
+
 def table(title, head, rows):
     return dict(title=title, head=[str(h) for h in head], rows=[[_cell(c) for c in r] for r in rows])
 
@@ -207,12 +250,15 @@ def fmt(v, digits=3) -> str:
     return f"{v:,.0f}" if abs(v) >= 1000 else f"{v:.{max(0, digits - 1 - math.floor(math.log10(abs(v))))}f}"
 
 
-def save(result: dict, folder) -> list[str]:
-    """Write a result as ``result.json`` and one CSV per chart and table."""
+def save(result: dict, folder, files=None) -> list[str]:
+    """Write a result as ``result.json``, one CSV per chart and table, and its files (in the folder ``files``)."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "result.json").write_text(json.dumps(result, indent=1, allow_nan=False), encoding="utf-8")
+    (folder / "result.json").write_text(json.dumps({**result, "charts": [c for c in result.get("charts", []) if c["kind"] != "frames"]}, indent=1, allow_nan=False), encoding="utf-8")
     names = ["result.json"]
+    for name in result.get("files", []) if files else []:
+        shutil.copy2(Path(files) / name, folder / name)
+        names.append(name)
 
     def write(title, rows):
         base = re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_") or "data"
@@ -227,6 +273,11 @@ def save(result: dict, folder) -> list[str]:
         if c["kind"] == "lines":
             write(c["title"], [["series", c["xlabel"], c["ylabel"]]] + [[s["name"], x, y] for s in c["series"]
                                                                         for x, y in zip(s["x"], s["y"])])
+        elif c["kind"] == "frames":
+            base = re.sub(r"[^a-z0-9]+", "_", c["title"].lower()).strip("_")
+            for i, f in enumerate(c["frames"]):
+                (folder / f"{base}_{i + 1:03d}.jpg").write_bytes(base64.b64decode(f.split(",", 1)[1]))
+                names.append(f"{base}_{i + 1:03d}.jpg")
         elif c["kind"] == "bars":
             write(c["title"], [["", *(s["name"] for s in c["series"])]] +
                   [[n, *(s["y"][i] for s in c["series"])] for i, n in enumerate(c["names"])])

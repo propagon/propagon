@@ -77,3 +77,26 @@ def test_coverage_setup(tmp_path):
     cfg["output"]["formats"] = ["json", "npz"]
     res = pc.run_config(cfg, base_dir=str(tmp_path))
     assert res["coverage"].best_rx_dbm.shape == (9, 9) and (tmp_path / "out" / "coverage.npz").exists()
+
+
+def test_coverage_setup_with_sector_antennas(tmp_path):
+    grid = {"grid": {"x": [-100, 100, 5], "y": [-100, 100, 5], "z": 1.5}}
+    mast = {"position": [0, 0, 25], "power_dbm": 46.0, "azimuth_deg": 90.0, "downtilt_deg": 6.0}
+
+    def at(az, el, **kw):
+        s, = pc._sites({**mast, **kw}, "TX1")
+        a, e = np.radians([az, el])
+        return float(s.antenna_gain_db(np.array([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)]), 3.5e9))
+    assert np.isclose(at(90, -6, antenna="sector"), 8.0) and at(270, 0, antenna="sector") < -15
+    assert np.isclose(at(90, -6, antenna="column"), 8.0 + 10 * np.log10(8)) and at(90, 14, antenna="column") < 5
+    three = pc._sites({**mast, "antenna": "sector", "sectors": 3}, "TX1")
+    assert [(s.name, s.azimuth_deg, s.power_dbm) for s in three] == [("TX1-1", 90, 46), ("TX1-2", 210, 46), ("TX1-3", 330, 46)]
+    cfg = _cfg("coverage", receivers=grid)
+    cfg["transmitters"] = [{**mast, "antenna": "column", "sectors": 3}]
+    cov = pc.run_config(cfg, base_dir=str(tmp_path), write=False)["coverage"]
+    assert cov.n_sites == 3
+    back = pc.load_config(pc.to_toml(pc.load_config(cfg)))
+    assert back["transmitters"] == cfg["transmitters"]
+    for bad in ({"antenna": "dish"}, {"sectors": 0}, {"sectors": 2.5}):
+        with pytest.raises(ValueError):
+            pc.validate({**cfg, "transmitters": [{**mast, **bad}]})

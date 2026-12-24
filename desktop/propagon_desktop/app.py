@@ -53,15 +53,17 @@ def _menus(window):
     return [
         Menu("File", [MenuAction("New", do("new")), MenuAction("Open…", do("open")), MenuAction("Open Folder…", do("openfolder")), MenuSeparator(),
                       MenuAction("Save", do("save")), MenuAction("Save As…", do("saveas")), MenuSeparator(),
-                      MenuAction("Open Map File…", do("mapfile")), MenuAction("Download a Place…", do("place")),
+                      MenuAction("Open Map File…", do("mapfile")), MenuAction("Open Measurements…", do("measured")), MenuAction("Download a Place…", do("place")),
                       MenuSeparator(), MenuAction("Save Results…", do("export"))]),
         Menu("Simulation", [MenuAction("Run", do("run")), MenuAction("Stop", do("stop")), MenuSeparator(),
                             MenuAction("Make a Dataset…", do("dataset")), MenuAction("Continue a Dataset…", do("jobopen")),
                             MenuSeparator(),
                             MenuAction("Undo Change", do("undo")), MenuAction("Redo Change", do("redo"))]),
         Menu("Map", [MenuAction("2D", do("view2")), MenuAction("3D", do("view3")), MenuAction("Fit", do("fit"))]),
+        Menu("Appearance", [MenuAction(t, lambda k=k: window.run_js(f"act('look', {k!r})")) for k, t in
+                            (("auto", "Same as the System"), ("light", "Light"), ("dark", "Dark"))]),
         Menu("Workspace", [MenuAction(t, lambda k=k: window.run_js(f"act('workspace', {k!r})")) for k, t in
-                           (("channel", "Channel"), ("link", "Link"), ("system", "System"), ("library", "Cities"), ("twin", "Twin"), ("code", "Code"))]),
+                           (("home", "Home"), ("channel", "Channel"), ("link", "Link"), ("system", "System"), ("library", "Cities"), ("twin", "Twin"), ("code", "Code"), ("runs", "Runs"))]),
         Menu("Help", [MenuAction("Documentation", lambda: webbrowser.open(SITE + "/docs/")),
                       MenuAction("Propagon Website", lambda: webbrowser.open(SITE))]),
     ]
@@ -87,7 +89,7 @@ def main(argv=None) -> int:
     # on a small laptop's screen, fill the screen instead of hanging over its edge
     small = bool(webview.screens) and (webview.screens[0].width < width + 40 or webview.screens[0].height < height + 100)
     window = webview.create_window("Propagon", server.url, width=width, height=height, min_size=(980, 640),
-                                   maximized=small, background_color="#000000", text_select=True)
+                                   maximized=small, background_color="#EEF0F3" if system.is_light() else "#000000", text_select=True)
     dialogs.window = window
 
     def closing():
@@ -113,7 +115,7 @@ def _test_workspaces(window, result, wait):
     """One study of Link and of System, a downloaded city, a twin that follows its practice network, and a program."""
     hold = float(os.environ.get("PROPAGON_TEST_HOLD", "0"))
     result["studies"] = {}
-    for ws, key, values in (("link", "modulation", {"drops": 2}), ("system", "city", {"slots": 60})):
+    for ws, key, values in (("link", "modulation", {"drops": 2}), ("system", "city", {"slots": 60}), ("system", "connect", {}), ("system", "slices", {"seconds": 4})):
         window.evaluate_js(f"act('workspace', '{ws}'); 1")
         wait("!!studies", 60)
         window.evaluate_js(f"labKey['{ws}'] = '{key}'; openLab('{ws}').then(() => {{ Object.assign(labValues['{key}'], {json.dumps(values)}); return act('run'); }}); 1")
@@ -179,6 +181,14 @@ def _self_test(window, result, api, dialogs):
         result["asked"] = {"installer": api.library.asked, "window": window.evaluate_js("window.firstAsked")}
         window.evaluate_js("(() => { const d = document.getElementById('d-first'); if (d.open) { "
                            "document.querySelector('[name=first][value=none]').checked = true; document.getElementById('first-go').click(); } return 1; })()")
+        # Home starts an example, which is kept under Runs
+        window.evaluate_js("document.querySelector('.card').click(); 1")
+        wait("ws === 'channel' && !!last && !running", 300)
+        window.evaluate_js("act('workspace', 'runs'); 1")
+        wait("document.querySelectorAll('#r-out .chart svg').length > 1 && !!document.querySelector('.pics img')", 60)
+        result["home"] = window.evaluate_js("document.querySelector('#r-out .kpis').innerText")
+        time.sleep(float(os.environ.get("PROPAGON_TEST_HOLD", "0")))
+        window.evaluate_js("act('workspace', 'channel'); 1")
         result["models"] = {}
         for m in ("raytrace", "hybrid", "tcsl", "3gpp", "coverage"):
             window.evaluate_js(f"(() => {{ const e = document.getElementById('model'); e.value = '{m}'; "

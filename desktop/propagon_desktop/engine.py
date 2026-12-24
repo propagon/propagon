@@ -74,7 +74,7 @@ def scene_info(scene: dict, base: str | None = None) -> dict:
     buildings = []
     for b in sc.buildings:
         f = np.asarray(b.footprint, float)
-        buildings.append(dict(x=_r(f[:, 0]), y=_r(f[:, 1]), b=round(b.base, 1), h=round(b.top, 1)))
+        buildings.append(dict(x=_r(f[:, 0]), y=_r(f[:, 1]), b=round(b.base, 1), h=round(b.top, 1), walls=str(getattr(b.material, "name", b.material)), roof=str(getattr(b.roof_material or b.material, "name", b.roof_material or b.material))))
     if sc.n_triangles:
         lo, hi = (np.asarray(v, float) for v in sc.bounds())
         extent = [lo[0], hi[0], lo[1], hi[1]]
@@ -126,15 +126,24 @@ def resolve_paths(cfg: dict, base) -> dict:
     for k in MAP_KEYS:
         if k in s and not os.path.isabs(s[k]):
             s[k] = os.path.normpath(os.path.join(str(base), s[k]))
+    for t in cfg.get("transmitters") or []:
+        if t.get("pattern"):
+            t["pattern"] = os.path.normpath(os.path.join(str(base), t["pattern"]))
     return cfg
+
+
+def antenna_file(path) -> dict:
+    """What the window shows of a manufacturer's antenna file."""
+    f = propagon.PatternFile.read(path)
+    return dict(path=str(path), name=f.name, gain=round(f.gain_dbi, 2), mhz=f.frequency_hz and f.frequency_hz / 1e6,
+                width=f.beamwidth_deg(), height=f.beamwidth_deg("vertical"))
 
 
 def relative_paths(cfg: dict, folder) -> dict:
     """The opposite, for saving: maps beside or below the setup get a relative path,
     so that a folder can be moved or shared."""
     cfg = json.loads(json.dumps(cfg))
-    s = cfg.get("scene") or {}
-    for k in MAP_KEYS:
+    for s, k in [(cfg.get("scene") or {}, k) for k in MAP_KEYS] + [(t, "pattern") for t in cfg.get("transmitters") or []]:
         if k in s and os.path.isabs(s[k]):
             try:
                 rel = os.path.relpath(s[k], folder)
@@ -183,12 +192,13 @@ def warm_up() -> None:
                        "receivers": {"grid": {"x": [-60, 60, 4], "y": [-60, 60, 4]}}}, write=False)
 
 
-def run(setup: dict, out_dir) -> dict:
+def run(setup: dict, out_dir, report=None, cores=None) -> dict:
     """Run a setup, write its files to ``out_dir`` and return what the window draws."""
     t0 = time.perf_counter()
     cfg = config.load_config(setup)
     cfg["output"]["dir"] = str(out_dir)
-    with warnings.catch_warnings(record=True) as caught:
+    from .parallel import all_cores
+    with warnings.catch_warnings(record=True) as caught, all_cores(report, cores):
         warnings.simplefilter("always")
         res = config.run_config(cfg, base_dir=str(out_dir))
     notes = list(dict.fromkeys(str(w.message) for w in caught
@@ -227,8 +237,64 @@ def run(setup: dict, out_dir) -> dict:
         ny, nx = cov.best_rx_dbm.shape
         layer = lambda a: [_r(row, 1) for row in np.asarray(a, float)]          # noqa: E731
         ds = np.where(cov.best_server >= 0, cov.serving("delay_spread") * 1e9, np.nan)
-        out["coverage"] = dict(x=_r(cov.x, 1), y=_r(cov.y, 1), nx=nx, ny=ny,
+        out["coverage"] = dict(servers=[s.name for s in cov.sites], x=_r(cov.x, 1), y=_r(cov.y, 1), nx=nx, ny=ny,
                                layers=dict(power=layer(cov.best_rx_dbm), sinr=layer(cov.sinr_db),
                                            server=layer(np.where(cov.best_server < 0, np.nan, cov.best_server)),
                                            delay_spread=layer(ds)))
+        more = _maps(cfg, cov, out_dir)
+        out["files"] += more
+        if more:
+            out["notes"].append("Save results also writes coverage.kmz, which Google Earth opens, and GeoTIFFs for mapping software.")
+    out["kpis"], out["charts"] = _kpis(out["summary"]), _charts(out["summary"], out.get("coverage"))
     return out
+
+
+def _maps(cfg, cov, out_dir) -> list:
+    """The coverage map as files for Google Earth and GIS programs, when the scene has a place on Earth."""
+    from .geo import export
+    scene = cfg.get("scene") or {}
+    if not any(k in scene for k in ("geojson", "osm")):
+        return []
+    origin = config._scene(cfg, str(out_dir)).origin
+    chicago = Path(str(scene.get("geojson", ""))).name == CHICAGO.name
+    return export(out_dir, cov, cfg["transmitters"], origin, CREDITS["chicago"] if chicago else CREDITS["osm"] if "osm" in scene else "") if origin else []
+
+
+def _gain(link):
+    return link["gain_db"] if link.get("gain_db") is not None else -link["loss_db"] if link.get("loss_db") is not None else None
+
+
+def _kpis(s) -> list:
+    show = lambda v, unit, n=1: "none" if v is None else f"{v:.{n}f} {unit}".replace("-", "\u2212")          # noqa: E731
+    c = s.get("coverage")
+    if c:
+        return [["area above \u2212100 dBm", f"{100 * c['coverage_rx']:.0f} %"],
+                ["median received power", show(c["median_rx_dbm"], "dBm")], ["median SINR", show(c["median_sinr_db"], "dB")],
+                ["median delay spread", show(c.get("median_delay_spread_ns"), "ns", 0)], ["outdoor points", f"{int(c['points']):,}"]]
+    L = s["links"]
+    g = sorted(v for v in map(_gain, L) if v is not None)
+    return [["link" if len(L) == 1 else "links", f"{len(L):,}"],
+            ["in line of sight", str(sum(bool(q["los"]) if q.get("los") is not None else q.get("state") == "LOS" for q in L))],
+            ["median path gain", show(g[len(g) // 2], "dB") if g else "none"], ["paths", f"{sum(q['n_paths'] for q in L):,}"]]
+
+
+def _charts(s, cover) -> list:
+    """The distribution over a coverage map or over many links; a bar per link when there are few."""
+    from .studies import bars, cdf
+    if cover:
+        flat = lambda k: [v for row in cover["layers"][k] for v in row if v is not None]        # noqa: E731
+        return [cdf(t, x, [("Outdoor points", flat(k))]) for t, x, k in
+                (("Received power", "Received power (dBm)", "power"), ("Signal quality", "SINR (dB)", "sinr"),
+                 ("Delay spread", "Delay spread (ns)", "delay_spread")) if flat(k)]
+    L, n = s["links"], s["n_rx"]
+    gain, ds = [_gain(q) for q in L], [q["delay_spread_ns"] if q["n_paths"] else None for q in L]
+    if not any(v is not None for v in gain):
+        return []
+    if len(L) > 24:
+        full = lambda a: [v for v in a if v is not None]                                        # noqa: E731
+        return [cdf("Path gain", "Path gain (dB)", [("Links", full(gain))]), cdf("Delay spread", "Delay spread (ns)", [("Links", full(ds))])]
+    nan = lambda a: [np.nan if v is None else v for v in a]                                      # noqa: E731
+    names, tx = [f"RX{i + 1}" for i in range(n)], range(len(L) // n)
+    per = lambda a: [(f"TX{k + 1}", nan(a[k * n:(k + 1) * n])) for k in tx]                      # noqa: E731
+    return [bars("Path loss", "Path loss (dB)", names, per([None if v is None else -v for v in gain])),
+            bars("Delay spread", "Delay spread (ns)", names, per(ds))]
