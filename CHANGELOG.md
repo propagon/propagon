@@ -22,6 +22,7 @@ reference.
   explains the other four.
 - `SystemSimulation` frees the channels of a finished drop at once, and no longer copies the channels of large arrays
   while it sorts them. A dense urban network with 128 chains needs 5 GB instead of more than 10, with the same results.
+- The live twin keeps up with the network when other programs use all processor cores: 12 times faster there.
 
 Limits: the simulations use the coding, reference signals and scheduling of 5G NR, so a technology with another waveform or
 code needs its own simulator for those rows. Uplink results are within about 25 % of those of 3GPP's members, so a result
