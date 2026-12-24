@@ -1013,6 +1013,10 @@ table) are listed in the changelog. Names starting with an underscore are intern
 
 Questions and ideas go in [Discussions](https://github.com/propagon/propagon/discussions); bugs go in [issues](https://github.com/propagon/propagon/issues/new?template=bug.yml). How to set up a development copy, run the tests and open a pull request is in [CONTRIBUTING.md](CONTRIBUTING.md). The scenario and antenna library is at <https://propagon.github.io/docs/library/>.
 
+## Citing
+
+If you use Propagon or the Atlas scenario library in your work, please cite it: BibTeX and plain-text references are at <https://propagon.github.io/docs/cite/>.
+
 ## License
 
 Apache-2.0. © 2026 JuliaSpace LLC.
