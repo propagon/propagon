@@ -1,41 +1,73 @@
-"""What the bot says. Plain words, and Telegram's HTML tags."""
+"""What the bot says: short, calm and without emoji, like the website. Plain words, and Telegram's HTML tags."""
+import html
+import re
 
-START = """<b>Propagon</b> simulates 6G radio channels. Here you can use it without a computer:
 
-📍 Send a <b>location</b>: see the 5G or 6G coverage of an antenna there, ray traced through the real buildings
-🚶 Share your <b>live location</b>: the message shows your signal as you walk
-📡 Reply to a location with a <b>second location</b>: get the radio link between them
-🖼 Send a <b>photo</b>: get it back as it looks after a 5G link
-📄 Send a <b>setup file</b> (.toml): it runs as a job and you get the results
-❓ Ask a <b>question</b> about Propagon
+def caps(s: str) -> str:
+    """Capitals for a headline. Units and names such as GHz, UMi or InF-DH keep their case."""
+    return " ".join(w if w == "m" or re.search(r"[a-z][A-Z]|[A-Z][A-Z]+[a-z]", w) else w.upper() for w in s.split(" "))
 
-/sim umi 28 150 simulates a 3GPP channel
-/quiz asks a radio question, good for groups
-/help lists everything
 
-Powered by JuliaSpace LLC"""
+def head(s: str) -> str:
+    """The headline of a message."""
+    return f"<b>{html.escape(caps(s))}</b>"
 
-HELP = """<b>Simulate</b>
+
+def stats(*rows) -> str:
+    """Results as the website shows them: the number first, then what it means."""
+    return "<blockquote>" + "\n".join(f"<b>{html.escape(re.sub('^-', '−', n))}</b>  {html.escape(t)}" for n, t in rows) + "</blockquote>"
+
+
+def key(text: str, data: str, main=False) -> dict:
+    """A button in capitals; ``main`` makes it blue."""
+    return dict(text=caps(text), callback_data=data, **(dict(style="primary") if main else {}))
+
+
+def page(text: str, url: str) -> dict:
+    return dict(text=caps(text), url=url)
+
+
+SITE = "https://propagon.github.io/"
+START = """Send a <b>location</b> and see 5G and 6G coverage there, ray traced through the real buildings. Send a <b>photo</b> and get it back over a 5G link. Or just <b>ask</b>.
+
+<i>Powered by JuliaSpace LLC</i>"""
+CHICAGO = "41.8685,-87.6244"
+START_KEYS = [[key("Coverage near me", "go:near", main=True)],
+              [key("See an example", f"pin:{CHICAGO}:3.5"), key("Simulate a channel", "sim:UMi:28:150")],
+              [key("Run a job", "go:job"), key("Radio quiz", "go:quiz")],
+              [key("All features", "go:help"), page("Website", SITE)]]
+
+NEAR = f"""{head("Coverage near you")}
+Tap the button below the message field, or tap the paper clip and choose <b>Location</b>. The clip also lets you pick any other place on the map.
+
+Then choose a frequency. The map takes about a minute.
+
+<i>The map server gets the place rounded to about 100 m, and nothing about you.</i>"""
+
+HELP = f"""{head("Your place")}
+<b>Location</b>: the coverage of an antenna there
+<b>Second location</b>, as a reply to the first: the link between the two
+<b>Live location</b>: your signal while you walk
+
+{head("Simulate")}
 /sim umi 28 150: a 3GPP channel (scenario, GHz, metres)
 /loss uma 3.5 500: only the path loss, at once
-/job: how to send a setup file as a job
-/jobs: your jobs, /cancel: stop them
+/job: send a setup file, get the results
+/jobs: what is running, /cancel: stop it
+<b>Photo</b>: how it looks after a 5G link
 
-<b>Your place</b>
-Tap 📎, then Location. After a pin you choose the frequency. Reply to a pin with another pin for the link between the two. Share your live location to see the signal while you walk.
-
-<b>Learn</b>
-/ask how do I add a RIS: finds the guide, with the code
+{head("Learn")}
+/ask how do I add a RIS: the guide, with links
 /city tokyo: places of the free city library
 /quiz: a question, /quiz path: one with a picture
 /release: the newest version
 
-<b>In any chat</b>
-Type @{name} umi 28 150 and pick the answer.
+{head("In any chat")}
+Type <code>@{{name}} umi 28 150</code> and pick the answer.
 
 /privacy: what happens to your data"""
 
-JOB = """<b>Send a job</b>
+JOB = f"""{head("Send a job")}
 Send me a file such as <code>setup.toml</code>. It is the same format as <code>propagon run setup.toml</code>. You get a picture and all results as a zip, in this chat, when it is done.
 
 This example runs as it is. Change the location to your own street:"""
@@ -65,7 +97,7 @@ grid = { x = [-200, 200, 41], y = [-200, 200, 41], z = 1.5 }
 formats = ["json", "npz"]        # also "csv" and "ns3-qd"
 """
 
-PRIVACY = """<b>Privacy</b>
+PRIVACY = f"""{head("Privacy")}
 • The bot keeps no database. Your messages, places and photos stay in memory while a job runs or while a live location is on, and its files are deleted right after.
 • For a location, it asks a public OpenStreetMap server for the buildings around it, with the place rounded to about 100 m and nothing about you. That map stays in a cache.
 • To keep the bot usable for everybody, it counts how many jobs an account sent in the last hour.

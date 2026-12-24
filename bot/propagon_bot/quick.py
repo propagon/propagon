@@ -8,6 +8,7 @@ import re
 import numpy as np
 
 from .sims import scenario_name
+from .texts import head, stats
 
 DEFAULT_H = 10.0
 
@@ -52,10 +53,10 @@ def path_loss(scenario: str, ghz: float, metres: float) -> dict:
 
 def answer(scenario: str, ghz: float, metres: float) -> str:
     r = path_loss(scenario, ghz, metres)
-    return (f"<b>{scenario}, {ghz:g} GHz, {metres:g} m</b>\n"
-            f"• With direct sight: {r['los']:.1f} dB\n• Without: {r['nlos']:.1f} dB\n"
-            f"• Free space: {r['free']:.1f} dB\n• Chance of direct sight: {100 * r['p_los']:.0f} %\n"
-            f"Median path loss, antenna {r['h']:g} m high, phone at 1.5 m.")
+    return (head(f"{scenario} · {ghz:g} GHz · {metres:g} m") + "\n"
+            + stats((f"{r['los']:.1f} dB", "with direct sight"), (f"{r['nlos']:.1f} dB", "without"),
+                    (f"{r['free']:.1f} dB", "in free space"), (f"{100 * r['p_los']:.0f} %", "chance of direct sight"))
+            + f"\n<i>Median path loss, antenna {r['h']:g} m high, phone at 1.5 m</i>")
 
 
 def quiz_question(rng: random.Random) -> dict:
