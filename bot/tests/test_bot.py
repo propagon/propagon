@@ -156,9 +156,12 @@ def test_commands_and_questions(bot, tg):
               "What is Propagon?"):
         bot.handle(msg(text=t))
     said = [a["text"] for a in tg.of("sendMessage")]
+    hello = tg.of("sendPhoto")[0]
+    assert "JuliaSpace" in hello["caption"] and hello["photo"][:3] == b"\xff\xd8\xff" and len(hello["caption"]) < 1024
+    said.insert(0, "")                                             # /start answers with the picture
     assert len(said) == 13 and all(len(s) < 4096 for s in said)
     assert "@PropagonBot umi 28 150" in said[1]
-    assert "UMa, 3.5 GHz, 500 m" in said[3]
+    assert "UMa · 3.5 GHz · 500 m" in said[3]
     assert "docs/ris/" in said[4] and "RIS focus" in said[4] and said[4] == said[5]
     assert "chicago-loop" in said[6] and "0.5 to 100 GHz" in said[11]
     assert "Overview" in said[12]
@@ -189,6 +192,31 @@ def test_inline_and_quiz(bot, tg):
         assert len(q["question"]) <= 300 and len(q["why"]) <= 200 and len(set(q["options"])) == 4
 
 
+def test_start_buttons(bot, tg):
+    keys = [k for row in texts.START_KEYS for k in row]
+    assert all(len(k.get("callback_data", "").encode()) <= 64 for k in keys)
+    for k in ("near", "job", "quiz", "help", "message"):                                 # the last one is not a button
+        bot.handle(press("go:" + k))
+    near, job, helped = tg.of("sendMessage")
+    assert near["reply_markup"]["keyboard"][0][0]["request_location"] and "SEND A JOB" in job["text"]
+    assert "@PropagonBot" in helped["text"] and len(tg.of("sendPoll")) == 1 and len(tg.of("sendDocument")) == 1
+    bot.handle(dict(callback_query=dict(id="q", data="go:near", message=dict(message_id=9, chat=dict(id=50, type="group")),
+                                        **{"from": dict(id=7)})))
+    assert "reply_markup" not in tg.of("sendMessage")[-1]                                 # not allowed in groups
+    bot._welcome = "known"
+    bot.handle(msg(text="/start"))
+    assert tg.of("sendPhoto")[-1]["photo"] == "known"
+    tg.fail = [(400, {})]
+    bot.handle(msg(text="/start"))
+    assert tg.of("sendPhoto")[-1]["photo"][:3] == b"\xff\xd8\xff"
+
+
+def test_headlines():
+    assert texts.head("Coverage · 3.5 GHz · 20 m") == "<b>COVERAGE · 3.5 GHz · 20 m</b>"
+    assert texts.head("InF-DH <a>") == "<b>InF-DH &lt;A&gt;</b>" and texts.caps("UMi and RMa") == "UMi AND RMa"
+    assert texts.stats(("1 %", "a & b")) == "<blockquote><b>1 %</b>  a &amp; b</blockquote>"
+
+
 def test_numbers():
     assert quick.parse("uma 3.5 200") == ("UMa", 3.5, 200)
     assert quick.parse("umi, 28GHz, 1.5 km") == ("UMi", 28, 1500)
@@ -207,7 +235,7 @@ def test_coverage_link_and_channel(bot, tg):
     assert len(keys) == 4 and all(len(b["callback_data"].encode()) <= 64 for b in keys)
     bot.handle(press(keys[0]["callback_data"]))
     p = tg.wait("sendPhoto")[0]
-    assert "Coverage at 3.5 GHz" in p["caption"] and p["photo"][:4] == b"\x89PNG"
+    assert "COVERAGE · 3.5 GHz" in p["caption"] and p["photo"][:4] == b"\x89PNG"
     assert "41.868" in tg.maps[0] and "41.8685" not in tg.maps[0]                         # the exact place stays here
 
     first = dict(message_id=1, chat=dict(id=50, type="private"), location=at((41.8685, -87.6238)))
@@ -215,7 +243,7 @@ def test_coverage_link_and_channel(bot, tg):
     keys = tg.of("sendMessage")[-1]["reply_markup"]["inline_keyboard"][0]
     assert keys[0]["callback_data"].startswith("ln:") and len(keys[0]["callback_data"].encode()) <= 64
     bot.handle(press(keys[0]["callback_data"]))
-    assert "Path loss" in tg.wait("sendPhoto", 2)[1]["caption"]
+    assert "path loss" in tg.wait("sendPhoto", 2)[1]["caption"]
     assert tg.wait("sendDocument")[0]["document"].startswith(b"delay_ns")
 
     bot.handle(msg(3, text="/sim umi 28 120"))
@@ -237,13 +265,13 @@ def test_photo_and_picture_quiz(bot, tg):
 def test_setup_job(bot, tg):
     tg.files["f"] = texts.EXAMPLE.encode()
     bot.handle(msg(document=dict(file_id="f", file_name="setup.toml")))
-    assert "Job done: coverage" in tg.wait("sendPhoto")[0]["caption"]
+    assert "JOB DONE" in tg.wait("sendPhoto")[0]["caption"]
     z = zipfile.ZipFile(io.BytesIO(tg.wait("sendDocument")[0]["document"]))
     assert {"results/summary.json", "results/coverage.npz"} <= set(z.namelist())
     tg.files["bad"] = b'[simulation]\nmodel="magic"\n'
     bot.handle(msg(document=dict(file_id="bad", file_name="x.toml")))
     end = time.time() + 30
-    while time.time() < end and not any("❌" in a["text"] for a in tg.of("sendMessage")):
+    while time.time() < end and not any("simulation.model" in a["text"] for a in tg.of("sendMessage")):
         time.sleep(0.05)
     assert "simulation.model" in tg.of("sendMessage")[-1]["text"]
 
@@ -319,9 +347,9 @@ def test_live_location(bot, tg):
     bot.handle(dict(message=m))
     tg.wait("sendPhoto")
     end = time.time() + 20
-    while time.time() < end and not any("Your signal" in a["text"] for a in tg.of("sendMessage")):
+    while time.time() < end and not any("YOUR SIGNAL" in a["text"] for a in tg.of("sendMessage")):
         time.sleep(0.05)
-    assert any("Your signal" in a["text"] for a in tg.of("sendMessage"))
+    assert any("YOUR SIGNAL" in a["text"] for a in tg.of("sendMessage"))
     s = next(iter(bot._live.values()))
     step = 60 / 111_320
     s["last"] = 0
@@ -374,9 +402,9 @@ def test_webhook(bot, tg):
         for _ in range(2):                                                                # delivered twice, answered once
             urllib.request.urlopen(urllib.request.Request(
                 url + "/telegram", data=up, headers={"X-Telegram-Bot-Api-Secret-Token": bot.tg.webhook_secret}))
-        tg.wait("sendMessage")
+        tg.wait("sendPhoto")
         time.sleep(0.3)
-        assert len(tg.of("sendMessage")) == 1
+        assert len(tg.of("sendPhoto")) == 1
     finally:
         s.shutdown()
 

@@ -51,7 +51,7 @@ jobs:
           time docker run --rm --memory 512m --memory-swap 512m --cpus 0.1 -v "$PWD/job:/job" -e OMP_NUM_THREADS=1 \
             -e OPENBLAS_NUM_THREADS=1 -e NUMBA_NUM_THREADS=1 propagon-bot python -m propagon_bot.worker /job 370
           cat job/result.json
-          grep -q "Job done" job/result.json
+          grep -q "JOB DONE" job/result.json
   announce:
     if: github.event_name == 'release' && vars.TELEGRAM_CHANNEL != ''
     runs-on: ubuntu-latest

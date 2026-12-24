@@ -12,16 +12,19 @@ import threading
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from . import limits, quick, texts
 from .jobs import Job, Queue, Refused
 from .search import Docs, link
 from .telegram import Telegram, TelegramError
+from .texts import head, key, page, stats
 
 log = logging.getLogger("propagon_bot")
 esc = html.escape
 BAND_NAMES = [("3.5 GHz", "3.5"), ("7 GHz", "7"), ("28 GHz", "28"), ("140 GHz", "140")]
 RELEASES = "https://api.github.com/repos/propagon/propagon/releases?per_page=15"
+WELCOME = Path(__file__).parent / "look" / "welcome.jpg"
 LIVE_EVERY = 4.0                     # seconds between two edits of a live message
 
 
@@ -44,6 +47,7 @@ class Bot:
         self._pool = ThreadPoolExecutor(8)
         self._seen, self._live, self._lock = {}, {}, threading.Lock()
         self._news = (0.0, None)
+        self._welcome = None                                       # Telegram's id of the welcome picture
         self._rng = random.Random()
 
     # ----------------------------------------------------------------- setup
@@ -119,8 +123,8 @@ class Bot:
         except Refused as e:
             self.say(m, esc(str(e)))
             return None
-        wait = f"{before} job{'s' * (before > 1)} before it" if before else "running now"
-        sent = self.say(m, f"⏳ {esc(title)}: {wait}. The result comes here.")
+        wait = f"{before} job{'s' * (before > 1)} before it" if before else "Running now"
+        sent = self.say(m, f"{head(title)}\n{wait}. The result comes here.")
         j.note.update(message=m, status=sent["message_id"])
         return j
 
@@ -142,12 +146,12 @@ class Bot:
         self._clear(job)
         m = job.note.get("message") or dict(chat=dict(id=job.chat, type="private"))
         if "error" in r:
-            self.say(m, f"❌ {esc(job.title)}\n{esc(r['error'])}")
+            self.say(m, f"{head(job.title)}\n{esc(r['error'])}")
             return None
         with open(os.path.join(folder, r["photo"]), "rb") as f:
             data = f.read()
         text, long = r["text"], len(re.sub(r"<[^>]+>", "", r["text"])) > 1000       # a caption has 1024 characters
-        args = dict(chat_id=job.chat, caption=job.title if long else text, parse_mode=None if long else "HTML")
+        args = dict(chat_id=job.chat, caption=head(job.title) if long else text, parse_mode="HTML")
         if m.get("is_topic_message"):
             args["message_thread_id"] = m.get("message_thread_id")
         if m["chat"]["type"] != "private":
@@ -198,7 +202,30 @@ class Bot:
 
     # commands ------------------------------------------------------------
     def do_start(self, m, user, rest):
-        self.say(m, texts.START)
+        """The first screen of the website, with buttons. The picture is uploaded once, then Telegram has it."""
+        args = dict(chat_id=m["chat"]["id"], caption=texts.START, parse_mode="HTML",
+                    message_thread_id=m.get("message_thread_id") if m.get("is_topic_message") else None,
+                    reply_markup=dict(inline_keyboard=texts.START_KEYS))
+        if self._welcome:
+            try:
+                self.tg.call("sendPhoto", photo=self._welcome, **args)
+                return
+            except TelegramError as e:
+                if e.code != 400:                                  # 400: Telegram no longer knows the picture
+                    raise
+        r = self.tg.call("sendPhoto", files=dict(photo=("propagon.jpg", WELCOME.read_bytes())), within=60, **args)
+        if r.get("photo"):
+            self._welcome = r["photo"][-1]["file_id"]
+
+    def near(self, m):
+        """How to send a place. Telegram allows the button that sends it only in private chats."""
+        private = m["chat"]["type"] == "private"
+        self.tg.call("sendMessage", chat_id=m["chat"]["id"], text=texts.NEAR if private else
+                     f"{head('Coverage near you')}\nSend a location here as a reply to me, or open a private chat with "
+                     f"@{esc(self.name)}.", parse_mode="HTML",
+                     message_thread_id=m.get("message_thread_id") if m.get("is_topic_message") else None,
+                     reply_markup=dict(keyboard=[[dict(text="SEND MY LOCATION", request_location=True)]],
+                                       resize_keyboard=True, one_time_keyboard=True) if private else None)
 
     def do_help(self, m, user, rest):
         self.say(m, texts.HELP.replace("{name}", self.name))
@@ -209,13 +236,13 @@ class Bot:
     def do_job(self, m, user, rest):
         self.say(m, texts.JOB)
         self.tg.call("sendDocument", chat_id=m["chat"]["id"], files=dict(document=("setup.toml", texts.EXAMPLE.encode())),
-                     reply_markup=dict(inline_keyboard=[[dict(text="▶️ Run this example", callback_data="ex")]]),
+                     reply_markup=dict(inline_keyboard=[[key("Run this example", "ex", main=True)]]),
                      message_thread_id=m.get("message_thread_id") if m.get("is_topic_message") else None)
 
     def do_jobs(self, m, user, rest):
         mine = self.queue.of(user)
-        self.say(m, "\n".join(f"{'▶️' if j.state == 'running' else '⏳'} {esc(j.title)}: {j.state}" for j in mine)
-                 or "You have no jobs right now.")
+        self.say(m, head("Your jobs") + "\n" + "\n".join(f"{esc(j.title)}: {j.state}" for j in mine) if mine
+                 else "You have no jobs right now.")
 
     def do_cancel(self, m, user, rest):
         n = self.queue.cancel(user)
@@ -239,8 +266,8 @@ class Bot:
             self.run_sim(m, user, *q, seed=self._rng.randrange(1, 10000))
 
     def run_sim(self, m, user, sc, f, d, seed):
-        again = [[dict(text="🎲 Another draw", callback_data=f"sim:{sc}:{f:g}:{d:g}")]]
-        self.job(m, user, f"{sc}, {f:g} GHz, {d:g} m", "channel", dict(scenario=sc, ghz=f, metres=d, seed=seed),
+        again = [[key("Another draw", f"sim:{sc}:{f:g}:{d:g}")]]
+        self.job(m, user, f"{sc} · {f:g} GHz · {d:g} m", "channel", dict(scenario=sc, ghz=f, metres=d, seed=seed),
                  buttons=again)
 
     def do_loss(self, m, user, rest):
@@ -268,7 +295,7 @@ class Bot:
         more = f"\nand {len(found) - 8} more on {link('atlas/')}" if len(found) > 8 else ""
         self.say(m, "\n".join(lines) + more + "\n\nLoad one in Python:\n<pre>from propagon import atlas\n"
                  f"city = atlas.load(\"{esc(found[0]['name'])}\")</pre>",
-                 [[dict(text=f"📡 Coverage in {cut(e['city'], 24)}", callback_data=f"pin:{e['lat']:.5f},{e['lon']:.5f}:3.5")]
+                 [[key(f"Coverage in {cut(e['city'], 24)}", f"pin:{e['lat']:.5f},{e['lon']:.5f}:3.5")]
                   for e in found[:3]])
 
     def do_release(self, m, user, rest):
@@ -276,7 +303,7 @@ class Bot:
         if r is None:
             self.say(m, f"I could not reach GitHub. All releases: {link('releases/')}")
             return
-        self.say(m, news(r))
+        self.say(m, news(r), [[page("Release notes", r["html_url"]), page("Docs", link("docs/"))]])
 
     def release(self):
         """The newest version on GitHub (data releases such as the city library are left out), kept for an hour."""
@@ -354,12 +381,12 @@ class Bot:
         if first:
             a = (first["latitude"], first["longitude"])
             code = f"{a[0]:.5f},{a[1]:.5f},{b[0]:.5f},{b[1]:.5f}"
-            self.say(m, "Radio link from the first place (base station) to the second (phone). At which frequency?",
-                     [[dict(text=t, callback_data=f"ln:{code}:{g}") for t, g in BAND_NAMES[k:k + 2]] for k in (0, 2)])
+            self.say(m, head("Link between two places") + "\nFrom the first place (base station) to the second (phone). "
+                     "At which frequency?", [[key(t, f"ln:{code}:{g}") for t, g in BAND_NAMES[k:k + 2]] for k in (0, 2)])
             return
-        self.say(m, "A base station at this place. Which frequency should I ray trace?\n\nFor a single link, reply to your "
-                    "location with a second one.",
-                 [[dict(text=t, callback_data=f"pin:{b[0]:.5f},{b[1]:.5f}:{g}") for t, g in BAND_NAMES[k:k + 2]]
+        self.say(m, head("Coverage map") + "\nA base station at this place. Which frequency should I ray trace?\n\n"
+                    "<i>For a single link, reply to your location with a second one.</i>",
+                 [[key(t, f"pin:{b[0]:.5f},{b[1]:.5f}:{g}") for t, g in BAND_NAMES[k:k + 2]]
                   for k in (0, 2)])
 
     def live(self, m, user, at):
@@ -466,6 +493,8 @@ class Bot:
         try:
             if kind == "ex":
                 self.job(m, user, "setup.toml", "setup", dict(text=texts.EXAMPLE))
+            elif kind == "go" and rest in ("near", "job", "quiz", "help"):
+                self.near(m) if rest == "near" else getattr(self, "do_" + rest)(m, user, "")
             elif kind == "sim":
                 sc, f, d = rest.split(":")
                 p = quick.parse(f"{sc} {f} {d}")
@@ -477,11 +506,11 @@ class Bot:
                 if g not in bands or len(v) != (2 if kind == "pin" else 4) or not all(map(math.isfinite, v)):
                     return
                 if kind == "pin":
-                    other = [[dict(text=t, callback_data=f"pin:{place}:{k}") for t, k in BAND_NAMES if k != g]]
-                    self.job(m, user, f"Coverage at {g} GHz", "coverage", dict(lat=v[0], lon=v[1], ghz=g), buttons=other)
+                    other = [[key(t, f"pin:{place}:{k}") for t, k in BAND_NAMES if k != g]]
+                    self.job(m, user, f"Coverage · {g} GHz", "coverage", dict(lat=v[0], lon=v[1], ghz=g), buttons=other)
                 else:
-                    other = [[dict(text=t, callback_data=f"ln:{place}:{k}") for t, k in BAND_NAMES if k != g]]
-                    self.job(m, user, f"Link at {g} GHz", "link", dict(a=v[:2], b=v[2:], ghz=g), buttons=other)
+                    other = [[key(t, f"ln:{place}:{k}") for t, k in BAND_NAMES if k != g]]
+                    self.job(m, user, f"Link · {g} GHz", "link", dict(a=v[:2], b=v[2:], ghz=g), buttons=other)
         except ValueError:
             log.warning("button with unexpected data")
 
@@ -520,19 +549,19 @@ def signal_text(g: dict, at) -> str:
                 d = math.hypot(-g["half"] + j * step - x, -g["half"] + i * step - y)
                 if best is None or d < best[0]:
                     best = (d, i, j)
-    head = f"<b>Your signal at {g['ghz']} GHz</b>\n"
+    top = head(f"Your signal · {g['ghz']} GHz") + "\n"
     if best is None or best[0] > 25:
-        return head + "You are inside a building or off the map. The map shows streets and open ground."
+        return top + "You are inside a building or off the map. The map shows streets and open ground."
     _, i, j = best
     rx, away = g["rx"][i][j], math.hypot(x - g["mast"][0], y - g["mast"][1])
     bars = sum(rx >= t for t in (-110, -100, -90, -80, -70))
     if rx <= -190:
-        return head + f"No signal here: buildings block every path.\nThe simulated antenna is {away:.0f} m away."
+        return top + f"No signal here: buildings block every path.\nThe simulated antenna is {away:.0f} m away."
     mbit = g["rate"][i][j]
     rate = f"{mbit / 1000:.1f} Gbit/s" if mbit >= 1000 else f"{mbit:.0f} Mbit/s"
-    return (head + f"{'🟦' * bars}{'⬜' * (5 - bars)} {rx:.0f} dBm\n"
-            f"{'You can see' if g['los'][i][j] else 'Buildings hide'} the simulated antenna, {away:.0f} m away "
-            f"({g['where']}).\nAbout {rate}, alone in the cell.\n<i>Updates as you walk.</i>")
+    return (top + stats(("▰" * bars + "▱" * (5 - bars), f"{rx:.0f} dBm"), (rate, "alone in the cell"),
+                        (f"{away:.0f} m", "to the antenna, " + ("in direct sight" if g["los"][i][j] else "hidden by buildings")))
+            + f"\n<i>Simulated antenna {esc(g['where'])}. Updates as you walk.</i>")
 
 
 def news(r: dict) -> str:
@@ -544,5 +573,5 @@ def news(r: dict) -> str:
     if len(body) > 900:
         body = body[:900].rsplit("\n", 1)[0].rstrip() + "\n…"
     v = r["tag_name"].lstrip("v")
-    return (f"🚀 <b>{esc(title)}</b>\n\n{esc(body)}\n\n<pre>pip install --upgrade propagon=={esc(v)}</pre>\n"
+    return (f"{head(title)}\n\n{esc(body)}\n\n<pre>pip install --upgrade propagon=={esc(v)}</pre>\n"
             f"<a href=\"{esc(r['html_url'])}\">Release notes</a> · <a href=\"{link('docs/')}\">Docs</a>")

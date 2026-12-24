@@ -16,14 +16,18 @@ import numpy as np
 
 import propagon as pg
 
+from .texts import head, stats
+
 # carrier in GHz -> (bandwidth in Hz, radiated power in dBm): typical values, named under every result
 BANDS = {"3.5": (100e6, 55.0), "7": (200e6, 57.0), "28": (400e6, 60.0), "140": (2e9, 60.0)}
 RADIUS = 250.0                    # metres around a pin
 MAX_BUILDINGS = 900
 CACHE_FILES = 300
-BG, INK, MUTE, FILL = "#191919", "#efefef", "#9c9c9c", "#3a3a3a"
-SERIES = ("#338ced", "#e76624", "#00a888")
-RAMP = ("#0e3d7e", "#1757ac", "#2370cd", "#338ced", "#6aabf1", "#9dc8f7", "#cce3fd")
+# the colors of the website
+BG, INK, MUTE, FILL, LINE = "#000000", "#f2f4f7", "#9aa3ae", "#1a1e25", "#24282e"
+SERIES = ("#3d7bff", "#e76624", "#00a888")
+RAMP = ("#0b2154", "#12358f", "#2257d8", "#3d7bff", "#7ba6ff", "#b9d0ff", "#f2f4f7")
+LOOK = Path(__file__).parent / "look"
 OSM = "Buildings © OpenStreetMap contributors"
 
 
@@ -97,16 +101,57 @@ def _plt():
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    from matplotlib import font_manager
+    for f in LOOK.glob("*.ttf"):
+        font_manager.fontManager.addfont(f)
     plt.rcParams.update({
         "figure.facecolor": BG, "axes.facecolor": BG, "savefig.facecolor": BG, "text.color": INK,
-        "axes.labelcolor": MUTE, "xtick.color": MUTE, "ytick.color": MUTE, "axes.edgecolor": FILL, "grid.color": "#2c2c2c",
-        "axes.titlecolor": INK, "axes.titlelocation": "left", "axes.spines.top": False, "axes.spines.right": False,
-        "font.size": 11, "axes.titlesize": 12.5, "legend.frameon": False, "axes.axisbelow": True})
+        "axes.labelcolor": MUTE, "xtick.color": MUTE, "ytick.color": MUTE, "axes.edgecolor": LINE, "grid.color": LINE,
+        "axes.titlecolor": MUTE, "font.family": "Barlow", "axes.titleweight": 500, "axes.titlelocation": "left", "axes.spines.top": False, "axes.spines.right": False,
+        "font.size": 12, "axes.titlesize": 12, "legend.frameon": False, "axes.axisbelow": True})
     return plt
 
 
-def _save(fig, folder, foot=""):
-    fig.text(0.012, 0.012, "Propagon · propagon.github.io" + (f" · {foot}" if foot else ""), color=MUTE, fontsize=8.5)
+def _spaced(fig, x, y, text, size, color, weight=500, gap=0.14, right=False):
+    """Capitals with the wide spacing of the website; ``x`` and ``y`` in inches."""
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.patches import PathPatch
+    from matplotlib.textpath import TextPath
+    from matplotlib.transforms import Affine2D
+    font, at, parts = FontProperties(family="Barlow", weight=weight), 0.0, []
+    wide = lambda s: TextPath((0, 0), s, 100, prop=font).get_extents().x1                   # noqa: E731
+    for c in text:
+        parts.append((at, c))
+        at += wide(c + "|") - wide("|") + 100 * gap
+    x -= (at - 100 * gap) * size / 7200 if right else 0
+    for a, c in parts:
+        if c != " ":
+            fig.add_artist(PathPatch(TextPath((a, 0), c, 100, prop=font), fc=color, lw=0, transform=Affine2D().scale(
+                size / 7200).translate(x, y) + fig.dpi_scale_trans))
+
+
+def _save(fig, folder, foot="", cap="", title=""):
+    """Puts the header of the website above the plot, a line below it, and saves the picture."""
+    from matplotlib.lines import Line2D
+    w, h = fig.get_size_inches()
+    top, low, side = 1.62, 0.3, 0.26
+    tall = h + top + low
+    boxes = [(a, a.get_position(original=True)) for a in fig.axes]
+    fig.set_size_inches(w, tall)
+    for a, b in boxes:
+        a.set_position([b.x0, (b.y0 * h + low) / tall, b.width, b.height * h / tall])
+    inch, y = fig.dpi_scale_trans, tall - 0.42
+    k, mx, my = 0.0094, side, y - 0.012                                      # the mark: 20 units wide, 18.5 high
+    for xy, lw in (([(0, 0), (10, 18.5), (20, 0)], 1.8), ([(5, 0)] + [(10 - 5 * math.cos(t), 5 * math.sin(t))
+                    for t in np.linspace(0, math.pi, 24)], 1.5)):
+        q = np.array(xy) * k + [mx, my]
+        fig.add_artist(Line2D(q[:, 0], q[:, 1], color=INK, lw=lw, solid_capstyle="round", solid_joinstyle="round", transform=inch))
+    _spaced(fig, side + 0.3, y, "PROPAGON", 12.5, INK, 600, 0.3)
+    _spaced(fig, side, y - 0.52, cap, 9.5, MUTE)
+    fig.text(side, y - 0.9, title, color=INK, fontsize=25, fontweight=600, transform=inch)
+    fig.add_artist(Line2D([side, w - side], [0.42] * 2, color=LINE, lw=1, transform=inch))
+    fig.text(side, 0.17, foot or "Powered by JuliaSpace LLC", color=MUTE, fontsize=9, transform=inch)
+    fig.text(w - side, 0.17, "propagon.github.io", color=MUTE, fontsize=9, ha="right", transform=inch)
     fig.savefig(os.path.join(folder, "plot.png"), dpi=150)
     return "plot.png"
 
@@ -114,7 +159,7 @@ def _save(fig, folder, foot=""):
 def _city(ax, scene, half):
     from matplotlib.collections import PolyCollection
     if scene.n_buildings:
-        ax.add_collection(PolyCollection([b.footprint for b in scene.buildings], facecolor=FILL, edgecolor="#5a5a5a",
+        ax.add_collection(PolyCollection([b.footprint for b in scene.buildings], facecolor=FILL, edgecolor="#4a5260",
                                          linewidth=0.5, zorder=3))
     ax.set(xlim=(-half, half), ylim=(-half, half), aspect="equal", xticks=[], yticks=[])
     for s in ax.spines.values():
@@ -137,7 +182,7 @@ def _mark(ax, x, y, text, color, half):
     ax.plot([x], [y], "o", ms=11, mfc=color, mec=BG, mew=2, zorder=8)
     side = "right" if x > 0.6 * half else "left"
     t = ax.text(x + (-1 if side == "right" else 1) * 0.045 * half, y, text, ha=side, va="center", fontsize=10.5,
-                fontweight="bold", zorder=9)
+                fontweight=600, zorder=9)
     _halo(t)
 
 
@@ -178,25 +223,24 @@ def coverage(folder, lat, lon, ghz="3.5", live=False):
 
     from matplotlib.colors import LinearSegmentedColormap
     plt = _plt()
-    fig, ax = plt.subplots(figsize=(7.2, 7.4))
-    fig.subplots_adjust(0.03, 0.05, 0.86, 0.92)
+    fig, ax = plt.subplots(figsize=(7.2, 6.05))
+    fig.subplots_adjust(0.036, 0.05, 0.826, 0.99)
     im = ax.pcolormesh(x, x, np.where(out, np.maximum(rx, -130), np.nan), vmin=-110, vmax=-30, shading="nearest",
                        cmap=LinearSegmentedColormap.from_list("blue", RAMP), zorder=1)
     _city(ax, scene, RADIUS)
     _mark(ax, mast[0], mast[1], "Base station", SERIES[1], RADIUS)
     if live:
         _mark(ax, 0, 0, "Start", INK, RADIUS)
-    cb = fig.colorbar(im, cax=fig.add_axes([0.88, 0.05, 0.022, 0.87]), extend="both")
+    cb = fig.colorbar(im, cax=fig.add_axes([0.85, 0.05, 0.02, 0.94]), extend="both")
     cb.outline.set_visible(False)
     cb.set_label("Received power (dBm)")
-    ax.set_title(f"Signal at {ghz} GHz, ray traced", pad=10)
-    photo = _save(fig, folder, OSM)
-    lines = [f"<b>Coverage at {ghz} GHz</b>", f"Antenna {where}.",
-             f"• {100 * share:.0f} % of the streets and open ground get −100 dBm or more",
-             f"• {100 * seen:.0f} % see the antenna directly",
-             f"• Half of the places reach {_rate(np.nanmedian(se[out]) * bw)} or more, alone in the cell",
-             f"{scene.n_buildings} buildings, up to {tracer.max_depth} reflection{'s' * (tracer.max_depth > 1)} and "
-             f"corners, {power:.0f} dBm radiated, {_hz(bw)} wide."]
+    photo = _save(fig, folder, OSM, f"RAY TRACED · {ghz} GHz", "THE SIGNAL ON YOUR WALK" if live else "COVERAGE MAP")
+    lines = [head(f"Coverage · {ghz} GHz"), f"Antenna {where}.",
+             stats((f"{100 * share:.0f} %", "of the streets get −100 dBm or more"),
+                   (f"{100 * seen:.0f} %", "see the antenna directly"),
+                   (_rate(np.nanmedian(se[out]) * bw), "or more at half of the places, alone in the cell")),
+             f"<i>{scene.n_buildings} buildings, up to {tracer.max_depth} reflection{'s' * (tracer.max_depth > 1)} and "
+             f"corners, {power:.0f} dBm radiated, {_hz(bw)} wide</i>"]
     if not scene.n_buildings:
         lines.append("OpenStreetMap has no buildings here, so this is open ground.")
     res = dict(text="\n".join(lines), photo=photo, files=[])
@@ -252,7 +296,7 @@ def link(folder, a, b, ghz="3.5"):
     plt = _plt()
     from matplotlib.lines import Line2D
     fig, (ax, ay) = plt.subplots(2, 1, figsize=(7.2, 9.6), height_ratios=(2.6, 1))
-    fig.subplots_adjust(0.1, 0.09, 0.97, 0.95, hspace=0.12)
+    fig.subplots_adjust(0.1, 0.09, 0.964, 0.985, hspace=0.08)
     half = radius
     _city(ax, scene, half)
     kinds = {0: ("Direct", SERIES[0]), 1: ("Reflected", SERIES[1])}
@@ -269,7 +313,6 @@ def link(folder, a, b, ghz="3.5"):
         ax.plot(line[:, 0], line[:, 1], color=col, lw=2, alpha=float(np.clip(1 + rel[j] / 40, 0.3, 1)), zorder=5)
     _mark(ax, *mast[:2], "Base station", INK, half)
     _mark(ax, *ue[:2], "Phone", INK, half)
-    ax.set_title(f"{len(keep)} paths over {dist:.0f} m at {ghz} GHz", pad=10)
     t = p.delay[0, v] * 1e9
     for j in keep:
         lab, col = kinds.get(int(p.kind[0, idx[j]]), other)
@@ -281,7 +324,7 @@ def link(folder, a, b, ghz="3.5"):
     ay.grid(axis="y")
     ax.legend(handles=[Line2D([], [], color=c, lw=2.5, label=k) for k, c in used.items()], loc="lower right",
               fontsize=9.5, frameon=True, facecolor=BG, edgecolor="none", framealpha=0.85).set_zorder(10)
-    photo = _save(fig, folder, OSM)
+    photo = _save(fig, folder, OSM, f"RAY TRACED · {ghz} GHz · {dist:.0f} m", f"{len(keep)} PATH{'S' * (len(keep) > 1)}, ONE LINK")
     with open(os.path.join(folder, "paths.csv"), "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["delay_ns", "gain_db", "type", "interactions"])
@@ -290,10 +333,10 @@ def link(folder, a, b, ghz="3.5"):
                         int(p.order[0, idx[j]])])
     sees = "in direct sight" if bool(p.los()[0]) else "not in direct sight"
     text = "\n".join([
-        f"<b>Link of {dist:.0f} m at {ghz} GHz</b>", f"Antenna {where}, phone {'inside a building' if home else 'on the street'}, {sees}.",
-        f"• Path loss {loss:.1f} dB", f"• Received power {rx:.0f} dBm, {snr:.0f} dB above the noise",
-        f"• About {_rate(rate)} alone in the cell", f"• Delay spread {float(p.delay_spread()[0]) * 1e9:.0f} ns",
-        f"{power:.0f} dBm radiated, {_hz(bw)} wide."])
+        head(f"Link · {dist:.0f} m · {ghz} GHz"), f"Antenna {where}, phone {'inside a building' if home else 'on the street'}, {sees}.",
+        stats((f"{loss:.1f} dB", "path loss"), (f"{rx:.0f} dBm", f"received, {snr:.0f} dB above the noise"),
+              (_rate(rate), "alone in the cell"), (f"{float(p.delay_spread()[0]) * 1e9:.0f} ns", "delay spread")),
+        f"<i>{power:.0f} dBm radiated, {_hz(bw)} wide</i>"])
     return dict(text=text, photo=photo, files=["paths.csv"])
 
 
@@ -336,7 +379,7 @@ def channel(folder, scenario, ghz, metres, seed=1):
     k = rel > -30
     ax.vlines(tau[k], -32, rel[k], color=SERIES[0], lw=2)
     ax.plot(tau[k], rel[k], "o", ms=8, mfc=SERIES[0], mec=BG, mew=1.5)
-    ax.set(ylim=(-32, 3), xlabel="Delay (ns)", ylabel="Power (dB)", title=f"{k.sum()} paths of one link")
+    ax.set(ylim=(-32, 3), xlabel="Delay (ns)", ylabel="Power (dB)", title="Power of every path")
     ax.grid(axis="y")
     m, w = np.median(G), _walk(ghz)
     im = ay.pcolormesh(np.linspace(0, w["distance"] / w["speed"], len(G)), np.linspace(-bw / 2e6, bw / 2e6, 200), (G - m).T,
@@ -345,7 +388,7 @@ def channel(folder, scenario, ghz, metres, seed=1):
     cb = fig.colorbar(im, ax=ay, pad=0.02, extend="both")
     cb.outline.set_visible(False)
     cb.set_label("dB around the median")
-    photo = _save(fig, folder)
+    photo = _save(fig, folder, cap=f"{scenario} · {ghz:g} GHz · {metres:g} m", title=f"{k.sum()} PATH{'S' * int(k.sum() > 1)}, ONE LINK")
     ch.save(os.path.join(folder, "channel.npz"))
     code = (f'import propagon as pg\n\nsim = pg.Simulation("{scenario}", fc={ghz:g}e9, seed={seed})\n'
             f"tx = pg.Transmitter(position=[0, 0, {h:g}])\n"
@@ -353,10 +396,11 @@ def channel(folder, scenario, ghz, metres, seed=1):
             f"distance={w['distance']:g}, speed=3 / 3.6, spacing={w['spacing']:g}))\n"
             "ch = sim.run(tx, rx)\n")
     state = str(ch.state).upper()
-    text = (f"<b>{scenario}, {ghz:g} GHz, {metres:g} m</b>\n"
-            f"{'In' if state.startswith('LOS') else 'No'} direct sight ({state}) in this draw, seed {seed}.\n"
-            f"• Path loss with shadowing {loss:.1f} dB\n• Delay spread {ds:.0f} ns\n• {len(pw)} paths, "
-            f"antenna {h:g} m high\n\nThe same in Python:\n<pre>{code}</pre>")
+    text = (head(f"{scenario} · {ghz:g} GHz · {metres:g} m")
+            + f"\n{'In' if state.startswith('LOS') else 'No'} direct sight ({state}) in this draw, seed {seed}.\n"
+            + stats((f"{loss:.1f} dB", "path loss with shadowing"), (f"{ds:.0f} ns", "delay spread"),
+                    (f"{len(pw)}", f"paths, antenna {h:g} m high"))
+            + f"\n<pre><code class=\"language-python\">{code}</code></pre>")
     return dict(text=text, photo=photo, files=["channel.npz"])
 
 
@@ -394,17 +438,17 @@ def photo(folder):
     plt = _plt()
     tall = px.shape[0] / px.shape[1]
     fig, axes = plt.subplots(2, 2, figsize=(7.2, min(12.0, 7.0 * tall + 1.2)))
-    fig.subplots_adjust(0.02, 0.05, 0.98, 0.95, wspace=0.04, hspace=0.12)
+    fig.subplots_adjust(0.036, 0.05, 0.964, 0.95, wspace=0.04, hspace=0.12)
     for ax, (title, pic) in zip(axes.flat, [("Sent", px)] + [(f"{s} dB: {100 * ok:.0f} % of blocks arrive", g)
                                                              for s, ok, g in shots]):
         ax.imshow(pic, interpolation="nearest")
         ax.set_title(title, fontsize=11)
         ax.axis("off")
-    out = _save(fig, folder)
-    text = ("<b>Your photo over a 5G link</b>\n"
+    out = _save(fig, folder, cap="LDPC · 16QAM · FADING", title="YOUR PHOTO OVER 5G")
+    text = (head("Your photo over a 5G link") + "\n"
             f"{len(bits) / 1000:.0f} kbit in {n} blocks with the LDPC code of 5G (rate 1/2, 16QAM), and a new fade for "
             "every block. The noisy stripes are blocks that a real network would send again.\n"
-            + "\n".join(f"• Signal {s} dB above the noise: {100 * ok:.0f} % of the blocks arrive" for s, ok, _ in shots))
+            + stats(*((f"{100 * ok:.0f} %", f"of the blocks arrive, signal {s} dB above the noise") for s, ok, _ in shots)))
     return dict(text=text, photo=out, files=[])
 
 
@@ -529,7 +573,7 @@ def setup(folder, text):
     res = config.run_config(cfg, base_dir=folder)
     took, sm, sim = time.time() - t0, res["summary"], cfg["simulation"]
     plt = _plt()
-    head = f"<b>Job done: {sm['model']} at {sm['fc'] / 1e9:g} GHz</b>\n{sm['n_tx']} transmitter(s), {sm['n_rx']} receiver(s), {took:.0f} s."
+    top = f"{head('Job done')}\n{sm['model']} at {sm['fc'] / 1e9:g} GHz, {sm['n_tx']} transmitter(s), {sm['n_rx']} receiver(s), {took:.0f} s."
     if "coverage" in res:
         from matplotlib.colors import LinearSegmentedColormap
         cov, c = res["coverage"], sm["coverage"]
@@ -545,8 +589,8 @@ def setup(folder, text):
         cb.set_label("dBm")
         if not np.isfinite(cov.best_rx_dbm).any():
             raise Problem("No point of the grid gets a signal. Check that the transmitter is not inside a building.")
-        body = (f"• {100 * c['coverage_rx']:.0f} % of the points get −100 dBm or more\n"
-                f"• Median power {c['median_rx_dbm']:.0f} dBm, median SINR {c['median_sinr_db']:.0f} dB")
+        body = stats((f"{100 * c['coverage_rx']:.0f} %", "of the points get −100 dBm or more"),
+                     (f"{c['median_rx_dbm']:.0f} dBm", "median power"), (f"{c['median_sinr_db']:.0f} dB", "median SINR"))
     else:
         links = sm["links"]
         val = np.array([-q["loss_db"] if "loss_db" in q else q["gain_db"] for q in links], float)
@@ -563,12 +607,13 @@ def setup(folder, text):
             ax.set(xlabel="Path gain (dB)", ylabel="Links below (%)", title=f"Path gain of {len(val)} links", ylim=(0, 100))
         ax.grid(axis="y")
         dsp = np.array([q["delay_spread_ns"] for q in links], float)
-        body = f"• {ok.sum()} of {len(val)} links have a signal"
+        found = [(f"{ok.sum()} of {len(val)}", "links have a signal")]
         if ok.any():
-            body += f"\n• Median path gain {np.median(val[ok]):.1f} dB"
+            found.append((f"{np.median(val[ok]):.1f} dB", "median path gain"))
             if np.isfinite(dsp).any():
-                body += f"\n• Median delay spread {np.nanmedian(dsp):.0f} ns"
-    pic = _save(fig, folder, foot)
+                found.append((f"{np.nanmedian(dsp):.0f} ns", "median delay spread"))
+        body = stats(*found)
+    pic = _save(fig, folder, foot, f"{str(sm['model']).upper()} · {sm['fc'] / 1e9:g} GHz", "JOB RESULTS")
     z = os.path.join(folder, "propagon-results.zip")
     with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as f:
         for p in sorted(Path(folder, "results").rglob("*")):
@@ -577,7 +622,7 @@ def setup(folder, text):
     files = ["propagon-results.zip"] if os.path.getsize(z) < 45e6 else []
     if not files:
         body += "\nThe files are too large for Telegram. Ask for fewer formats in [output]."
-    return dict(text=f"{head}\n{body}\n<i>Propagon {sm['propagon']}, scenario {sim['scenario']}, seed {sim['seed']}</i>",
+    return dict(text=f"{top}\n{body}\n<i>Propagon {sm['propagon']}, scenario {sim['scenario']}, seed {sim['seed']}</i>",
                 photo=pic, files=files)
 
 
@@ -603,10 +648,10 @@ def quiz(folder, seed):
     ax.vlines(tau[k] - tau.min(), -32, rel[k], color=SERIES[0], lw=2)
     ax.plot(tau[k] - tau.min(), rel[k], "o", ms=8, mfc=SERIES[0], mec=BG, mew=1.5)
     ax.set(ylim=(-32, 3), xlabel="Delay after the first path (ns)", ylabel="Power (dB)",
-           title=f"What the phone receives: {scenario}, {ghz:g} GHz")
+           title="Power of every path that reaches the phone")
     ax.grid(axis="y")
     share = float(pw.max() / pw.sum())
-    return dict(text="", photo=_save(fig, folder), files=[], los=los, share=share)
+    return dict(text="", photo=_save(fig, folder, cap=f"QUIZ · {scenario} · {ghz:g} GHz", title="DIRECT SIGHT OR NOT?"), files=[], los=los, share=share)
 
 
 KINDS = dict(coverage=coverage, link=link, channel=channel, photo=photo, setup=setup, quiz=quiz)
