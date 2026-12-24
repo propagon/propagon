@@ -34,7 +34,7 @@ propagon = "propagon.config:main"
 [project.optional-dependencies]
 torch = ["torch>=2.1"]
 cupy = ["cupy-cuda12x>=13"]
-fast = ["numba>=0.59"]
+fast = ["numba>=0.59", "scipy>=1.10"]
 test = ["pytest", "matplotlib>=3.6", "scipy", "simpy>=4"]
 plot = ["matplotlib>=3.6"]
 yaml = ["pyyaml>=6"]

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- Fixed: large metal bodies (above 6,000 unknowns, such as the car of example 82) are solved by a method that needs SciPy.
+  `pip install propagon[fast]` now brings SciPy next to Numba, and without it the error names what is missing. In 8.0.0,
+  install it with `pip install scipy`.
+
 ## 8.0.0 - Full-wave accuracy
 Releases 7.1 to 8.0 of the roadmap in one: Maxwell's equations solved where the assumptions of a ray tracer end, and the
 rays joined to the results. Every part is compared with exact solutions or public measurements, and its limits are named.
