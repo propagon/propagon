@@ -114,8 +114,8 @@
    ],
    "seconds": 0.1,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -131,10 +131,10 @@
     "user_latency/HRLLC",
     "user_latency/IC"
    ],
-   "seconds": 0.1,
+   "seconds": 0.2,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -149,8 +149,8 @@
    ],
    "seconds": 0.0,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -168,8 +168,8 @@
    ],
    "seconds": 0.0,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -184,8 +184,8 @@
    ],
    "seconds": 0.2,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -201,10 +201,10 @@
    "requirements": [
     "mobility/InH-IC/UL/10"
    ],
-   "seconds": 94.8,
+   "seconds": 46.5,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -220,10 +220,10 @@
    "requirements": [
     "mobility/DU-IC/UL/30"
    ],
-   "seconds": 432.2,
+   "seconds": 168.9,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -239,10 +239,10 @@
    "requirements": [
     "mobility/RU-IC/UL/120"
    ],
-   "seconds": 105.7,
+   "seconds": 28.1,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -258,10 +258,10 @@
    "requirements": [
     "mobility/RU-IC/UL/500"
    ],
-   "seconds": 97.2,
+   "seconds": 29.3,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -274,10 +274,10 @@
    "requirements": [
     "reliability/InF-HRLLC"
    ],
-   "seconds": 21.3,
+   "seconds": 10.1,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -290,10 +290,10 @@
    "requirements": [
     "connection_density/UMa-MC/UL"
    ],
-   "seconds": 32.2,
+   "seconds": 14.5,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -308,10 +308,10 @@
    "requirements": [
     "positioning/InF-ISAC"
    ],
-   "seconds": 33.3,
+   "seconds": 18.9,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -329,10 +329,10 @@
     "average_se/InH-IC/DL",
     "p5_se/InH-IC/DL"
    ],
-   "seconds": 246.9,
+   "seconds": 239.0,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -350,10 +350,10 @@
     "average_se/InH-IC/UL",
     "p5_se/InH-IC/UL"
    ],
-   "seconds": 88.8,
+   "seconds": 66.6,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -371,10 +371,10 @@
     "average_se/DU-IC/DL",
     "p5_se/DU-IC/DL"
    ],
-   "seconds": 1851.3,
+   "seconds": 1883.7,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -392,10 +392,10 @@
     "average_se/DU-IC/UL",
     "p5_se/DU-IC/UL"
    ],
-   "seconds": 1404.5,
+   "seconds": 910.0,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -413,10 +413,10 @@
     "average_se/RU-IC/DL",
     "p5_se/RU-IC/DL"
    ],
-   "seconds": 237.5,
+   "seconds": 273.3,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -434,10 +434,10 @@
     "average_se/RU-IC/UL",
     "p5_se/RU-IC/UL"
    ],
-   "seconds": 73.1,
+   "seconds": 69.6,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -456,10 +456,10 @@
     "average_se/RU-IC/DL",
     "p5_se/RU-IC/DL"
    ],
-   "seconds": 926.0,
+   "seconds": 1053.7,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -478,10 +478,10 @@
     "average_se/RU-IC/UL",
     "p5_se/RU-IC/UL"
    ],
-   "seconds": 448.2,
+   "seconds": 365.6,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -500,10 +500,10 @@
     "average_se/RU-IC-D/DL",
     "p5_se/RU-IC-D/DL"
    ],
-   "seconds": 541.2,
+   "seconds": 204.0,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -522,10 +522,10 @@
     "average_se/RU-IC-D/UL",
     "p5_se/RU-IC-D/UL"
    ],
-   "seconds": 97.3,
+   "seconds": 80.2,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -540,10 +540,10 @@
    "requirements": [
     "user_data_rate/DU-IC/UL"
    ],
-   "seconds": 2362.2,
+   "seconds": 1563.3,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -559,10 +559,10 @@
     "composite/DU-IC/success",
     "composite/DU-IC/users"
    ],
-   "seconds": 1051.6,
+   "seconds": 943.3,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -575,10 +575,10 @@
    "requirements": [
     "energy/DU-IC/loaded"
    ],
-   "seconds": 50.9,
+   "seconds": 31.7,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -596,10 +596,10 @@
    "requirements": [
     "positioning/UMa-ISAC"
    ],
-   "seconds": 246.9,
+   "seconds": 185.7,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -616,10 +616,10 @@
     "sensing/UMa-ISAC/velocity_ms",
     "sensing/UMa-ISAC/vertical_m"
    ],
-   "seconds": 484.2,
+   "seconds": 486.8,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -635,10 +635,10 @@
     "sensing/InF-ISAC/horizontal_m",
     "sensing/InF-ISAC/velocity_ms"
    ],
-   "seconds": 191.7,
+   "seconds": 202.3,
    "versions": {
-    "propagon": "4.4.0",
-    "propagon_system": "3.2.0",
+    "propagon": "9.0.0",
+    "propagon_system": "3.2.1",
     "numpy": "2.5.3",
     "python": "3.13.18",
     "machine": "Linux x86_64",
@@ -2343,7 +2343,7 @@
     "receive_chains": 64,
     "drops": 3,
     "users": 360,
-    "seconds": 246.9,
+    "seconds": 239.0,
     "seed": 0
    },
    "interval": [
@@ -2371,7 +2371,7 @@
     "receive_chains": 64,
     "drops": 3,
     "users": 360,
-    "seconds": 246.9,
+    "seconds": 239.0,
     "seed": 0
    },
    "interval": [
@@ -2771,7 +2771,7 @@
     "receive_chains": 64,
     "drops": 3,
     "users": 360,
-    "seconds": 88.7,
+    "seconds": 66.6,
     "seed": 0
    },
    "interval": [
@@ -2799,7 +2799,7 @@
     "receive_chains": 64,
     "drops": 3,
     "users": 360,
-    "seconds": 88.7,
+    "seconds": 66.6,
     "seed": 0
    },
    "interval": [
@@ -3184,7 +3184,7 @@
     "receive_chains": 128,
     "drops": 3,
     "users": 1710,
-    "seconds": 1851.3,
+    "seconds": 1883.7,
     "seed": 0
    },
    "interval": [
@@ -3212,7 +3212,7 @@
     "receive_chains": 128,
     "drops": 3,
     "users": 1710,
-    "seconds": 1851.3,
+    "seconds": 1883.7,
     "seed": 0
    },
    "interval": [
@@ -4961,7 +4961,7 @@
     "receive_chains": 128,
     "drops": 3,
     "users": 1710,
-    "seconds": 1404.5,
+    "seconds": 909.9,
     "seed": 0
    },
    "interval": [
@@ -4989,7 +4989,7 @@
     "receive_chains": 128,
     "drops": 3,
     "users": 1710,
-    "seconds": 1404.5,
+    "seconds": 909.9,
     "seed": 0
    },
    "interval": [
@@ -6724,7 +6724,7 @@
     "receive_chains": 64,
     "drops": 3,
     "users": 1710,
-    "seconds": 925.9,
+    "seconds": 1053.7,
     "seed": 0
    },
    "interval": [
@@ -6752,7 +6752,7 @@
     "receive_chains": 64,
     "drops": 3,
     "users": 1710,
-    "seconds": 925.9,
+    "seconds": 1053.7,
     "seed": 0
    },
    "interval": [
@@ -8487,7 +8487,7 @@
     "receive_chains": 64,
     "drops": 3,
     "users": 1710,
-    "seconds": 448.2,
+    "seconds": 365.6,
     "seed": 0
    },
    "interval": [
@@ -8515,7 +8515,7 @@
     "receive_chains": 64,
     "drops": 3,
     "users": 1710,
-    "seconds": 448.2,
+    "seconds": 365.6,
     "seed": 0
    },
    "interval": [
@@ -10250,7 +10250,7 @@
     "receive_chains": 8,
     "drops": 3,
     "users": 1710,
-    "seconds": 541.1,
+    "seconds": 203.9,
     "seed": 0
    },
    "interval": [
@@ -10278,7 +10278,7 @@
     "receive_chains": 8,
     "drops": 3,
     "users": 1710,
-    "seconds": 541.1,
+    "seconds": 203.9,
     "seed": 0
    },
    "interval": [
@@ -12013,7 +12013,7 @@
     "receive_chains": 8,
     "drops": 3,
     "users": 1710,
-    "seconds": 97.2,
+    "seconds": 80.2,
     "seed": 0
    },
    "interval": [
@@ -12041,7 +12041,7 @@
     "receive_chains": 8,
     "drops": 3,
     "users": 1710,
-    "seconds": 97.2,
+    "seconds": 80.2,
     "seed": 0
    },
    "interval": [
@@ -18336,5 +18336,5 @@
    "source": "propagon"
   }
  },
- "sha256": "53b843e4166d56bffcbc949b99dcfdbb303da3e0fca2c80f2f9dcf7b8c51c71c"
+ "sha256": "81a13e790e5159c76584e9f90a24c02209ff0efbb1dbc683b99b58fba37e4106"
 }

@@ -95,22 +95,22 @@ This is an evaluation made with Propagon. It is not a decision of the ITU-R, whi
 | 5th percentile user data rate: Dense Urban-IC, UL | 7.689 | 6.936 to 9.283 | run 23 | System simulation, uplink multi-user MIMO, over all slots of the frame | configuration: DU-IC/A; bandwidth MHz: 100; frame: DDDSU; uplink share: 0.2; median Mbit/s: 87.76; users: 1710; drops: 3; seed: 0 |
 | Peak spectral efficiency: IC, DL | 58.43 |  | run 1 | TS 38.306 clause 4.1.2 formula with its control and reference signal overhead | layers: 8; bits per symbol: 10; code rate max: 0.9258; overhead: 0.14; carriers: 6; bandwidth MHz: 600 |
 | Peak spectral efficiency: IC, UL | 50 |  | run 1 | TS 38.306 clause 4.1.2 formula with its control and reference signal overhead | layers: 8; bits per symbol: 8; code rate max: 0.9258; overhead: 0.08; carriers: 6; bandwidth MHz: 600 |
-| Average spectral efficiency: Indoor Hotspot-IC, DL | 19.32 | 19.06 to 19.62 | run 13 | System simulation, downlink multi-user MIMO with channel sounding | overhead: 0.3808; mean layers: 13.76; initial block error rate: 0.0935; sounding interference: none; configuration: InH-IC/A; carrier GHz: 4; receive chains: 64; drops: 3; users: 360; seconds: 246.9; seed: 0 |
-| Average spectral efficiency: Indoor Hotspot-IC, UL | 22.83 | 21.34 to 24.39 | run 14 | System simulation, uplink multi-user MIMO with power control and interference rejection | overhead: 0.3365; mean layers: 11.5; initial block error rate: 0.1209; interference over noise dB: 33.2; configuration: InH-IC/A; carrier GHz: 4; receive chains: 64; drops: 3; users: 360; seconds: 88.7; seed: 0 |
-| Average spectral efficiency: Dense Urban-IC, DL | 24.17 | 23.23 to 24.68 | run 15 | System simulation, downlink multi-user MIMO with channel sounding | overhead: 0.3812; mean layers: 14.64; initial block error rate: 0.0903; sounding interference: none; configuration: DU-IC/A; carrier GHz: 4; receive chains: 128; drops: 3; users: 1710; seconds: 1,851; seed: 0 |
-| Average spectral efficiency: Dense Urban-IC, UL | 29.46 | 28.2 to 30.2 | run 16 | System simulation, uplink multi-user MIMO with power control and interference rejection | overhead: 0.3365; mean layers: 11.56; initial block error rate: 0.1065; interference over noise dB: 22.08; configuration: DU-IC/A; carrier GHz: 4; receive chains: 128; drops: 3; users: 1710; seconds: 1,404; seed: 0 |
-| Average spectral efficiency: Rural-IC, DL | 19.21 | 18.63 to 19.5 | run 19 | System simulation, downlink multi-user MIMO with channel sounding | overhead: 0.3814; mean layers: 12.91; initial block error rate: 0.0925; sounding interference: none; configuration: RU-IC/B; carrier GHz: 4; receive chains: 64; drops: 3; users: 1710; seconds: 925.9; seed: 0 |
-| Average spectral efficiency: Rural-IC, configuration D (optional), DL | 5.845 | 5.643 to 6.054 | run 21 | System simulation, downlink multi-user MIMO with channel sounding | overhead: 0.2881; mean layers: 5.33; initial block error rate: 0.1042; sounding interference: none; configuration: RU-IC/D; carrier GHz: 0.7; receive chains: 8; drops: 3; users: 1710; seconds: 541.1; seed: 0 |
-| Average spectral efficiency: Rural-IC, UL | 24.18 | 23.7 to 24.57 | run 20 | System simulation, uplink multi-user MIMO with power control and interference rejection | overhead: 0.3365; mean layers: 11.42; initial block error rate: 0.1047; interference over noise dB: 13.12; configuration: RU-IC/B; carrier GHz: 4; receive chains: 64; drops: 3; users: 1710; seconds: 448.2; seed: 0 |
-| Average spectral efficiency: Rural-IC, configuration D (optional), UL | 4.629 | 4.505 to 4.714 | run 22 | System simulation, uplink multi-user MIMO with power control and interference rejection | overhead: 0.2812; mean layers: 3.85; initial block error rate: 0.09964; interference over noise dB: 13.5; configuration: RU-IC/D; carrier GHz: 0.7; receive chains: 8; drops: 3; users: 1710; seconds: 97.2; seed: 0 |
-| 5th percentile user spectral efficiency: Indoor Hotspot-IC, DL | 0.7486 | 0.694 to 0.8761 | run 13 | System simulation, downlink multi-user MIMO with channel sounding | overhead: 0.3808; mean layers: 13.76; initial block error rate: 0.0935; sounding interference: none; configuration: InH-IC/A; carrier GHz: 4; receive chains: 64; drops: 3; users: 360; seconds: 246.9; seed: 0 |
-| 5th percentile user spectral efficiency: Indoor Hotspot-IC, UL | 0.8201 | 0.7428 to 0.9703 | run 14 | System simulation, uplink multi-user MIMO with power control and interference rejection | overhead: 0.3365; mean layers: 11.5; initial block error rate: 0.1209; interference over noise dB: 33.2; configuration: InH-IC/A; carrier GHz: 4; receive chains: 64; drops: 3; users: 360; seconds: 88.7; seed: 0 |
-| 5th percentile user spectral efficiency: Dense Urban-IC, DL | 0.9456 | 0.9043 to 0.9972 | run 15 | System simulation, downlink multi-user MIMO with channel sounding | overhead: 0.3812; mean layers: 14.64; initial block error rate: 0.0903; sounding interference: none; configuration: DU-IC/A; carrier GHz: 4; receive chains: 128; drops: 3; users: 1710; seconds: 1,851; seed: 0 |
-| 5th percentile user spectral efficiency: Dense Urban-IC, UL | 1.012 | 0.8117 to 1.153 | run 16 | System simulation, uplink multi-user MIMO with power control and interference rejection | overhead: 0.3365; mean layers: 11.56; initial block error rate: 0.1065; interference over noise dB: 22.08; configuration: DU-IC/A; carrier GHz: 4; receive chains: 128; drops: 3; users: 1710; seconds: 1,404; seed: 0 |
-| 5th percentile user spectral efficiency: Rural-IC, DL | 0.5428 | 0.5112 to 0.5896 | run 19 | System simulation, downlink multi-user MIMO with channel sounding | overhead: 0.3814; mean layers: 12.91; initial block error rate: 0.0925; sounding interference: none; configuration: RU-IC/B; carrier GHz: 4; receive chains: 64; drops: 3; users: 1710; seconds: 925.9; seed: 0 |
-| 5th percentile user spectral efficiency: Rural-IC, configuration D (optional), DL | 0.1245 | 0.1148 to 0.131 | run 21 | System simulation, downlink multi-user MIMO with channel sounding | overhead: 0.2881; mean layers: 5.33; initial block error rate: 0.1042; sounding interference: none; configuration: RU-IC/D; carrier GHz: 0.7; receive chains: 8; drops: 3; users: 1710; seconds: 541.1; seed: 0 |
-| 5th percentile user spectral efficiency: Rural-IC, UL | 0.2902 | 0.256 to 0.3339 | run 20 | System simulation, uplink multi-user MIMO with power control and interference rejection | overhead: 0.3365; mean layers: 11.42; initial block error rate: 0.1047; interference over noise dB: 13.12; configuration: RU-IC/B; carrier GHz: 4; receive chains: 64; drops: 3; users: 1710; seconds: 448.2; seed: 0 |
-| 5th percentile user spectral efficiency: Rural-IC, configuration D (optional), UL | 0.08903 | 0.07834 to 0.09772 | run 22 | System simulation, uplink multi-user MIMO with power control and interference rejection | overhead: 0.2812; mean layers: 3.85; initial block error rate: 0.09964; interference over noise dB: 13.5; configuration: RU-IC/D; carrier GHz: 0.7; receive chains: 8; drops: 3; users: 1710; seconds: 97.2; seed: 0 |
+| Average spectral efficiency: Indoor Hotspot-IC, DL | 19.32 | 19.06 to 19.62 | run 13 | System simulation, downlink multi-user MIMO with channel sounding | overhead: 0.3808; mean layers: 13.76; initial block error rate: 0.0935; sounding interference: none; configuration: InH-IC/A; carrier GHz: 4; receive chains: 64; drops: 3; users: 360; seconds: 239; seed: 0 |
+| Average spectral efficiency: Indoor Hotspot-IC, UL | 22.83 | 21.34 to 24.39 | run 14 | System simulation, uplink multi-user MIMO with power control and interference rejection | overhead: 0.3365; mean layers: 11.5; initial block error rate: 0.1209; interference over noise dB: 33.2; configuration: InH-IC/A; carrier GHz: 4; receive chains: 64; drops: 3; users: 360; seconds: 66.6; seed: 0 |
+| Average spectral efficiency: Dense Urban-IC, DL | 24.17 | 23.23 to 24.68 | run 15 | System simulation, downlink multi-user MIMO with channel sounding | overhead: 0.3812; mean layers: 14.64; initial block error rate: 0.0903; sounding interference: none; configuration: DU-IC/A; carrier GHz: 4; receive chains: 128; drops: 3; users: 1710; seconds: 1,884; seed: 0 |
+| Average spectral efficiency: Dense Urban-IC, UL | 29.46 | 28.2 to 30.2 | run 16 | System simulation, uplink multi-user MIMO with power control and interference rejection | overhead: 0.3365; mean layers: 11.56; initial block error rate: 0.1065; interference over noise dB: 22.08; configuration: DU-IC/A; carrier GHz: 4; receive chains: 128; drops: 3; users: 1710; seconds: 909.9; seed: 0 |
+| Average spectral efficiency: Rural-IC, DL | 19.21 | 18.63 to 19.5 | run 19 | System simulation, downlink multi-user MIMO with channel sounding | overhead: 0.3814; mean layers: 12.91; initial block error rate: 0.0925; sounding interference: none; configuration: RU-IC/B; carrier GHz: 4; receive chains: 64; drops: 3; users: 1710; seconds: 1,054; seed: 0 |
+| Average spectral efficiency: Rural-IC, configuration D (optional), DL | 5.845 | 5.643 to 6.054 | run 21 | System simulation, downlink multi-user MIMO with channel sounding | overhead: 0.2881; mean layers: 5.33; initial block error rate: 0.1042; sounding interference: none; configuration: RU-IC/D; carrier GHz: 0.7; receive chains: 8; drops: 3; users: 1710; seconds: 203.9; seed: 0 |
+| Average spectral efficiency: Rural-IC, UL | 24.18 | 23.7 to 24.57 | run 20 | System simulation, uplink multi-user MIMO with power control and interference rejection | overhead: 0.3365; mean layers: 11.42; initial block error rate: 0.1047; interference over noise dB: 13.12; configuration: RU-IC/B; carrier GHz: 4; receive chains: 64; drops: 3; users: 1710; seconds: 365.6; seed: 0 |
+| Average spectral efficiency: Rural-IC, configuration D (optional), UL | 4.629 | 4.505 to 4.714 | run 22 | System simulation, uplink multi-user MIMO with power control and interference rejection | overhead: 0.2812; mean layers: 3.85; initial block error rate: 0.09964; interference over noise dB: 13.5; configuration: RU-IC/D; carrier GHz: 0.7; receive chains: 8; drops: 3; users: 1710; seconds: 80.2; seed: 0 |
+| 5th percentile user spectral efficiency: Indoor Hotspot-IC, DL | 0.7486 | 0.694 to 0.8761 | run 13 | System simulation, downlink multi-user MIMO with channel sounding | overhead: 0.3808; mean layers: 13.76; initial block error rate: 0.0935; sounding interference: none; configuration: InH-IC/A; carrier GHz: 4; receive chains: 64; drops: 3; users: 360; seconds: 239; seed: 0 |
+| 5th percentile user spectral efficiency: Indoor Hotspot-IC, UL | 0.8201 | 0.7428 to 0.9703 | run 14 | System simulation, uplink multi-user MIMO with power control and interference rejection | overhead: 0.3365; mean layers: 11.5; initial block error rate: 0.1209; interference over noise dB: 33.2; configuration: InH-IC/A; carrier GHz: 4; receive chains: 64; drops: 3; users: 360; seconds: 66.6; seed: 0 |
+| 5th percentile user spectral efficiency: Dense Urban-IC, DL | 0.9456 | 0.9043 to 0.9972 | run 15 | System simulation, downlink multi-user MIMO with channel sounding | overhead: 0.3812; mean layers: 14.64; initial block error rate: 0.0903; sounding interference: none; configuration: DU-IC/A; carrier GHz: 4; receive chains: 128; drops: 3; users: 1710; seconds: 1,884; seed: 0 |
+| 5th percentile user spectral efficiency: Dense Urban-IC, UL | 1.012 | 0.8117 to 1.153 | run 16 | System simulation, uplink multi-user MIMO with power control and interference rejection | overhead: 0.3365; mean layers: 11.56; initial block error rate: 0.1065; interference over noise dB: 22.08; configuration: DU-IC/A; carrier GHz: 4; receive chains: 128; drops: 3; users: 1710; seconds: 909.9; seed: 0 |
+| 5th percentile user spectral efficiency: Rural-IC, DL | 0.5428 | 0.5112 to 0.5896 | run 19 | System simulation, downlink multi-user MIMO with channel sounding | overhead: 0.3814; mean layers: 12.91; initial block error rate: 0.0925; sounding interference: none; configuration: RU-IC/B; carrier GHz: 4; receive chains: 64; drops: 3; users: 1710; seconds: 1,054; seed: 0 |
+| 5th percentile user spectral efficiency: Rural-IC, configuration D (optional), DL | 0.1245 | 0.1148 to 0.131 | run 21 | System simulation, downlink multi-user MIMO with channel sounding | overhead: 0.2881; mean layers: 5.33; initial block error rate: 0.1042; sounding interference: none; configuration: RU-IC/D; carrier GHz: 0.7; receive chains: 8; drops: 3; users: 1710; seconds: 203.9; seed: 0 |
+| 5th percentile user spectral efficiency: Rural-IC, UL | 0.2902 | 0.256 to 0.3339 | run 20 | System simulation, uplink multi-user MIMO with power control and interference rejection | overhead: 0.3365; mean layers: 11.42; initial block error rate: 0.1047; interference over noise dB: 13.12; configuration: RU-IC/B; carrier GHz: 4; receive chains: 64; drops: 3; users: 1710; seconds: 365.6; seed: 0 |
+| 5th percentile user spectral efficiency: Rural-IC, configuration D (optional), UL | 0.08903 | 0.07834 to 0.09772 | run 22 | System simulation, uplink multi-user MIMO with power control and interference rejection | overhead: 0.2812; mean layers: 3.85; initial block error rate: 0.09964; interference over noise dB: 13.5; configuration: RU-IC/D; carrier GHz: 0.7; receive chains: 8; drops: 3; users: 1710; seconds: 80.2; seed: 0 |
 | Area traffic capacity: Indoor Hotspot-IC, DL | 23.18 |  | run 13 | TRxP density times bandwidth times average spectral efficiency | average spectral efficiency: 19.32; TRxPs: 12; area m2: 6000; bandwidth MHz: 600 |
 | Connection density: Urban Macro-MC, UL | 3,987,000,000 |  | run 11 | Full-buffer uplink simulation, then the link rate per SINR percentile | configuration: UMa-MC/A; interarrival s: 7200; bandwidth MHz: 10; overhead: 0.2; user bandwidth kHz: 180; median SINR dB: 4.837; 1st percentile SINR dB: -2.87; TRxP area km2: 0.07217; delay 99th percentile s: 0.002; connections per Hz: 28.77 |
 | Mobility traffic channel link data rates: Indoor Hotspot-IC, UL, 10 km/h | 6.979 | 6.417 to 7.479 | run 6 | Uplink system simulation, then the coded link at the median SINR | configuration: InH-IC/A; speed km/h: 10; median SINR dB: 5.138; residual error: 0; packets: 157; rate over 10 MHz: 6.979; line of sight: no; doppler Hz: 37.06; layers: 2; receive chains: 64; delay spread ns: 38.94 |
@@ -149,38 +149,38 @@ This is an evaluation made with Propagon. It is not a decision of the ITU-R, whi
 
 | Run | Function | Arguments | Seconds | Propagon |
 |---|---|---|---|---|
-| 1 | peak |  | 0 | 4.4.0 |
-| 2 | latency |  | 0 | 4.4.0 |
-| 3 | interruption |  | 0 | 4.4.0 |
-| 4 | inspection |  | 0 | 4.4.0 |
-| 5 | energy_unloaded |  | 0 | 4.4.0 |
-| 6 | mobility | environment=InH-IC, speed_kmh=10.0 | 95 | 4.4.0 |
-| 7 | mobility | environment=DU-IC, speed_kmh=30.0 | 432 | 4.4.0 |
-| 8 | mobility | environment=RU-IC, speed_kmh=120.0 | 106 | 4.4.0 |
-| 9 | mobility | environment=RU-IC, speed_kmh=500.0 | 97 | 4.4.0 |
-| 10 | reliability |  | 21 | 4.4.0 |
-| 11 | connection_density |  | 32 | 4.4.0 |
-| 12 | positioning | environment=InF-ISAC | 33 | 4.4.0 |
-| 13 | spectral_efficiency | environment=InH-IC, direction=DL, drops=3 | 247 | 4.4.0 |
-| 14 | spectral_efficiency | environment=InH-IC, direction=UL, drops=3 | 89 | 4.4.0 |
-| 15 | spectral_efficiency | environment=DU-IC, direction=DL, drops=3 | 1851 | 4.4.0 |
-| 16 | spectral_efficiency | environment=DU-IC, direction=UL, drops=3 | 1404 | 4.4.0 |
-| 17 | spectral_efficiency | environment=RU-IC, direction=DL, drops=3 | 238 | 4.4.0 |
-| 18 | spectral_efficiency | environment=RU-IC, direction=UL, drops=3 | 73 | 4.4.0 |
-| 19 | spectral_efficiency | environment=RU-IC, direction=DL, drops=3, config=B | 926 | 4.4.0 |
-| 20 | spectral_efficiency | environment=RU-IC, direction=UL, drops=3, config=B | 448 | 4.4.0 |
-| 21 | spectral_efficiency | environment=RU-IC, direction=DL, drops=3, config=D | 541 | 4.4.0 |
-| 22 | spectral_efficiency | environment=RU-IC, direction=UL, drops=3, config=D | 97 | 4.4.0 |
-| 23 | uplink_user_rate | drops=3 | 2362 | 4.4.0 |
-| 24 | composite |  | 1052 | 4.4.0 |
-| 25 | energy_loaded |  | 51 | 4.4.0 |
-| 26 | positioning | environment=UMa-ISAC, config=B, users=500, anchors=18 | 247 | 4.4.0 |
-| 27 | sensing_uma |  | 484 | 4.4.0 |
-| 28 | sensing_factory |  | 192 | 4.4.0 |
+| 1 | peak |  | 0 | 9.0.0 |
+| 2 | latency |  | 0 | 9.0.0 |
+| 3 | interruption |  | 0 | 9.0.0 |
+| 4 | inspection |  | 0 | 9.0.0 |
+| 5 | energy_unloaded |  | 0 | 9.0.0 |
+| 6 | mobility | environment=InH-IC, speed_kmh=10.0 | 46 | 9.0.0 |
+| 7 | mobility | environment=DU-IC, speed_kmh=30.0 | 169 | 9.0.0 |
+| 8 | mobility | environment=RU-IC, speed_kmh=120.0 | 28 | 9.0.0 |
+| 9 | mobility | environment=RU-IC, speed_kmh=500.0 | 29 | 9.0.0 |
+| 10 | reliability |  | 10 | 9.0.0 |
+| 11 | connection_density |  | 14 | 9.0.0 |
+| 12 | positioning | environment=InF-ISAC | 19 | 9.0.0 |
+| 13 | spectral_efficiency | environment=InH-IC, direction=DL, drops=3 | 239 | 9.0.0 |
+| 14 | spectral_efficiency | environment=InH-IC, direction=UL, drops=3 | 67 | 9.0.0 |
+| 15 | spectral_efficiency | environment=DU-IC, direction=DL, drops=3 | 1884 | 9.0.0 |
+| 16 | spectral_efficiency | environment=DU-IC, direction=UL, drops=3 | 910 | 9.0.0 |
+| 17 | spectral_efficiency | environment=RU-IC, direction=DL, drops=3 | 273 | 9.0.0 |
+| 18 | spectral_efficiency | environment=RU-IC, direction=UL, drops=3 | 70 | 9.0.0 |
+| 19 | spectral_efficiency | environment=RU-IC, direction=DL, drops=3, config=B | 1054 | 9.0.0 |
+| 20 | spectral_efficiency | environment=RU-IC, direction=UL, drops=3, config=B | 366 | 9.0.0 |
+| 21 | spectral_efficiency | environment=RU-IC, direction=DL, drops=3, config=D | 204 | 9.0.0 |
+| 22 | spectral_efficiency | environment=RU-IC, direction=UL, drops=3, config=D | 80 | 9.0.0 |
+| 23 | uplink_user_rate | drops=3 | 1563 | 9.0.0 |
+| 24 | composite |  | 943 | 9.0.0 |
+| 25 | energy_loaded |  | 32 | 9.0.0 |
+| 26 | positioning | environment=UMa-ISAC, config=B, users=500, anchors=18 | 186 | 9.0.0 |
+| 27 | sensing_uma |  | 487 | 9.0.0 |
+| 28 | sensing_factory |  | 202 | 9.0.0 |
 
 ## Documents
 
-| Document | Status on 22 December 2026 | Used for | Address |
+| Document | Status on 24 December 2026 | Used for | Address |
 |---|---|---|---|
 | Report ITU-R M.2576-0 | published | requirements | https://www.itu.int/pub/R-REP-M.2576 |
 | Report ITU-R M.2577-0 | published | methods, test environments, channel tables | https://www.itu.int/pub/R-REP-M.2577 |
