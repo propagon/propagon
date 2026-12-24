@@ -904,6 +904,33 @@ pg.export_ns3_qd(paths, "ns3", scenario="street")      # traces for the ns-3 QdC
 pg.export_ns3_qd(channels, "ns3", scenario="umi")      # 3GPP drops (omni arrays) too
 ```
 
+## IMT-2030 evaluation toolkit (v9.0)
+
+IMT-2030 is the ITU's name for 6G. In December 2026 the ITU-R published what a 6G radio technology must reach (Report
+M.2576), how it is tested (M.2577) and the forms of a submission (M.2578). `propagon.imt2030` runs that evaluation for a
+technology you describe, compares every result with its requirement and writes a report that others can repeat.
+
+```python
+from propagon.imt2030 import Candidate, Evaluation, nr_reference, plan, report
+
+nr_reference().save("mine.json")                       # 5G NR as the start, edit the file
+ev = Evaluation(Candidate.load("mine.json"), evaluator="My group")
+ev.run(plan("quick"))                                  # or "calculated" (seconds), "full" (hours)
+print(ev.table())                                      # required, result, met or not
+ev.save("evaluation.json")                             # inputs, seeds, versions, checksum
+report(ev, "evaluation.html")
+```
+
+```bash
+propagon imt2030 run --candidate mine.json --plan full --out evaluation.json
+propagon imt2030 verify evaluation.json                # somebody else runs it again
+propagon imt2030 fill evaluation.json R-REP-M.2578-2026-MSW-E.docx --out submission.docx
+```
+
+No 6G radio interface is specified yet, so the technology that comes with the package is 5G NR, as a reference. Guide with
+its full results: [docs/imt2030.md](docs/imt2030.md), example:
+[examples/90_imt2030_evaluation.py](examples/90_imt2030_evaluation.py).
+
 ## Propagon Link: link-level simulator (Link 3.0)
 `propagon.link` turns Propagon channels into bit and block error rates. It has its own version
 line (`propagon.link.__version__`, changelog in [docs/link-changelog.md](docs/link-changelog.md)).
@@ -1012,6 +1039,10 @@ table) are listed in the changelog. Names starting with an underscore are intern
 ## Contributing and questions
 
 Questions and ideas go in [Discussions](https://github.com/propagon/propagon/discussions); bugs go in [issues](https://github.com/propagon/propagon/issues/new?template=bug.yml). How to set up a development copy, run the tests and open a pull request is in [CONTRIBUTING.md](CONTRIBUTING.md). The scenario and antenna library is at <https://propagon.github.io/docs/library/>.
+
+## Citing
+
+If you use Propagon or the Atlas scenario library in your work, please cite it: BibTeX and plain-text references are at <https://propagon.github.io/docs/cite/>.
 
 ## License
 

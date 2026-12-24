@@ -1,5 +1,7 @@
 """Propagon System module 3: link abstraction, schedulers and the slot-level simulation."""
+import gc
 import math
+import weakref
 
 import numpy as np
 import pytest
@@ -145,3 +147,20 @@ def test_uplink_power_control(small_net):
     sim._setup()
     p1, p10 = sim.p_ue_prb_dbm(1.0), sim.p_ue_prb_dbm(10.0)
     assert np.all(p10 <= p1 + 1e-9) and np.all(p10 <= 23.0 - 10.0 + 1e-9)
+
+
+@pytest.mark.parametrize("direction", ["DL", "UL"])
+def test_finished_simulation_frees_its_channels(small_net, direction):
+    """Several drops in a row need the memory of one: nothing in a finished simulation refers back to it, so that
+    its channels (gigabytes with large antenna arrays) are freed with it and not at some later garbage collection."""
+    was_on = gc.isenabled()
+    gc.disable()
+    try:
+        sim = SystemSimulation(small_net, n_slots=2, seed=1, direction=direction)
+        sim.run()
+        pack, channel = weakref.ref(sim.pack), weakref.ref(sim.ch)
+        del sim
+        assert pack() is None and channel() is None
+    finally:
+        if was_on:
+            gc.enable()
