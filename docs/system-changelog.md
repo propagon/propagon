@@ -3,6 +3,14 @@
 Propagon System has its own version line; it ships inside the `propagon` package
 (`propagon.system.__version__`).
 
+## System 3.2.1 - half the memory for large arrays
+- `SystemSimulation` no longer holds two copies of the channels while it sorts them, and frees the channels of a
+  finished drop at once. A reference cycle kept them until Python's garbage collector ran. A dense urban network with
+  128 chains needs 5 GB instead of more than 10. The results are the same bit by bit.
+- `resolve_scenario("InF-SH-300x150")`: the factory hall of TR 38.901 Table 7.8-7 (300 m x 150 m x 10 m).
+- The IMT-2030 evaluation by the published ITU-R reports is the new package `propagon.imt2030`. The scorecard of TR 38.914 in
+  `propagon.system.imt2030` stays as it is.
+
 ## System 3.2.0 - network planning and more RAN (roadmap Phase 3)
 - `propagon.system.stochastic`: Poisson (and Matern hard-core) networks as ordinary `Network`s
   (`poisson_network`, `poisson_users` with Thomas clusters), closed-form PPP coverage with noise,

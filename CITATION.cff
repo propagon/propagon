@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use Propagon in your work, please cite it and give the version you ran. References for the Atlas scenario library are at https://propagon.github.io/docs/cite/"
+type: software
+title: "Propagon: An Open-Source Channel Model Simulator for 6G Networks"
+authors:
+  - name: "JuliaSpace LLC"
+url: "https://propagon.github.io"
+repository-code: "https://github.com/propagon/propagon"
+license: Apache-2.0
+keywords:
+  - 6G
+  - channel model
+  - 3GPP
+  - MIMO
+  - ray tracing
+  - wireless
+  - simulation

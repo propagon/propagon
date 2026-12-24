@@ -1552,8 +1552,8 @@ them in ns-3.
 
 ### IMT-2030 requirements and scorecard
 
-ITU-R's IMT-2030 technical performance requirements (draft Report M.[IMT-2030.TECH PERF REQ]) and
-its evaluation guideline are not public. 3GPP's 6G study report TR 38.914 V20.1.0 (Release 20)
+This module was written before the ITU-R published its IMT-2030 reports (M.2576, M.2577 and M.2578,
+December 2026). The evaluation that follows those reports is [`propagon.imt2030`](imt2030.md). 3GPP's 6G study report TR 38.914 V20.1.0 (Release 20)
 reproduces the requirements in clause 5.1 and the deployment scenarios in clause 4.
 `tools/extract_38914.py` reads both from the report (and the peak-rate constants from TS 38.306
 V19.5.0 clause 4.1.2) into `data/imt2030_38914.json`; `requirements()` and `scenario_38914()`

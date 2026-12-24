@@ -1,5 +1,37 @@
 # Changelog
 
+## 9.0.0 - The 6G (IMT-2030) evaluation toolkit
+Release 9.0 of the roadmap. The new package `propagon.imt2030` evaluates a radio technology by the rules that the ITU-R
+published for IMT-2030 (6G) in December 2026: reports M.2576 (requirements), M.2577 (methods, test environments, channel
+tables) and M.2578 (forms). No 6G radio specification exists yet, so the technology that comes with it is 5G NR, as a
+reference.
+
+- All 19 requirements, which make 51 assessed rows and 4 optional ones, each by the method of M.2577: calculation,
+  inspection, system simulation, or system and link simulation. `plan("calculated")` takes seconds, `plan("quick")` about
+  20 minutes, `plan("full")` a few hours.
+- `Candidate`: your own technology in a JSON or TOML file. Results of other simulators enter with their evidence.
+- Uplink multi-user MIMO for whole networks, with a receiver that estimates the interference from the reference signal.
+- `report`, link budgets, the acceptance rules of M.2578, and `fill_template`, which fills in its official Word form.
+- Repeatable: a saved evaluation holds functions, arguments, seeds, versions and a checksum, and `verify` runs it again
+  and compares. An evaluation that was interrupted goes on with `--resume`.
+- Command line `propagon imt2030`.
+- 5G NR meets 40 of the 51 rows. It misses the downlink peak rate by 3 %, the indoor downlink, the uplink data rate in the
+  city, video in both directions and positioning in the city (`docs/imt2030-nr.md`).
+- The requirements, test environments and channel tables are read from the official Word files
+  (`tools/extract_imt2030_itu.py`). 1,148 of 1,152 channel values are the same as in Propagon's TR 38.901; the guide
+  explains the other four.
+- `SystemSimulation` frees the channels of a finished drop at once, and no longer copies the channels of large arrays
+  while it sorts them. A dense urban network with 128 chains needs 5 GB instead of more than 10, with the same results.
+- The live twin keeps up with the network when other programs use all processor cores: 12 times faster there.
+- Fixed: large metal bodies (above 6,000 unknowns, such as the car of example 82) are solved by a method that needs SciPy.
+  `pip install propagon[fast]` now brings SciPy next to Numba, and without it the error names what is missing.
+
+Limits: the simulations use the coding, reference signals and scheduling of 5G NR, so a technology with another waveform or
+code needs its own simulator for those rows. Uplink results are within about 25 % of those of 3GPP's members, so a result
+closer than that to its requirement counts as open.
+
+Guide `docs/imt2030.md`, example 90.
+
 ## 8.0.0 - Full-wave accuracy
 Releases 7.1 to 8.0 of the roadmap in one: Maxwell's equations solved where the assumptions of a ray tracer end, and the
 rays joined to the results. Every part is compared with exact solutions or public measurements, and its limits are named.

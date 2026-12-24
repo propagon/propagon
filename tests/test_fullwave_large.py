@@ -1,4 +1,8 @@
 """Large bodies (7.3): edge corrections, installed antennas, creeping waves."""
+import re
+import sys
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -129,6 +133,20 @@ def test_solver_on_a_thin_sheet(kind):
     x, n = gmres(f.A, b, f.A.preconditioner(kind), 1e-3)
     ref = m.factor(FC, method="direct").solve(b)
     assert n < 40 and np.linalg.norm(x - ref) < 0.03 * np.linalg.norm(ref)
+
+
+def test_a_large_body_without_scipy_says_what_is_missing(monkeypatch):
+    for name in ("scipy", "scipy.sparse"):
+        monkeypatch.setitem(sys.modules, name, None)                               # as if it were not installed
+    m = fw.Model(fw.car_body(0.14))
+    assert m.n_unknowns > 12000
+    for call in (lambda: m.solve(FC, [[1.0, 0, 0]]), lambda: m.factor(FC), lambda: m.solve(FC, [[1.0, 0, 0]], method="fast")):
+        with pytest.raises(ImportError, match=r"SciPy: pip install propagon\[fast\]"):
+            call()
+    with pytest.raises(MemoryError, match="use method='fast'"):
+        m.solve(FC, [[1.0, 0, 0]], method="direct")
+    extra = re.search(r"^fast = \[(.*)\]$", (Path(__file__).parents[1] / "pyproject.toml").read_text(encoding="utf-8"), re.M)
+    assert "numba" in extra[1] and "scipy" in extra[1]
 
 
 def test_iterative_solver_says_when_it_stops_early():
