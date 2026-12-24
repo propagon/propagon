@@ -8,6 +8,7 @@ from collections import defaultdict, deque
 
 JOB_SECONDS = int(os.environ.get("BOT_JOB_SECONDS", 120))        # wall-clock time of one job
 JOB_MEMORY_MB = int(os.environ.get("BOT_JOB_MEMORY_MB", 1500))   # memory of one job
+JOB_THREADS = os.environ.get("BOT_JOB_THREADS", "2")               # processor threads of one job
 JOBS_AT_ONCE = int(os.environ.get("BOT_JOBS_AT_ONCE", 1))        # jobs that run side by side
 QUEUE = int(os.environ.get("BOT_QUEUE", 30))                     # jobs that wait, of everybody together
 PER_PERSON = 2                                                   # jobs of one person that wait or run

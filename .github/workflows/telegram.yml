@@ -3,10 +3,10 @@
 name: telegram
 on:
   pull_request:
-    paths: ["bot/**", ".github/workflows/telegram.yml"]
+    paths: ["bot/**", "render.yaml", ".github/workflows/telegram.yml"]
   push:
     branches: [main]
-    paths: ["bot/**", ".github/workflows/telegram.yml"]
+    paths: ["bot/**", "render.yaml", ".github/workflows/telegram.yml"]
   release:
     types: [published]
 permissions:
@@ -38,6 +38,20 @@ jobs:
             && echo "{\"kind\": \"channel\", \"args\": {\"scenario\": \"UMi\", \"ghz\": 28, \"metres\": 120}}" > /tmp/j/job.json \
             && python -m propagon_bot.worker /tmp/j 1500 && cat /tmp/j/result.json' | tee out.txt
           grep -q '"photo": "plot.png"' out.txt
+      - name: A coverage job fits into the free plan of Render (512 MB, a tenth of a processor)
+        run: |
+          python - <<'PY'
+          import json, os, re, sys
+          sys.path.insert(0, "bot")
+          text = re.search(r'EXAMPLE = """(.*?)"""', open("bot/propagon_bot/texts.py").read(), re.S)[1]
+          text = re.sub(r"location = .*\nradius_m = .*", "city_grid = { n_x = 5, n_y = 5, block = 60, street = 20 }", text)
+          os.makedirs("job"); os.chmod("job", 0o777)
+          json.dump(dict(kind="setup", args=dict(text=text)), open("job/job.json", "w"))
+          PY
+          time docker run --rm --memory 512m --memory-swap 512m --cpus 0.1 -v "$PWD/job:/job" -e OMP_NUM_THREADS=1 \
+            -e OPENBLAS_NUM_THREADS=1 -e NUMBA_NUM_THREADS=1 propagon-bot python -m propagon_bot.worker /job 370
+          cat job/result.json
+          grep -q "Job done" job/result.json
   announce:
     if: github.event_name == 'release' && vars.TELEGRAM_CHANNEL != ''
     runs-on: ubuntu-latest

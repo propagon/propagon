@@ -8,6 +8,11 @@ import traceback
 
 
 def main(folder: str, memory_mb: int) -> None:
+    try:                                                           # when memory runs out, Linux ends the job, not the bot
+        with open("/proc/self/oom_score_adj", "w") as f:
+            f.write("1000")
+    except OSError:
+        pass
     try:
         import resource
         # RLIMIT_DATA counts what is really allocated for data; RLIMIT_AS would also count reserved addresses.

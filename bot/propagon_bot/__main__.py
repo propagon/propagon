@@ -15,8 +15,13 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from .app import Bot, news
-from .telegram import UPDATES, Telegram, TelegramError
+# The bot itself only looks up formulas. Without the compiler and SciPy it takes 60 MB less; the jobs still use both.
+if __name__ == "__main__":
+    sys.modules.setdefault("numba", None)
+    sys.modules.setdefault("scipy", None)
+
+from .app import Bot, news  # noqa: E402
+from .telegram import UPDATES, Telegram, TelegramError  # noqa: E402
 
 log = logging.getLogger("propagon_bot")
 PATH = "/telegram"

@@ -37,8 +37,18 @@ Or without Docker: `pip install -e ".[fast]" -r bot/requirements.txt`, then `cd 
 
 A machine with 2 processors and 4 GB of memory runs it well. One copy at a time: two copies with the same token disturb each other.
 
-On a hosting service without a terminal, such as [Railway](https://railway.com/new): deploy from the GitHub repository
-`propagon/propagon` and add two variables, `TELEGRAM_BOT_TOKEN` and `RAILWAY_DOCKERFILE_PATH` = `bot/Dockerfile`.
+### Free, on Render
+
+[Deploy to Render](https://render.com/deploy?repo=https://github.com/propagon/propagon) reads `render.yaml` of this repository
+and asks for one thing, the token. The free plan has 512 MB of memory and a tenth of a processor, and it sleeps after 15
+minutes without a message. The first answer after a pause takes about a minute, a simulation about half a minute.
+
+### Railway
+
+Deploy from the GitHub repository `propagon/propagon` and add two variables, `TELEGRAM_BOT_TOKEN` and
+`RAILWAY_DOCKERFILE_PATH` = `bot/Dockerfile`.
+
+### Settings
 
 | Variable | Meaning | Default |
 |---|---|---|
@@ -46,6 +56,7 @@ On a hosting service without a terminal, such as [Railway](https://railway.com/n
 | `PUBLIC_URL` | The https address of the service. Telegram then calls the bot (webhook). Without it the bot asks Telegram for messages, which needs no address and no open port | none |
 | `PORT` | Port of the web server for webhook and health check (`/health`) | 8080 |
 | `BOT_JOB_SECONDS`, `BOT_JOB_MEMORY_MB` | Limits of one job | 120, 1500 |
+| `BOT_JOB_THREADS` | Processor threads of one job | 2 |
 | `BOT_JOBS_AT_ONCE`, `BOT_QUEUE` | Jobs side by side, jobs that may wait | 1, 30 |
 | `BOT_JOBS_PER_HOUR` | Jobs of one person in an hour | 20 |
 | `BOT_CACHE` | Folder for downloaded maps | `~/.cache/propagon-bot` |

@@ -141,6 +141,23 @@ def _mark(ax, x, y, text, color, half):
     _halo(t)
 
 
+def coverage_map(sites, x, y, points=350, **kw):
+    """:func:`propagon.coverage_map` a few rows at a time, which needs a fraction of the memory."""
+    if kw.get("method", "raytrace") != "raytrace" or len(x) * len(y) <= points:
+        return pg.coverage_map(sites, x, y, **kw)
+    if kw.get("tracer") is None:                                             # one tracer for all rows
+        own = ("scene", "method", "scenario", "bandwidth", "noise_figure_db", "z", "fc", "tx_pol", "heights", "seed",
+               "hybrid", "tracer")
+        kw["tracer"] = pg.RayTracer(kw["scene"], **{k: v for k, v in kw.items() if k not in own})
+        kw = {k: v for k, v in kw.items() if k in own}
+    parts = [pg.coverage_map(sites, x, rows, **kw) for rows in np.array_split(y, -(-len(x) * len(y) // points))]
+    whole = parts[0]
+    for name in ("gain_db", "los", "delay_spread", "angular_spread"):
+        setattr(whole, name, np.concatenate([getattr(p, name) for p in parts], axis=1))
+    whole.y = np.asarray(y, float)
+    return whole
+
+
 # --------------------------------------------------------------------------- #
 # coverage around a pin, and the map behind a live location
 # --------------------------------------------------------------------------- #
@@ -149,14 +166,9 @@ def coverage(folder, lat, lon, ghz="3.5", live=False):
     scene = _scene(lat, lon, RADIUS)
     mast, where = _roof_near(scene) if live else _mast(scene)
     x = np.linspace(-RADIUS, RADIUS, 51 if scene.n_buildings > 250 else 63)
-    parts = []                                                               # a few rows at a time keeps memory low
     tracer = pg.RayTracer(scene, max_depth=1 if scene.n_buildings > 250 else 2)
-    for rows in np.array_split(x, 6):
-        parts.append(pg.coverage_map(pg.Site(mast, power), x, rows, fc=float(ghz) * 1e9, scene=scene, tracer=tracer,
-                                     bandwidth=bw))
-    rx = np.concatenate([c.best_rx_dbm for c in parts])
-    los = np.concatenate([c.los[0] for c in parts])
-    se = np.concatenate([c.spectral_efficiency() for c in parts])
+    cov = coverage_map(pg.Site(mast, power), x, x, fc=float(ghz) * 1e9, scene=scene, tracer=tracer, bandwidth=bw)
+    rx, los, se = cov.best_rx_dbm, cov.los[0], cov.spectral_efficiency()
     out = np.isfinite(rx) | np.isneginf(rx)
     if not out.any():
         raise Problem("There is no street or open ground around this place on the map.")
@@ -511,6 +523,8 @@ def setup(folder, text):
         cfg["scene"], foot = dict(osm="map.json", center=[lat, lon], radius_m=r), OSM
         # run_config passes only options that both map readers know, and the origin is one of the others
         config._scene = lambda c, base: _scene(lat, lon, r)
+    from propagon import coverage as module
+    module.coverage_map = coverage_map                                       # run_config takes it from there
     t0 = time.time()
     res = config.run_config(cfg, base_dir=folder)
     took, sm, sim = time.time() - t0, res["summary"], cfg["simulation"]

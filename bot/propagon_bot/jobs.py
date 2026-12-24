@@ -18,7 +18,7 @@ from . import limits
 
 log = logging.getLogger("propagon_bot")
 KEEP_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "PYTHONPATH", "SYSTEMROOT", "BOT_CACHE", "NUMBA_CACHE_DIR",
-            "MPLCONFIGDIR", "HTTPS_PROXY", "https_proxy", "SSL_CERT_FILE", "BOT_OVERPASS_URL")
+            "MPLCONFIGDIR", "HTTPS_PROXY", "https_proxy", "SSL_CERT_FILE", "BOT_OVERPASS_URL", "NUMBA_CPU_NAME", "NUMBA_CPU_FEATURES")
 
 
 class Refused(Exception):
@@ -124,7 +124,8 @@ class Queue:
             json.dump(dict(kind=job.kind, args=job.args), f)
         # The simulation never sees the bot's token: only these variables are passed on.
         env = {k: v for k, v in os.environ.items() if k in KEEP_ENV}
-        env.update(OMP_NUM_THREADS="2", OPENBLAS_NUM_THREADS="2", NUMBA_NUM_THREADS="2", MPLBACKEND="Agg")
+        env.update(OMP_NUM_THREADS=limits.JOB_THREADS, OPENBLAS_NUM_THREADS=limits.JOB_THREADS,
+                   NUMBA_NUM_THREADS=limits.JOB_THREADS, MPLBACKEND="Agg")
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         env["PYTHONPATH"] = os.pathsep.join(x for x in (root, env.get("PYTHONPATH")) if x)
         with open(os.path.join(folder, "log.txt"), "wb") as out:
