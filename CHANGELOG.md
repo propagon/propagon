@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- New: a Telegram bot (`bot/`, not part of the package): coverage around a location, links between two locations, the
+  signal along a walk, a photo over a 5G link, setup files as jobs, path loss inside any chat, quizzes and answers from the docs.
+
 ## 9.0.0 - The 6G (IMT-2030) evaluation toolkit
 Release 9.0 of the roadmap. The new package `propagon.imt2030` evaluates a radio technology by the rules that the ITU-R
 published for IMT-2030 (6G) in December 2026: reports M.2576 (requirements), M.2577 (methods, test environments, channel
