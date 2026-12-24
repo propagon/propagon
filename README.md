@@ -367,7 +367,7 @@ scene = pg.load_scene("munich/munich.xml")              # also .glb/.gltf, .obj/
 pg.save_scene(scene, "out/scene.glb")                   # or .xml (Mitsuba + PLY), .ply, .obj
 paths = pg.RayTracer(scene, max_depth=2).trace(tx, rx, 3.5e9)
 pg.show(scene, paths=paths, radio_map=rmap)             # interactive 3D view in a notebook or a page
-S = pg.radar.rcs(car.world_triangles(), 77e9, incident=[[-1, 0, 0]])     # physical-optics RCS
+S = pg.radar.rcs(car, 77e9, incident=[[-1, 0, 0]])     # physical-optics RCS
 echoes = pg.radar.radar_echoes(rt, radar_pos, [radar_pos], "car", 77e9) # delay, Doppler, power
 ```
 
@@ -728,6 +728,167 @@ propagon twin site.json --replay monday.jsonl         # the live view; --udp 500
 On a real campus (POWDER dataset), learning from the measurements brings the error from 8.3 to 5.9 dB. Guide:
 [propagon.github.io/docs/live-twin](https://propagon.github.io/docs/live-twin/), example:
 [examples/73_live_twin.py](examples/73_live_twin.py).
+
+## Hardware in the loop (v7.0)
+
+`propagon.hil` takes the channels out of the simulation: samples stream through them from one radio to another, or between
+the gNB and the UE of an open 5G stack.
+
+```python
+import numpy as np
+from propagon.hil import ChannelEmulator, FadingSource, LoopbackRadio, RfsimBridge, measure, test_model
+
+e = ChannelEmulator(FadingSource("A", max_doppler=70, delay_spread=100e-9, n_rx=2), 30.72e6)
+y = e.process(0.1 * np.ones((1, 30720), np.complex64))        # 1 ms in, 1 ms out; the next call goes on from there
+e.speed                                                       # above 1 it keeps up with a radio
+
+w = test_model("NR-FR1-TM3.1", bandwidth_mhz=20)              # a test signal of TS 38.141-1
+w.save("tm31.wv")                                             # for a signal generator
+print(measure(w.samples, w, loop=True))                       # EVM, frequency and clock error
+
+RfsimBridge(e).start()                                        # OpenAirInterface's gNB and UE over this channel
+```
+
+Propagon's receivers, classical and trained, can decode the signals of a running stack and help it; `Chamber` tests a
+phone in a ring of probe antennas (TS 38.151), and `Sounder` measures a channel through any radio. It ran with software
+radios, OpenAirInterface and srsRAN, **not yet with a real radio**. Guide: [docs/hil.md](docs/hil.md), example:
+[examples/75_hardware_in_the_loop.py](examples/75_hardware_in_the_loop.py).
+
+## Full-wave solver (v7.1)
+
+`propagon.fullwave` solves Maxwell's equations (method of moments) for antennas and for objects about
+as large as the wavelength, and joins them to the ray tracer:
+
+```python
+from propagon import fullwave as fw
+body, port = fw.dipole(0.047, radius=0.0002)                   # half a wavelength at 3 GHz
+s = fw.Model(body, port).solve(3e9)
+s.impedance(), s.efficiency()                                  # ohm, radiated over input power
+tx = pg.Transmitter(position=(0, 0, 10), array=s.pattern_array())
+
+post = fw.FullWaveObject(fw.cylinder(0.05, 0.5, 0.014), 3e9, position=(5, 0, 1.5))
+paths = fw.trace_with_objects(rt, tx_pos, rx_pos, post, 3e9)   # the exact scattering of the post, shadow included
+```
+
+Spheres match the exact series within 0.1 dB, wire antennas the gain of NEC-2 within 0.01 dB, and the
+radar cross section of a metal almond is 0.6 to 1.7 dB from published measurements, about as close as the
+measurements are to each other (`tools/check_fullwave.py`, `docs/fullwave-benchmark.json`).
+Example: `examples/80_full_wave.py`.
+
+Walls that are not solid, windows with patterned coatings and large antenna panels repeat every few centimetres. One
+period is solved by finite elements (v7.2) and becomes a material of the ray tracer:
+
+```python
+fw.wall_material("hollow-blocks", fw.hollow_blocks())          # or stud_wall, reinforced_wall, coated_window, ...
+scene.add_mesh(vertices, faces, material="hollow-blocks")
+rt = pg.RayTracer(scene, wall_model="slab", refraction=True)   # the extra directions of such a wall are paths too
+fw.Cell((0.043, 0.043), 0.0017, 2.55, backing="metal")         # your own period: .box() .bar() .sheet() .port()
+```
+
+Checks: `tools/check_walls.py`, results in `docs/fullwave-walls-benchmark.json`.
+Example: `examples/81_walls_with_an_inside.py`.
+
+Antennas change when they stand on a car, an aircraft or a tower (v7.3). Metal bodies up to about 100,000 unknowns are
+solved exactly with a fast solver, larger ones by physical optics with waves from their edges. Round masts and columns
+of a scene bend the paths of the ray tracer around them as creeping waves:
+
+```python
+alone = fw.Model(*fw.monopole(0.012, width=0.001), ground=True).solve(5.9e9)
+on_car = fw.Installed(alone, fw.car_body(9.0), position=(-0.45, 0, 1.45))
+tx = pg.Transmitter(position=(0, 0, 1.45), array=on_car.pattern_array())
+scene.add_pillar("lamp post", (12, 3), radius=0.1, height=8)
+pg.radar.rcs(mesh, 5.9e9, incident, edges=True)               # radar targets with their edges
+```
+
+Checks: `tools/check_platforms.py`, results in `docs/fullwave-platforms-benchmark.json`.
+Example: `examples/82_cars_aircraft_and_masts.py`.
+
+A chirp radar in the same scene (v7.4) sees every moving part of a body with its own speed: swinging legs, spokes,
+motors and propellers. It records raw samples, so that any processing for a real radar works on them:
+
+```python
+from propagon import movers, radarscene
+radar = radarscene.Radar.automotive(position=(0, 0, 0.7))      # 77 GHz, 3 x 4 antennas
+walker = movers.pedestrian(speed=1.4, position=(12, 1, 0), heading=180)      # also cyclist, car, multirotor, your own parts
+data = radar.record(walker, duration=1.0, tracer=rt)           # echoes over the ground and the walls included
+data.range_doppler(frame=5); data.spectrogram(); data.detections(frame=5)
+radarscene.radar_cross_section(walker, fc=77e9, azimuth_deg=[0, 90])
+```
+
+In nine recorded walks at 60 GHz the fastest foot moves 2.32 times as fast as the body, simulated 2.31 times.
+Checks: `tools/check_radarscene.py`, results in `docs/fullwave-radar-benchmark.json`.
+Example: `examples/83_radar_sees_people_and_wheels.py`.
+
+Leaves, branches, raindrops and fog fill a part of the scene (v7.5). Paths lose power on their way through them, and
+the scattered part comes back as paths of its own, which is most of what arrives behind a tree at 28 GHz:
+
+```python
+scene.add_tree((20, 0), height=9, width=5, medium="oak", wind=5.0)          # or "conifer", "london plane, out of leaf", ...
+scene.add_forest([[40, -30], [90, -30], [90, 30], [40, 30]], height=14, medium="conifer")
+scene.set_weather(rain=25, fog=0.1, gases=True)                # mm/h, g/m3, oxygen and water vapour
+paths = pg.RayTracer(scene).trace(tx_pos, rx_pos, 28e9)        # kind 10: scattered by leaves, branches and drops
+pg.volumes.oak().optics(28e9).loss_db()                        # dB per metre
+```
+
+Over 34 rain events of a measured 38 GHz link the loss computed from the counted drops follows the recorded one with a
+median correlation of 0.90. Checks: `tools/check_volumes.py`, results in `docs/fullwave-volumes-benchmark.json`.
+Example: `examples/84_trees_rain_and_forests.py`.
+
+Walls, edges and antennas change with the frequency (v7.6). One search gives every path over a whole band:
+
+```python
+paths = rt.trace_band(tx_pos, rx_pos, (57e9, 66e9))            # as many frequencies as the amplitudes need
+paths.response(freqs, tx_array=array)                          # beams that turn with the frequency included
+t, h = paths.impulse_response()                                # what a channel sounder of this band records
+channels = paths.to_channel(tx_array=array)                    # several copies per path where one is not enough
+horn = pg.BandAntenna.over((3.1e9, 10.6e9), lambda f: model.solve(f).pattern_array())
+```
+
+In a street at 57 to 66 GHz one amplitude per path misses 12 to 30 % of the channel, the copies 0.5 to 2 %.
+Checks: `tools/check_band.py`, results in `docs/fullwave-band-benchmark.json`.
+Example: `examples/85_one_trace_for_a_whole_band.py`.
+
+People block links, and they carry antennas (v7.7). They stand or walk through a scene like any other object:
+
+```python
+anna = scene.add_person("anna", position=(4, 1.5), heading=90, speed=1.4)
+rt.trace_series(tx_pos, rx_pos, 28e9, times)                   # paths blocked, bent around her and reflected, step by step
+phone, watch = anna.hold("browse"), anna.wear("left wrist")    # or "call"; 26 places from the forehead to the feet
+rt.trace(tx_pos, [phone, watch], 5.8e9)                        # antennas that move and turn with the arm
+rt.trace_series(watch, anna.wear("belly"), 2.45e9, times)      # over the skin from the wrist to the belt
+```
+
+Behind a person the field is 1.2 to 2.4 dB (rms) from an exact solution of the same body. Between two antennas that stand
+up on the skin and see each other it is 0.3 to 2.4 dB from exact solutions, behind a chest or trunk 2.2 to 2.7 dB, behind arms
+and legs 2.4 to 7.4 dB.
+Checks: `tools/check_people.py`, results in `docs/fullwave-people-benchmark.json`.
+Example: `examples/86_people_and_worn_antennas.py`.
+
+Radio on the Moon and Mars, and over any hills (v8.0). Height maps come straight from NASA's and the USGS's public
+archives, and one path carries the whole wave over them: around crests, off slopes and over the horizon:
+
+```python
+from propagon import planets as pp
+terrain = pp.fetch_heights("moon", -89.45, -137.3, 8000, spacing=5)      # 8 x 8 km at the south pole, or "mars", ...
+scene = pg.Scene(); terrain.add_to(scene, mesh=False)                    # with the soil of the place
+rt = pg.RayTracer(scene, terrain_waves=True)                             # kind 11: over the hills; buildings and people as before
+rt.trace(tx_pos, rx_pos, 2.4e9); rt.coverage(tx_pos, x, y, 1.5, 2.4e9)   # links and maps
+pg.orbit.lunar_relays()                                                  # satellites that rise and set, body="moon"
+pp.skyline("moon", -89.67, 129.78, height=5)                             # hills around a place, by direction in degrees
+pp.antenna_temperature(2.4e9); pp.mars_air(); pp.mars_dust(8.5, 4.1)     # noise, air and dust storms
+pp.lunar_soil(26, rock=18.0).wire_field(4e6, 51.0, 0.05, points)         # antennas that lie on layered ground
+pg.fullwave.TerrainWave(x, z, 450e6, height=10, ground=soil).loss_db(d, 1.5)   # one profile, without a scene
+```
+
+Over hills with slopes up to 36 degrees the field is within 0.04 dB (rms) of a complete solution, and behind the horizon of
+balls within 0.3 dB of the exact one, down to 60 dB below free space. Where hidden places lose less than 60 dB beyond free
+space, the usual formula of ITU-R P.526 gives 10 dB less loss at the lunar south pole and 2 dB less in the Apollo 17 valley
+(medians at 2.4 GHz). Over farm land on Earth the loss comes out too low, by 9.5 dB on average in the one drive that was
+compared, probably because height maps show no trees, hedges and houses. Points every 5 to 10 m are enough for the height
+map. The solver compiles with
+`pip install propagon[fast]`: 4 km then take 0.1 to 0.2 s and a map of 10,000 places 12 s, without it 4 km take 0.6 to 3 s.
+Checks: `tools/check_planets.py`, results in `docs/fullwave-planets-benchmark.json`.
+Example: `examples/87_moon_and_mars.py`.
 
 ## Setup files, command line and ns-3 export (2.0, module 8)
 

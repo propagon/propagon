@@ -1,0 +1,136 @@
+{
+ "same": {
+  "walls that block": {
+   "backwards": {
+    "links": 768,
+    "over_003_db": 0,
+    "worst_db": 0.017
+   },
+   "turned and moved": {
+    "links": 768,
+    "over_003_db": 0,
+    "worst_db": 0.0
+   },
+   "mirrored": {
+    "links": 768,
+    "over_003_db": 0,
+    "worst_db": 0.0
+   }
+  },
+  "walls that waves pass": {
+   "backwards": {
+    "links": 1012,
+    "over_003_db": 0,
+    "worst_db": 0.017
+   },
+   "turned and moved": {
+    "links": 1012,
+    "over_003_db": 0,
+    "worst_db": 0.0
+   },
+   "mirrored": {
+    "links": 1012,
+    "over_003_db": 0,
+    "worst_db": 0.0
+   }
+  }
+ },
+ "search": {
+  "10 houses": {
+   "inside houses, before 8.0": {
+    "links": 29200,
+    "percent_over_01_db": 44.0,
+    "percent_over_1_db": 4.82
+   },
+   "in the street, before 8.0": {
+    "links": 27979,
+    "percent_over_01_db": 5.87,
+    "percent_over_1_db": 0.5
+   },
+   "inside houses, 20,000 rays": {
+    "links": 29200,
+    "percent_over_01_db": 0.0,
+    "percent_over_1_db": 0.0
+   },
+   "in the street, 20,000 rays": {
+    "links": 27979,
+    "percent_over_01_db": 0.0,
+    "percent_over_1_db": 0.0
+   },
+   "inside houses, 200,000 rays": {
+    "links": 29200,
+    "percent_over_01_db": 0.0,
+    "percent_over_1_db": 0.0
+   },
+   "in the street, 200,000 rays": {
+    "links": 27979,
+    "percent_over_01_db": 0.0,
+    "percent_over_1_db": 0.0
+   }
+  },
+  "60 houses": {
+   "inside houses, before 8.0": {
+    "links": 5100,
+    "percent_over_01_db": 44.98,
+    "percent_over_1_db": 7.49
+   },
+   "in the street, before 8.0": {
+    "links": 4937,
+    "percent_over_01_db": 12.72,
+    "percent_over_1_db": 1.94
+   },
+   "inside houses, 20,000 rays": {
+    "links": 5100,
+    "percent_over_01_db": 0.0,
+    "percent_over_1_db": 0.0
+   },
+   "in the street, 20,000 rays": {
+    "links": 4937,
+    "percent_over_01_db": 0.0,
+    "percent_over_1_db": 0.0
+   },
+   "inside houses, 200,000 rays": {
+    "links": 5100,
+    "percent_over_01_db": 0.0,
+    "percent_over_1_db": 0.0
+   },
+   "in the street, 200,000 rays": {
+    "links": 4937,
+    "percent_over_01_db": 0.0,
+    "percent_over_1_db": 0.0
+   }
+  },
+  "250 houses": {
+   "inside houses, before 8.0": {
+    "links": 700,
+    "percent_over_01_db": 51.57,
+    "percent_over_1_db": 10.86
+   },
+   "in the street, before 8.0": {
+    "links": 688,
+    "percent_over_01_db": 14.97,
+    "percent_over_1_db": 2.03
+   },
+   "inside houses, 20,000 rays": {
+    "links": 700,
+    "percent_over_01_db": 5.71,
+    "percent_over_1_db": 2.86
+   },
+   "in the street, 20,000 rays": {
+    "links": 688,
+    "percent_over_01_db": 2.91,
+    "percent_over_1_db": 0.0
+   },
+   "inside houses, 200,000 rays": {
+    "links": 700,
+    "percent_over_01_db": 0.14,
+    "percent_over_1_db": 0.0
+   },
+   "in the street, 200,000 rays": {
+    "links": 688,
+    "percent_over_01_db": 0.15,
+    "percent_over_1_db": 0.0
+   }
+  }
+ }
+}

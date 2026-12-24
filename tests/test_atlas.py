@@ -236,7 +236,95 @@ def test_bundled_library_1_index():
         assert len(h["sha256"]) == 64 and h["bytes"] > 0
         assert h["carriers_ghz"] == [3.5, 7.0, 15.0, 28.0, 60.0, 140.0]
     assert library.scenario_url("chicago-loop").endswith("/atlas-1/chicago-loop.pgs")
-    assert len(atlas.search(city="Chicago", carrier=28e9)) == 2
+    assert len(atlas.search(city="Chicago", carrier=28e9, library="atlas-1")) == 2
+
+
+def test_bundled_library_2_index():
+    """Library 2: 508 places in 136 countries, next to library 1 without a clash of names."""
+    from propagon.atlas import library
+    idx = library.library_index()
+    libs = {d["library"]: d for d in idx["libraries"]}
+    assert set(libs) >= {"atlas-1", "atlas-2"} and len(idx["libraries"]) == len(libs)
+    lib2 = libs["atlas-2"]
+    assert lib2["doi"] == "10.5281/zenodo.25550774" and lib2["license"] == "ODbL-1.0"
+    assert lib2["base_url"].endswith("/releases/download/atlas-2")
+    hits = atlas.search(library="atlas-2")
+    assert len(hits) == lib2["n_scenarios"] == 508
+    assert sum(h["bytes"] for h in hits) == lib2["total_bytes"]
+    assert len({h["country"] for h in hits}) == 136
+    assert {h["continent"] for h in hits} == {"Africa", "Asia", "Europe", "North America", "Oceania", "South America"}
+    assert {h["environment"] for h in hits} == {"dense-urban", "urban", "suburban", "rural"}
+    for h in hits:
+        assert len(h["sha256"]) == 64 and h["bytes"] > 0
+        assert h["carriers_ghz"] == [3.5, 7.0, 15.0, 28.0, 60.0, 140.0]
+        assert h["n_buildings"] >= 10 and h["los_share"]["28GHz"] < 0.95, h["name"]   # no place on empty ground
+    assert len(atlas.search(library="atlas-1")) == 100            # nothing of library 1 was replaced
+    assert library.scenario_url("macau").endswith("/atlas-2/macau.pgs")
+    assert {h["library"] for h in atlas.search(city="Chicago")} == {"atlas-1", "atlas-2"}
+    rural = atlas.search(library="atlas-2", environment="rural", continent="South America")
+    assert rural and all(h["environment"] == "rural" for h in rural)
+
+
+def test_city_scene_from_openstreetmap_tiles(tmp_path, monkeypatch):
+    """--source osm: buildings come from the cached tiles and stand on the cleaned terrain."""
+    from propagon import scene as S
+    from propagon import terrain as T
+    lat0, lon0 = 10.0, 20.0
+    dlat, dlon = 1.0 / 111_000.0, 1.0 / (111_000.0 * np.cos(np.radians(lat0)))
+    els = []
+    for k, (ex, ny) in enumerate([(-60, -40), (30, 20), (70, -80)]):
+        ring = [(ex, ny), (ex + 25, ny), (ex + 25, ny + 20), (ex, ny + 20), (ex, ny)]
+        els.append({"type": "way", "id": 100 + k, "tags": {"building": "yes", "height": "15"},
+                    "geometry": [{"lat": lat0 + y * dlat, "lon": lon0 + x * dlon} for x, y in ring]})
+    s, w, n, e = atlas.city.bbox_around(lat0, lon0, 120.0)
+    for t in S.osm_tiles(s, w, n, e):
+        (tmp_path / f"osm_{t[0]:+.6f}_{t[1]:+.6f}_0.01.json").write_text(json.dumps({"elements": els}))
+    monkeypatch.setattr(S, "OVERPASS_URL", "http://invalid.invalid/")
+
+    def slope(south, west, north, east, origin=None, spacing=10.0, material=None):
+        x = np.arange(-450, 451, spacing)
+        return T.Terrain(x, x, np.tile(0.05 * x, (len(x), 1)), origin=origin, material=material)
+
+    monkeypatch.setattr(T, "fetch_dem", slope)
+    flat, attrib = atlas.city.city_scene(lat0, lon0, 120.0, source="osm", terrain=False, cache_dir=tmp_path)
+    assert flat.n_buildings == 3 and all(b.base == 0 for b in flat.buildings)
+    assert any("OpenStreetMap" in a for a in attrib)
+    hilly, attrib = atlas.city.city_scene(lat0, lon0, 120.0, source="osm", terrain=True, cache_dir=tmp_path)
+    assert hilly.n_buildings == 3 and hilly.terrain is not None
+    bases = sorted((float(np.mean(b.footprint[:, 0])), b.base) for b in hilly.buildings)
+    assert bases[0][1] < bases[-1][1] - 3.0           # the ground rises 5 m per 100 m east
+    for x, base in bases:
+        assert abs(base - 0.05 * x) < 2.0
+
+
+def test_snap_to_buildings_and_empty_square(tmp_path, monkeypatch):
+    rng = np.random.default_rng(3)
+    near = rng.normal([900.0, 400.0], 60.0, (50, 2))      # a built-up block 1 km away
+    far = rng.normal([-1500.0, 0.0], 60.0, (30, 2))       # a smaller one further away
+    r = atlas.snap_to_buildings(10.0, 20.0, centres=np.vstack([near, far]))
+    assert r["n_before"] == 0 and r["n_buildings"] >= 20 and 700 < r["moved_m"] < 1200
+    from propagon import scene as S
+    x, y = S.enu_from_latlon(r["lat"], r["lon"], (10.0, 20.0))
+    assert np.hypot(x - 900.0, y - 400.0) < 150.0
+    stay = atlas.snap_to_buildings(10.0, 20.0, centres=rng.normal(0.0, 50.0, (40, 2)))
+    assert stay["moved_m"] == 0.0 and (stay["lat"], stay["lon"]) == (10.0, 20.0)
+    with pytest.raises(ValueError):
+        atlas.snap_to_buildings(10.0, 20.0, centres=np.zeros((0, 2)))
+    # OpenStreetMap centres come from one 'out center' query
+    els = [{"type": "way", "id": i, "center": {"lat": 10.0 + 0.004, "lon": 20.0 + 0.0001 * i}} for i in range(25)]
+    monkeypatch.setattr(S, "overpass_post", lambda q, **kw: json.dumps({"elements": els}))
+    c = atlas.building_centres(10.0, 20.0, 1000.0, source="osm")
+    assert c.shape == (25, 2) and np.allclose(c[:, 1], 0.004 * 110_600, rtol=0.01)
+    # a square with no buildings (they are 350 m away) is an error, not an empty scenario
+    lat0, lon0 = 10.0, 20.0
+    dlat, dlon = 1.0 / 111_000.0, 1.0 / (111_000.0 * np.cos(np.radians(lat0)))
+    ring = [(350, 0), (370, 0), (370, 20), (350, 20), (350, 0)]
+    doc = {"elements": [{"type": "way", "id": 1, "tags": {"building": "yes"},
+                         "geometry": [{"lat": lat0 + y * dlat, "lon": lon0 + x * dlon} for x, y in ring]}]}
+    for t in S.osm_tiles(*atlas.city.bbox_around(lat0, lon0, 120.0)):
+        (tmp_path / f"osm_{t[0]:+.6f}_{t[1]:+.6f}_0.01.json").write_text(json.dumps(doc))
+    with pytest.raises(ValueError, match="no buildings"):
+        atlas.city.city_scene(lat0, lon0, 120.0, source="osm", terrain=False, cache_dir=tmp_path)
 
 
 def test_changed_orientation_is_used(scen):

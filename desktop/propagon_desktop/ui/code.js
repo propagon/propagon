@@ -203,6 +203,7 @@ $('b-con-restart').onclick = () => guard(async () => { await api('console_restar
 // ------------------------------------------------------------------ environments
 let envOn = null, envTimer = 0;
 async function envShow(s) {
+  if (envs && s.number < envs.number) return;          // an older state: answers can overtake each other
   clearTimeout(envTimer); const had = envs && envs.job; envs = s; $('x-env').replaceChildren(...s.environments.map(e => new Option(e.name + (e.python ? ` (${e.python.split('.').slice(0, 2).join('.')})` : ''), e.name))); $('x-env').value = s.selected;
   if (!s.environments.some(e => e.name === envOn)) envOn = s.selected; const e = s.environments.find(q => q.name === envOn);
   $('env-list').replaceChildren(...s.environments.map(q => mk('button', { type: 'button', className: q.name === envOn && $('env-form').hidden ? 'on' : '', onclick: () => { envOn = q.name; envForm(false); envShow(envs); guard(envPacks); } }, q.name, mk('small', { textContent: `Python ${q.python || '?'}${q.name === s.selected ? ', in use' : ''}` }))));

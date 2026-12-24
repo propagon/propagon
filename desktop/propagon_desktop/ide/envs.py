@@ -2,6 +2,7 @@
 creates with uv (which also downloads Python itself), and environments that were there before."""
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
@@ -36,7 +37,7 @@ class Environments:
         self.root = Path(folder or system.data_dir())
         self._file = self.root / "environments.json"
         self._job, self._proc, self._log, self._error, self._stopped = None, None, "", None, False
-        self._lock = threading.Lock()
+        self._lock, self._numbers = threading.Lock(), itertools.count(1)
         try:
             self._state = json.loads(self._file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -64,11 +65,12 @@ class Environments:
         return out
 
     def state(self) -> dict:
+        number = next(self._numbers)       # taken before the rest is read: of two states, the one with the smaller number is older
         envs = self._all()
         if self._state["selected"] not in envs:
             self._state["selected"] = BUILT_IN
         rows = [dict(name=n, path=str(p) if p else "", python=_version(p) if p else sys.version.split()[0], own=bool(p) and self.folder in p.parents) for n, p in envs.items()]
-        return dict(environments=rows, selected=self._state["selected"], pythons=PYTHONS, extras=[[k, t, k == "numba" and not _intel_mac()] for k, (t, _) in EXTRAS.items() if k != "numba" or not _intel_mac()],
+        return dict(number=number, environments=rows, selected=self._state["selected"], pythons=PYTHONS, extras=[[k, t, k == "numba" and not _intel_mac()] for k, (t, _) in EXTRAS.items() if k != "numba" or not _intel_mac()],
                     job=self._job, log=self._log[-20000:], error=self._error, stopped=self._stopped)
 
     def select(self, name):

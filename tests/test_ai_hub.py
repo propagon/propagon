@@ -44,6 +44,15 @@ def test_load_refuses_a_changed_file(tmp_path, monkeypatch):
         hub.load("neural-receiver-qpsk")
 
 
+@pytest.mark.parametrize("model_id", ["neural-radio-map", "csi-compressor-80", "csi-predictor", "neural-receiver-qpsk"])
+def test_every_kind_of_model_survives_a_file(tmp_path, model_id):
+    model = hub.load(model_id)
+    hub.save_model(tmp_path / "m.json", hub.card(model_id), model.to_dict())
+    again, card = hub.load_file(tmp_path / "m.json")
+    assert type(again) is type(model) and card.id == model_id
+    assert json.dumps(again.to_dict(), sort_keys=True) == json.dumps(model.to_dict(), sort_keys=True)
+
+
 def test_save_load_register_and_fetch(tmp_path, monkeypatch):
     monkeypatch.setattr(hub, "_EXTRA", {})
     pred = hub.load("csi-predictor")
