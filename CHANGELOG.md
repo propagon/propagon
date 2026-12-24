@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- New: a Telegram bot (`bot/`, not part of the package): coverage around a location, links between two locations, the
+  signal along a walk, a photo over a 5G link, setup files as jobs, path loss inside any chat, quizzes and answers from the docs.
 - Fixed: large metal bodies (above 6,000 unknowns, such as the car of example 82) are solved by a method that needs SciPy.
   `pip install propagon[fast]` now brings SciPy next to Numba, and without it the error names what is missing. In 8.0.0,
   install it with `pip install scipy`.

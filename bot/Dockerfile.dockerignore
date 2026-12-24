@@ -1,0 +1,8 @@
+**
+!pyproject.toml
+!README.md
+!LICENSE
+!propagon
+!bot/requirements.txt
+!bot/propagon_bot
+**/__pycache__
