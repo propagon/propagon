@@ -564,3 +564,41 @@ def test_tensors_and_plots(scen):
         draw(ax)
         assert ax.has_data()
         plt.close(fig)
+
+
+def test_retrace_library_tool(scen, tmp_path):
+    # tools/retrace_library.py: same code -> the same paths; the file says it was traced again; a second run resumes
+    import importlib
+    import os
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+    rl = importlib.import_module("retrace_library")
+    s, path = scen
+    entry = dict(s.summary(), file=os.path.basename(path), bytes=os.path.getsize(path), sha256=rl.sha256_file(path),
+                 city="Test", seconds=1.0)
+    entry.pop("materials", None)
+    idx = tmp_path / "library_unit.json"
+    idx.write_text(json.dumps(dict(library="unit", title="Unit", base_url="https://example.invalid/unit", doi="x",
+                                   n_scenarios=1, scenarios={"unit": entry})))
+    out, lib = tmp_path / "out", tmp_path / "library_new.json"
+    args = ["--index", str(idx), "--find", os.path.dirname(path), "--out", str(out), "--workers", "1",
+            "--library-index", str(lib), "--base-url", "https://example.invalid/unit-2"]
+    assert rl.main(args) == 0
+    new = json.loads((out / "index.json").read_text())["scenarios"]["unit"]
+    report = json.loads((out / "retrace_report.json").read_text())["unit"]
+    assert set(report) == {"bs->grid@3.5GHz", "bs->grid@28GHz", "bs->bs@3.5GHz", "bs->bs@28GHz"}
+    for r in report.values():
+        assert r["lost"] == r["gained"] == 0
+        assert r["in_view"]["max_abs_db"] < 1e-6 and r["not_in_view"]["max_abs_db"] < 1e-6
+    assert report["bs->grid@28GHz"]["in_view"]["links"] > 0
+    s2 = atlas.load(str(out / "unit.pgs"))
+    assert s2.meta["retraced"]["previous_sha256"] == entry["sha256"]
+    assert s2.meta["retraced"]["by"] == f"propagon {pg.__version__}"
+    assert new["sha256"] == rl.sha256_file(out / "unit.pgs") and new["n_paths"] == entry["n_paths"]
+    assert new["city"] == "Test" and new["los_share"]["28GHz"] == pytest.approx(atlas.city._los_share(s, 28e9))
+    doc = json.loads(lib.read_text())
+    assert doc["base_url"] == "https://example.invalid/unit-2" and doc["doi"] == "x"
+    assert doc["scenarios"]["unit"]["sha256"] == new["sha256"] and doc["built_with"] == f"propagon {pg.__version__}"
+    assert rl.main(args) == 0                                  # resumes: nothing left to trace
+    assert "0 to trace again, 1 done" in (out / "retrace.log").read_text()
