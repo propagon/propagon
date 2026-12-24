@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+- Community places in the scenario library: anyone can add a place they traced. The file stays on their own Zenodo
+  record, and a pull request on propagon.github.io adds its entry to `data/atlas/community.json`, which Propagon and the
+  site both read.
+  - `propagon atlas check FILE` runs the checks of that pull request: the format (only a manifest and NumPy arrays,
+    every checksum, nothing pickled), the contents (finite gains and delays, devices and interactions inside the scene)
+    and 50 random links traced again with the stored settings, which must agree within 0.5 dB with the same strongest
+    path type. A real library file of 82 MB takes 8 seconds.
+  - `propagon atlas submit FILE --zenodo RECORD` checks the file against its published Zenodo record (the same file,
+    licence, creator and ORCID) and writes the entry. Places built from OpenStreetMap or Overture buildings stay under
+    the ODbL.
+  - `atlas.search(library="community")` and `atlas.load("community/<name>")`: downloaded from Zenodo into the cache
+    and checked against the SHA-256. Loading a withdrawn place names the reason, and a replaced one warns.
+  - `propagon atlas search` and `propagon atlas download` on the command line.
+- `tools/retrace_library.py` traces a whole library again with this version, for library 2.1 with the corner fix of
+  8.0.0.
+
 ## 9.0.0 - The 6G (IMT-2030) evaluation toolkit
 Release 9.0 of the roadmap. The new package `propagon.imt2030` evaluates a radio technology by the rules that the ITU-R
 published for IMT-2030 (6G) in December 2026: reports M.2576 (requirements), M.2577 (methods, test environments, channel
