@@ -15,7 +15,7 @@ Website, docs and in-browser demos: https://propagon.github.io
 pip install propagon                # NumPy only
 pip install "propagon[torch]"       # + GPU backend via PyTorch (CUDA, Apple MPS or CPU)
 pip install "propagon[cupy]"        # + GPU backend via CuPy (CUDA 12)
-pip install "propagon[fast]"        # + compiled CPU ray queries and SBR radio maps (numba)
+pip install "propagon[fast]"        # + compiled ray queries, radio maps and full-wave solvers (numba, SciPy)
 pip install -e ".[dev]"             # from a clone, with test and build tools
 ```
 
@@ -789,8 +789,9 @@ Checks: `tools/check_walls.py`, results in `docs/fullwave-walls-benchmark.json`.
 Example: `examples/81_walls_with_an_inside.py`.
 
 Antennas change when they stand on a car, an aircraft or a tower (v7.3). Metal bodies up to about 100,000 unknowns are
-solved exactly with a fast solver, larger ones by physical optics with waves from their edges. Round masts and columns
-of a scene bend the paths of the ray tracer around them as creeping waves:
+solved exactly with a fast solver (it needs SciPy, which `pip install propagon[fast]` brings), larger ones by physical
+optics with waves from their edges. Round masts and columns of a scene bend the paths of the ray tracer around them as
+creeping waves:
 
 ```python
 alone = fw.Model(*fw.monopole(0.012, width=0.001), ground=True).solve(5.9e9)
