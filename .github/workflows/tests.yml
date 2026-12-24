@@ -66,3 +66,11 @@ jobs:
       - run: python -m pip install build twine
       - run: python -m build
       - run: python -m twine check dist/*
+      - name: The wheel with only its extra "fast" solves a large metal body
+        run: |
+          python -m venv /tmp/clean
+          /tmp/clean/bin/pip install "$(ls "$PWD"/dist/*.whl)[fast]"
+          cd /tmp && /tmp/clean/bin/python -c "
+          from propagon import fullwave as fw
+          s = fw.Model(fw.plate(4.0, 2.0, 0.06)).solve(299792458.0, [[0, 0, -1.0]])
+          print(s.model.n_unknowns, 'unknowns solved by the fast method')"

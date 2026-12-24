@@ -7,7 +7,7 @@
 5. the echo of a metal plate, with and without its edges
 6. the shadow of a round mast
 
-Run: python examples/82_cars_aircraft_and_masts.py   (about a minute)
+Run: python examples/82_cars_aircraft_and_masts.py   (about a minute; needs SciPy: pip install propagon[fast])
 """
 import numpy as np
 
