@@ -1,5 +1,228 @@
 # Changelog
 
+## 8.0.0 - Full-wave accuracy
+Releases 7.1 to 8.0 of the roadmap in one: Maxwell's equations solved where the assumptions of a ray tracer end, and the
+rays joined to the results. Every part is compared with exact solutions or public measurements, and its limits are named.
+Older errors are fixed as well: the sign of radar echoes (7.3), echoes from the far side of closed radar targets (7.4), and in
+the ray tracer the loss around the corners of buildings and paths that its search missed, mostly inside houses.
+
+Antennas, and objects about as large as the wavelength (7.1):
+- New package `propagon.fullwave`: a method of moments with triangles (`Model`, `Body`, `Port`). It solves metal
+  sheets, closed metal bodies, wires as narrow strips, closed dielectric bodies with losses, and an infinite metal
+  ground plane, all together in one system.
+- Antennas: `dipole`, `monopole`, `yagi`, `loop`, `patch`, or any mesh with ports. A solution gives impedance,
+  S-parameters, coupling, efficiency, near fields and `pattern_array()`, an antenna for every simulator of Propagon.
+- `FullWaveObject` and `trace_with_objects`: an object of a ray-traced scene with its exact scattering, shadow
+  included, near and far. `radar_echoes` accepts the same objects.
+- Checks (`tools/check_fullwave.py`, results in `docs/fullwave-benchmark.json`): spheres are 0.001 to 0.03 dB from the
+  exact series; wire antennas have the gain of NEC-2 within 0.01 dB; a link with an object is 0.4 to 3.7 % from one
+  solution of the whole scene; the metal almond of the Austin RCS Benchmark Suite is 0.6 to 1.7 dB from published
+  measurements at 3.5 to 10.25 GHz, where the two measurements are 0.6 to 1.4 dB from each other.
+- `pip install propagon[fast]` fills the matrix about ten times faster.
+- Example `examples/80_full_wave.py`.
+
+Walls that are not solid, windows and antenna panels (7.2):
+- `Cell`: one period of a structure that repeats every few centimetres, solved by finite elements (edge elements of any
+  order). Boxes, round bars, metal and resistive sheets, feeds. A solution gives reflection and transmission for any
+  direction, every extra direction into which a periodic wall sends power, the loss, and the field inside (`field`).
+- `wall_material` turns such a cell into a material of the ray tracer (`wall_model="slab"`): reflection, transmission,
+  and the extra directions as paths of kind 8. Ready-made: `hollow_blocks`, `stud_wall`, `reinforced_wall`,
+  `coated_window` (with or without a pattern of lines in the coating) and `corrugated_sheet`. The cell of a wall repeats
+  along the wall, that of a roof or floor along the longest side of its house.
+- `Cell.element_pattern`: the pattern of one element inside a large antenna panel, coupling and mismatch included.
+- Checks (`tools/check_walls.py`, results in `docs/fullwave-walls-benchmark.json`): plain and layered walls are at most
+  0.0016 of the incident field from the exact solution, brick walls at most 0.003 from a second method (Fourier modal
+  method), the angle at which a panel goes blind is exact within 0.02 degrees, and a ray-traced metal fence is 4 % from
+  one solution of the whole fence on the side of the transmitter and 14 % behind it (13 % and 58 % without the extra
+  directions).
+- Example `examples/81_walls_with_an_inside.py`.
+
+Antennas on cars, aircraft and towers, edges and round masts (7.3):
+- A fast solver for large metal bodies in `Model.solve` (`method="fast"`, chosen by itself above 6,000 unknowns): only
+  the close couplings are stored, the rest goes through a regular grid and the FFT (adaptive integral method, combined
+  field equation on closed bodies, GMRES). A whole car with its roof antenna at 868 MHz, 97,000 unknowns, takes three
+  minutes on two processor cores. `Model.factor` prepares a system for many excitations.
+- `Installed`: an antenna on a platform of any size by physical optics with waves from the edges, as an antenna for
+  every simulator (`pattern_array()`). Ready-made platforms `car_body` and `aircraft`; `mount` gives a mesh the edge on
+  which an antenna can stand in the exact solution.
+- `radar.rcs(..., edges=True)` adds the diffraction at the edges of a target (physical theory of diffraction with the
+  first-order fringe currents; `propagon.fullwave.edges`).
+- `Scene.add_pillar`: round or elliptic masts, columns and trunks of any material. The ray tracer bends blocked paths
+  around them as creeping waves (kind 9) and adds their reflection, also after a bounce on the ground; pillars move and
+  give Doppler shifts.
+- Fixed: `radar.rcs` returned a scattered field with the opposite sign (a large plate reflected with +1 instead of -1).
+  The cross section was right; the phase of an echo changes by 180 degrees.
+- Checks (`tools/check_platforms.py`, results in `docs/fullwave-platforms-benchmark.json`): the fast
+  solver is 0.2 to 0.9 dB from the reference solution of the model aircraft of the Austin RCS Benchmark Suite and 0.4 to
+  1.7 dB from its measurements, which are 1.2 to 1.8 dB from each other. For measured metal plates the edges bring
+  physical optics from 6.9 to 9.7 dB down to 0.5 to 1.8 dB in vertical and from 5.3 to 8.2 dB to 3.0 to 4.8 dB in
+  horizontal polarization. An antenna on a metal roof is 0.2 to 0.6 dB from the exact solution, on a car 0.6 dB, on a
+  round hull of one to two wavelengths radius 1.4 to 1.6 dB. Waves around metal cylinders are 0.05 to 0.4 dB from the
+  exact series in the shadow.
+- Example `examples/82_cars_aircraft_and_masts.py`.
+
+Radar scenes with moving people, wheels and rotors (7.4):
+- `propagon.movers`: bodies made of rigid parts that move. `pedestrian` walks and runs with joint angles averaged over 34
+  recordings of the Carnegie Mellon motion capture database and the body sizes of the survey ANSUR II; `cyclist`, `car`
+  with rolling wheels, `multirotor`; `Part` and `Mover` for your own, `Mover.lines` to draw them. Shapes answer with their exact highlight (round
+  bodies, rods of any thickness, meshes) and with scattering from rough surfaces; skin has published properties.
+- `propagon.radarscene`: `Radar` sends chirps and records raw samples of every chirp and antenna pair. Every part has its
+  own distance at every chirp, parts hide each other, and echoes also come over the ground and walls of a ray-traced
+  scene. Moving and bistatic radars, several transmitters in turn, beams, noise and the scene's own echoes.
+  `RadarData` gives range-Doppler maps, speed over time (micro-Doppler), range over time, angle, and detections, for
+  recordings of real radars too (`from_samples`). `radar_cross_section` gives the cross section of a moving body.
+- Fixed: `radar.rcs` and `radar_echoes` let the far side of a closed body or an extruded object reflect as if the wave
+  passed through it (up to 12 dB for a round body, 3 dB for a car seen from the front). Closed bodies now reflect from their
+  outside only. `rcs` also takes a scene object, which is solid and has a floor.
+- Checks (`tools/check_radarscene.py`, results in `docs/fullwave-radar-benchmark.json`): a metal ball follows the radar
+  equation within 0.001 dB, its distance is found within 4 cm and its speed within 0.01 m/s; the four echoes over a floor
+  agree with `radar_echoes` within 0.2 dB and 1 degree. In nine walks recorded at 60 GHz (Konya Technical University) the
+  fastest foot moves 2.32 times as fast as the body, simulated 2.31 times; the spread of the speeds is 0.33 and 0.34 of
+  the speed of the body, the steps 1.85 and 1.82 per second. The recorded echo is deeper (0.15 and 0.07 m). For drones and
+  people recorded at 77 GHz (Saab) the speeds of motors and propellers agree; the echo of a person is 3 dB weaker than
+  recorded, of three drones 1 dB stronger to 8 dB weaker.
+- Example `examples/83_radar_sees_people_and_wheels.py`.
+
+Trees, forests, rain, snow, fog and air that waves pass through (7.5):
+- `propagon.volumes`: `Scene.add_tree`, `add_forest`, `set_weather` and `add_volume` fill parts of a scene with leaves,
+  branches or drops. Every traced path loses power on its way through them, for both polarizations, and the power
+  that is not turned into heat comes back as scattered paths (kind 10) with their delays, directions and turned
+  polarization: random walks that solve the vector radiative transfer equation, to all orders of scattering.
+  `RayTracer(volume_rays=48, volume_walks=4000)` sets the number of paths per receiver and of walks.
+- Leaves that sway in the wind and drops that fall give fading (`trace_series`) and Doppler shifts.
+- Media: `oak` with the leaves and branches measured in ITU-R P.833-10, `conifer`, `vegetation` for twelve species with
+  fitted parameters, `rain`, `snowfall`, `fog`, `air`, or `foliage` with particles of your own. `ret_loss` is the forest
+  model of the recommendation.
+- `propagon.particles`: how one particle scatters. Drops of any size, round or flat (T-matrix), leaves as thin sheets,
+  branches and needles as cylinders of any thickness, with the average over sizes and directions.
+  `propagon.dielectrics`: water, ice, snow, leaves and wood.
+- Trunks and masts (`Scene.add_pillar`) hide what is behind them from scattered waves, and scenes with hundreds of
+  them trace five times faster. The 3D viewer draws trees, forests, rain cells and pillars.
+- Checks (`tools/check_volumes.py`, results in `docs/fullwave-volumes-benchmark.json`): round drops agree with the exact
+  series, leaves with the method of moments within 0.6 dB up to 45 degrees from the front. Behind an even forest the
+  random walks give the loss of the ITU model within 0.6 dB in 19 of 20 cases and within 2.1 dB in the deepest (34 dB).
+  Rain agrees with ITU-R P.838-3 within 15 % at 38 GHz, fog with P.840-9 within 1 % up to 100 GHz.
+- A year of a 38 GHz link over 1.85 km (Zenodo 4923125): in 34 rain events the loss computed from the counted drops
+  follows the measured one with a median correlation of 0.90 and a slope of 0.94. Wet antennas add 1.8 dB, or 1.0 dB
+  with rain shields.
+- A forest of single conifers at 28 GHz loses 10, 24, 24, 42 and 48 dB after 4, 9, 16, 26 and 37 m of foliage; published
+  fits give 10 to 14, 21 to 24, 32 to 33, 35 to 36 and 36 to 38 dB, and stay near 38 dB beyond that, where the simulation goes
+  on to rise. Wind of 10 m/s spreads the level behind a tree at 40 GHz by 2.9 dB (ITU-R P.833: 2.5 dB).
+- Limits: real trees differ by up to ten times in their loss per metre. The built-in oak and conifer lose a third of the
+  measured median below 3 GHz, and the oak in leaf twice the median above 10 GHz: take `vegetation` where the species is known. Echoes
+  behind single trees spread over 0.3 to 3.9 ns at 3.5 GHz, measured ones over 2.6 to 8.2 ns.
+- Example `examples/84_trees_rain_and_forests.py`.
+
+Ray tracing over a whole band (7.6):
+- `RayTracer.trace_band(tx, rx, (57e9, 66e9))` searches the paths once and finds their amplitudes at as many frequencies
+  as they need (5 to 257, chosen by itself for 1 % error or `tol`). In between, amplitudes are interpolated after the
+  extra delay of every path was taken out. Works with every kind of path: walls with a front and a back, periodic
+  walls, edges, scattering, masts, objects, trees and rain.
+- `BandPaths`: `a_at` (amplitudes at any frequency of the band), `at` (ordinary `Paths`), `power`, `response` (with antenna arrays,
+  each element with its true distance, so beams turn with the frequency), `impulse_response`, `receive` (what arrives when any
+  waveform is sent) and `to_channel` for every other part of Propagon: each path becomes as many copies as its changes over
+  the band need, or one (`taps=1`).
+- `BandAntenna`: an antenna with a pattern of its own at every frequency. `BandAntenna.over(band, pattern)` finds out how many
+  solutions of `propagon.fullwave` it takes.
+- Checks (`tools/check_band.py`, results in `docs/fullwave-band-benchmark.json`): amplitudes over a band agree with one trace per
+  frequency within 0.03 %; pulses from 3.1 to 10.6 GHz around a metal corner agree with the exact solution (Biot and
+  Tolstoy) within 0.3 %. Around corners of concrete, brick and glass the loss is 0.8 to 1.2 dB (rms) from an integral
+  equation solved for the whole block, before the fix 1.9 to 2.3 dB; around dry wood 3 dB.
+- A gypsum board measured from 8 to 12 GHz (Zenodo 15610052): the frequency that it reflects least is found within 0.3 GHz
+  at 30, 40, 50 and 60 degrees. The level is 1.5 to 3.9 dB too high (the size of the board is not published).
+- Example `examples/85_one_trace_for_a_whole_band.py`.
+
+People and other moving bodies in a link, antennas that people wear and hold (7.7):
+- `Scene.add_person` and `add_body`: people, cyclists, cars and drones of `propagon.movers` now block the paths of the ray
+  tracer, bend them around their outline and reflect them, while they walk (`trace_series`) and with the Doppler shifts of
+  every arm and leg. Paths of kind 9 are the waves around a body. The field behind a body is the diffraction integral along
+  its outline with the waves that creep over round skin (Fock); there is no jump at the edge of the shadow.
+- `Body.wear` and `Body.hold`: antennas at 26 places on a person, or in a phone in front of the chest or at the ear. They
+  stand wherever the ray tracer takes a position, move with the arm or leg that carries them, and `to_channel` turns their
+  patterns along. Between two antennas on one body the waves take the shortest ways over the skin, and where they see each
+  other, the skin next to them doubles or cancels the field like a mirror (`propagon.onbody`).
+- `propagon.bodies.factor`: the field behind a person relative to free space, without a scene.
+- `propagon.fullwave.fuse` makes one closed surface around a person at any moment, for the exact solver, and
+  `propagon.fullwave.mie.sphere_dipole` gives the exact field of a dipole near a sphere of any material.
+- The 3D viewer draws people, cyclists, cars and drones.
+- Checks (`tools/check_people.py`, results in `docs/fullwave-people-benchmark.json`): behind a person of metal the field is 1.2 to
+  2.4 dB (rms) from the method of moments at 1.2 and 2.45 GHz. A published simulation of a person at 2.49 GHz (Zenodo
+  11243471, exact shape not published) differs by 0.8 to 3.3 dB.
+- Antennas 1 cm to 1 m from a ball of skin that stand up on it are 0.3 to 0.5 dB (rms) from the exact series between 2.45 and
+  60 GHz. On a metal forearm, forearm and shank, chest, trunk and whole person the method of moments differs by 0.3 to 2.4 dB
+  where the antennas see each other, by 2.2 to 2.7 dB behind the chest and the trunk, by 2.4 to 7.4 dB behind arms and legs
+  and by 5.8 dB behind the whole person at 1.2 GHz.
+- People who walk through a link at 73 GHz take 29 to 49 dB at the deepest and stay 3 dB below the free field for 250 to 265 ms;
+  published measurements say more than 30 dB and 200 to 300 ms. Between 75 and 215 GHz the deepest level in links of 1.75
+  and 2.5 m is on average 3.2 and 1.7 dB above the published fit of measurements, whose spread is 6.2 dB.
+- Limits: antennas that lie flat on the skin send much weaker waves over it, and these come out with larger errors: 1.1 to 4.6
+  dB in view, 1.9 to 9.4 dB behind a limb or trunk, 15 dB behind the whole person at 1.2 GHz. Waves that bounce between two
+  parts of a body are left out. In a link of 1 m a person who walks sideways
+  casts a shadow 19 to 37 dB deeper than measured.
+- Example `examples/86_people_and_worn_antennas.py`.
+
+Radio on the Moon and Mars, and over hills on Earth (8.0):
+- `propagon.fullwave.TerrainWave`: the wave over a height profile, from an integral equation on the ground that is solved in
+  one pass from the transmitter outwards. Crests, craters, slopes that reflect, the round world and any ground. Ground far
+  behind acts through 5 to 30 sources for every 128 steps. 4 km between 450 MHz and 2.4 GHz take 0.1 to 0.2 s on one core, without
+  Numba 0.6 to 3 s, and 100 km of hills at 2.4 GHz about 2 s. A map with 10,000 places on 8 x 8 km takes 12 s on four cores.
+- `RayTracer(terrain_waves=True)`: this wave joined to the ray tracer (path kind 11), for links, moving receivers and coverage maps, next
+  to the paths over buildings, people and trees. `terrain_waves=dict(average=40)` gives powers averaged over 40 m.
+  Transmitters far outside the map, such as satellites, are solved from the receiver.
+- `propagon.planets`: `MOON`, `MARS` and `EARTH` with radius, gravity and horizon; `fetch_heights` and `fetch_profile` read
+  height maps of the Moon and Mars from the archive of the USGS, only the part that is needed: all of the Moon at 118 m
+  (59 m up to 60 degrees north and south), its south pole at 5 m, Haworth crater and the Apollo 17 valley at 1 and 1.5 m,
+  all of Mars at 200 and 463 m, Gale and Jezero crater at 1 m; lunar soil after its measured density and its iron and titanium, Martian soil, the air of Mars, dust storms,
+  ground temperatures at any hour and depth, and the noise that an antenna picks up from ground and sky.
+- `propagon.planets.skyline`: how high the hills around a place stand in every direction. They hide satellites, the Earth
+  and the sun. From the floor of Shackleton crater the walls stand 19.8 to 23.5 degrees high.
+- `propagon.fullwave.LayeredGround`: ground in layers with sharp or gradual borders: reflection for any angle, and
+  the exact field of a wire antenna that lies on it (`wire_field`).
+- `propagon.orbit`: orbits around the Moon and Mars (`body=`), and `lunar_relays`, four planned kinds of lunar relay orbits.
+- Checks (`tools/check_planets.py`, results in `docs/fullwave-planets-benchmark.json`): flat ground and flat sea water are within
+  0.06 dB (rms) of the exact solution and balls of 60 and 200 m within 0.01 to 0.3 dB, 60 dB deep into the shadow. Hills with slopes
+  up to 36 degrees are within 0.04 dB of a complete solution of the same ground, hills of 55 degrees 0.2 to 2.2 dB. A link has the
+  same loss in both directions: median difference 0.006 dB.
+- Height maps with points every 12 m instead of 1.5 m change the loss in the Apollo 17 valley at 2.4 GHz by 0.9 to 1.6 dB
+  (rms), points every 48 m by 3.4 to 4.5 dB.
+- Against measurements: the levels that Apollo 17 recorded on the Moon from 2 to 16 MHz are met within 2.7 to 3.2 dB (rms).
+  Over 10 km of Danish hills at 970 MHz the computed loss follows the measured one with 5.5 dB spread (ITU-R
+  P.526: 6.4 dB); it is 9.5 dB lower on average, and the profile shows no trees or houses. The computed Moon
+  radiates like a body of 234 K at 1.4 GHz, measured 233 K.
+- Against ITU-R P.526 at 2.4 GHz, at hidden places that lose less than 60 dB beyond free space (medians): the formula gives 10 dB
+  less loss than the wave at the lunar south pole, 2 dB less in the Apollo 17 valley, and 3 dB more in Gale crater on Mars.
+- Limits: over farm land on Earth the loss comes out too low, by 9.5 dB on average in the Danish measurement, probably because
+  height maps show no trees, hedges and houses. A wave travels in the vertical slice between two antennas, waves around the
+  side of a hill are missing. Losses of more than about 70 dB beyond free space are uncertain by several dB (`detail=0.075`
+  helps), and there other ways would win.
+- Example `examples/87_moon_and_mars.py`.
+
+The ray tracer, fixed on the way (`tools/check_ray_tracer.py`, results in `docs/ray-tracer-checks.json`):
+- Waves around the corner of a building used wrong angles for its two walls. The loss was then different on the way back or for
+  a mirrored building: up to 20 dB in horizontal polarization around metal, 0.5 to 2.5 dB around concrete, and up to 15 dB for
+  single paths with both ends on the same side of the corner. Now it is the same, also in `propagon.difftrace`. Behind corners
+  of concrete, brick and glass the loss is 0.8 to 1.2 dB (rms) from an exact solution, before 1.9 to 2.3 dB. For waves that
+  run within 7 degrees along a wall it is 1 to 3 dB too low on average. The channels of the four-tool comparison contain such
+  corners, thus `docs/cross-tool.json` was computed again: MATLAB decides the same for all 4,320 blocks, Sionna for all but
+  one. Its decoder runs all 20 iterations, where Propagon and MATLAB stop at the first valid codeword; that block is right
+  after 17 iterations and has one wrong bit after 20.
+- The city libraries were traced before this fix. Three places of `atlas-1`, traced again with the corrected corners: links in
+  view stay the same. Of the other links, 2 % in Rome, 4 % in Copenhagen and 26 % in Chicago change by more than 1 dB. Most of
+  them get weaker, by up to 14 dB, where a wave runs close along a wall to its corner. `Scenario.retrace(fc)` traces a place again.
+- `refraction=True` missed most pairs of reflections behind a wall, because the rays that look for them stopped at the first
+  wall. In random towns, half of the links into a house lacked more than 0.1 dB of their power, and 5 to 11 % more than 1 dB.
+  The rays now go on behind up to `max_transmissions` walls, and with up to about 60 houses every pair of faces is tried, thus
+  nothing is missed. In a town of 250 houses 3 % of these links still lack more than 1 dB, with `n_rays=200_000` none.
+- `mixed=True` missed about 0.4 % of the paths over a corner and a wall or roof, mostly those that graze a low roof. With up to
+  about 25 houses it now tries every corner with every face. In larger scenes it looks for the faces in sight as before, now
+  also by their centres, and misses 1 to 2 % of these paths.
+- 1,780 links in random scenes of houses, masts, people and trees now lose the same in both directions within 0.02 dB, and
+  the same when the scene is turned, moved or mirrored.
+- In scenes of 10 to 60 houses, where all pairs are tried, `trace` takes 1 to 1.9 times as long as before. In towns of 1,000
+  houses it takes half the time, and `mixed=True` is 1.7 to 2.5 times faster with up to about 10 houses.
+
+Also fixed: `ai.hub.load_file` opens saved neural radio maps and neural receivers. It knew only the CSI models.
+
 ## 7.0.1 - Scenario library, part 2: 508 places in 136 countries
 - Propagon Atlas 2: 508 real places in 136 countries on six continents (Asia 212, Europe 93,
   Africa 80, North America 56, South America 56, Oceania 11). 400 are urban cores (33 of them

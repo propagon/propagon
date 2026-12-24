@@ -1,0 +1,711 @@
+{
+ "exact": {
+  "fc_ghz": 1.0,
+  "permittivity": [
+   3.0,
+   -0.03
+  ],
+  "cases": {
+   "flat, 5 m to 1.5 m, vertical": {
+    "rms_db": 0.05,
+    "worst_field": 0.022
+   },
+   "flat, 5 m to 1.5 m, horizontal": {
+    "rms_db": 0.0,
+    "worst_field": 0.001
+   },
+   "flat, 0.6 m to 0.3 m, vertical": {
+    "rms_db": 0.04,
+    "worst_field": 0.027
+   },
+   "flat, 0.6 m to 0.3 m, horizontal": {
+    "rms_db": 0.01,
+    "worst_field": 0.003
+   },
+   "flat sea water, 5 m to 1.5 m, vertical": {
+    "rms_db": 0.06,
+    "worst_field": 0.035
+   },
+   "flat sea water, 5 m to 1.5 m, horizontal": {
+    "rms_db": 0.0,
+    "worst_field": 0.001
+   },
+   "ball of 60 m, 3 m to 1 m, vertical": {
+    "seen_rms_db": 0.15,
+    "shadow_rms_db": 0.07,
+    "horizon_m": 29.9
+   },
+   "ball of 60 m, 3 m to 1 m, horizontal": {
+    "seen_rms_db": 0.09,
+    "shadow_rms_db": 0.14,
+    "horizon_m": 29.9
+   },
+   "ball of 200 m, 3 m to 1 m, vertical": {
+    "seen_rms_db": 0.11,
+    "shadow_rms_db": 0.1,
+    "horizon_m": 54.6
+   },
+   "ball of 200 m, 3 m to 1 m, horizontal": {
+    "seen_rms_db": 0.03,
+    "shadow_rms_db": 0.08,
+    "horizon_m": 54.6
+   },
+   "ball of 200 m, 0.5 m to 0.3 m, vertical": {
+    "seen_rms_db": 0.07,
+    "shadow_rms_db": 0.24,
+    "horizon_m": 25.1
+   },
+   "ball of 200 m, 0.5 m to 0.3 m, horizontal": {
+    "seen_rms_db": 0.01,
+    "shadow_rms_db": 0.02,
+    "horizon_m": 25.1
+   }
+  }
+ },
+ "hills": {
+  "fc_ghz": 1.0,
+  "cases": {
+   "slopes up to 36 degrees, ground 1": {
+    "seen_rms_db": 0.02,
+    "shadow_rms_db": 0.04,
+    "over_2m_rms_db": 0.01,
+    "mean_level_db": -3.4,
+    "unknowns": [
+     841,
+     2837
+    ],
+    "seconds": [
+     0.33,
+     4.8
+    ]
+   },
+   "slopes up to 34 degrees, ground 2": {
+    "seen_rms_db": 0.01,
+    "shadow_rms_db": 0.0,
+    "over_2m_rms_db": 0.01,
+    "mean_level_db": 1.1,
+    "unknowns": [
+     725,
+     2810
+    ],
+    "seconds": [
+     0.02,
+     3.4
+    ]
+   },
+   "slopes up to 55 degrees, ground 1": {
+    "seen_rms_db": 0.49,
+    "shadow_rms_db": 2.22,
+    "over_2m_rms_db": 0.36,
+    "mean_level_db": -14.1,
+    "unknowns": [
+     1186,
+     3129
+    ],
+    "seconds": [
+     0.11,
+     4.6
+    ]
+   },
+   "slopes up to 54 degrees, ground 2": {
+    "seen_rms_db": 0.36,
+    "shadow_rms_db": 0.17,
+    "over_2m_rms_db": 0.19,
+    "mean_level_db": -3.7,
+    "unknowns": [
+     1030,
+     3038
+    ],
+    "seconds": [
+     0.04,
+     4.8
+    ]
+   }
+  }
+ },
+ "joined": {
+  "there_and_back": {
+   "links": 66,
+   "median_db": 0.006,
+   "worst_above_minus_20_db": 0.3,
+   "worst_above_minus_40_db": 0.3
+  },
+  "from_the_receivers_60_m": {
+   "median_field": 0.0013,
+   "worst_field": 0.035,
+   "seen": 0.67
+  },
+  "from_the_receivers_400_m": {
+   "median_field": 0.01,
+   "worst_field": 0.136,
+   "seen": 1.0
+  },
+  "rays": {
+   "places": 1521,
+   "seen_mean_db": 2.5,
+   "seen_spread_db": 4.3,
+   "hidden_mean_db": -45.6,
+   "hidden_spread_db": 11.0,
+   "without_any_ray_percent": 3.3,
+   "seconds_waves": 1.0,
+   "seconds_rays": 9.3
+  }
+ },
+ "sites": {
+  "tx_m": 5.0,
+  "rx_m": 1.5,
+  "places": {
+   "south pole of the Moon": {
+    "0.45 GHz": {
+     "seconds_for_4_km": 0.19,
+     "seen": {
+      "places": 24,
+      "wave_loss_median_db": 9.0,
+      "formula_minus_wave_mean_db": -1.3,
+      "formula_minus_wave_median_db": -1.1,
+      "spread_db": 1.9
+     },
+     "hidden, loss below 60 dB": {
+      "places": 93,
+      "wave_loss_median_db": 40.0,
+      "formula_minus_wave_mean_db": -10.3,
+      "formula_minus_wave_median_db": -10.2,
+      "spread_db": 7.3
+     },
+     "hidden, loss above 60 dB": {
+      "places": 187,
+      "wave_loss_median_db": 84.6,
+      "formula_minus_wave_mean_db": -35.9,
+      "formula_minus_wave_median_db": -35.3,
+      "spread_db": 10.1
+     }
+    },
+    "2.4 GHz": {
+     "seconds_for_4_km": 0.19,
+     "seen": {
+      "places": 24,
+      "wave_loss_median_db": -0.3,
+      "formula_minus_wave_mean_db": 2.6,
+      "formula_minus_wave_median_db": 2.5,
+      "spread_db": 2.6
+     },
+     "hidden, loss below 60 dB": {
+      "places": 63,
+      "wave_loss_median_db": 42.0,
+      "formula_minus_wave_mean_db": -10.8,
+      "formula_minus_wave_median_db": -10.5,
+      "spread_db": 7.6
+     },
+     "hidden, loss above 60 dB": {
+      "places": 217,
+      "wave_loss_median_db": 87.9,
+      "formula_minus_wave_mean_db": -41.4,
+      "formula_minus_wave_median_db": -39.1,
+      "spread_db": 13.9
+     }
+    }
+   },
+   "Apollo 17 valley": {
+    "0.45 GHz": {
+     "seconds_for_4_km": 0.18,
+     "seen": {
+      "places": 104,
+      "wave_loss_median_db": 10.4,
+      "formula_minus_wave_mean_db": -0.2,
+      "formula_minus_wave_median_db": 0.1,
+      "spread_db": 2.9
+     },
+     "hidden, loss below 60 dB": {
+      "places": 190,
+      "wave_loss_median_db": 29.8,
+      "formula_minus_wave_mean_db": -6.2,
+      "formula_minus_wave_median_db": -5.8,
+      "spread_db": 5.1
+     },
+     "hidden, loss above 60 dB": {
+      "places": 10,
+      "wave_loss_median_db": 68.2,
+      "formula_minus_wave_mean_db": -27.8,
+      "formula_minus_wave_median_db": -28.3,
+      "spread_db": 5.9
+     }
+    },
+    "2.4 GHz": {
+     "seconds_for_4_km": 0.35,
+     "seen": {
+      "places": 104,
+      "wave_loss_median_db": 0.2,
+      "formula_minus_wave_mean_db": 2.6,
+      "formula_minus_wave_median_db": 2.7,
+      "spread_db": 2.5
+     },
+     "hidden, loss below 60 dB": {
+      "places": 171,
+      "wave_loss_median_db": 26.8,
+      "formula_minus_wave_mean_db": -3.2,
+      "formula_minus_wave_median_db": -2.0,
+      "spread_db": 7.0
+     },
+     "hidden, loss above 60 dB": {
+      "places": 29,
+      "wave_loss_median_db": 78.1,
+      "formula_minus_wave_mean_db": -34.6,
+      "formula_minus_wave_median_db": -34.7,
+      "spread_db": 10.7
+     }
+    }
+   },
+   "Gale crater on Mars": {
+    "0.45 GHz": {
+     "seconds_for_4_km": 0.18,
+     "seen": {
+      "places": 174,
+      "wave_loss_median_db": 16.4,
+      "formula_minus_wave_mean_db": -4.1,
+      "formula_minus_wave_median_db": -4.4,
+      "spread_db": 3.5
+     },
+     "hidden, loss below 60 dB": {
+      "places": 130,
+      "wave_loss_median_db": 23.8,
+      "formula_minus_wave_mean_db": -4.0,
+      "formula_minus_wave_median_db": -4.0,
+      "spread_db": 3.8
+     },
+     "hidden, loss above 60 dB": {
+      "places": 0
+     }
+    },
+    "2.4 GHz": {
+     "seconds_for_4_km": 0.27,
+     "seen": {
+      "places": 174,
+      "wave_loss_median_db": 1.7,
+      "formula_minus_wave_mean_db": 3.3,
+      "formula_minus_wave_median_db": 3.1,
+      "spread_db": 2.9
+     },
+     "hidden, loss below 60 dB": {
+      "places": 129,
+      "wave_loss_median_db": 17.2,
+      "formula_minus_wave_mean_db": 2.3,
+      "formula_minus_wave_median_db": 2.9,
+      "spread_db": 5.4
+     },
+     "hidden, loss above 60 dB": {
+      "places": 1,
+      "wave_loss_median_db": 64.7,
+      "formula_minus_wave_mean_db": -24.5,
+      "formula_minus_wave_median_db": -24.5,
+      "spread_db": 0.0
+     }
+    }
+   }
+  }
+ },
+ "resolution": {
+  "0.45 GHz": {
+   "6 m": {
+    "seen": {
+     "places": 202,
+     "median_db": 0.1,
+     "rms_db": 0.39
+    },
+    "hidden, loss below 60 dB": {
+     "places": 387,
+     "median_db": -0.1,
+     "rms_db": 0.29
+    }
+   },
+   "12 m": {
+    "seen": {
+     "places": 202,
+     "median_db": 0.2,
+     "rms_db": 0.74
+    },
+    "hidden, loss below 60 dB": {
+     "places": 387,
+     "median_db": -0.2,
+     "rms_db": 0.58
+    }
+   },
+   "24 m": {
+    "seen": {
+     "places": 202,
+     "median_db": 0.2,
+     "rms_db": 1.33
+    },
+    "hidden, loss below 60 dB": {
+     "places": 387,
+     "median_db": -0.5,
+     "rms_db": 1.23
+    }
+   },
+   "48 m": {
+    "seen": {
+     "places": 202,
+     "median_db": 0.0,
+     "rms_db": 1.93
+    },
+    "hidden, loss below 60 dB": {
+     "places": 387,
+     "median_db": -1.0,
+     "rms_db": 2.45
+    }
+   }
+  },
+  "2.4 GHz": {
+   "6 m": {
+    "seen": {
+     "places": 202,
+     "median_db": -0.1,
+     "rms_db": 0.74
+    },
+    "hidden, loss below 60 dB": {
+     "places": 349,
+     "median_db": -0.3,
+     "rms_db": 0.54
+    }
+   },
+   "12 m": {
+    "seen": {
+     "places": 202,
+     "median_db": -0.2,
+     "rms_db": 1.55
+    },
+    "hidden, loss below 60 dB": {
+     "places": 349,
+     "median_db": -0.6,
+     "rms_db": 0.9
+    }
+   },
+   "24 m": {
+    "seen": {
+     "places": 202,
+     "median_db": -0.1,
+     "rms_db": 2.1
+    },
+    "hidden, loss below 60 dB": {
+     "places": 349,
+     "median_db": -0.9,
+     "rms_db": 2.05
+    }
+   },
+   "48 m": {
+    "seen": {
+     "places": 202,
+     "median_db": -1.1,
+     "rms_db": 3.41
+    },
+    "hidden, loss below 60 dB": {
+     "places": 349,
+     "median_db": -2.5,
+     "rms_db": 4.5
+    }
+   }
+  }
+ },
+ "coverage": {
+  "fc_ghz": 2.4,
+  "places": 10000,
+  "a ridge near the south pole": {
+   "in_view": 0.019,
+   "above_minus_110_dbm": 0.08,
+   "seconds": 12
+  },
+  "the Apollo 17 valley": {
+   "in_view": 0.346,
+   "above_minus_110_dbm": 0.701,
+   "seconds": 12
+  }
+ },
+ "maps": {
+  "Apollo 17 valley": {
+   "maps": [
+    "apollo17-1.5m",
+    "moon-59m"
+   ],
+   "mean_m": -0.8,
+   "spread_m": 4.6,
+   "heights_spread_m": 7.6
+  },
+  "Haworth crater": {
+   "maps": [
+    "haworth-1m",
+    "moon-south-5m"
+   ],
+   "mean_m": -0.1,
+   "spread_m": 0.6,
+   "heights_spread_m": 4.1
+  },
+  "Gale crater": {
+   "maps": [
+    "gale-1m",
+    "mars-200m"
+   ],
+   "mean_m": -5.9,
+   "spread_m": 10.0,
+   "heights_spread_m": 12.8
+  },
+  "Jezero crater": {
+   "maps": [
+    "jezero-1m",
+    "mars-200m"
+   ],
+   "mean_m": 1.3,
+   "spread_m": 5.0,
+   "heights_spread_m": 3.9
+  },
+  "Valles Marineris": {
+   "maps": [
+    "mars-200m",
+    "mars-463m"
+   ],
+   "mean_m": -27.0,
+   "spread_m": 128.8,
+   "heights_spread_m": 3309.2
+  },
+  "hills around Apollo 17": {
+   "maps": [
+    "apollo17-1.5m",
+    "moon-59m"
+   ],
+   "mean_deg": 0.0,
+   "spread_deg": 0.01,
+   "lowest_and_highest_deg": [
+    0.8,
+    14.1
+   ]
+  }
+ },
+ "warmth": {
+  "disk_at_1p4_ghz_k": {
+   "5 % iron and titanium": 237.8,
+   "8 % iron and titanium": 234.1,
+   "15 % iron and titanium": 228.4
+  },
+  "measured_k": [
+   233,
+   2
+  ],
+  "surface_noon_k": 385.2,
+  "surface_before_dawn_k": 93.8,
+  "at_1p3_m_k": 255.8,
+  "ground_seen_from_above_k": {
+   "0.45 GHz": [
+    283.0,
+    282.8
+   ],
+   "2.4 GHz": [
+    252.7,
+    251.5
+   ],
+   "8.4 GHz": [
+    248.7,
+    244.5
+   ],
+   "26 GHz": [
+    251.7,
+    238.2
+   ]
+  },
+  "whip_antenna_k": {
+   "0.45 GHz": 152.5,
+   "2.4 GHz": 127.8,
+   "8.4 GHz": 125.7,
+   "26 GHz": 127.2
+  }
+ },
+ "air": {
+  "fc_ghz": 32.0,
+  "db_per_km": {
+   "air": 1.1e-05,
+   "dust of a normal day": 1.9e-06,
+   "storm of 2018": 8.7e-05,
+   "storm of 2018, grains as lossy as the worst published value": 0.0049
+  }
+ },
+ "relays": {
+  "days": 30,
+  "orbits": {
+   "LCRNS": {
+    "period_h": 30.0,
+    "lowest_km": 1748,
+    "highest_km": 17409,
+    "above_10_degrees_percent": 82.4,
+    "in view from a ridge near Shackleton crater, percent": 86.6,
+    "in view from the floor of Shackleton crater, percent": 77.1,
+    "in view from the floor of Haworth crater, percent": 83.8
+   },
+   "LCNS": {
+    "period_h": 24.0,
+    "lowest_km": 1187,
+    "highest_km": 14834,
+    "above_10_degrees_percent": 81.0,
+    "in view from a ridge near Shackleton crater, percent": 85.7,
+    "in view from the floor of Shackleton crater, percent": 73.7,
+    "in view from the floor of Haworth crater, percent": 82.5
+   },
+   "LNSS": {
+    "period_h": 13.2,
+    "lowest_km": 879,
+    "highest_km": 8729,
+    "above_10_degrees_percent": 73.4,
+    "in view from a ridge near Shackleton crater, percent": 78.7,
+    "in view from the floor of Shackleton crater, percent": 66.9,
+    "in view from the floor of Haworth crater, percent": 75.0
+   },
+   "polar": {
+    "period_h": 6.0,
+    "lowest_km": 2133,
+    "highest_km": 2133,
+    "above_10_degrees_percent": 30.0,
+    "in view from a ridge near Shackleton crater, percent": 35.8,
+    "in view from the floor of Shackleton crater, percent": 24.0,
+    "in view from the floor of Haworth crater, percent": 31.6
+   },
+   "at least one": {
+    "above_10_degrees_percent": 99.3,
+    "in view from a ridge near Shackleton crater, percent": 99.5,
+    "in view from the floor of Shackleton crater, percent": 98.9,
+    "in view from the floor of Haworth crater, percent": 99.4
+   },
+   "hills in degrees": {
+    "a ridge near Shackleton crater": [
+     -2.8,
+     -0.2
+    ],
+    "the floor of Shackleton crater": [
+     19.8,
+     23.5
+    ],
+    "the floor of Haworth crater": [
+     3.3,
+     10.2
+    ]
+   }
+  }
+ },
+ "apollo": {
+  "models": {
+   "two layers": {
+    "rms_db_2_to_16_mhz": 3.16,
+    "channels": 12,
+    "worst_db": 4.8,
+    "each": {
+     "1 MHz V": 6.2,
+     "1 MHz H": 5.5,
+     "1 MHz E": 1.5,
+     "2.1 MHz V": 3.5,
+     "2.1 MHz H": 2.6,
+     "2.1 MHz E": 1.5,
+     "4 MHz V": 3.9,
+     "4 MHz H": 2.0,
+     "4 MHz E": 1.1,
+     "8.1 MHz V": 4.8,
+     "8.1 MHz H": 3.0,
+     "8.1 MHz E": 1.2,
+     "16 MHz V": 4.7,
+     "16 MHz H": 4.5,
+     "16 MHz E": 1.5
+    }
+   },
+   "a change near 18 m": {
+    "rms_db_2_to_16_mhz": 2.68,
+    "channels": 12,
+    "worst_db": 4.2,
+    "each": {
+     "1 MHz V": 6.5,
+     "1 MHz H": 5.3,
+     "1 MHz E": 1.5,
+     "2.1 MHz V": 3.5,
+     "2.1 MHz H": 2.7,
+     "2.1 MHz E": 1.5,
+     "4 MHz V": 3.7,
+     "4 MHz H": 2.4,
+     "4 MHz E": 1.1,
+     "8.1 MHz V": 4.2,
+     "8.1 MHz H": 1.9,
+     "8.1 MHz E": 1.4,
+     "16 MHz V": 3.3,
+     "16 MHz H": 2.9,
+     "16 MHz E": 1.4
+    }
+   },
+   "gradual": {
+    "rms_db_2_to_16_mhz": 2.79,
+    "channels": 12,
+    "worst_db": 4.4,
+    "each": {
+     "1 MHz V": 6.8,
+     "1 MHz H": 5.4,
+     "1 MHz E": 1.5,
+     "2.1 MHz V": 3.6,
+     "2.1 MHz H": 2.6,
+     "2.1 MHz E": 1.7,
+     "4 MHz V": 3.9,
+     "4 MHz H": 2.6,
+     "4 MHz E": 1.3,
+     "8.1 MHz V": 4.4,
+     "8.1 MHz H": 1.8,
+     "8.1 MHz E": 1.5,
+     "16 MHz V": 3.4,
+     "16 MHz H": 2.8,
+     "16 MHz E": 1.5
+    }
+   },
+   "one kind of soil": {
+    "rms_db_2_to_16_mhz": 4.34,
+    "channels": 12,
+    "worst_db": 6.8,
+    "each": {
+     "1 MHz V": 5.4,
+     "1 MHz H": 7.7,
+     "1 MHz E": 1.7,
+     "2.1 MHz V": 4.8,
+     "2.1 MHz H": 6.8,
+     "2.1 MHz E": 1.8,
+     "4 MHz V": 6.4,
+     "4 MHz H": 6.1,
+     "4 MHz E": 1.4,
+     "8.1 MHz V": 5.9,
+     "8.1 MHz H": 3.7,
+     "8.1 MHz E": 1.5,
+     "16 MHz V": 3.4,
+     "16 MHz H": 3.0,
+     "16 MHz E": 1.5
+    }
+   }
+  }
+ },
+ "denmark": {
+  "places": 198,
+  "tx_m": 10.4,
+  "rx_m": 2.4,
+  "cases": {
+   "wave": {
+    "mean_db": -9.5,
+    "spread_db": 5.5,
+    "correlation": 0.91,
+    "seconds": 0.8
+   },
+   "wave, transmitter 1 m lower": {
+    "mean_db": -9.3,
+    "spread_db": 5.6,
+    "correlation": 0.91,
+    "seconds": 0.5
+   },
+   "wave, receiver 0.5 m lower": {
+    "mean_db": -8.0,
+    "spread_db": 5.4,
+    "correlation": 0.91,
+    "seconds": 0.5
+   },
+   "formula of ITU-R P.526": {
+    "mean_db": -8.5,
+    "spread_db": 6.4,
+    "correlation": 0.91
+   }
+  }
+ }
+}

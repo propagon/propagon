@@ -51,7 +51,7 @@ print(f"3D view: {out / 'city.html'} ({len(view.html) / 1e3:.0f} kB, {view.data[
 # 3. Radar --------------------------------------------------------------------
 car = city.objects["car"]
 az = np.arange(0, 181, 15)
-S = radar.monostatic_pattern(car.world_triangles(), 77e9, az, 0.0)
+S = radar.monostatic_pattern(car, 77e9, az, 0.0)
 print("car RCS at 77 GHz (dBsm, far field) vs azimuth:",
       ", ".join(f"{a}: {v:.0f}" for a, v in zip(az, radar.rcs_dbsm(S, "VV"))))
 

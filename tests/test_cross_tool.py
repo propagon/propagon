@@ -40,13 +40,20 @@ def test_same_blocks_as_published(case, link, snr, decoder, key, others):
         np.testing.assert_array_equal(ok, published(link, tool, "blocks", snr)[blocks])
 
 
-def test_published_results_keep_the_limits():
+def test_published_results_keep_the_limits(case):
     assert DOC["passed"] and set(DOC["tools"]) == {"propagon", "sionna", "neoradium", "matlab"}
     assert [(r["name"], r["mcs"], r["snr_db"]) for r in DOC["links"]] == [(x["name"], x["mcs"], x["snr"]) for x in ct.LINKS]
-    for row in DOC["links"]:
-        for tool in ("sionna", "matlab"):
-            r = row["results"][tool]
-            assert r["same_decision_percent"] == 100 and r["blocks"] == row["results"]["propagon"]["blocks_flooding"]
+    for i, row in enumerate(DOC["links"]):
+        r = row["results"]
+        assert r["matlab"]["same_decision_percent"] == 100 and r["matlab"]["blocks"] == r["propagon"]["blocks_flooding"]
+        assert r["sionna"]["same_decision_percent"] > 99.9
+        for snr in row["snr_db"]:                   # Sionna's decoder runs all iterations; without its early stop, so does Propagon's
+            sionna = published(i, "sionna", "blocks", snr)
+            differ = np.flatnonzero(sionna != published(i, "propagon", "blocks_flooding", snr))
+            if len(differ):
+                llr = ct.transmit(case, i, [snr], differ)[3]
+                ok = ct.received(case, i, llr, differ, early_stop=False, **ct.DECODERS["okfl"])[0]
+                np.testing.assert_array_equal(ok, sionna[differ])
 
 
 def test_snr_at():
