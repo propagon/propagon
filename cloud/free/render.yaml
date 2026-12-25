@@ -4,6 +4,7 @@ services:
     name: propagon-cloud
     runtime: docker
     plan: free
+    region: ohio                                   # near the database and the files; it cannot be changed later
     autoDeploy: false
     dockerfilePath: ./cloud/free/Dockerfile
     dockerContext: .

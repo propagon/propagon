@@ -32,7 +32,7 @@ their present terms first.
 | Files | [Backblaze B2](https://www.backblaze.com/cloud-storage/pricing) | 10 GB for everybody together |
 | Sign-in | [Google Cloud](https://console.cloud.google.com/apis/credentials) | people use their Google account, which Colab needs anyway; no emails are sent |
 
-1. **Neon:** make a project and copy its connection string.
+1. **Neon:** make a project in Ohio, or near your users with the same `region` in `free/render.yaml`, and copy its connection string.
 2. **Backblaze:** make a private bucket and an application key for it. Note the endpoint, for example
    `https://s3.eu-central-003.backblazeb2.com`; its middle part is the region.
 3. **Render:** New, Blueprint, this repository, and `cloud/free/render.yaml` as the path. Fill in what it asks for.
