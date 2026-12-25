@@ -209,8 +209,12 @@ the users that neighbouring cells schedule.
 |---|---|---|---|---|---|
 | DL, proportional fair | 49.3 Mbps | 2.47 b/s/Hz | 1.26 Mbps | 4.64 Mbps | 10.2 % |
 | DL, round robin | 44.3 Mbps | 2.22 b/s/Hz | 1.03 Mbps | 4.16 Mbps | 10.8 % |
-| UL, proportional fair | 28.3 Mbps | 1.42 b/s/Hz | 0.25 Mbps | 2.56 Mbps | 11.6 % |
-| UL, round robin | 26.8 Mbps | 1.34 b/s/Hz | 0.05 Mbps | 2.30 Mbps | 10.8 % |
+| UL, proportional fair | 28.2 Mbps | 1.41 b/s/Hz | 0.20 Mbps | 2.52 Mbps | 11.3 % |
+| UL, round robin | 25.4 Mbps | 1.27 b/s/Hz | 0.04 Mbps | 2.29 Mbps | 11.1 % |
+
+The two uplink rows were computed again after 9.0.0. Until then a user that repeated a block next to a new one
+could exceed P_CMAX. The cell throughput stays about the same (28.3 and 26.8 Mbps before), but the 5 % user falls from
+0.25 to 0.20 Mbps.
 
 Proportional fair gains over round robin in the average and at the cell edge, and the outer
 loop holds first transmissions near the 10 % target. Each run takes 30 to 50 s on one CPU core.
@@ -857,8 +861,8 @@ end of the range, so Propagon's UE-UE CLI in urban macro is on the low side.
 **SBFD against legacy TDD** (`examples/system/08_duplex.py --part sbfd`: urban macro, 20 users
 per cell, FTP model 3 in both directions with 0.5 / 0.125 Mbyte packets (packet option 2), the
 three loads of Table A.6-1, 16000 slots (8 s) per run, one drop, seeds 1 to 3). Legacy TDD
-reaches a Type-2 resource utilization (DL / UL) of 7.2 / 11.9 % at the low load, 26.8 / 31.5 % at
-the medium and 59.0 / 63.2 % at the high load, inside the companies' ranges for the same load
+reaches a Type-2 resource utilization (DL / UL) of 7.2 / 11.3 % at the low load, 26.7 / 29.2 % at
+the medium and 58.7 / 60.5 % at the high load, inside the companies' ranges for the same load
 (4.7 to 9.7 / 6.4 to 14.2 %, 19.8 to 39.4 / 20.6 to 39.8 % and 46.6 to 73.4 / 43.8 to 73.3 %).
 Every value is shown next to the companies' results for the same alternative, load and packet
 option (36 results per load for Alt 2 and 34 for Alt 4, from up to 20 companies) as Propagon
@@ -868,51 +872,52 @@ SBFD Alt 2 {XXXXU} against legacy TDD {DDDSU}:
 
 | Metric | Low load | Medium load | High load |
 |---|---|---|---|
-| Downlink Average-UPT gain, mean | -11 % (-44 to -1.7, median -28) | -22 % (-60 to -5.2, median -37) | -43 % (-82 to -5.5, median -49) |
-| Downlink, 5 % user | -19 % (-84 to 0.0, median -33) | -42 % (-100 to -4.5, median -64) | -89 % (-100 to -4.1, median -86) |
-| Downlink, median user | -11 % (-48 to -1.7, median -28) | -21 % (-70 to -5.0, median -42) | -52 % (-94 to -5.5, median -58) |
-| Downlink, 95 % user | -10 % (-41 to +4.2, median -21) | -17 % (-47 to -4.8, median -27) | -27 % (-64 to -6.0, median -35) |
-| Uplink Average-UPT gain, mean | +114 % (-27 to +148, median +62) | +109 % (-47 to +139, median +48) | +134 % (-48 to +134, median +33) |
-| Uplink, 5 % user | +240 % (-100 to +534, median +74) | +130 % (-100 to +527, median +52) | +105 % (-100 to +178, median +30) |
-| Uplink, median user | +140 % (-36 to +383, median +63) | +133 % (-76 to +364, median +63) | +143 % (-79 to +399, median +49) |
-| Uplink, 95 % user | +89 % (-17 to +131, median +55) | +93 % (-40 to +126, median +47) | +106 % (-33 to +107, median +38) |
-| Downlink packet latency change, mean | +27 % (+1.8 to +478, median +59) | +188 % (+3.8 to +516, median +123) | +327 % (+3.0 to +1765, median +180) |
-| Uplink packet latency change, mean | -64 % (-82 to +34, median -41) | -45 % (-83 to +23, median -35) | -47 % (-77 to +74, median -24) |
-| Legacy TDD downlink UPT, mean (Mbit/s) | 598 (240 to 1035, median 458) | 474 (141 to 902, median 359) | 348 (60.2 to 603, median 278) |
-| Legacy TDD uplink UPT, mean (Mbit/s) | 42.5 (13.7 to 115, median 31.7) | 39.6 (13.2 to 112, median 28.4) | 32.3 (9.9 to 87.4, median 22.4) |
+| Downlink Average-UPT gain, mean | -12 % (-44 to -1.7, median -28) | -22 % (-60 to -5.2, median -37) | -44 % (-82 to -5.5, median -49) |
+| Downlink, 5 % user | -23 % (-84 to 0.0, median -33) | -48 % (-100 to -4.5, median -64) | -87 % (-100 to -4.1, median -86) |
+| Downlink, median user | -13 % (-48 to -1.7, median -28) | -23 % (-70 to -5.0, median -42) | -52 % (-94 to -5.5, median -58) |
+| Downlink, 95 % user | -10 % (-41 to +4.2, median -21) | -16 % (-47 to -4.8, median -27) | -28 % (-64 to -6.0, median -35) |
+| Uplink Average-UPT gain, mean | +113 % (-27 to +148, median +62) | +113 % (-47 to +139, median +48) | +138 % * (-48 to +134, median +33) |
+| Uplink, 5 % user | +316 % (-100 to +534, median +74) | +189 % (-100 to +527, median +52) | +107 % (-100 to +178, median +30) |
+| Uplink, median user | +150 % (-36 to +383, median +63) | +144 % (-76 to +364, median +63) | +149 % (-79 to +399, median +49) |
+| Uplink, 95 % user | +85 % (-17 to +131, median +55) | +91 % (-40 to +126, median +47) | +105 % (-33 to +107, median +38) |
+| Downlink packet latency change, mean | +33 % (+1.8 to +478, median +59) | +112 % (+3.8 to +516, median +123) | +320 % (+3.0 to +1765, median +180) |
+| Uplink packet latency change, mean | -62 % (-82 to +34, median -41) | -44 % (-83 to +23, median -35) | -44 % (-77 to +74, median -24) |
+| Legacy TDD downlink UPT, mean (Mbit/s) | 601 (240 to 1035, median 458) | 479 (141 to 902, median 359) | 352 (60.2 to 603, median 278) |
+| Legacy TDD uplink UPT, mean (Mbit/s) | 42.9 (13.7 to 115, median 31.7) | 38.9 (13.2 to 112, median 28.4) | 31.7 (9.9 to 87.4, median 22.4) |
 
 SBFD Alt 4 {XXXXX} against legacy TDD {DDDSU}:
 
 | Metric | Low load | Medium load | High load |
 |---|---|---|---|
-| Downlink Average-UPT gain, mean | +10 % * (-39 to +3.9, median -17) | +2.2 % * (-66 to +1.8, median -30) | -20 % (-72 to +0.8, median -33) |
-| Downlink, 5 % user | +3.1 % (-94 to +5.2, median -32) | -19 % (-100 to -4.5, median -80) | -76 % (-100 to -4.1, median -94) |
-| Downlink, median user | +8.3 % * (-47 to +2.8, median -13) | +1.4 % * (-79 to +0.5, median -31) | -29 % (-91 to -0.9, median -44) |
-| Downlink, 95 % user | +10 % * (-22 to +4.8, median -1.9) | +8.0 % * (-34 to +4.9, median -6.1) | -0.4 % (-65 to +7.8, median -6.3) |
-| Uplink Average-UPT gain, mean | +57 % (-68 to +102, median +20) | +42 % (-97 to +93, median -10) | +37 % (-100 to +89, median -37) |
-| Uplink, 5 % user | +179 % (-100 to +437, median +55) | +73 % (-100 to +493, median -67) | -18 % (-100 to +223, median -90) |
-| Uplink, median user | +111 % (-81 to +412, median +21) | +72 % (-100 to +524, median -12) | +51 % (-100 to +375, median -48) |
-| Uplink, 95 % user | +20 % (-54 to +82, median +1.8) | +20 % (-94 to +102, median -18) | +25 % (-100 to +72, median -28) |
-| Downlink packet latency change, mean | -0.8 % (-1.4 to +551, median +55) | +40 % (+1.0 to +1179, median +115) | +210 % (-4.3 to +2286, median +129) |
-| Uplink packet latency change, mean | -59 % (-78 to +160, median -29) | -27 % (-68 to +483, median -6.2) | -5.6 % (-71 to +749, median +25) |
-| Legacy TDD downlink UPT, mean (Mbit/s) | 598 (240 to 747, median 458) | 474 (141 to 570, median 359) | 348 (60.2 to 383, median 252) |
-| Legacy TDD uplink UPT, mean (Mbit/s) | 42.5 (13.7 to 115, median 25.3) | 39.6 (13.2 to 112, median 23.4) | 32.3 (9.5 to 87.4, median 20.2) |
+| Downlink Average-UPT gain, mean | +10 % * (-39 to +3.9, median -17) | +2.5 % * (-66 to +1.8, median -30) | -19 % (-72 to +0.8, median -33) |
+| Downlink, 5 % user | +0.5 % (-94 to +5.2, median -32) | -21 % (-100 to -4.5, median -80) | -71 % (-100 to -4.1, median -94) |
+| Downlink, median user | +9.4 % * (-47 to +2.8, median -13) | +1.0 % * (-79 to +0.5, median -31) | -27 % (-91 to -0.9, median -44) |
+| Downlink, 95 % user | +10 % * (-22 to +4.8, median -1.9) | +7.3 % * (-34 to +4.9, median -6.1) | +0.2 % (-65 to +7.8, median -6.3) |
+| Uplink Average-UPT gain, mean | +58 % (-68 to +102, median +20) | +46 % (-97 to +93, median -10) | +42 % (-100 to +89, median -37) |
+| Uplink, 5 % user | +299 % (-100 to +437, median +55) | +145 % (-100 to +493, median -67) | -17 % (-100 to +223, median -90) |
+| Uplink, median user | +118 % (-81 to +412, median +21) | +79 % (-100 to +524, median -12) | +51 % (-100 to +375, median -48) |
+| Uplink, 95 % user | +15 % (-54 to +82, median +1.8) | +19 % (-94 to +102, median -18) | +28 % (-100 to +72, median -28) |
+| Downlink packet latency change, mean | +1.2 % (-1.4 to +551, median +55) | +38 % (+1.0 to +1179, median +115) | +202 % (-4.3 to +2286, median +129) |
+| Uplink packet latency change, mean | -60 % (-78 to +160, median -29) | -33 % (-68 to +483, median -6.2) | -10 % (-71 to +749, median +25) |
+| Legacy TDD downlink UPT, mean (Mbit/s) | 601 (240 to 747, median 458) | 479 (141 to 570, median 359) | 352 (60.2 to 383, median 252) |
+| Legacy TDD uplink UPT, mean (Mbit/s) | 42.9 (13.7 to 115, median 25.3) | 38.9 (13.2 to 112, median 23.4) | 31.7 (9.5 to 87.4, median 20.2) |
 
-66 of the 72 values lie inside the companies' range, all 36 of Alt 2 among them. Propagon finds
-the trade-off the companies found: SBFD Alt 2 roughly doubles the uplink user throughput (+109 to
-+134 %, companies' median +33 to +62 %) and cuts the mean uplink packet latency by 45 to 64 %,
-while the downlink loses 11 to 43 % (companies' median -28 to -49 %), more as the load grows.
-Propagon's uplink gains lie in the upper part of the companies' range and its downlink losses
-in the milder part. The six values outside the range are the downlink gains of Alt 4 at the low
-and medium load: +2 to +10 % in Propagon against at most +0.5 to +4.9 % for the companies
-(median -13 to -31 %). Alt 4 keeps the downlink share of legacy TDD (76.19 % against 77.14 %)
-and has no special slot. In Propagon the special slot of DDDSU costs legacy TDD about 10 % of
-its downlink UPT at the low load (a run with a full downlink slot in its place), and
-cross-link interference costs Alt 4 only about 1 % of its downlink UPT (a run without any).
-Most companies found larger downlink losses for Alt 4, which points to SBFD costs that Propagon
-does not model or models more mildly, for example stronger UE-UE interference (Propagon's urban
-macro UE-UE coupling is at the weak end of the calibration) or control and guard overheads in
-SBFD slots.
+65 of the 72 values lie inside the companies' range, 35 of the 36 of Alt 2 among them. Propagon
+finds the trade-off the companies found: SBFD Alt 2 more than doubles the uplink user throughput
+(+113 to +138 %, companies' median +33 to +62 %) and cuts the mean uplink packet latency by 44
+to 62 %, while the downlink loses 12 to 44 % (companies' median -28 to -49 %), more as the load
+grows. Propagon's uplink gains lie in the upper part of the companies' range and its downlink
+losses in the milder part. Seven values lie outside the range. One is the mean uplink gain of
+Alt 2 at the high load, +138 % against at most +134 %. The other six are downlink gains of Alt 4
+at the low and medium load: +1 to +10 % in Propagon against at most +0.5 to +4.9 % for the
+companies (median -13 to -31 %). Alt 4 keeps the downlink share of legacy TDD (76.19 % against
+77.14 %) and has no special slot. In Propagon the special slot of DDDSU costs legacy TDD about
+10 % of its downlink UPT at the low load (a run with a full downlink slot in its place), and
+cross-link interference costs Alt 4 only about 1 % of its downlink UPT (a run without any). Most
+companies found larger downlink losses for Alt 4, which points to SBFD costs that Propagon does
+not model or models more mildly, for example stronger UE-UE interference (Propagon's urban macro
+UE-UE coupling is at the weak end of the calibration) or control and guard overheads in SBFD
+slots.
 
 **Dynamic TDD** (`examples/system/08_duplex.py --part dynamic`: the same urban macro network
 with 10 users per cell at the medium load, 2 s per run, seed 1). The frame DFFFU keeps one
@@ -923,18 +928,18 @@ downlink queue, summed over the cells that decide together (`flex_group`):
 | Medium load | Legacy TDD DDDSU | Every cell decides | Per site | Whole network |
 |---|---|---|---|---|
 | Uplink slots | 20 % | 42 % | 56 % | 63 % |
-| Downlink Average-UPT, mean (Mbit/s) | 506 | 376 | 280 | 238 |
-| Uplink Average-UPT, mean (Mbit/s) | 39.1 | 37.5 | 40.8 | 113.8 |
-| Packet latency, mean, DL / UL (ms) | 14.7 / 124 | 42.6 / 114 | 61.4 / 121 | 55.5 / 42.4 |
-| gNB-gNB CLI, inter-site / co-site (dBm per PRB) | none | -68.3 / -85.2 | -70.7 / none | none |
-| UE-UE CLI (dBm per PRB) | none | -83.8 | -87.4 | none |
+| Downlink Average-UPT, mean (Mbit/s) | 514 | 388 | 288 | 239 |
+| Uplink Average-UPT, mean (Mbit/s) | 38.0 | 38.7 | 41.6 | 116.0 |
+| Packet latency, mean, DL / UL (ms) | 14.5 / 124 | 39.9 / 113 | 56.7 / 104 | 54.8 / 48.5 |
+| gNB-gNB CLI, inter-site / co-site (dBm per PRB) | none | -68.6 / -85.2 | -70.7 / none | none |
+| UE-UE CLI (dBm per PRB) | none | -86.7 | -88.7 | none |
 
 The CLI levels are the mean power per uplink PRB (linear average) in the slots where it occurs;
 the noise is -113.4 dBm per PRB at the gNB and -109.4 dBm at the UE. When every cell decides alone, the uplink of one cell often
 meets the downlink of its neighbours, about 45 dB above the noise: the uplink gains nothing from
 twice as many uplink slots, and the downlink loses a quarter of its throughput. Deciding per site
 removes the co-site CLI but not the inter-site CLI. Deciding for the whole network removes the
-gNB-gNB and UE-UE CLI: the uplink UPT nearly triples and its latency falls by two thirds, while
+gNB-gNB and UE-UE CLI: the uplink UPT nearly triples and its latency falls by about 60 %, while
 the queue rule gives the uplink 63 % of the slots and the downlink UPT halves, a balance that the
 rule sets, not the interference. The gNB keeps one uplink interference estimate per kind of
 uplink slot; with a single estimate for all slots, the uplink of uncoordinated dynamic TDD
@@ -1323,19 +1328,18 @@ every window of 5 snapshots a sample; 30 epochs, seed 1, about 5 minutes on 4 co
 
 | Case | Set B | Top-1 AI | Top-1 companies (median) | Top-2/1 | L1-RSRP diff | Top-1 non-AI |
 |---|---|---|---|---|---|---|
-| BM-Case1 | 8 | 75.5 % | 46.4 to 96.9 % (79.5) | 89.6 % | 1.17 dB | 41.8 % |
-| BM-Case1 | 4 | 54.5 % | 33.1 to 76.4 % (60.5) | 74.2 % | 4.62 dB | 24.2 % |
-| BM-Case2 | 32 | 79.4 % | 47.2 to 96.6 % (72.3) | 93.7 % | 0.34 dB | 80.3 % |
-| BM-Case2 | 8 | 61.7 % | 55.6 to 93.4 % (73.5) | 81.0 % | 1.90 dB | 37.7 % |
+| BM-Case1 | 8 | 67.0 % | 46.4 to 96.9 % (79.5) | 86.0 % | 0.80 dB | 21.5 % |
+| BM-Case1 | 4 | 51.0 % | 33.1 to 76.4 % (60.5) | 69.1 % | 3.38 dB | 11.4 % |
+| BM-Case2 | 32 | 69.1 % | 47.2 to 96.6 % (72.3) | 88.3 % | 0.26 dB | 54.1 % |
+| BM-Case2 | 8 | 60.8 % | 55.6 to 93.4 % (73.5) | 80.1 % | 1.25 dB | 17.8 % |
 
-14 of the 16 values lie inside the companies' range. Outside: the non-AI Top-1 of BM-Case1 with 8
-beams (41.8 % against at most 37.9 %: in Propagon's dataset the best beams cluster at the middle
-zeniths, which this Set B measures) and the L1-RSRP difference with 4 beams (4.6 dB against at
-most 4.4 dB, from only 8 companies). AI prediction gains 34 and 30 points of Top-1 over the best
-measured beam in BM-Case1 and 24 points in BM-Case2 with 8 beams. With all 32 beams measured
-(BM-Case2, Set B = Set A) the MLP does not beat simply keeping the last best beam (79.4 against
-80.3 %): at 30 km/h the best beam rarely changes in 80 ms, and 13 of the 83 company results
-(CMCC, Xiaomi and others) show the same.
+15 of the 16 values lie inside the companies' range. Outside: the non-AI Top-1 of BM-Case1 with 8
+beams (21.5 % against at least 22.7 %). AI prediction gains 45 and 40 points of Top-1 over the best
+measured beam in BM-Case1, and 15 and 43 points in BM-Case2 with 32 and 8 beams.
+
+These results replace those of the releases up to 9.0.0, where the transmit beams of `beam_dataset`
+were mirrored and pointed above the horizon: 75.5, 54.5, 79.4 and 61.7 % with AI, and 41.8, 24.2, 80.3 and
+37.7 % without.
 
 Known limits: one gNB per dataset sample (no inter-cell interference in the RSRP), no
 measurement error beyond the 1 dB reporting step (`error_db` adds one), fixed Set B patterns,

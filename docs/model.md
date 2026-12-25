@@ -455,11 +455,25 @@ reflection terms weighted by the soft and hard Fresnel coefficients of the two f
 (Luebbers 1984). Field: `E_i(Q) D sqrt(s' / (s (s + s')))` in the edge-fixed bases
 (beta, phi). Edges are first screened by their visibility from the TX at five points.
 
-Diffuse scattering: tiles of `tile_size` re-radiate `S^2` of the intercepted power with
-a Lambertian pattern: path gain `(lambda / (4 pi r_i r_s))^2 S^2 A cos(theta_i) cos(theta_s) / pi`,
+Diffuse scattering (effective roughness model): tiles of `tile_size` re-radiate `S^2` of the
+power that a smooth wall would reflect, with a Lambertian pattern: path gain
+`(lambda / (4 pi r_i r_s))^2 S^2 |R|^2 A cos(theta_i) cos(theta_s) / pi`, where
+`|R|^2 = (|R_TE|^2 |E_TE|^2 + |R_TM|^2 |E_TM|^2) / |E|^2` at the angle of incidence `theta_i`,
 a random phase, and the polarization carried by the rotation from the incident to the
-scattered direction; specular reflections lose `1 - S^2`. Only the `max_tiles` tiles with
+scattered direction; specular reflections keep `1 - S^2` of their power. `|R|` is taken at the
+angle of incidence only, so scattered power is the same in both directions of a link only for
+metal. Up to 9.0.0 the factor `|R|^2` was missing. Where surfaces overlap, the tiles and
+reflections count once. Only the `max_tiles` tiles with
 the strongest incident power density are kept.
+
+How many tiles and rays are enough depends on the scene. The tiles nearest a rooftop base station
+are lit most, but often face away from the street, so `max_tiles=400` (the default) leaves users deep in
+shadow with too little scattered power or no path. In nine city scenarios, 3,000 tiles raised 12 % of the
+links not in view by more than 1 dB at 3.5 GHz (32 % in Chicago and Seoul); in dense centres the total
+still grows beyond 15,000 tiles. Tracing 500 users took 0.3 to 0.7 s with 400 tiles and 1.6 to 5 s with
+15,000. `n_rays=20000` (the default) misses some weak double reflections: with 200,000 rays 1.8 % of
+the links not in view changed by more than 1 dB. Links in view hardly depend on either setting. Raise
+both when the shadowed users matter.
 
 Limits of this version: one diffraction per path and no combined reflection-diffraction
 paths, so deep shadows behind tall buildings may have no path; the hybrid module will add
@@ -694,7 +708,7 @@ at 7.2921150e-5 rad/s from its Greenwich mean sidereal time at the epoch (IAU 19
 delta constellations i: T/P/F put plane p at RAAN p 360/P and satellite s at argument of
 latitude 360 (s/S + p F/T). TLEs are read as mean elements and propagated with the same model
 (not SGP4), which places Vallado's test satellite 00005 within 6 km of the SGP4 result at
-epoch. `Constellation.tracks` turns the satellite positions in the user's east-north-up frame
+epoch. For a low orbit expect tens of km after a day. `Constellation.tracks` turns the satellite positions in the user's east-north-up frame
 into tracks for `Transmitter(track=)`, so delay, Doppler and elevation-dependent parameters
 come from the orbit.
 
@@ -1184,9 +1198,10 @@ UPT (system-level) results; the bundled models are for this one configuration.
 
 ## Benchmarks (`propagon.benchmarks`)
 
-Edition v1: 32 frozen `.npz` files (eight tasks; train, val, test, shift), built by
-`tools/build_benchmarks.py`, listed with SHA-256 checksums in `data/index_v1.json` and downloaded on
-first use. A published edition never changes.
+Edition v2: 32 frozen `.npz` files (eight tasks; train, val, test, shift), built by
+`tools/build_benchmarks.py`, listed with SHA-256 checksums in `data/index_v2.json` and downloaded on
+first use. A published edition never changes. Edition v2 replaces the two beam tasks of v1, where the
+transmit beams pointed the wrong way (corrected after 9.0.0), and keeps the v1 files of the other six tasks.
 
 | Task | Source | Test | Shift | Main score |
 |---|---|---|---|---|

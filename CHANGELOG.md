@@ -1,6 +1,74 @@
 # Changelog
 
 ## Unreleased
+- Fixed in the ray tracer, its maps and its files (none of these gave a warning before):
+  - The rim of a terrain map no longer diffracts. It gave users without any path a false one, near -137 dB in the test.
+  - Buildings and extruded objects that hang in the air have an underside, with its edges. Before, waves went into them
+    from below without loss, and reflected off the inside of the roof.
+  - `from_osm` and `from_geojson` say how many buildings have no height in the map data and were given `default_height`.
+    `Building.height_source` tells where each height comes from (`"height"`, `"levels"` or `"assumed"`). Scenario files
+    keep it, and new city files hold the shares as `height_sources`. A building that
+    OpenStreetMap describes both as an outline and as a relation comes in once.
+  - Coverage maps with the 3GPP formulas, and hybrid channels, count antenna heights from the ground, not from sea level
+    (up to 5 dB at 1 km in the test). Coverage, radio and line-of-sight maps follow `scene.ground_z`.
+  - Two materials with the same name and other values stay apart in a scene and in scenario files. Files also keep
+    absorbers and the values of the layers of a wall.
+  - Hybrid channels keep velocities, Doppler shifts and antenna turns.
+  - `radar_echoes` counts the turning of a target in its Doppler shift, and leaves the order of the objects as it was.
+  - Leaves in `oak() + rain(10)` no longer fall with the rain. `add_traffic` puts vehicles on the ground of hills.
+  - `radio_map(method="sbr")` obeys `los=False`.
+  - Warnings where something is left out: trees, weather, pillars, people and patterned walls in `method="sbr"` and in
+    scenario files, patterned walls in the differentiable tracer, and `permeability` in the ray tracer.
+- Fixed: `ai.beam_dataset` sent its transmit beams with the steering vector instead of its conjugate. The beams were mirrored left to
+  right and pointed above the horizon. The best beam gains 4.5 to 6 dB, and beam prediction becomes harder: with 8 of 32
+  beams measured, the strongest measured beam is the best one in 22 % of the cases instead of 42 %, and the network finds it in
+  67 % instead of 76 %. Datasets made with 2.1.0 to 9.0.0, and edition 1 of the beam benchmarks, have this error.
+- AI benchmarks edition v2: new data and leaderboards for `beam-spatial` and `beam-temporal`, with the corrected beams. The other six
+  tasks and their results are the same as in edition v1.
+- Fixed: in `SystemSimulation` (uplink) and `DuplexSimulation`, a user that repeats a block and sends a new one in the same
+  slot shares its maximum power between them, and gets no new block when the repeated one already uses it. Until now each block got
+  the full power. In a macro network of 57 cells the uplink throughput stays about the same, and the 5 % user loses 20 %.
+- Changed: `SystemSimulation`, `DuplexSimulation` and `NetworkChannel` refuse a network with different carriers or
+  bandwidths. They used those of the first cell for all cells without a warning.
+- Fixed: `run_ris` with `absolute_delays=False` gives the delay of the surface relative to the direct path.
+- Fixed: `CDL.from_3gpp` (V2X) and `TDL.from_3gpp` (EPA, EVA, ETU) ignored a delay spread of exactly 100 ns.
+- Fixed: `Constellation.tracks(min_elevation_deg=0.0)` returned satellites below the horizon.
+- `SystemSimulation` warns that `csi_delay=0` means one slot. The guide now says that `Simulation` without a seed uses seed 0.
+
+## 9.1.0 - Community places and corrected scattering
+The scenario library opens to everyone: places that Propagon users trace and publish on their own Zenodo records join
+the Atlas after a check. How to add one: [Add your place](https://propagon.github.io/docs/atlas-community/). This release also
+corrects the ray tracer: walls scattered too much power, and surfaces that overlap counted twice.
+
+- Community places: the file stays on the uploader's Zenodo record, under their name and licence, and a pull request on
+  propagon.github.io adds its entry to `data/atlas/community.json`, which Propagon and the website both read. A check on
+  that pull request opens the file and traces 50 of its links again, and nothing is listed before a maintainer merges it.
+- `propagon atlas check FILE` runs that check on your computer: the format (only a manifest and NumPy arrays, every
+  checksum, nothing pickled), the contents (finite gains and delays, devices and interactions inside the scene) and 50
+  random links traced again with the stored settings, which must agree within 0.5 dB and have the same strongest path
+  type. A library file of 82 MB takes 8 seconds.
+- `propagon atlas submit FILE --zenodo RECORD` checks the file against its published Zenodo record (the same file,
+  licence, creator and ORCID) and writes the entry. Places built from OpenStreetMap or Overture buildings stay under the
+  ODbL.
+- `atlas.search(library="community")` and `atlas.load("community/<name>")`: community places are downloaded from Zenodo
+  into the cache and checked against their SHA-256. Loading a withdrawn place names the reason, and a replaced one warns.
+- `propagon atlas search` and `propagon atlas download` on the command line.
+- `tools/retrace_library.py` traces every place of a library again with this version and can write the index of the new
+  files.
+- Correction: scattering from walls was too strong. A tile scattered the share `S^2` of the power that arrives; the published
+  effective roughness model scatters `S^2` of the power that a smooth wall would reflect, so the factor `|R|^2` was missing.
+  `RayTracer` and `DiffRayTracer` now have it, for both polarizations and with the wall model of the tracer. A test compares the
+  scattered power with an independent integral over the wall (within 1 %). Scattered power is now the same in both directions of
+  a link only for metal, as in the published model.
+- Correction: where the outlines of two buildings overlap in one plane, or a triangle is there twice, a reflection, a diffraction
+  and a scattering tile count once. They counted for each surface. Meshes that hold every triangle twice keep their diffracting edges.
+  The live twin sometimes listed the same double reflection off a moving object twice; it no longer does.
+- Effect on nine places of the city libraries (3 base stations, 800 users each) against 9.0.0: scattered paths are about 7 dB weaker (median).
+  Links in view change by less than 1 dB. Of the links not in view, 2.5 % (3.5 GHz), 3.7 % (28 GHz) and 4.5 % (140 GHz)
+  become weaker by more than 1 dB, by 8 dB at most. The files of atlas-1 and atlas-2 are older than this correction and
+  the corner correction of 8.0.0: against them, 11 to 13 % of the links not in view change by more than 1 dB.
+- Documentation: what `max_tiles` and `n_rays` cost and miss. With the default 400 tiles, users deep in shadow often lack
+  scattered power or have no path. The defaults have not changed.
 - New: a Telegram bot (`bot/`, not part of the package): coverage around a location, links between two locations, the
   signal along a walk, a photo over a 5G link, setup files as jobs, path loss inside any chat, quizzes and answers from the docs.
   It has the look of the website: a welcome screen with buttons, and results in its font and colors. Buildings come from the map tiles of OpenFreeMap, with Overpass as the reserve.
