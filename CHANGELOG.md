@@ -8,6 +8,7 @@
   a link only for metal, as in the published model.
 - Correction: where the outlines of two buildings overlap in one plane, or a triangle is there twice, a reflection, a diffraction
   and a scattering tile count once. They counted for each surface. Meshes that hold every triangle twice keep their diffracting edges.
+  The live twin sometimes listed the same double reflection off a moving object twice; it no longer does.
 - Effect on nine places of the city libraries (3 base stations, 800 users each) against 9.0.0: scattered paths are about 7 dB weaker (median).
   Links in view change by less than 1 dB. Of the links not in view, 2.5 % (3.5 GHz), 3.7 % (28 GHz) and 4.5 % (140 GHz)
   become weaker by more than 1 dB, by 8 dB at most. The files of atlas-1 and atlas-2 are older than this correction and

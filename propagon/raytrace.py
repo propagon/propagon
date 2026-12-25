@@ -2405,12 +2405,15 @@ class RayTracer:
             self._edge_id_of = (E, first[inv.ravel()])
         return self._edge_id_of[1]
 
-    def _repeated(self, ridx, delay, pts, fcs, its, tls):
+    def _repeated(self, ridx, delay, kind, pts, fcs, its, tls):
         """True for paths that another path repeats: the same receiver, kinds of
         interaction and points (1 mm), found on two surfaces or edges that lie on top of
         each other, as where the outlines of two buildings overlap. The path of the lowest face ids stays."""
         out = np.zeros(len(ridx), bool)
-        some = np.nonzero(its[:, 0] > 0)[0] if its.shape[1] else out.nonzero()[0]
+        # only paths whose every point lies on a known surface, edge or tile of the scene: waves around bodies and
+        # pillars can share a point and still be different waves
+        known = (its == INTER_NONE) | (fcs >= 0) | (fcs == GROUND) | (tls >= 0)
+        some = np.nonzero((its > INTER_NONE).any(1) & known.all(1) & np.isin(kind, (KIND_REFLECTION, KIND_DIFFRACTION, KIND_SCATTERING)))[0]
         if len(some) < 2:
             return out
         # paths of equal length to the same receiver are few: only they are compared
@@ -2481,7 +2484,7 @@ class RayTracer:
                 crs[o:o + n, :c_.shape[1], :c_.shape[2]] = c_
             o += n
         order = np.lexsort((delay, ridx))
-        order = order[~self._repeated(ridx, delay, pts, fcs, its, tls)[order]]
+        order = order[~self._repeated(ridx, delay, cat("kind"), pts, fcs, its, tls)[order]]
         ridx = ridx[order]
         counts = np.bincount(ridx, minlength=N)
         P = int(counts.max()) if len(counts) else 0
