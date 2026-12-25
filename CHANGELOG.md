@@ -1,6 +1,24 @@
 # Changelog
 
 ## Unreleased
+- Fixed in the ray tracer, its maps and its files (none of these gave a warning before):
+  - The rim of a terrain map no longer diffracts. It gave users without any path a false one, near -137 dB in the test.
+  - Buildings and extruded objects that hang in the air have an underside, with its edges. Before, waves went into them
+    from below without loss, and reflected off the inside of the roof.
+  - `from_osm` and `from_geojson` say how many buildings have no height in the map data and were given `default_height`.
+    `Building.height_source` tells where each height comes from (`"height"`, `"levels"` or `"assumed"`). Scenario files
+    keep it, and new city files hold the shares as `height_sources`. A building that
+    OpenStreetMap describes both as an outline and as a relation comes in once.
+  - Coverage maps with the 3GPP formulas, and hybrid channels, count antenna heights from the ground, not from sea level
+    (up to 5 dB at 1 km in the test). Coverage, radio and line-of-sight maps follow `scene.ground_z`.
+  - Two materials with the same name and other values stay apart in a scene and in scenario files. Files also keep
+    absorbers and the values of the layers of a wall.
+  - Hybrid channels keep velocities, Doppler shifts and antenna turns.
+  - `radar_echoes` counts the turning of a target in its Doppler shift, and leaves the order of the objects as it was.
+  - Leaves in `oak() + rain(10)` no longer fall with the rain. `add_traffic` puts vehicles on the ground of hills.
+  - `radio_map(method="sbr")` obeys `los=False`.
+  - Warnings where something is left out: trees, weather, pillars, people and patterned walls in `method="sbr"` and in
+    scenario files, patterned walls in the differentiable tracer, and `permeability` in the ray tracer.
 - Fixed: `ai.beam_dataset` sent its transmit beams with the steering vector instead of its conjugate. The beams were mirrored left to
   right and pointed above the horizon. The best beam gains 4.5 to 6 dB, and beam prediction becomes harder: with 8 of 32
   beams measured, the strongest measured beam is the best one in 22 % of the cases instead of 42 %, and the network finds it in
