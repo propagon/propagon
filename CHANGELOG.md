@@ -1,19 +1,22 @@
 # Changelog
 
-## Unreleased
-- Community places in the scenario library: anyone can add a place they traced. The file stays on their own Zenodo
-  record, and a pull request on propagon.github.io adds its entry to `data/atlas/community.json`, which Propagon and the
-  site both read.
-  - `propagon atlas check FILE` runs the checks of that pull request: the format (only a manifest and NumPy arrays,
-    every checksum, nothing pickled), the contents (finite gains and delays, devices and interactions inside the scene)
-    and 50 random links traced again with the stored settings, which must agree within 0.5 dB with the same strongest
-    path type. A real library file of 82 MB takes 8 seconds.
-  - `propagon atlas submit FILE --zenodo RECORD` checks the file against its published Zenodo record (the same file,
-    licence, creator and ORCID) and writes the entry. Places built from OpenStreetMap or Overture buildings stay under
-    the ODbL.
-  - `atlas.search(library="community")` and `atlas.load("community/<name>")`: downloaded from Zenodo into the cache
-    and checked against the SHA-256. Loading a withdrawn place names the reason, and a replaced one warns.
-  - `propagon atlas search` and `propagon atlas download` on the command line.
+## 9.1.0 - Community places in the scenario library
+The scenario library opens to everyone: places that Propagon users trace and publish on their own Zenodo records join
+the Atlas after a check. How to add one: [Add your place](https://propagon.github.io/docs/atlas-community/).
+
+- Community places: the file stays on the uploader's Zenodo record, under their name and licence, and a pull request on
+  propagon.github.io adds its entry to `data/atlas/community.json`, which Propagon and the website both read. A check on
+  that pull request opens the file and traces 50 of its links again, and nothing is listed before a maintainer merges it.
+- `propagon atlas check FILE` runs that check on your computer: the format (only a manifest and NumPy arrays, every
+  checksum, nothing pickled), the contents (finite gains and delays, devices and interactions inside the scene) and 50
+  random links traced again with the stored settings, which must agree within 0.5 dB and have the same strongest path
+  type. A library file of 82 MB takes 8 seconds.
+- `propagon atlas submit FILE --zenodo RECORD` checks the file against its published Zenodo record (the same file,
+  licence, creator and ORCID) and writes the entry. Places built from OpenStreetMap or Overture buildings stay under the
+  ODbL.
+- `atlas.search(library="community")` and `atlas.load("community/<name>")`: community places are downloaded from Zenodo
+  into the cache and checked against their SHA-256. Loading a withdrawn place names the reason, and a replaced one warns.
+- `propagon atlas search` and `propagon atlas download` on the command line.
 - `tools/retrace_library.py` traces a whole library again with this version, for library 2.1 with the corner fix of
   8.0.0.
 - New: a Telegram bot (`bot/`, not part of the package): coverage around a location, links between two locations, the
