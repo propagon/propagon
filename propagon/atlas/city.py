@@ -26,6 +26,7 @@ import math
 import os
 import time
 import warnings
+from pathlib import Path
 
 import numpy as np
 
@@ -206,9 +207,14 @@ def ground_from_dsm(terrain, footprints, buffer_m: float = 20.0, open_m: float =
 
 
 def city_scene(lat: float, lon: float, radius_m: float = 250.0, source: str = "overture", terrain: bool = True,
-               geojson=None, glass_height: float | None = 40.0, cache_dir=None, overture_release=None):
+               geojson=None, glass_height: float | None = 40.0, cache_dir=None, overture_release=None,
+               heights=None):
     """The :class:`~propagon.scene.Scene` of a square of half-side ``radius_m``
-    around ``(lat, lon)`` (origin at the centre) and the attribution list."""
+    around ``(lat, lon)`` (origin at the centre) and the attribution list.
+    ``heights``: open data sets for the buildings that the map gives no height,
+    in order (see :mod:`propagon.atlas.heights`; the libraries use
+    :data:`~propagon.atlas.heights.LIBRARY_HEIGHTS`). Without it they stay at
+    the importer's 10 m, marked ``"assumed"``."""
     from .. import scene as _scene
     from ..terrain import fetch_dem
     s, w, n, e = bbox_around(lat, lon, radius_m)
@@ -260,7 +266,11 @@ def city_scene(lat: float, lon: float, radius_m: float = 250.0, source: str = "o
         else:
             sc = build(ter)                  # buildings stand on the cleaned ground
             ter.add_to(sc)
-    assign_materials(sc, glass_height)
+    if heights:
+        from . import heights as _heights
+        _heights.fill_heights(sc, heights, cache_dir=Path(cache_dir) / "heights" if cache_dir else None)
+        attrib += _heights.attribution(sc)
+    assign_materials(sc, glass_height)        # after the heights: glass goes on the tall buildings
     return sc, attrib
 
 
@@ -351,7 +361,7 @@ def city_scenario(name: str, lat: float, lon: float, radius_m: float = 250.0, ca
                   geojson=None, glass_height: float | None = 40.0, tracer: dict | None = None,
                   meta: dict | None = None, out: str | None = None, progress=None, cache_dir=None,
                   scene=None, max_paths: int | None = 32, threshold_db: float | None = None,
-                  variants=()) -> Scenario:
+                  variants=(), heights=None) -> Scenario:
     """Map area to finished scenario in one call (see the module notes).
 
     ``tracer`` overrides :data:`LIBRARY_TRACER`. ``meta`` adds fields such as
@@ -362,11 +372,13 @@ def city_scenario(name: str, lat: float, lon: float, radius_m: float = 250.0, ca
     (grids at 30, 60 and 120 m), ``"vehicle"`` (a straight drive through the
     area with velocities and times), ``"traffic"`` (moving cars and buses along
     that road, with their Doppler), ``"satellite"`` (LEO satellites at 30, 60 and
-    90 degrees elevation to the street grid)."""
+    90 degrees elevation to the street grid). ``heights``: open data for the
+    buildings without a height in the map, as in :func:`city_scene`."""
     t0 = time.time()
     attrib = []
     if scene is None:
-        scene, attrib = city_scene(lat, lon, radius_m, source, terrain, geojson, glass_height, cache_dir)
+        scene, attrib = city_scene(lat, lon, radius_m, source, terrain, geojson, glass_height, cache_dir,
+                                   heights=heights)
     bs = place_base_stations(scene, n_bs, bs_method, mast, half_size=radius_m)
     grid = user_grid(scene, radius_m, grid_spacing, rx_height, center=(0.0, 0.0))
     settings = dict(LIBRARY_TRACER, **(tracer or {}))
@@ -405,7 +417,8 @@ def city_scenario(name: str, lat: float, lon: float, radius_m: float = 250.0, ca
                         n_bs=n_bs, bs_method=bs_method, mast=mast, grid_spacing=grid_spacing, rx_height=rx_height,
                         bs_to_bs=bs_to_bs, source=source if geojson is None else "geojson", terrain=terrain,
                         glass_height=glass_height, tracer=settings, max_paths=max_paths,
-                        threshold_db=threshold_db, variants=list(variants)))
+                        threshold_db=threshold_db, variants=list(variants),
+                        heights=list(heights) if heights else None))
     from .format import trace_scenario
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", message=".*extrapolated.*")

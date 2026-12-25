@@ -22,6 +22,14 @@
   - `radio_map(method="sbr")` obeys `los=False`.
   - Warnings where something is left out: trees, weather, pillars, people and patterned walls in `method="sbr"` and in
     scenario files, patterned walls in the differentiable tracer, and `permeability` in the ray tracer.
+- New, not yet used by the libraries: heights from open data for the buildings that the map gives none.
+  `atlas.heights.fill_heights` tries EUBUCCO v0.1 (Europe), PLATEAU (Japan) and Google Open Buildings 2.5D Temporal,
+  2023 layer (Africa, South and South-East Asia, Latin America), then the median of the place's known heights; what is
+  left keeps 10 m as `"assumed"`. Each building's `height_source` names the data set (`"eubucco-0.1"`,
+  `"plateau-2023"`, `"open-buildings-2023"`, `"place-median"`), and `atlas.heights.DATASETS` gives its kind, licence
+  and attribution line. `city_scene` and `city_scenario` take `heights=atlas.heights.LIBRARY_HEIGHTS`;
+  `atlas.heights.mark_assumed` finds the guessed heights in files made before they were recorded. The GeoTIFF
+  reader reads one band of a tiled file that stores its bands one after another (`read_window(..., band=)`).
 
 ## 9.0.0 - The 6G (IMT-2030) evaluation toolkit
 Release 9.0 of the roadmap. The new package `propagon.imt2030` evaluates a radio technology by the rules that the ITU-R
