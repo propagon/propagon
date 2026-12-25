@@ -19,7 +19,7 @@ import math
 import socket
 import threading
 import time as _time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from functools import lru_cache
 from importlib import resources
 from pathlib import Path
@@ -150,8 +150,7 @@ class Replay:
             self._next += 1
         if self.loop and self.items and self._next >= len(self.items):
             shift = self.items[-1].time - self.items[0].time + 1e-3
-            for r in self.items:                              # the same day again, later
-                r.time += shift
+            self.items = [replace(r, time=r.time + shift) for r in self.items]        # the same day again, later
             self._next = 0
         return out
 
@@ -175,8 +174,6 @@ class Recorder:
 
     def close(self):
         self._file.close()
-        if hasattr(self.feed, "close"):
-            self.feed.close()
         if hasattr(self.feed, "close"):
             self.feed.close()
 

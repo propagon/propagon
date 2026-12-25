@@ -4,6 +4,20 @@
 - New: a Telegram bot (`bot/`, not part of the package): coverage around a location, links between two locations, the
   signal along a walk, a photo over a 5G link, setup files as jobs, path loss inside any chat, quizzes and answers from the docs.
   It has the look of the website: a welcome screen with buttons, and results in its font and colors. Buildings come from the map tiles of OpenFreeMap, with Overpass as the reserve.
+- Fixed, files of other programs: polygons with a notch in OBJ and PLY files (a wall around a door) were filled in; PLY
+  files with texture coordinates per face or with other columns before x, y and z were misread; glTF files with
+  quantized coordinates came out thousands of metres large, and those with Draco compression as an empty scene (now an
+  error says what to do).
+- Fixed, saved materials: `save_gltf` keeps layers, permeability, frequency bands and ranges. A Mitsuba file cannot hold
+  layers and permeability, and now a warning says so. Two materials of one name stay two. Site files keep own layers, and two
+  sites opened in one session no longer share a material because it has the same name.
+- Fixed, setup files: a misspelled setting gives a warning, and `propagon check` lists it, with files that are missing.
+  `propagon check` then returns 1. Setup files are UTF-8 on every system. `formats = ["csv"]` writes `links.csv` for the 3GPP
+  model and `coverage.csv` for coverage maps (before: nothing, and an npz file). `summary.json` has `null` where a
+  receiver has no path (before: `-Infinity`, which is not JSON).
+- Fixed: the energy-saving study, the TR 38.843 reference results and other data files are read on Windows in Chinese,
+  Japanese and Korean. SUMO recordings in which a vehicle and a person have the same id. The SOCKS5 proxy answers programs
+  that send greeting and request at once. `Replay(loop=True)` leaves the reports it was given unchanged.
 
 ## 9.0.0 - The 6G (IMT-2030) evaluation toolkit
 Release 9.0 of the roadmap. The new package `propagon.imt2030` evaluates a radio technology by the rules that the ITU-R

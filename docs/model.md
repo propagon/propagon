@@ -907,6 +907,9 @@ NLOS 16.4 vs 16.7 ns, 140 GHz LOS 3.0 vs 2.6 ns, NLOS 6.0 vs 6.7 ns (the 140 GHz
 `[tcsl]`), `[[transmitters]]`, `[receivers]` (`positions` or `grid`) and `[output]` (`dir`,
 `formats`). Paths in the file are relative to it. `propagon run` writes `summary.json` and a
 normalised `setup.toml` next to the results, so every result folder carries its own setup.
+`csv` adds one table of paths per transmitter, `links.csv` (`3gpp`) or `coverage.csv` (`coverage`).
+A setting that Propagon does not know gives a warning; `propagon check` lists such settings and
+missing files without running anything, and returns 1.
 
 `export_ns3_qd` writes the quasi-deterministic trace layout that the ns-3 `QdChannelModel`
 reads (described from the reader's behaviour; no code from it is used):
