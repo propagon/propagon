@@ -214,6 +214,24 @@ def test_results_as_json_and_csv(tmp_path):
     assert len((tmp_path / "c" / "coverage.csv").read_text().splitlines()) == 13
 
 
+def test_each_result_is_computed_once_per_transmitter(monkeypatch):
+    """The time of a run grew with the square of the number of receivers."""
+    from propagon.raytrace import Paths
+    cfg = dict(SETUP, transmitters=[{"position": [40, -40, 10]}, {"position": [-40, 40, 10]}],
+               receivers={"grid": {"x": [-60, 60, 7], "y": [-60, 60, 6], "z": 1.5}}, raytrace={"max_depth": 1})
+    calls = []
+    for name in ("gain_db", "los", "delay_spread"):
+        monkeypatch.setattr(Paths, name, lambda self, *a, _n=name, _f=getattr(Paths, name), **kw: calls.append(_n) or _f(self, *a, **kw))
+    res = pc.run_config(cfg, write=False)
+    assert all(calls.count(n) == 2 for n in ("gain_db", "los", "delay_spread"))
+    links = res["summary"]["links"]
+    assert [(x["tx"], x["rx"]) for x in links] == [(k, i) for k in range(2) for i in range(42)]
+    for name, want in (("gain_db", lambda p: p.gain_db()), ("n_paths", lambda p: p.n_paths), ("los", lambda p: p.los()),
+                       ("delay_spread_ns", lambda p: p.delay_spread() * 1e9)):
+        np.testing.assert_array_equal([x[name] for x in links], np.concatenate([want(p) for p in res["paths"]]))
+    assert {type(x) for x in links[0].values()} == {int, float, bool}
+
+
 # --------------------------------------------------------------------------- #
 # traffic and recordings
 # --------------------------------------------------------------------------- #

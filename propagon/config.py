@@ -323,9 +323,9 @@ def run_config(src, base_dir=None, write: bool = True) -> dict:
                     p = HybridModel(sim["scenario"], seed=seed + k, **hk).apply(p)
             out_paths.append(p)
         res["paths"] = out_paths
-        summary["links"] = [dict(tx=k, rx=i, gain_db=float(p.gain_db()[i]), n_paths=int(p.n_paths[i]),
-                                 los=bool(p.los()[i]), delay_spread_ns=float(p.delay_spread()[i] * 1e9))
-                            for k, p in enumerate(out_paths) for i in range(p.n_rx)]
+        summary["links"] = [dict(tx=k, rx=i, gain_db=float(g), n_paths=int(n), los=bool(los), delay_spread_ns=float(ds * 1e9))
+                            for k, p in enumerate(out_paths)
+                            for i, (g, n, los, ds) in enumerate(zip(p.gain_db(), p.n_paths, p.los(), p.delay_spread()))]
     res["summary"] = summary
     if write:
         res["files"] = write_outputs(res, os.path.join(base, cfg["output"]["dir"]))

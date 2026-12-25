@@ -54,6 +54,8 @@ coverage maps with the 3GPP formulas on hills, and everything read from or saved
 - Fixed: the energy-saving study, the TR 38.843 reference results and other data files are read on Windows in Chinese,
   Japanese and Korean. SUMO recordings in which a vehicle and a person have the same id. The SOCKS5 proxy answers programs
   that send greeting and request at once. `Replay(loop=True)` leaves the reports it was given unchanged.
+- Faster: `run_config` and `propagon run` computed the results of all receivers again for every receiver. The summary of a
+  ray-traced setup now takes time in proportion to the number of receivers, with the same values.
 
 Known limits, not corrected in this release:
 - Many buildings of both city libraries (atlas-1 and atlas-2) have no height in OpenStreetMap and stand there with an assumed 10 m.
