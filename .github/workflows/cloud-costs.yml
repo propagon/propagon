@@ -3,8 +3,6 @@
 name: cloud-costs
 on:
   workflow_dispatch:
-  pull_request:                                    # TEMPORARY, for the first measurement
-    paths: [".github/workflows/cloud-costs.yml"]
 permissions:
   contents: read
 jobs:
