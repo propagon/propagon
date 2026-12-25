@@ -247,3 +247,21 @@ def test_data_files_are_read_as_utf8():
                     and not any(k.arg == "encoding" for k in n.keywords):
                 wrong.append(f"{f.name}:{n.lineno}")
     assert not wrong
+
+
+def test_same_seed_with_every_numpy(monkeypatch):
+    """NumPy 2 prints its numbers in another way, and seeds are made from what is printed."""
+    from propagon import random_fields as rf
+    key = ("a", np.float64(1.5), (np.float64(-0.1),), [np.int64(3), None], {"k": np.bool_(True)}, 2.5)
+    want = "('a', np.float64(1.5), (np.float64(-0.1),), [np.int64(3), None], {'k': np.True_}, 2.5)"
+    assert rf.key_text(key) == want
+    if int(np.__version__.split(".")[0]) >= 2:                       # as if this were the older one
+        with np.printoptions(legacy="1.25"):
+            monkeypatch.setattr(rf.np, "__version__", "1.26.4")
+            assert rf.key_text(key) == want
+
+
+def test_a_drop_of_one_seed():
+    s = pg.Simulation("UMi", fc=28e9, seed=1)
+    c = s.run(pg.Transmitter(position=np.array([0, 0, 10.0])), pg.Receiver(position=np.array([50.0, 20, 1.5])))
+    np.testing.assert_allclose(np.sort(np.abs(c.coeff).ravel())[-2:], [7.61971822e-07, 1.18004219e-05], rtol=1e-6)

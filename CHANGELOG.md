@@ -15,6 +15,8 @@
   `propagon check` then returns 1. Setup files are UTF-8 on every system. `formats = ["csv"]` writes `links.csv` for the 3GPP
   model and `coverage.csv` for coverage maps (before: nothing, and an npz file). `summary.json` has `null` where a
   receiver has no path (before: `-Infinity`, which is not JSON).
+- Fixed: the same seed gave other 3GPP channels with NumPy 1 than with NumPy 2. Now NumPy 1 gives those of NumPy 2, which
+  do not change. With NumPy 1, `mean_rate` and lists of worn and fixed antennas work again.
 - Fixed: the energy-saving study, the TR 38.843 reference results and other data files are read on Windows in Chinese,
   Japanese and Korean. SUMO recordings in which a vehicle and a person have the same id. The SOCKS5 proxy answers programs
   that send greeting and request at once. `Replay(loop=True)` leaves the reports it was given unchanged.

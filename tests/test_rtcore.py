@@ -7,6 +7,8 @@ import propagon as pg
 from propagon.raytrace import RayTracer, _Blocker, _fresnel_tail
 from propagon.rtcore import BVH
 
+trapezoid = getattr(np, "trapezoid", None) or np.trapz          # its name before NumPy 2
+
 
 def _segments(R, n, seed):
     rng = np.random.default_rng(seed)
@@ -131,7 +133,7 @@ def test_fresnel_tail_vectorised():
     for ai in a:
         x = ai * t
         f = np.exp(-1j * x ** 2)
-        ref.append(0.5 * np.sqrt(np.pi) * np.exp(-0.25j * np.pi) - np.trapezoid(f, x))
+        ref.append(0.5 * np.sqrt(np.pi) * np.exp(-0.25j * np.pi) - trapezoid(f, x))
     assert np.max(np.abs(_fresnel_tail(a) - np.array(ref))) < 1e-6
 
 
