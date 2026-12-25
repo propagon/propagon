@@ -1,0 +1,22 @@
+# A second computer for expensive runs: more processors, more memory or a graphics card. It needs no open port.
+#   SERVER_URL=https://cloud.example.com WORKER_TOKEN=... MACHINE=large docker compose -f worker.compose.yml up -d --build
+# With a graphics card: MACHINE=gpu GPU=1 GPU_BACKEND=torch, and add -f worker.gpu.yml
+# The server must know this computer's address: WORKERS_FROM in its .env.
+name: propagon-worker
+services:
+  worker:
+    build: { context: .., dockerfile: cloud/worker/Dockerfile, args: { GPU: "${GPU:-}" } }
+    restart: ${RESTART:-unless-stopped}
+    environment:
+      SERVER_URL: ${SERVER_URL:?}
+      WORKER_TOKEN: ${WORKER_TOKEN:?}
+      MACHINE: ${MACHINE:?a key of api/machines.json}
+      JOBS_AT_ONCE: ${JOBS_AT_ONCE:-1}
+      JOB_CORES: ${JOB_CORES:-}
+      GPU_BACKEND: ${GPU_BACKEND:-}
+      IDLE_MINUTES: ${IDLE_MINUTES:-}
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:size=4g,mode=1777"]
+    stop_grace_period: 20s

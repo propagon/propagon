@@ -1,0 +1,8 @@
+{
+  "note": "The first machine is the free one. Prices are in US cents for an hour. A machine can be chosen while a worker with the same key in MACHINE is connected.",
+  "machines": [
+    { "key": "standard", "name": "Standard", "about": "For most experiments", "cores": 2, "memoryMb": 3000, "seconds": 600, "gpu": null, "centsPerHour": 0 },
+    { "key": "large", "name": "Large", "about": "Many processors and much memory: big maps, many users, smooth curves", "cores": 16, "memoryMb": 56000, "seconds": 43200, "gpu": null, "centsPerHour": 100 },
+    { "key": "gpu", "name": "Graphics card", "about": "For studies that calculate on a graphics card", "cores": 8, "memoryMb": 40000, "seconds": 43200, "gpu": "24 GB", "centsPerHour": 150 }
+  ]
+}
