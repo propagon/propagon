@@ -154,3 +154,14 @@ def test_notebook_file_is_complete():
         if c["cell_type"] == "code":
             ast.parse(c["source"])
             assert not c["outputs"]
+
+
+@pytest.mark.parametrize("version, fits", [("9.1.0", False), ("9.0.10", False), ("9.1.1", True), ("9.2.0", True), ("10.0.0", True)])
+def test_an_old_propagon_is_refused(monkeypatch, version, fits):
+    import propagon
+    monkeypatch.setattr(propagon, "__version__", version)
+    if fits:
+        worker.Worker(None, 1)
+    else:
+        with pytest.raises(SystemExit, match="9.1.1 or newer"):
+            worker.Worker(None, 1)

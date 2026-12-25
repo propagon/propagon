@@ -17,6 +17,7 @@ import threading
 import time
 import uuid
 
+from . import check_version
 from .client import Lost, Server
 
 log = logging.getLogger("worker")
@@ -43,6 +44,7 @@ def kill(p):
 
 class Worker:
     def __init__(self, server: Server, cores: int, machine: str = "standard"):
+        check_version()
         self.server, self.cores, self.machine, self.stopping = server, cores, machine, threading.Event()
 
     def loop(self):
