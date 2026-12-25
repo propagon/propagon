@@ -998,6 +998,11 @@ class RayTracer:
         if wall_model not in ("half-space", "slab"):
             raise ValueError("wall_model is 'half-space' or 'slab'")
         self.wall_model = wall_model
+        magnetic = [m.name for m in (*scene.materials, scene.ground_material) if m.permeability != 1.0]
+        if magnetic:
+            import warnings
+            warnings.warn(f"rays treat {', '.join(magnetic)} as not magnetic: permeability counts only in "
+                          "Material.transmission_loss_db", stacklevel=2)
         if engine not in ("bvh", "brute"):
             raise ValueError("engine is 'bvh' or 'brute'")
         self.engine = engine
@@ -1026,11 +1031,6 @@ class RayTracer:
         self.body_rays = int(body_rays)
         # 7.6 bands: the band of trace_band and the answers kept between its frequencies
         self._memo = self._band = None
-        magnetic = [m.name for m in (*scene.materials, scene.ground_material) if m.permeability != 1.0]
-        if magnetic:
-            import warnings
-            warnings.warn(f"rays treat {', '.join(magnetic)} as not magnetic: permeability counts only in "
-                          "Material.transmission_loss_db", stacklevel=2)
 
     # ------------------------------------------------------------------ #
     def _geometry(self):
