@@ -36,6 +36,7 @@ jobs:
         env: { PYTHONPATH: "cloud/worker:desktop:bot" }
   whole:
     runs-on: ubuntu-latest
+    env: { HTTPS_PORT: "8443" }                    # not used without a domain, and 443 is sometimes taken on these machines
     steps:
       - uses: actions/checkout@v4
       - run: DOMAIN=localhost ./start.sh
