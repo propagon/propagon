@@ -866,11 +866,14 @@ class Scenario:
 
 
 def load(path, verify: bool = True) -> Scenario:
-    """Open a scenario file (arrays are read when first used), or a library
+    """Open a scenario file (arrays are read when first used), a library
     scenario by name (2.14: downloaded once into the cache, see
-    :func:`propagon.atlas.search`)."""
-    from . import library
-    if library.is_library_name(path):
+    :func:`propagon.atlas.search`), or a community place, ``community/<name>``
+    (from its uploader's Zenodo record, see :mod:`propagon.atlas.community`)."""
+    from . import community, library
+    if community.is_community_name(path):
+        path = community.download(str(path))
+    elif library.is_library_name(path):
         path = library.download(str(path))
     return Scenario.open(path, verify=verify)
 
