@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- Tutorial 24 (`examples/24_measurement_calibration.py`) finds the wall material again (scale 1.74, true 1.8). Since 8.0.0 it
+  gave 0.81: the ray tracer finds one more real path, and the comparison of the number of paths moved one receiver 2.5 m
+  away. The example no longer compares that number (`w_unmatched=0`). The simulator itself has not changed.
+
 ## 9.1.1 - Corrected errors in models, files and setups
 A search for errors in the whole simulator found the ones below. Most gave a wrong result without a warning. Results that
 change: beam datasets, the uplink of system simulations, ray tracing with terrain maps or buildings that hang in the air,
