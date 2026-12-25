@@ -16,6 +16,27 @@
 - Fixed: `CDL.from_3gpp` (V2X) and `TDL.from_3gpp` (EPA, EVA, ETU) ignored a delay spread of exactly 100 ns.
 - Fixed: `Constellation.tracks(min_elevation_deg=0.0)` returned satellites below the horizon.
 - `SystemSimulation` warns that `csi_delay=0` means one slot. The guide now says that `Simulation` without a seed uses seed 0.
+
+## 9.1.0 - Community places and corrected scattering
+The scenario library opens to everyone: places that Propagon users trace and publish on their own Zenodo records join
+the Atlas after a check. How to add one: [Add your place](https://propagon.github.io/docs/atlas-community/). This release also
+corrects the ray tracer: walls scattered too much power, and surfaces that overlap counted twice.
+
+- Community places: the file stays on the uploader's Zenodo record, under their name and licence, and a pull request on
+  propagon.github.io adds its entry to `data/atlas/community.json`, which Propagon and the website both read. A check on
+  that pull request opens the file and traces 50 of its links again, and nothing is listed before a maintainer merges it.
+- `propagon atlas check FILE` runs that check on your computer: the format (only a manifest and NumPy arrays, every
+  checksum, nothing pickled), the contents (finite gains and delays, devices and interactions inside the scene) and 50
+  random links traced again with the stored settings, which must agree within 0.5 dB and have the same strongest path
+  type. A library file of 82 MB takes 8 seconds.
+- `propagon atlas submit FILE --zenodo RECORD` checks the file against its published Zenodo record (the same file,
+  licence, creator and ORCID) and writes the entry. Places built from OpenStreetMap or Overture buildings stay under the
+  ODbL.
+- `atlas.search(library="community")` and `atlas.load("community/<name>")`: community places are downloaded from Zenodo
+  into the cache and checked against their SHA-256. Loading a withdrawn place names the reason, and a replaced one warns.
+- `propagon atlas search` and `propagon atlas download` on the command line.
+- `tools/retrace_library.py` traces every place of a library again with this version and can write the index of the new
+  files.
 - Correction: scattering from walls was too strong. A tile scattered the share `S^2` of the power that arrives; the published
   effective roughness model scatters `S^2` of the power that a smooth wall would reflect, so the factor `|R|^2` was missing.
   `RayTracer` and `DiffRayTracer` now have it, for both polarizations and with the wall model of the tracer. A test compares the
