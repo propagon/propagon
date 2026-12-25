@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { Browser, PASSWORD, app, config, db, linkFor, mails, person, start, stop, study, until, worker } from './help.js';
 
-beforeAll(start);
+beforeAll(() => start());
 afterAll(stop);
 
 describe('accounts', () => {

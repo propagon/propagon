@@ -38,11 +38,12 @@ export class AccountController {
   /** Who is signed in, and how much of the limits is used. */
   @Get()
   async me(@Me() user: User) {
-    const u = (await this.db.one('SELECT created_at, coalesce(quota_mb, $2) AS quota, coalesce(runs_per_day, $3) AS runs FROM users WHERE id = $1', user.id, config.limits.quotaMb, config.limits.runsPerDay))!;
+    const u = (await this.db.one('SELECT created_at, password_hash IS NOT NULL AS password, coalesce(quota_mb, $2) AS quota, coalesce(runs_per_day, $3) AS runs FROM users WHERE id = $1', user.id, config.limits.quotaMb, config.limits.runsPerDay))!;
     const day = (await this.db.one("SELECT count(*)::int AS n FROM run_starts WHERE user_id = $1 AND at > now() - interval '1 day'", user.id))!;
     return {
       ...user,
       createdAt: u.created_at,
+      password: u.password,
       storage: { used: await used(this.db, user.id), quota: u.quota * MB },
       runs: { today: day.n, perDay: u.runs, atOnce: config.limits.waiting },
       credit: await balance(this.db, user.id),

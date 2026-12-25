@@ -1,5 +1,6 @@
 import { BadRequestException, HttpException, Injectable, Logger, NotFoundException, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
 import { parse } from 'smol-toml';
+import { readFile } from 'node:fs/promises';
 import { MB, type Machine, config } from '../config.js';
 import { balance } from '../credits/credits.service.js';
 import { Db, type Query, type Row } from '../db.js';
@@ -26,7 +27,7 @@ export class ExperimentsService implements OnModuleInit, OnApplicationShutdown {
   /** Machines that can take a run: a worker is there, or it can be started. */
   private async online(q: Query): Promise<Set<string>> {
     const here = (await q.rows("SELECT key FROM machines WHERE seen_at > now() - interval '90 seconds'")).map((r) => r.key as string);
-    return new Set([...here, ...config.machines.filter((m) => m.wake).map((m) => m.key)]);
+    return new Set([...here, ...config.machines.filter((m) => m.wake || m.own).map((m) => m.key)]);
   }
 
   /** Starts the computers that have work and are not there; asks again after five minutes. */
@@ -42,7 +43,8 @@ export class ExperimentsService implements OnModuleInit, OnApplicationShutdown {
       else this.log.log(`${m.key} was asked to start`);
     }
   }
-  onModuleInit() {
+  async onModuleInit() {
+    if (config.catalogFile) await this.db.run('INSERT INTO catalog (data) VALUES ($1) ON CONFLICT (one) DO UPDATE SET data = $1, seen_at = now()', JSON.parse(await readFile(config.catalogFile, 'utf8')));
     this.timer = setInterval(() => void this.wake().catch((e) => this.log.error(e.message)), 10_000);
   }
   onApplicationShutdown() {
@@ -154,12 +156,12 @@ export class ExperimentsService implements OnModuleInit, OnApplicationShutdown {
     const w = work(kind, spec, catalog, Math.max(1, buildings));
     if (!w) return null;
     const online = await this.online(q);
-    // what earlier runs of this kind took, against what was predicted for them
+    // what earlier runs of this kind took, against what was predicted for them; a computer of a user teaches only its owner
     const learned = new Map((await q.rows(
       `SELECT machine, percentile_cont(0.5) WITHIN GROUP (ORDER BY ratio) AS ratio FROM (
          SELECT machine, extract(epoch FROM finished_at - started_at) / (predicted->>'seconds')::float AS ratio FROM runs
-         WHERE status = 'done' AND predicted->>'subject' = $1 AND finished_at > now() - interval '90 days' ORDER BY finished_at DESC LIMIT 200) x
-       GROUP BY machine HAVING count(*) >= 3`, subject(spec))).map((r) => [r.machine as string, Math.min(20, Math.max(0.05, r.ratio as number))]));
+         WHERE status = 'done' AND predicted->>'subject' = $1 AND (user_id = $2 OR machine <> ALL($3)) AND finished_at > now() - interval '90 days' ORDER BY finished_at DESC LIMIT 200) x
+       GROUP BY machine HAVING count(*) >= 3`, subject(spec), user, config.machines.filter((m) => m.own).map((m) => m.key))).map((r) => [r.machine as string, Math.min(20, Math.max(0.05, r.ratio as number))]));
     const machines = offers(w, online, learned);
     return { work: w, machines, advice: advice(w, machines) };
   }

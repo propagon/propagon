@@ -1,4 +1,6 @@
 // The Channel experiment: a map to place transmitters and receivers on, the form next to it, and the drawing of a result.
+import { app } from './app.js';
+import { steps } from './colab.js';
 import { getCatalog, MODELS } from './list.js';
 import { act, api, ask, choose, h, toast } from './ui.js';
 
@@ -36,11 +38,16 @@ async function sceneOf(S) {
 /** Waits until a worker has read a new map. */
 async function ready(m) {
   toast('The map is being prepared');
-  for (;;) {
+  // without a worker of the server, the notebook of the user reads it
+  const d = app.site.served ? null : h('dialog', { onclose: () => { left = true; } }, h('h2', {}, 'Prepare the map on your Colab'), steps(), h('div', { className: 'row' }, h('button', { type: 'button', onclick: () => d.close() }, 'Not now')));
+  let left = false; if (d) { document.body.append(d); d.showModal(); }
+  try { return await read(); } finally { d?.remove(); }
+  async function read() { for (;;) {
     if (m.status === 'done') { toast('The map is ready'); return m; }
+    if (left) { toast('The map appears in the list of places once your notebook has prepared it.'); return null; }
     if (m.status === 'failed') { await api('DELETE', `/maps/${m.id}`).catch(() => {}); throw new Error(m.error || 'This map could not be read.'); }
     await new Promise(r => setTimeout(r, 1000)); m = await api('GET', `/maps/${m.id}`);
-  }
+  } }
 }
 async function uploadMap() { const [f] = await choose('.geojson,.json,.osm,.xml,.obj,.ply'); return f && ready(await api('POST', `/maps?${new URLSearchParams({ name: f.name })}`, f)); }
 export async function needMap(text) { return await ask({ title: 'The map is missing', body: [h('p', {}, text)], ok: 'Choose the file' }) && uploadMap(); }

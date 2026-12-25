@@ -128,14 +128,14 @@ export function duration(s: number): string {
 
 /** One or two sentences for somebody who has not thought about computers yet. */
 export function advice(w: Work, list: Offer[]): { level: 'small' | 'large' | 'too-large'; text: string; machine: string | null } {
-  const free = list[0], good = list.filter((o) => o.fits), size = `about ${duration(on(w, free))} on the ${free.name} machine and ${gb(w.memoryMb)} of memory`;
-  if (free.fits) return { level: 'small', text: `${size[0].toUpperCase()}${size.slice(1)}. This fits the free machine.`, machine: free.key };
+  const free = list[0], good = list.filter((o) => o.fits), size = `about ${duration(on(w, free))} on ${free.own ? free.name : `the ${free.name} machine`} and ${gb(w.memoryMb)} of memory`;
+  if (free.fits) return { level: 'small', text: `${size[0].toUpperCase()}${size.slice(1)}. ${free.own ? `${free.name} is enough.` : 'This fits the free machine.'}`, machine: free.key };
   if (!good.length) {
     const most = list.reduce((a, b) => (b.memoryMb > a.memoryMb ? b : a));
-    return { level: 'too-large', text: `This is too much for every machine here: it needs ${size}. ${w.memoryMb * 1.2 > most.memoryMb ? 'Use fewer users, receivers or a smaller map.' : 'Use fewer blocks, drops or points, or split it into several runs.'}`, machine: null };
+    return { level: 'too-large', text: `This is too much for every machine in the list: it needs ${size}. ${w.memoryMb * 1.2 > most.memoryMb ? 'Use fewer users, receivers or a smaller map.' : 'Use fewer blocks, drops or points, or split it into several runs.'}`, machine: null };
   }
   // the cheapest one that is there now, else the cheapest
   const best = [...good].sort((a, b) => Number(b.online) - Number(a.online) || a.cents[1] - b.cents[1])[0];
   const reason = w.memoryMb * 1.2 > free.memoryMb ? 'more memory' : best.gpu ? 'a graphics card' : 'more processors and time';
-  return { level: 'large', text: `This is an expensive run: ${size}. It needs ${reason} than the free machine has.`.replace('a graphics card than the free machine has', 'a graphics card'), machine: best.key };
+  return { level: 'large', text: `This is an expensive run: ${size}. It needs ${reason} than ${free.own ? free.name : 'the free machine'} has.`.replace(/a graphics card than .* has/, 'a graphics card'), machine: best.key };
 }

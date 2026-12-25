@@ -14,8 +14,8 @@ class Lost(Exception):
 
 
 class Server:
-    def __init__(self, url: str, token: str, worker: str):
-        self.url, self.worker = url.rstrip("/") + "/api/internal", worker
+    def __init__(self, url: str, token: str, worker: str, base: str = "/api/internal"):
+        self.url, self.worker = url.rstrip("/") + base, worker
         self._head = {"Authorization": f"Bearer {token}"}
 
     def _open(self, method, path, data=None, head=None, timeout=30):

@@ -1,6 +1,7 @@
 // One experiment: its settings, what a run will need, and every result it has.
 import { go, show as reload } from './app.js';
 import { editor, result as drawChannel } from './channel.js';
+import { own, steps } from './colab.js';
 import { getCatalog, sendFiles } from './list.js';
 import { STATES, act, ago, api, bytes, choose, date, h, money, seconds, sure, toast, wait } from './ui.js';
 
@@ -64,10 +65,10 @@ export async function experiment(host, id) {
       list.replaceChildren(...(est ? est.machines.filter(x => large || x.online || x.key === picked).map(x => {
         const no = x.why || (!x.online && 'This machine is not connected right now.');
         return h('label', { className: `machine${x.key === picked ? ' on' : ''}${no ? ' off' : ''}` }, h('input', { type: 'radio', name: 'machine', checked: x.key === picked, disabled: !!no, onchange: () => { picked = x.key; most = null; draw(); } }),
-          h('span', {}, h('b', {}, x.name), h('span', { className: 'price' }, x.centsPerHour ? no ? `${money(x.centsPerHour)} per hour` : `${money(x.cents[0])} to ${money(x.cents[1])}` : 'Free'),
+          h('span', {}, h('b', {}, x.name), h('span', { className: x.own && x.cost?.length > 8 ? 'price long' : 'price' }, x.own ? x.cost || 'Free' : x.centsPerHour ? no ? `${money(x.centsPerHour)} per hour` : `${money(x.cents[0])} to ${money(x.cents[1])}` : 'Free'),
             h('small', {}, `${x.cores} cores, ${Math.round(x.memoryMb / 1000)} GB${x.gpu ? `, graphics card with ${x.gpu}` : ''}`), h('small', { className: no ? 'why' : '' }, no || `About ${wait(x.time[0])} to ${wait(x.time[1])}`)));
       }) : []));
-      limit.replaceChildren(); run.textContent = 'Run'; run.onclick = null; run.disabled = !!est && (!m || !!m.why || !m.online);
+      limit.replaceChildren(); run.textContent = m?.own ? 'Run on my Colab' : 'Run'; run.onclick = null; run.disabled = !!est && (!m || !!m.why || !m.online);
       if (!m?.centsPerHour || run.disabled) return;
       const options = LIMITS.filter(s => s < m.seconds).concat(m.seconds); most ??= options.find(s => s >= m.time[1]) ?? m.seconds;
       const top = priced(m, most), short = credit.free < top;
@@ -109,11 +110,12 @@ export async function experiment(host, id) {
         const el = r.startedAt ? (Date.now() - new Date(r.startedAt)) / 1000 : 0, left = r.progress > 0.03 && el > 4 ? el / r.progress - el : null;
         if (drawn !== r.id + r.status) {
           drawn = r.id + r.status;
-          out.replaceChildren(h('div', { className: 'message' }, h('h2', {}), h('progress', { ariaLabel: 'Progress' }), h('p', { className: 'note' }), h('div', { className: 'row' }, h('button', { type: 'button', onclick: act(async () => { await api('POST', `/runs/${r.id}/stop`); toast('Stopping'); }) }, 'Stop'), h('span', { className: 'note' }, 'You can close this page. The result will be here when you come back.'))));
+          out.replaceChildren(h('div', { className: 'message' }, h('h2', {}), r.status === 'queued' && own(r.machine) && steps(r.machine), h('progress', { ariaLabel: 'Progress' }), h('p', { className: 'note' }), h('div', { className: 'row' }, h('button', { type: 'button', onclick: act(async () => { await api('POST', `/runs/${r.id}/stop`); toast('Stopping'); }) }, 'Stop'), h('span', { className: 'note' }, 'You can close this page. The result will be here when you come back.'))));
         }
-        const [head, bar, text] = [out.querySelector('h2'), out.querySelector('progress'), out.querySelector('p')];
-        head.textContent = r.status === 'queued' ? 'Waiting for a free machine' : r.message || 'Running'; bar.value = r.progress ?? 0;
-        text.textContent = r.status === 'queued' ? (r.before ? `${r.before} ${r.before === 1 ? 'run is' : 'runs are'} before yours` : 'Yours is next') : `${seconds(el)} so far${left ? `, about ${wait(left)} left` : ''}`;
+        const [head, bar, text] = [out.querySelector('h2'), out.querySelector('progress'), out.querySelector('progress + p')];
+        head.textContent = r.status === 'queued' ? own(r.machine) ? 'Now start it on your Colab' : 'Waiting for a free machine' : r.message || 'Running'; bar.value = r.progress ?? 0;
+        bar.hidden = r.status === 'queued' && !!own(r.machine);
+        text.textContent = r.status === 'queued' ? own(r.machine) ? '' : (r.before ? `${r.before} ${r.before === 1 ? 'run is' : 'runs are'} before yours` : 'Yours is next') : `${seconds(el)} so far${left ? `, about ${wait(left)} left` : ''}`;
         timer = setTimeout(() => one().catch(() => { timer = setTimeout(one, 5000); }), 1500); return;
       }
       if (before && active({ status: before }) && r.status === 'done') toast(`Run ${r.number} is finished`);

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { Browser, app, claim, config, db, heavy, pay, person, start, stop, study, until, worker } from './help.js';
 
-beforeAll(start);
+beforeAll(() => start());
 afterAll(stop);
 beforeEach(() => db.run("DELETE FROM runs; DELETE FROM maps; DELETE FROM run_starts"));
 

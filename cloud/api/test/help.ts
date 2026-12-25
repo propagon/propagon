@@ -9,7 +9,7 @@ import request from 'supertest';
 // The compiled server is tested (`npm test` builds it first), against a real PostgreSQL that may be wiped.
 Object.assign(process.env, {
   DATABASE_URL: process.env.TEST_DATABASE_URL ?? 'postgres://propagon:propagon@localhost:5432/propagon_test',
-  PUBLIC_URL: 'https://cloud.test', WORKER_TOKEN: 'w'.repeat(32), SIGNUP: 'open', FILES_DIR: mkdtempSync(join(tmpdir(), 'propagon-test-')), TRUST_PROXIES: '1',
+  PUBLIC_URL: 'https://cloud.test', WORKER_TOKEN: process.env.WORKER_TOKEN ?? 'w'.repeat(32), SIGNUP: 'open', FILES_DIR: mkdtempSync(join(tmpdir(), 'propagon-test-')), TRUST_PROXIES: '1',
   RUNS_PER_DAY: '6', RUNS_AT_ONCE: '3', QUOTA_MB: '1', ...(process.env.TEST_S3 && { STORAGE: 's3', S3_BUCKET: 'propagon', S3_ENDPOINT: process.env.TEST_S3, S3_REGION: 'us-east-1', AWS_ACCESS_KEY_ID: 'x', AWS_SECRET_ACCESS_KEY: 'x' }), STRIPE_SECRET_KEY: 'sk_test', STRIPE_WEBHOOK_SECRET: 'whsec_test',
 });
 const { AppModule } = await import('../dist/app.module.js');
@@ -23,7 +23,7 @@ export const mails: { to: string; subject: string; text: string }[] = [];
 export let app: NestExpressApplication;
 export let db: any;
 
-export async function start() {
+export async function start(own?: { catalog?: boolean }) {
   const pg = (await import('pg')).default;
   const c = new pg.Client(process.env.DATABASE_URL);
   await c.connect();
@@ -35,7 +35,8 @@ export async function start() {
   app.get(Mail).later = (to: string, subject: string, text: string) => void mails.push({ to, subject, text });
   await app.listen(0);
   db = app.get(Db);
-  await worker('POST', '/hello', { catalog: CATALOG });
+  if (own?.catalog) await db.run('INSERT INTO catalog (data) VALUES ($1)', CATALOG);
+  else await worker('POST', '/hello', { catalog: CATALOG });
 }
 export const stop = () => app.close();
 

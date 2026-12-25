@@ -109,3 +109,48 @@ def test_ends_without_work(monkeypatch):
     t.start()
     t.join(5)
     assert not t.is_alive()
+
+
+class Page:
+    """A server that has the given jobs for a notebook."""
+    def __init__(self, jobs): self.jobs, self.answers, self.files = list(jobs), [], []
+
+    def post(self, path, **b):
+        if path == "/claim":
+            return self.jobs.pop(0) if self.jobs else {}
+        if path.endswith("/finish"):
+            self.answers.append(b)
+        return dict(cancel=False)
+
+    def put_file(self, job, path, name): self.files.append(name)
+
+
+def test_notebook_runs_what_waits_and_ends(monkeypatch, tmp_path, capsys):
+    from propagon_worker import notebook
+    job = dict(type="run", id="1", number=1, title="../My: street", page="https://x/e/1", spec=dict(setup=SETUP), needMb=300)
+    page = Page([dict(job, limits=dict(LIMITS)), dict(job, id="2", limits=dict(LIMITS, fileMb=1e-5)), dict(job, id="3", needMb=1e6, limits=dict(LIMITS))])
+    monkeypatch.setattr(notebook, "Server", lambda *a: page)
+    assert notebook.run("https://x#pgn_abc", keep=str(tmp_path / "drive")) == 2
+    first, second, third = page.answers
+    assert first["status"] == second["status"] == "done" and "result.json" in page.files
+    assert third["status"] == "failed" and "High-RAM" in third["error"]                 # it would end the whole notebook
+    kept = [p.relative_to(tmp_path) for p in tmp_path.rglob("result.json")]
+    assert kept and all(p.parts[0] == "drive" and ".." not in p.parts for p in kept)     # a title never leads out of the folder
+    text = capsys.readouterr().out
+    assert "https://x/e/1" in text and "Too large for your page" in text and "pgn_abc" not in text
+
+
+def test_notebook_wants_a_connection_code():
+    from propagon_worker import notebook
+    with pytest.raises(SystemExit, match="connection code"):
+        notebook.run("hello")
+
+
+def test_notebook_file_is_complete():
+    import ast
+    from pathlib import Path
+    nb = json.loads((Path(__file__).parents[2] / "colab" / "propagon_cloud.ipynb").read_text(encoding="utf-8"))
+    for c in nb["cells"]:
+        if c["cell_type"] == "code":
+            ast.parse(c["source"])
+            assert not c["outputs"]

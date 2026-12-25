@@ -47,3 +47,23 @@ jobs:
       - if: failure()
         run: docker compose logs --tail 80
         working-directory: cloud
+  free:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: propagon, POSTGRES_PASSWORD: propagon, POSTGRES_DB: propagon }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f cloud/free/Dockerfile -t propagon-free .
+      - name: Starts with the memory and processor of a free plan
+        run: |
+          docker run -d --name free --network host --memory 512m --cpus 0.1 -e PORT=10000 -e PUBLIC_URL=http://localhost:10000 -e STORAGE=local -e FILES_DIR=/tmp/files \
+            -e DATABASE_URL=postgres://propagon:propagon@localhost:5432/propagon propagon-free
+          curl -sf --retry 60 --retry-delay 2 --retry-all-errors http://localhost:10000/api/health
+          curl -sf http://localhost:10000/api/site | grep '"served":false'
+          curl -sf http://localhost:10000/ | grep -i propagon
+      - if: failure()
+        run: docker logs free

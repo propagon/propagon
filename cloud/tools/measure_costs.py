@@ -84,6 +84,9 @@ def main():
     from propagon_desktop.studies import catalog
     costs = json.loads(OUT.read_text()) if OUT.exists() else {}
     costs.setdefault("studies", {})
+
+    def save():
+        OUT.write_text(json.dumps(costs, indent=1) + "\n")
     studies = [s for k, s in catalog().items() if not a.study or k in a.study]
     t0 = time.time()
     with ThreadPoolExecutor(a.at_once) as pool:
@@ -97,7 +100,12 @@ def main():
             costs["studies"][s.key] = dict(seconds=round(b["s"], 2), mb=round(b["mb"]), empty=round(b["empty"]), shared=round(b["shared"], 2), gpu=b["gpu"] > 50, fields={})
             jobs += [(s, *v) for f in s.fields for v in variants(f, b["s"] > 6)]
         print(f"{len(base)} studies, {sum(b['s'] for b in base.values() if b):.0f} s in total; {len(jobs)} changed settings", file=sys.stderr, flush=True)
+        last = None
         for (s, k, v, factor), r in zip(jobs, pool.map(lambda j: measure(j[0].key, {j[1]: j[2]}, a.limit), jobs)):
+            if last not in (None, s.key):                       # a long run that is stopped keeps the finished studies
+                save()
+                print(f"{last}: done after {(time.time() - t0) / 60:.0f} min", file=sys.stderr, flush=True)
+            last = s.key
             if not r:
                 continue
             b, fields = base[s.key], costs["studies"][s.key]["fields"]
@@ -108,7 +116,7 @@ def main():
             else:
                 fields[k] = [factor, round(t, 3), round(m, 3)]
     costs["measured"] = dict(cpu=next((x.split(":")[1].strip() for x in open("/proc/cpuinfo") if x.startswith("model name")), "?"), minutes=round((time.time() - t0) / 60))
-    OUT.write_text(json.dumps(costs, indent=1) + "\n")
+    save()
     print(f"written to {OUT} after {(time.time() - t0) / 60:.0f} min", file=sys.stderr)
 
 

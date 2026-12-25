@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Logger, NotFoundException, Post, Query, Req, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Transform } from 'class-transformer';
@@ -6,6 +6,7 @@ import { IsEmail, IsOptional, IsString, Length, MaxLength } from 'class-validato
 import type { Request, Response } from 'express';
 import { config } from '../config.js';
 import { COOKIE, Public, sessionOf } from './auth.guard.js';
+import { askGoogle, fromGoogle } from './google.js';
 import { AuthService, SESSION_DAYS } from './auth.service.js';
 
 const Trim = () => Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
@@ -34,6 +35,7 @@ class SignInDto {
 @Throttle({ default: { limit: 15, ttl: 60_000 } })
 @Controller('auth')
 export class AuthController {
+  private readonly log = new Logger('Sign in');
   constructor(private readonly auth: AuthService) {}
 
   /** Asks for an account. The answer is the same whether or not the address already has one. */
@@ -76,8 +78,34 @@ export class AuthController {
     clearCookie(res);
     return { ok: true };
   }
+
+  /** Goes to Google, to sign in there. */
+  @Get('google')
+  google(@Res() res: Response) {
+    if (!config.google.id) throw new NotFoundException();
+    const { url, keep } = askGoogle();
+    res.cookie(GOOGLE, keep, { ...options, maxAge: 600_000 });
+    res.redirect(url);
+  }
+
+  /** Google sends people back to this address. */
+  @Get('google/back')
+  async googleBack(@Query('code') code: string, @Query('state') state: string, @Req() req: Request, @Res() res: Response) {
+    if (!config.google.id) throw new NotFoundException();
+    const kept = new RegExp(`(?:^|; *)${GOOGLE}=([^;]*)`).exec(req.headers.cookie ?? '')?.[1];
+    res.clearCookie(GOOGLE, options);
+    try {
+      cookie(res, await this.auth.signInGoogle(await fromGoogle(code, state, kept), req.headers['user-agent'] ?? ''));
+      res.redirect('/');
+    } catch (e) {
+      const why = ['invite', 'other'].find((w) => w === (e as Error).message) ?? 'failed';
+      if (why === 'failed') this.log.warn(`Google: ${(e as Error).message}`);
+      res.redirect(`/?google=${why}`);
+    }
+  }
 }
 
+const GOOGLE = `${COOKIE}-google`;
 const options = { httpOnly: true, sameSite: 'lax', secure: config.publicUrl.startsWith('https:'), path: '/' } as const;
 const cookie = (res: Response, token: string) => res.cookie(COOKIE, token, { ...options, maxAge: SESSION_DAYS * 86_400_000 });
 export const clearCookie = (res: Response) => res.clearCookie(COOKIE, options);

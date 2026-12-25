@@ -57,25 +57,25 @@ def line(model, few, many, **o):
 
 
 def main():
-    models = {"3gpp": line("3gpp", 25, 400), "tcsl": line("tcsl", 25, 400), "coverage": line("coverage", 400, 4000, method="3gpp")}
-    base = line("raytrace", 100, 900, max_depth=2)
-    big = line("raytrace", 100, 400, blocks=10, max_depth=2)
-    depth = [line("raytrace", 100, 900 if d < 3 else 400, max_depth=d)["link"] / base["link"] for d in (0, 1)] + [1.0, line("raytrace", 100, 400, max_depth=3)["link"] / base["link"]]
+    models = {"3gpp": line("3gpp", 100, 1600), "tcsl": line("tcsl", 100, 1600), "coverage": line("coverage", 2500, 40000, method="3gpp")}
+    base = line("raytrace", 400, 3600, max_depth=2)
+    big = line("raytrace", 100, 1600, blocks=10, max_depth=2)
+    depth = [line("raytrace", 400, 3600, max_depth=d)["link"] / base["link"] for d in (0, 1)] + [1.0, line("raytrace", 100, 1600, max_depth=3)["link"] / base["link"]]
     options = {}
     for k, o in dict(diffraction=dict(diffraction=False), refraction=dict(refraction=True), scattering=dict(scattering=True), mixed=dict(mixed=True), penetration=dict(penetration=True)).items():
-        r = line("raytrace", 100, 400, max_depth=2, **o)
+        r = line("raytrace", 100, 1600, max_depth=2, **o)
         t, m = r["link"] / base["link"], r["mb"] / base["mb"]
         options[k] = [round(1 / t if k == "diffraction" else t, 3), round(1 / m if k == "diffraction" else max(1.0, m), 3)]
     if options["diffraction"][0] != 1:            # `base` has diffraction on; the estimate starts without it
         for part in (base, big):
             part["link"] /= options["diffraction"][0]
             part["mb"] /= options["diffraction"][1]
-    s, n = setup("raytrace", 900, max_depth=2)
+    s, n = setup("raytrace", 3600, max_depth=2)
     one, four = measure(s)[0], measure(s, min(4, os.cpu_count() or 1))[0]
     c = min(4, os.cpu_count() or 1)
     shared = max(0.0, min(1.0, (1 - four / one) / (1 - 1 / c))) if c > 1 else 0.0
     rays = dict(fixed=base["fixed"], link=base["link"], mb=base["mb"], buildings=16, buildingPower=round(math.log(big["link"] / base["link"]) / math.log(100 / 16), 3), depth=[round(d, 3) for d in depth],
-                empty=100, shared=round(shared, 2), hybrid=round(line("hybrid", 100, 400, max_depth=2)["link"] / base["link"] / options["diffraction"][0], 3), options=options)
+                empty=100, shared=round(shared, 2), hybrid=round(line("hybrid", 100, 900, max_depth=2)["link"] / base["link"] / options["diffraction"][0], 3), options=options)
     costs = json.loads(OUT.read_text()) if OUT.exists() else {"studies": {}}
     costs["channel"] = dict(models=models, rays=rays)
     OUT.write_text(json.dumps(costs, indent=1) + "\n")

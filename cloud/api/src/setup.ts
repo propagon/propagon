@@ -12,7 +12,7 @@ export function setup(app: NestExpressApplication) {
   app.disable('x-powered-by');
   app.use(helmet({ contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:', 'blob:'], 'upgrade-insecure-requests': null } }, strictTransportSecurity: false }));
   // Files are streamed to the storage, so only JSON is ever read into memory
-  app.use('/api/internal', express.json({ limit: '20mb' }));
+  app.use(['/api/internal', '/api/mine'], express.json({ limit: '20mb' }));
   // the signature of a payment message is made of its exact bytes
   app.use('/api/credit/webhook', express.json({ limit: '1mb', verify: (req, _res, buf) => void ((req as unknown as { rawBody: Buffer }).rawBody = buf) }));
   app.use('/api', express.json({ limit: '3mb' }));

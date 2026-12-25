@@ -124,6 +124,29 @@ export class AuthService implements OnModuleInit, OnApplicationShutdown {
     return this.startSession(u.id, agent);
   }
 
+  /**
+   * Somebody whom Google has confirmed. An account that already has this address is joined only when Google also runs the
+   * mailbox: other addresses may have changed hands since that person showed them to Google.
+   */
+  async signInGoogle(g: { sub: string; email: string; name: string; sure: boolean }, agent: string) {
+    const email = normal(g.email);
+    const id = await this.db.tx(async (q) => {
+      const known = await q.one('SELECT id, blocked FROM users WHERE google_id = $1', g.sub);
+      if (known) return known.blocked ? undefined : (known.id as string);
+      const same = await q.one('SELECT id, blocked, google_id FROM users WHERE email = $1 FOR UPDATE', email);
+      if (same) {
+        if (same.blocked || same.google_id || !g.sure) return undefined;
+        await q.run('UPDATE users SET google_id = $2 WHERE id = $1', same.id, g.sub);
+        return same.id as string;
+      }
+      const invited = await q.run("DELETE FROM links WHERE email = $1 AND kind = 'signup' AND expires_at > now()", email);
+      if (config.signup !== 'open' && !invited) throw new ForbiddenException('invite');
+      return (await q.one('INSERT INTO users (email, name, google_id) VALUES ($1,$2,$3) RETURNING id', email, g.name.trim().slice(0, 100) || email.split('@')[0], g.sub))!.id as string;
+    });
+    if (!id) throw new ForbiddenException('other');
+    return this.startSession(id, agent);
+  }
+
   /** Guessing one password is slow, from however many addresses it comes. */
   private countTry(email: string) {
     const now = Date.now();
@@ -164,11 +187,17 @@ export class AuthService implements OnModuleInit, OnApplicationShutdown {
   async confirm(user: User, password: string) {
     this.countTry(user.email);
     const u = await this.db.one('SELECT password_hash FROM users WHERE id = $1', user.id);
+    if (u && !u.password_hash) {
+      // an account of Google: the address is typed, so that nothing is deleted by accident
+      if (normal(password) !== user.email) throw new ForbiddenException('This is not the email address of this account.');
+      return;
+    }
     if (!u || !(await verify(u.password_hash, password))) throw new ForbiddenException('The password is wrong.');
     this.tries.delete(user.email);
   }
 
   async changePassword(user: User, old: string, next: string, keep: string) {
+    if (!(await this.db.one('SELECT 1 FROM users WHERE id = $1 AND password_hash IS NOT NULL', user.id))) throw new ForbiddenException('You sign in with Google. There is no password to change.');
     await this.confirm(user, old);
     checkPassword(next, user.email);
     await this.db.run('UPDATE users SET password_hash = $2 WHERE id = $1', user.id, await hash(next));

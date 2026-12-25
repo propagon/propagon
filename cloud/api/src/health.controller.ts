@@ -21,6 +21,6 @@ export class HealthController {
   /** What the page needs to know before anybody signs in. */
   @Get('site')
   site() {
-    return { signup: config.signup, paid: config.machines.some((m) => m.centsPerHour > 0) };
+    return { signup: config.signup, paid: config.machines.some((m) => m.centsPerHour > 0), own: config.machines.filter((m) => m.own).map(({ key, name, how }) => ({ key, name, how })), served: config.machines.some((m) => !m.own), notebook: config.notebook, google: !!config.google.id, email: !!config.smtpUrl || !config.google.id };
   }
 }

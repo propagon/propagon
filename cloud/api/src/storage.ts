@@ -33,7 +33,9 @@ class LocalStore implements Store {
 /** Any S3-compatible service. The keys come from the usual AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY. */
 class S3Store implements Store {
   private readonly sdk = import('@aws-sdk/client-s3');
-  private readonly client = this.sdk.then(({ S3Client }) => new S3Client({ region: config.s3.region, endpoint: config.s3.endpoint, forcePathStyle: !!config.s3.endpoint }));
+  private readonly client = this.sdk.then(({ S3Client }) => new S3Client({ region: config.s3.region, endpoint: config.s3.endpoint, forcePathStyle: !!config.s3.endpoint,
+    // not every service knows the newer checksums of AWS; ours is in the database
+    requestChecksumCalculation: 'WHEN_REQUIRED', responseChecksumValidation: 'WHEN_REQUIRED' }));
   private readonly bucket = config.s3.bucket;
   async put(key: string, body: Readable) {
     const { Upload } = await import('@aws-sdk/lib-storage');

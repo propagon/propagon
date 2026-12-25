@@ -37,6 +37,13 @@ location ~ ^/api/(maps$|runs/[0-9a-f-]+/files$|export$|(runs|experiments)/[0-9a-
     proxy_max_temp_file_size 0;
     proxy_pass http://api;
 }
+# the computers of users, with their own tokens
+location ^~ /api/mine/ {
+    limit_req zone=calls burst=60 nodelay;
+    client_max_body_size 0;
+    proxy_request_buffering off;
+    proxy_pass http://api;
+}
 # only for workers; `workers.inc` lists the addresses of those on other computers
 location ^~ /api/internal/ {
     include /etc/nginx/sites/workers.inc;
