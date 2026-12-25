@@ -8,8 +8,8 @@
 - AI benchmarks edition v2: new data and leaderboards for `beam-spatial` and `beam-temporal`, with the corrected beams. The other six
   tasks and their results are the same as in edition v1.
 - Fixed: in `SystemSimulation` (uplink) and `DuplexSimulation`, a user that repeats a block and sends a new one in the same
-  slot shares its maximum power between them. Until now each block got all of it. Uplink throughput falls by about 3 % in a
-  macro network of 57 cells.
+  slot shares its maximum power between them, and gets no new block when the repeated one already uses it. Until now each block got
+  the full power. In a macro network of 57 cells the uplink throughput stays about the same, and the 5 % user loses 20 %.
 - Changed: `SystemSimulation`, `DuplexSimulation` and `NetworkChannel` refuse a network with different carriers or
   bandwidths. They used those of the first cell for all cells without a warning.
 - Fixed: `run_ris` with `absolute_delays=False` gives the delay of the surface relative to the direct path.

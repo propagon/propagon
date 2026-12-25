@@ -4,7 +4,8 @@ Propagon System has its own version line; it ships inside the `propagon` package
 (`propagon.system.__version__`).
 
 ## Unreleased
-- `SystemSimulation` (uplink) and `DuplexSimulation`: the repeated and new blocks of a user in one slot share its maximum power.
+- `SystemSimulation` (uplink) and `DuplexSimulation`: the repeated and new blocks of a user in one slot share its maximum power,
+  and it gets no new block when the repeated one already uses that power. The 5 % user loses about 20 %; the cell throughput stays about the same.
 - `SystemSimulation`, `DuplexSimulation` and `NetworkChannel` refuse cells with different carriers or bandwidths.
 - AI beam management: new results with the corrected transmit beams of `beam_dataset`, 15 of 16 values in the companies' range.
 

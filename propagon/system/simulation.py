@@ -701,10 +701,16 @@ class SystemSimulation:
                 free = owner[c] < 0
                 if not free.any():
                     continue
+                cap = None
+                if ul:                      # no new block without power left next to the user's repeated blocks
+                    cap = ul_cap[cand] - np.ceil(repeated[cand] / self.rbg_prb[0]).astype(int)
+                    cand, cap = cand[cap > 0], cap[cap > 0]
+                    if not cand.size:
+                        continue
                 rb_db = csi_db[cand].reshape(len(cand), K, self.spr).mean(2) + olla[cand][:, None]
                 rate = self._rate_est(rb_db)
                 alloc = self.sched.allocate(cand, rate, avg[cand], last[cand], need[cand], free,
-                                            ul_cap[cand] if ul else None)
+                                            cap)
                 for i in np.unique(alloc[alloc >= 0]):
                     u = int(cand[i])
                     ks = np.flatnonzero(alloc == i)

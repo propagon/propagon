@@ -209,12 +209,12 @@ the users that neighbouring cells schedule.
 |---|---|---|---|---|---|
 | DL, proportional fair | 49.3 Mbps | 2.47 b/s/Hz | 1.26 Mbps | 4.64 Mbps | 10.2 % |
 | DL, round robin | 44.3 Mbps | 2.22 b/s/Hz | 1.03 Mbps | 4.16 Mbps | 10.8 % |
-| UL, proportional fair | 28.3 Mbps | 1.42 b/s/Hz | 0.25 Mbps | 2.56 Mbps | 11.6 % |
-| UL, round robin | 26.8 Mbps | 1.34 b/s/Hz | 0.05 Mbps | 2.30 Mbps | 10.8 % |
+| UL, proportional fair | 28.2 Mbps | 1.41 b/s/Hz | 0.20 Mbps | 2.52 Mbps | 11.3 % |
+| UL, round robin | 25.4 Mbps | 1.27 b/s/Hz | 0.04 Mbps | 2.29 Mbps | 11.1 % |
 
-The two uplink rows are from releases up to 9.0.0, where a user that repeated a block next to a new one
-could exceed P_CMAX. With the correction the cell throughput is about 3 % lower (27.0 instead of 27.8 Mbps in
-a repeat with other seeds).
+The two uplink rows were computed again after 9.0.0. Until then a user that repeated a block next to a new one
+could exceed P_CMAX. The cell throughput stays about the same (28.3 and 26.8 Mbps before), but the 5 % user falls from
+0.25 to 0.20 Mbps.
 
 Proportional fair gains over round robin in the average and at the cell edge, and the outer
 loop holds first transmissions near the 10 % target. Each run takes 30 to 50 s on one CPU core.
