@@ -1,4 +1,4 @@
-"""Run the reference methods and write propagon/benchmarks/data/leaderboard_v1.json.
+"""Run the reference methods and write propagon/benchmarks/data/leaderboard_v2.json.
 
     python tools/run_benchmarks.py [--task T ...] [--method M ...] [--part FILE]   # run, write entries to FILE
     python tools/run_benchmarks.py --merge FILE [FILE ...]                         # join part files
@@ -18,7 +18,7 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 from propagon import benchmarks as bench                                      # noqa: E402
 
 warnings.simplefilter("ignore")
-BOARD = Path(__file__).parents[1] / "propagon/benchmarks/data/leaderboard_v1.json"
+BOARD = Path(__file__).parents[1] / "propagon/benchmarks/data/leaderboard_v2.json"
 CODE = "https://github.com/propagon/propagon/blob/main/propagon/benchmarks/reference.py"
 DATA = {"network-real": "the benchmark's train split", "network-generated": "1,240 generated cities",
         "network-any-speed": "the benchmark's train split and as many random sums of waves"}

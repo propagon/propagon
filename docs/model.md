@@ -708,7 +708,7 @@ at 7.2921150e-5 rad/s from its Greenwich mean sidereal time at the epoch (IAU 19
 delta constellations i: T/P/F put plane p at RAAN p 360/P and satellite s at argument of
 latitude 360 (s/S + p F/T). TLEs are read as mean elements and propagated with the same model
 (not SGP4), which places Vallado's test satellite 00005 within 6 km of the SGP4 result at
-epoch. `Constellation.tracks` turns the satellite positions in the user's east-north-up frame
+epoch. For a low orbit expect tens of km after a day. `Constellation.tracks` turns the satellite positions in the user's east-north-up frame
 into tracks for `Transmitter(track=)`, so delay, Doppler and elevation-dependent parameters
 come from the orbit.
 
@@ -1195,9 +1195,10 @@ UPT (system-level) results; the bundled models are for this one configuration.
 
 ## Benchmarks (`propagon.benchmarks`)
 
-Edition v1: 32 frozen `.npz` files (eight tasks; train, val, test, shift), built by
-`tools/build_benchmarks.py`, listed with SHA-256 checksums in `data/index_v1.json` and downloaded on
-first use. A published edition never changes.
+Edition v2: 32 frozen `.npz` files (eight tasks; train, val, test, shift), built by
+`tools/build_benchmarks.py`, listed with SHA-256 checksums in `data/index_v2.json` and downloaded on
+first use. A published edition never changes. Edition v2 replaces the two beam tasks of v1, where the
+transmit beams pointed the wrong way (corrected after 9.0.0), and keeps the v1 files of the other six tasks.
 
 | Task | Source | Test | Shift | Main score |
 |---|---|---|---|---|
