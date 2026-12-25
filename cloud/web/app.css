@@ -24,6 +24,7 @@ nav a:hover,nav button:hover{color:#fff}nav a[aria-current]{color:#fff;border-co
 nav a:focus-visible,nav button:focus-visible{outline:2px solid var(--blue);outline-offset:4px}
 footer{display:flex;flex-wrap:wrap;gap:6px 16px;padding:22px max(3vw,16px);border-top:1px solid var(--line);background:#0d0e10;color:var(--mute);font-size:12.5px;letter-spacing:.16em;text-transform:uppercase}
 footer b{color:#fff;font-weight:600}
+footer a{color:inherit}
 @media(max-width:620px){header{gap:14px}.logo span{display:none}nav{gap:13px}nav a,nav button{letter-spacing:.03em;font-size:12px;white-space:nowrap}}
 
 .btn,button{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 16px;border:1px solid #4a525d;background:transparent;color:#fff;font:600 14px Barlow,sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
