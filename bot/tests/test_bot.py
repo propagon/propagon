@@ -435,9 +435,9 @@ def test_map_tiles(tg, tmp_path, monkeypatch, capsys):
 
 
 def test_dense_town(tg, tmp_path, monkeypatch):
-    monkeypatch.setattr(sims, "MAX_BUILDINGS", 12)
+    monkeypatch.setattr(sims, "MAX_BUILDINGS", 24)          # 27 in the whole map
     s, radius = sims._scene(*PLACE, sims.RADIUS, shrink=True)
-    assert 0 < s.n_buildings <= 12 and {b["building"] for b in s._blocks} == set(range(s.n_buildings))
+    assert 0 < s.n_buildings <= 24 and {b["building"] for b in s._blocks} == set(range(s.n_buildings))
     r = sims.coverage(str(tmp_path), *PLACE, live=True)
     assert "instead of 500 m" in r["text"] and 60 <= r["grid"]["half"] < 250
 
