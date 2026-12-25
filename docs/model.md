@@ -482,7 +482,7 @@ by systematic sampling (K evenly spaced points with one offset per link); a tile
 keeps `n / (K p_i)` of its power. The expected scattered power is that of every lit tile, tiles
 the receiver does not see counting zero. The offset comes from the positions of the two ends and
 `seed`, so a link gets the same tiles at every carrier, in every run and whichever receivers are
-traced with it. In eight published city scenarios at 3.5 GHz, against every lit tile, 39 to 85 %
+traced with it. In nine published city scenarios at 3.5 GHz, against every lit tile, 39 to 90 %
 of the links not in view were more than 1 dB off with `max_tiles=400`, 4 to 52 % with 100 drawn
 tiles and 1 to 39 % with 400 (median error 0.01 to 0.6 dB). Finding every lit tile takes seconds
 in a city, once per transmitter. Pruning to the strongest paths should then keep the scattered

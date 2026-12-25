@@ -29,7 +29,7 @@
   reader reads one band of a tiled file that stores its bands one after another (`read_window(..., band=)`).
 - New ray tracer setting for the next libraries: `RayTracer(tiles_per_user=400)` draws 400 scattering tiles at random
   for each receiver among all the tiles the transmitter lights, weighted so that the expected scattered power is that
-  of every lit tile. With today's 400 tiles per transmitter, 39 to 85 % of the links out of sight in eight published
+  of every lit tile. With today's 400 tiles per transmitter, 39 to 90 % of the links out of sight in nine published
   places are more than 1 dB off; with 400 tiles per receiver, 1 to 39 %. A link gets the same tiles at every carrier
   and in every run. `atlas.LIBRARY_TRACER` uses it, and `prune_paths(..., keep_scattered_power=True)` scales the kept
   drawn paths so that pruning to 32 paths keeps their power (recorded in the file's `pruning`).
