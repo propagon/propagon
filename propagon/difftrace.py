@@ -506,6 +506,10 @@ class DiffTracer:
             import warnings
             warnings.warn("the differentiable tracer leaves out trees, weather, round pillars and people", stacklevel=2)
         mats = list(sc.materials) + [sc.ground_material]
+        if any(m.surface is not None for m in mats):
+            import warnings
+            warnings.warn("the differentiable tracer treats walls with an inner structure (Material.surface) as plain "
+                          "walls: reflections and side beams come out wrong", stacklevel=2)
         self.material_names = [m.name for m in mats]
         self._mats = mats
         T = lambda a: torch.as_tensor(np.asarray(a, float), dtype=self.dtype, device=device).clone()  # noqa: E731

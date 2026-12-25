@@ -392,6 +392,8 @@ def city_scenario(name: str, lat: float, lon: float, radius_m: float = 250.0, ca
         pairs.append(("sat", "grid"))
     s, w, n, e = bbox_around(lat, lon, radius_m)
     m = dict(meta or {})
+    m.setdefault("assumed_heights", round(float(np.mean([b.assumed_height for b in scene.buildings])), 3)
+                 if scene.buildings else 0.0)            # share of buildings without a height in the map data
     m.update(origin=[lat, lon], bbox=[s, w, n, e], radius_m=radius_m, attribution=attrib + m.get("attribution", []),
              setup=dict(lat=lat, lon=lon, radius_m=radius_m, carriers=list(np.atleast_1d(carriers).astype(float)),
                         n_bs=n_bs, bs_method=bs_method, mast=mast, grid_spacing=grid_spacing, rx_height=rx_height,
