@@ -52,6 +52,22 @@ jobs:
             -e OPENBLAS_NUM_THREADS=1 -e NUMBA_NUM_THREADS=1 propagon-bot python -m propagon_bot.worker /job 370
           cat job/result.json
           grep -q "JOB DONE" job/result.json
+      - name: Real maps of three cities, under the same limits
+        run: |
+          i=0
+          for at in "41.8820 -87.6290" "50.8467 4.3525" "35.6595 139.7005"; do
+            set -- $at; i=$((i+1)); mkdir "map$i"; chmod 777 "map$i"
+            echo "{\"kind\": \"coverage\", \"args\": {\"lat\": $1, \"lon\": $2, \"ghz\": \"3.5\"}}" > "map$i/job.json"
+            time docker run --rm --memory 512m --memory-swap 512m --cpus 0.1 -v "$PWD/map$i:/job" -e OMP_NUM_THREADS=1 \
+              -e OPENBLAS_NUM_THREADS=1 -e NUMBA_NUM_THREADS=1 propagon-bot python -m propagon_bot.worker /job 370 2>&1 | tee out.txt
+            cat "map$i/result.json"; echo
+            grep -q "COVERAGE" "map$i/result.json"
+            ! grep -q "map tiles:" out.txt
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maps
+          path: map*/plot.png
   announce:
     if: github.event_name == 'release' && vars.TELEGRAM_CHANNEL != ''
     runs-on: ubuntu-latest

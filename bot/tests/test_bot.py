@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from propagon_bot import __main__ as entry  # noqa: E402
-from propagon_bot import jobs, limits, quick, sims, texts  # noqa: E402
+from propagon_bot import jobs, limits, quick, sims, texts, tiles  # noqa: E402
 from propagon_bot.app import Bot, distance, news, signal_text  # noqa: E402
 from propagon_bot.search import Docs  # noqa: E402
 from propagon_bot.telegram import Telegram, TelegramError  # noqa: E402
@@ -361,6 +361,77 @@ def test_live_location(bot, tg):
     tg.wait("sendPhoto", 2)                                                               # walked off the map: a new one
     bot.handle(dict(edited_message=dict(m, location=at(PLACE))))
     assert not bot._live
+
+
+def tile(shapes, size=4096):
+    """A map tile with one layer; ``shapes``: (rings in tile units, tags)."""
+    import struct
+
+    def num(v):
+        out = b""
+        while v > 127:
+            out, v = out + bytes([v & 127 | 128]), v >> 7
+        return out + bytes([v])
+
+    def part(n, data):
+        return num(n << 3 | 2) + num(len(data)) + data
+
+    keys, values, body = [], [], b""
+    for rings, tags in shapes:
+        t, g, at = [], [], (0, 0)
+        for k, v in tags.items():
+            keys.append(k)
+            values.append(num(7 << 3) + num(v) if isinstance(v, bool) else num(3 << 3 | 1) + struct.pack("<d", v))
+            t += [len(keys) - 1, len(values) - 1]
+        for r in rings:
+            for k, p in enumerate(r):
+                g += [9] if k == 0 else [(len(r) - 1) << 3 | 2] if k == 1 else []
+                g += [(d << 1) ^ (d >> 31) for d in (p[0] - at[0], p[1] - at[1])]
+                at = p
+            g.append(15)
+        body += part(2, part(2, b"".join(map(num, t))) + num(3 << 3) + num(3) + part(4, b"".join(map(num, g))))
+    other = part(3, part(1, b"water"))
+    return other + part(3, part(1, b"building") + body + b"".join(part(3, k.encode()) for k in keys)
+                        + b"".join(part(4, v) for v in values) + num(5 << 3) + num(size))
+
+
+def square(x, y, a):
+    return [(x, y), (x + a, y), (x + a, y + a), (x, y + a)]
+
+
+def test_map_tiles(tg, tmp_path, monkeypatch, capsys):
+    import gzip
+    import math
+
+    import propagon as pg
+    n = 2 ** 14
+    lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * 6093.5 / n))))
+    lon = 4206.0 / n * 360 - 180                                                          # on the edge of two tiles
+    unit = 40_075_017 * math.cos(math.radians(lat)) / n / 4096                             # metres
+    left = tile([([square(4056, 2000, 120)], dict(render_height=30.0))])                   # 80 units past the edge
+    right = tile([([square(-40, 2000, 120)], dict(render_height=30.0)),
+                  ([square(300, 2048, 40), square(310, 2058, 10)[::-1]], dict(render_height=5.0)),
+                  ([square(100, 2048, 40)], dict(render_height=9.0, hide_3d=True)),
+                  ([square(4000, 2048, 40)], dict(render_height=9.0))])
+    tg.files.update({"planet": json.dumps(dict(tiles=[tg.url + "/planet/1/{z}-{x}-{y}"])).encode(),
+                     "14-4205-6093": gzip.compress(left), "14-4206-6093": right})
+    monkeypatch.delenv("BOT_OVERPASS_URL")
+    monkeypatch.setenv("BOT_TILES_URL", tg.url + "/planet")
+    s = pg.from_osm(sims._map_text(lat, lon, 100.0), origin=(lat, lon))
+    b = sorted(s.buildings, key=lambda b: b.footprint[:, 0].min())
+    assert not tg.maps and [round(q.top) for q in b] == [30, 30, 10]                       # 10 m where no height is mapped
+    assert b[0].footprint[:, 0].min() == pytest.approx(-40 * unit, rel=0.01)
+    assert b[0].footprint[:, 0].max() == pytest.approx(0, abs=0.01) == b[1].footprint[:, 0].min()
+    assert b[1].footprint[:, 0].max() == pytest.approx(80 * unit, rel=0.01)
+    assert b[1].footprint[:, 1].max() == pytest.approx(48 * unit, rel=0.01)                # north is up
+    # the reserve: without tiles the Overpass server answers
+    monkeypatch.setenv("BOT_TILES_URL", "http://127.0.0.1:9/planet")
+    monkeypatch.setattr("propagon.scene.OVERPASS_MIRRORS", (tg.url + "/map",))
+    assert "elements" in sims._map_text(*PLACE, 100.0) and len(tg.maps) == 1
+    assert "map tiles" in capsys.readouterr().err
+    tg.files["planet"] = json.dumps(dict(tiles=["file:///etc/{z}{x}{y}"])).encode()
+    with pytest.raises(ValueError):
+        tiles.fetch(*PLACE, 100.0, tg.url + "/planet")
 
 
 def test_signal_text():

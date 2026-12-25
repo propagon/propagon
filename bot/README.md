@@ -5,7 +5,7 @@ Powered by JuliaSpace LLC.
 
 | Send | Get |
 |---|---|
-| A location | The coverage of a base station there at 3.5, 7, 28 or 140 GHz, ray traced through the buildings of OpenStreetMap |
+| A location | The coverage of a base station there at 3.5, 7, 28 or 140 GHz, ray traced through the buildings of OpenStreetMap (map tiles of OpenFreeMap, or an Overpass server when those fail) |
 | A location as reply to another one | The radio link between the two: paths on the map, path loss, rate, delay spread, `paths.csv` |
 | A live location | One message that follows you and shows the signal where you stand |
 | A photo | The photo after a 5G link at three signal levels (LDPC, 16QAM, fading) |

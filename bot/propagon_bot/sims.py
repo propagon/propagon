@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+import sys
 import time
 import zipfile
 from fractions import Fraction
@@ -16,6 +17,7 @@ import numpy as np
 
 import propagon as pg
 
+from . import tiles
 from .texts import head, stats
 
 # carrier in GHz -> (bandwidth in Hz, radiated power in dBm): typical values, named under every result
@@ -28,7 +30,7 @@ BG, INK, MUTE, FILL, LINE = "#000000", "#f2f4f7", "#9aa3ae", "#1a1e25", "#24282e
 SERIES = ("#3d7bff", "#e76624", "#00a888")
 RAMP = ("#0b2154", "#12358f", "#2257d8", "#3d7bff", "#7ba6ff", "#b9d0ff", "#f2f4f7")
 LOOK = Path(__file__).parent / "look"
-OSM = "Buildings © OpenStreetMap contributors"
+OSM = "OpenFreeMap © OpenMapTiles, data from OpenStreetMap"
 
 
 class Problem(Exception):
@@ -48,13 +50,19 @@ def _map_text(lat: float, lon: float, radius: float) -> str:
     f = cache / f"{la:+.3f}_{lo:+.3f}_{radius:.0f}.json"
     if f.exists() and time.time() - f.stat().st_mtime < 30 * 86400:
         return f.read_text(encoding="utf-8")
-    own = os.environ.get("BOT_OVERPASS_URL")
-    query = overpass_query(la, lo, radius + 90)
-    try:
-        text = overpass_post(query, url=own or OVERPASS_MIRRORS[0], mirrors=() if own else None, retries=1, timeout=30)
-        json.loads(text)
-    except (RuntimeError, ValueError):
-        raise Problem("The public map servers are busy right now. Please try again in a minute.") from None
+    own, text = os.environ.get("BOT_OVERPASS_URL"), None
+    if not own:
+        try:
+            text = tiles.fetch(la, lo, radius + 90, os.environ.get("BOT_TILES_URL") or tiles.INDEX)
+        except (OSError, ValueError, KeyError, IndexError, EOFError) as e:
+            print("map tiles:", type(e).__name__, e, file=sys.stderr)
+    if text is None:
+        try:
+            text = overpass_post(overpass_query(la, lo, radius + 90), url=own or OVERPASS_MIRRORS[0],
+                                 mirrors=() if own else None, retries=1, timeout=30)
+            json.loads(text)
+        except (RuntimeError, ValueError):
+            raise Problem("The public map servers are busy right now. Please try again in a minute.") from None
     part = f.with_suffix(f".{os.getpid()}.part")
     part.write_text(text, encoding="utf-8")
     part.replace(f)
