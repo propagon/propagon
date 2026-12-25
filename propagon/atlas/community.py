@@ -3,7 +3,7 @@ and published on their own Zenodo records, listed after a check.
 
 >>> from propagon import atlas
 >>> atlas.search(library="community")
->>> sc = atlas.load("community/lagos-yaba-campus")     # from its Zenodo record, checked
+>>> sc = atlas.load("community/havana-old-town")       # from its Zenodo record, checked
 
 The index of community places is ``data/atlas/community.json`` on
 propagon.github.io (or ``$PROPAGON_COMMUNITY_URL``), cached for a day. Each
