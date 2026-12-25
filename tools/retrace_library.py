@@ -202,7 +202,8 @@ def main(argv=None):
         f"{a.workers} workers x {threads} threads, backend {a.backend}")
 
     def source(n):
-        return found.get(n) or fetch(old["scenarios"][n], old["base_url"], os.path.join(a.out, "_download"))
+        entry = old["scenarios"][n]                 # a merged index keeps each library's base_url in its entries
+        return found.get(n) or fetch(entry, entry.get("base_url") or old["base_url"], os.path.join(a.out, "_download"))
 
     t0, n_done = time.time(), 0
     kw = dict(max_workers=a.workers, mp_context=mp.get_context("spawn"), initializer=_init,
