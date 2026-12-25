@@ -212,6 +212,10 @@ the users that neighbouring cells schedule.
 | UL, proportional fair | 28.3 Mbps | 1.42 b/s/Hz | 0.25 Mbps | 2.56 Mbps | 11.6 % |
 | UL, round robin | 26.8 Mbps | 1.34 b/s/Hz | 0.05 Mbps | 2.30 Mbps | 10.8 % |
 
+The two uplink rows are from releases up to 9.0.0, where a user that repeated a block next to a new one
+could exceed P_CMAX. With the correction the cell throughput is about 3 % lower (27.0 instead of 27.8 Mbps in
+a repeat with other seeds).
+
 Proportional fair gains over round robin in the average and at the cell edge, and the outer
 loop holds first transmissions near the 10 % target. Each run takes 30 to 50 s on one CPU core.
 With bursty traffic (FTP, XR) the interference changes from slot to slot with the neighbours'
@@ -1323,19 +1327,18 @@ every window of 5 snapshots a sample; 30 epochs, seed 1, about 5 minutes on 4 co
 
 | Case | Set B | Top-1 AI | Top-1 companies (median) | Top-2/1 | L1-RSRP diff | Top-1 non-AI |
 |---|---|---|---|---|---|---|
-| BM-Case1 | 8 | 75.5 % | 46.4 to 96.9 % (79.5) | 89.6 % | 1.17 dB | 41.8 % |
-| BM-Case1 | 4 | 54.5 % | 33.1 to 76.4 % (60.5) | 74.2 % | 4.62 dB | 24.2 % |
-| BM-Case2 | 32 | 79.4 % | 47.2 to 96.6 % (72.3) | 93.7 % | 0.34 dB | 80.3 % |
-| BM-Case2 | 8 | 61.7 % | 55.6 to 93.4 % (73.5) | 81.0 % | 1.90 dB | 37.7 % |
+| BM-Case1 | 8 | 67.0 % | 46.4 to 96.9 % (79.5) | 86.0 % | 0.80 dB | 21.5 % |
+| BM-Case1 | 4 | 51.0 % | 33.1 to 76.4 % (60.5) | 69.1 % | 3.38 dB | 11.4 % |
+| BM-Case2 | 32 | 69.1 % | 47.2 to 96.6 % (72.3) | 88.3 % | 0.26 dB | 54.1 % |
+| BM-Case2 | 8 | 60.8 % | 55.6 to 93.4 % (73.5) | 80.1 % | 1.25 dB | 17.8 % |
 
-14 of the 16 values lie inside the companies' range. Outside: the non-AI Top-1 of BM-Case1 with 8
-beams (41.8 % against at most 37.9 %: in Propagon's dataset the best beams cluster at the middle
-zeniths, which this Set B measures) and the L1-RSRP difference with 4 beams (4.6 dB against at
-most 4.4 dB, from only 8 companies). AI prediction gains 34 and 30 points of Top-1 over the best
-measured beam in BM-Case1 and 24 points in BM-Case2 with 8 beams. With all 32 beams measured
-(BM-Case2, Set B = Set A) the MLP does not beat simply keeping the last best beam (79.4 against
-80.3 %): at 30 km/h the best beam rarely changes in 80 ms, and 13 of the 83 company results
-(CMCC, Xiaomi and others) show the same.
+15 of the 16 values lie inside the companies' range. Outside: the non-AI Top-1 of BM-Case1 with 8
+beams (21.5 % against at least 22.7 %). AI prediction gains 45 and 40 points of Top-1 over the best
+measured beam in BM-Case1, and 15 and 43 points in BM-Case2 with 32 and 8 beams.
+
+These results replace those of the releases up to 9.0.0, where the transmit beams of `beam_dataset`
+were mirrored and pointed above the horizon: 75.5, 54.5, 79.4 and 61.7 % with AI, and 41.8, 24.2, 80.3 and
+37.7 % without.
 
 Known limits: one gNB per dataset sample (no inter-cell interference in the RSRP), no
 measurement error beyond the 1 dB reporting step (`error_db` adds one), fixed Set B patterns,

@@ -76,6 +76,7 @@ from .abstraction import LinkAbstraction, MIESMAbstraction, rbg_size
 from .budget import LinkBudget, link_budget, thermal_noise_dbm
 from .duplex import CAL_CASES, drop_38858, gnb_gnb_links, network_38858, sbfd_range, ue_ue_links
 from .fading import NetworkChannel
+from .network import require_one_carrier
 from .scheduler import OuterLoop, make_scheduler
 from .simulation import SimulationResult, _Buffers, _ChannelPack, _TB
 from .traffic import FTPModel3, Packets
@@ -598,6 +599,7 @@ class DuplexSimulation:
         self.rng = np.random.default_rng(self.seed)
         U, C = len(lb.ues), net.n_cells
         self.U, self.C = U, C
+        require_one_carrier(net, "DuplexSimulation")
         fc = float(net.cells[0].fc)
         bw = float(net.cells[0].bandwidth)
         self.scs_ = float(self.scs or (30e3 if fc < 10e9 else 120e3))
@@ -954,7 +956,8 @@ class DuplexSimulation:
                         ab = self.ab if (d == "UL" or kinds[c] != "S") else self.ab_s[self.frames[c].special[0]]
                         if d == "UL":
                             # rank for this allocation: the maximum power spreads over its PRBs and layers
-                            ratio = 10 ** ((self._p_ue_prb_dbm(float(n_prb), u)
+                            m_rep = sum(self.rbg_prb[tb.rbgs].sum() for tb in new["UL"] if tb.u == u)          # its repeated blocks
+                            ratio = 10 ** ((self._p_ue_prb_dbm(float(n_prb + m_rep), u)
                                             - self._p_ue_prb_dbm(float(self.rbg_prb.max()), u)) / 10)
                             best = None
                             for r in range(1, self.Rul + 1):
@@ -992,8 +995,11 @@ class DuplexSimulation:
                     g[n] = owner[d][c]
             # uplink transmit powers of the scheduled users (per PRB, mW) and their qm
             p_ul = {}
+            m_ul = np.zeros(U)                # all blocks of a user (new and repeated) share its maximum power
             for tb in new["UL"]:
-                p_ul[tb.u] = 10 ** (self._p_ue_prb_dbm(float(tb.n_prb), tb.u) / 10)
+                m_ul[tb.u] += self.rbg_prb[tb.rbgs].sum()
+            for tb in new["UL"]:
+                p_ul[tb.u] = 10 ** (self._p_ue_prb_dbm(m_ul[tb.u], tb.u) / 10)
                 if csi_ul[tb.u] is None:
                     csi_ul[tb.u] = self._srs(H[tb.u][0])
                 samples = (tb.rbgs[:, None] * spr + np.arange(spr)).ravel()

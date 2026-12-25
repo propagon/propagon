@@ -1,6 +1,19 @@
 # Changelog
 
 ## Unreleased
+- Fixed: `ai.beam_dataset` sent its transmit beams with the steering vector instead of its conjugate. The beams were mirrored left to
+  right and pointed above the horizon. The best beam gains 4.5 to 6 dB, and beam prediction becomes harder: with 8 of 32
+  beams measured, the strongest measured beam is the best one in 22 % of the cases instead of 42 %, and the network finds it in
+  67 % instead of 76 %. Datasets made with 2.1.0 to 9.0.0, and edition 1 of the beam benchmarks, have this error.
+- Fixed: in `SystemSimulation` (uplink) and `DuplexSimulation`, a user that repeats a block and sends a new one in the same
+  slot shares its maximum power between them. Until now each block got all of it. Uplink throughput falls by about 3 % in a
+  macro network of 57 cells.
+- Changed: `SystemSimulation`, `DuplexSimulation` and `NetworkChannel` refuse a network with different carriers or
+  bandwidths. They used those of the first cell for all cells without a warning.
+- Fixed: `run_ris` with `absolute_delays=False` gives the delay of the surface relative to the direct path.
+- Fixed: `CDL.from_3gpp` (V2X) and `TDL.from_3gpp` (EPA, EVA, ETU) ignored a delay spread of exactly 100 ns.
+- Fixed: `Constellation.tracks(min_elevation_deg=0.0)` returned satellites below the horizon.
+- `SystemSimulation` warns that `csi_delay=0` means one slot. The guide now says that `Simulation` without a seed uses seed 0.
 - New: a Telegram bot (`bot/`, not part of the package): coverage around a location, links between two locations, the
   signal along a walk, a photo over a 5G link, setup files as jobs, path loss inside any chat, quizzes and answers from the docs.
   It has the look of the website: a welcome screen with buttons, and results in its font and colors. Buildings come from the map tiles of OpenFreeMap, with Overpass as the reserve.
