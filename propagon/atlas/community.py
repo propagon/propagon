@@ -493,7 +493,7 @@ def _strong_kinds(pw, kind, tol_db):
 
 def _check_retrace(sc, rep, links=50, seed=None, tol_db=TOLERANCE_DB):
     from .. import __version__
-    from .format import flatten_paths, prune_paths
+    from .format import _pruning, flatten_paths, prune_paths
     want = f"propagon {__version__}"
     if sc.created_by != want:
         v = VERSION_RE.fullmatch(str(sc.created_by or ""))
@@ -525,7 +525,7 @@ def _check_retrace(sc, rep, links=50, seed=None, tol_db=TOLERANCE_DB):
         return
     t0 = time.time()
     rt = sc.make_tracer()
-    prune = sc.meta.get("pruning") or {}
+    prune = _pruning(sc.meta)
     rows, worst, same = [], 0.0, 0
     by = {}
     for g, t, r in sorted(picks):
@@ -536,7 +536,7 @@ def _check_retrace(sc, rep, links=50, seed=None, tol_db=TOLERANCE_DB):
         sel = np.array(sorted(rr), np.intp)
         q = rt.trace(tx.positions[t], rx.positions[sel], float(l["fc"]), tx_velocity=tx.velocities[t],
                      rx_velocity=rx.velocities[sel])
-        new = flatten_paths([prune_paths(q, prune.get("max_paths"), prune.get("threshold_db"))])
+        new = flatten_paths([prune_paths(q, **prune)])
         old = sc.link_arrays(l["tx_set"], l["rx_set"], l["fc"])
         pw_old, pw_new = _power(old["a"]), _power(new["a"])
         o1, o2 = np.asarray(old["offsets"], np.int64), np.asarray(new["offsets"], np.int64)

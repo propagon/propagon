@@ -475,6 +475,20 @@ still grows beyond 15,000 tiles. Tracing 500 users took 0.3 to 0.7 s with 400 ti
 the links not in view changed by more than 1 dB. Links in view hardly depend on either setting. Raise
 both when the shadowed users matter.
 
+`tiles_per_user=K` draws K tiles for each receiver among all the tiles the transmitter lights,
+instead of keeping `max_tiles` for every receiver. Tile `i` is drawn with probability `p_i`
+proportional to the estimate `S^2 A cos(theta_i) cos(theta_s) / (r_i^2 r_s^2)` at that receiver,
+by systematic sampling (K evenly spaced points with one offset per link); a tile drawn `n` times
+keeps `n / (K p_i)` of its power. The expected scattered power is that of every lit tile, tiles
+the receiver does not see counting zero. The offset comes from the positions of the two ends and
+`seed`, so a link gets the same tiles at every carrier, in every run and whichever receivers are
+traced with it. In eight published city scenarios at 3.5 GHz, against every lit tile, 39 to 85 %
+of the links not in view were more than 1 dB off with `max_tiles=400`, 4 to 52 % with 100 drawn
+tiles and 1 to 39 % with 400 (median error 0.01 to 0.6 dB). Finding every lit tile takes seconds
+in a city, once per transmitter. Pruning to the strongest paths should then keep the scattered
+power (`prune_paths(..., keep_scattered_power=True)`, which the scenario library does): each drawn
+path stands for a share of it.
+
 Limits of this version: one diffraction per path and no combined reflection-diffraction
 paths, so deep shadows behind tall buildings may have no path; the hybrid module will add
 the stochastic components of Clause 8 there. Interaction coefficients are evaluated at the

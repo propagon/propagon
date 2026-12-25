@@ -37,7 +37,7 @@ LIBRARY_CARRIERS = (3.5e9, 7e9, 15e9, 28e9, 60e9, 140e9)
 # default tracer for library scenarios
 LIBRARY_TRACER = dict(max_depth=2, los=True, reflection=True, diffraction=True, scattering=True,
                       n_rays=20000, wall_model="slab", refraction=False, mixed=False, max_tiles=400,
-                      tile_size=4.0, engine="bvh")
+                      tile_size=4.0, engine="bvh", tiles_per_user=400)
 
 ATTRIBUTION = {
     "overture": "Buildings: Overture Maps Foundation (ODbL 1.0, includes OpenStreetMap contributors)",

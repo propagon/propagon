@@ -92,8 +92,7 @@ def retrace_one(name: str, src: str, dst: str, old_entry: dict) -> tuple[str, di
     t0 = time.time()
     sc = Scenario.open(src, verify=True)
     before = {l["key"]: sc.link_arrays(l["tx_set"], l["rx_set"], l["fc"]) for l in sc.links}
-    for fc in sc.carriers:
-        sc.retrace(fc)                                   # every stored pair, same pruning and settings
+    sc.retrace(sc.carriers)                              # every stored pair and carrier, same pruning and settings
     report = {}
     for l in sc.links:
         report[f"{l['tx_set']}->{l['rx_set']}@{fc_key(l['fc'])}"] = link_stats(
