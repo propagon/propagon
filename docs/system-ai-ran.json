@@ -13,14 +13,14 @@
    "set_a": 32,
    "set_b": 8,
    "ai": {
-    "top1": 75.46,
-    "top2/1": 89.64,
-    "rsrp_diff_db": 1.166
+    "top1": 66.98,
+    "top2/1": 85.96,
+    "rsrp_diff_db": 0.796
    },
    "nonai": {
-    "top1": 41.78,
-    "top2/1": 42.06,
-    "rsrp_diff_db": 3.534
+    "top1": 21.54,
+    "top2/1": 21.9,
+    "rsrp_diff_db": 3.504
    },
    "rs_overhead_reduction": 0.75,
    "n_train": 20000,
@@ -49,7 +49,7 @@
    "compare": [
     {
      "kpi": "Top-1 (%)",
-     "value": 75.46000000000001,
+     "value": 66.97999999999999,
      "min": 46.4,
      "median": 79.5,
      "max": 96.9,
@@ -58,7 +58,7 @@
     },
     {
      "kpi": "Top-2/1 (%)",
-     "value": 89.64,
+     "value": 85.96000000000001,
      "min": 70.72,
      "median": 94.8,
      "max": 99.6,
@@ -67,7 +67,7 @@
     },
     {
      "kpi": "L1-RSRP diff (dB)",
-     "value": 1.1660750770568848,
+     "value": 0.7962243202209472,
      "min": 0.064,
      "median": 0.41500000000000004,
      "max": 3.007,
@@ -76,7 +76,7 @@
     },
     {
      "kpi": "non-AI Top-1 (%)",
-     "value": 41.78,
+     "value": 21.54,
      "min": 22.7,
      "median": 24.8,
      "max": 37.9,
@@ -90,14 +90,14 @@
    "set_a": 32,
    "set_b": 4,
    "ai": {
-    "top1": 54.48,
-    "top2/1": 74.18,
-    "rsrp_diff_db": 4.622
+    "top1": 51.02,
+    "top2/1": 69.1,
+    "rsrp_diff_db": 3.384
    },
    "nonai": {
-    "top1": 24.18,
-    "top2/1": 24.28,
-    "rsrp_diff_db": 7.806
+    "top1": 11.38,
+    "top2/1": 11.56,
+    "rsrp_diff_db": 7.891
    },
    "rs_overhead_reduction": 0.875,
    "n_train": 20000,
@@ -122,7 +122,7 @@
    "compare": [
     {
      "kpi": "Top-1 (%)",
-     "value": 54.48,
+     "value": 51.019999999999996,
      "min": 33.1,
      "median": 60.45,
      "max": 76.4,
@@ -131,7 +131,7 @@
     },
     {
      "kpi": "Top-2/1 (%)",
-     "value": 74.18,
+     "value": 69.1,
      "min": 50.3,
      "median": 79.95,
      "max": 88.8,
@@ -140,16 +140,16 @@
     },
     {
      "kpi": "L1-RSRP diff (dB)",
-     "value": 4.6220259208679195,
+     "value": 3.3842570945739747,
      "min": 0.493,
      "median": 2.62,
      "max": 4.37,
      "n": 8,
-     "within": false
+     "within": true
     },
     {
      "kpi": "non-AI Top-1 (%)",
-     "value": 24.18,
+     "value": 11.379999999999999,
      "min": 10.58,
      "median": 17.7,
      "max": 34.92,
@@ -163,14 +163,14 @@
    "set_a": 32,
    "set_b": 32,
    "ai": {
-    "top1": 79.425,
-    "top2/1": 93.675,
-    "rsrp_diff_db": 0.34
+    "top1": 69.05,
+    "top2/1": 88.25,
+    "rsrp_diff_db": 0.259
    },
    "nonai": {
-    "top1": 80.25,
-    "top2/1": 93.25,
-    "rsrp_diff_db": 0.328
+    "top1": 54.125,
+    "top2/1": 85.45,
+    "rsrp_diff_db": 0.377
    },
    "rs_overhead_reduction": 0.0,
    "n_train": 16000,
@@ -228,7 +228,7 @@
    "compare": [
     {
      "kpi": "Top-1 (%)",
-     "value": 79.425,
+     "value": 69.05,
      "min": 47.2,
      "median": 72.3,
      "max": 96.6,
@@ -237,7 +237,7 @@
     },
     {
      "kpi": "Top-2/1 (%)",
-     "value": 93.675,
+     "value": 88.25,
      "min": 56.9,
      "median": 81.1,
      "max": 99.55,
@@ -246,7 +246,7 @@
     },
     {
      "kpi": "L1-RSRP diff (dB)",
-     "value": 0.33986406803131103,
+     "value": 0.2591259603500366,
      "min": 0.21,
      "median": 0.47,
      "max": 2.4,
@@ -255,7 +255,7 @@
     },
     {
      "kpi": "non-AI Top-1 (%)",
-     "value": 80.25,
+     "value": 54.125,
      "min": 32.8,
      "median": 63.61,
      "max": 98.75,
@@ -269,14 +269,14 @@
    "set_a": 32,
    "set_b": 8,
    "ai": {
-    "top1": 61.725,
-    "top2/1": 80.95,
-    "rsrp_diff_db": 1.903
+    "top1": 60.8,
+    "top2/1": 80.05,
+    "rsrp_diff_db": 1.245
    },
    "nonai": {
-    "top1": 37.7,
-    "top2/1": 39.25,
-    "rsrp_diff_db": 3.667
+    "top1": 17.75,
+    "top2/1": 19.0,
+    "rsrp_diff_db": 3.689
    },
    "rs_overhead_reduction": 0.75,
    "n_train": 16000,
@@ -310,7 +310,7 @@
    "compare": [
     {
      "kpi": "Top-1 (%)",
-     "value": 61.724999999999994,
+     "value": 60.8,
      "min": 55.6,
      "median": 73.53,
      "max": 93.4,
@@ -319,7 +319,7 @@
     },
     {
      "kpi": "Top-2/1 (%)",
-     "value": 80.95,
+     "value": 80.05,
      "min": 73.9,
      "median": 78.69999999999999,
      "max": 95.12,
@@ -328,7 +328,7 @@
     },
     {
      "kpi": "L1-RSRP diff (dB)",
-     "value": 1.9033011207580566,
+     "value": 1.2450694561004638,
      "min": 0.3,
      "median": 1.01,
      "max": 2.632,
@@ -337,7 +337,7 @@
     },
     {
      "kpi": "non-AI Top-1 (%)",
-     "value": 37.7,
+     "value": 17.75,
      "min": 8.8,
      "median": 20.04,
      "max": 70.4,
@@ -347,7 +347,7 @@
    ]
   }
  ],
- "within": 14,
+ "within": 15,
  "n": 16,
- "seconds": 287.2
+ "seconds": 340.9
 }

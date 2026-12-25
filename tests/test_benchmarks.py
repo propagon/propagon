@@ -1,5 +1,5 @@
 """Benchmarks: frozen files, scoring, entries. Runs offline on the first samples of every test file
-(tests/data/benchmarks, cut by hand from edition v1)."""
+(tests/data/benchmarks, cut by hand from edition v2)."""
 import json
 import shutil
 from pathlib import Path

@@ -21,439 +21,439 @@
  "runs": {
   "low": {
    "TDD": {
-    "seconds": 97.2,
+    "seconds": 81.1,
     "DL": {
      "packets": 1672,
      "unfinished": 0.0024,
      "upt_mbps": {
-      "mean": 597.97,
-      "p5": 255.203,
-      "p50": 600.999,
+      "mean": 601.102,
+      "p5": 258.736,
+      "p50": 604.094,
       "p95": 964.425
      },
      "latency_ms": {
-      "mean": 8.93,
-      "p5": 3.828,
-      "p50": 6.919,
-      "p95": 17.935
+      "mean": 8.872,
+      "p5": 3.849,
+      "p50": 6.897,
+      "p95": 17.79
      },
-     "ru_type1": 0.058,
-     "ru_type2": 0.0725,
-     "initial_bler": 0.1697
+     "ru_type1": 0.0576,
+     "ru_type2": 0.072,
+     "initial_bler": 0.1691
     },
     "UL": {
      "packets": 237,
-     "unfinished": 0.0169,
+     "unfinished": 0.0253,
      "upt_mbps": {
-      "mean": 42.537,
-      "p5": 0.998,
-      "p50": 31.673,
-      "p95": 108.74
+      "mean": 42.916,
+      "p5": 0.673,
+      "p50": 30.746,
+      "p95": 113.591
      },
      "latency_ms": {
-      "mean": 142.739,
-      "p5": 8.679,
-      "p50": 30.401,
-      "p95": 885.469
+      "mean": 167.953,
+      "p5": 8.602,
+      "p50": 29.661,
+      "p95": 791.317
      },
-     "ru_type1": 0.0237,
-     "ru_type2": 0.1186,
-     "initial_bler": 0.6029
+     "ru_type1": 0.0227,
+     "ru_type2": 0.1134,
+     "initial_bler": 0.5538
     },
     "cli_dbm_per_prb": {
      "si": null,
      "co_site": null,
      "inter_site": null,
      "ue_ue": null,
-     "ul_interference": -132.77
+     "ul_interference": -132.65
     }
    },
    "Alt 2": {
-    "seconds": 121.1,
+    "seconds": 131.1,
     "DL": {
      "packets": 1672,
      "unfinished": 0.0024,
      "upt_mbps": {
-      "mean": 530.473,
-      "p5": 207.819,
-      "p50": 533.407,
-      "p95": 870.805
+      "mean": 529.965,
+      "p5": 199.189,
+      "p50": 523.571,
+      "p95": 867.681
      },
      "latency_ms": {
-      "mean": 11.345,
-      "p5": 4.349,
-      "p50": 7.744,
-      "p95": 21.407
+      "mean": 11.828,
+      "p5": 4.357,
+      "p50": 7.79,
+      "p95": 22.155
      },
-     "ru_type1": 0.0555,
-     "ru_type2": 0.0911,
-     "initial_bler": 0.1316
+     "ru_type1": 0.0562,
+     "ru_type2": 0.0922,
+     "initial_bler": 0.1438
     },
     "UL": {
      "packets": 237,
      "unfinished": 0.0084,
      "upt_mbps": {
-      "mean": 90.872,
-      "p5": 3.397,
-      "p50": 75.964,
-      "p95": 205.849
+      "mean": 91.455,
+      "p5": 2.797,
+      "p50": 76.767,
+      "p95": 210.084
      },
      "latency_ms": {
-      "mean": 51.297,
-      "p5": 4.791,
-      "p50": 12.729,
-      "p95": 292.043
+      "mean": 63.393,
+      "p5": 4.748,
+      "p50": 12.229,
+      "p95": 344.051
      },
-     "ru_type1": 0.0182,
-     "ru_type2": 0.0505,
-     "initial_bler": 0.4054
+     "ru_type1": 0.0188,
+     "ru_type2": 0.052,
+     "initial_bler": 0.4255
     },
     "cli_dbm_per_prb": {
-     "si": -119.48,
-     "co_site": -132.02,
-     "inter_site": -116.61,
-     "ue_ue": -92.56,
-     "ul_interference": -132.33
+     "si": -119.52,
+     "co_site": -131.98,
+     "inter_site": -116.59,
+     "ue_ue": -93.98,
+     "ul_interference": -132.44
     }
    },
    "Alt 4": {
-    "seconds": 122.1,
+    "seconds": 129.4,
     "DL": {
      "packets": 1672,
      "unfinished": 0.0024,
      "upt_mbps": {
-      "mean": 657.459,
-      "p5": 263.021,
-      "p50": 650.821,
-      "p95": 1059.552
+      "mean": 658.202,
+      "p5": 260.04,
+      "p50": 660.763,
+      "p95": 1060.717
      },
      "latency_ms": {
-      "mean": 8.856,
+      "mean": 8.975,
       "p5": 3.624,
-      "p50": 6.305,
-      "p95": 16.71
+      "p50": 6.284,
+      "p95": 16.94
      },
-     "ru_type1": 0.0546,
-     "ru_type2": 0.0717,
-     "initial_bler": 0.1307
+     "ru_type1": 0.0551,
+     "ru_type2": 0.0724,
+     "initial_bler": 0.1336
     },
     "UL": {
      "packets": 237,
      "unfinished": 0.0127,
      "upt_mbps": {
-      "mean": 66.721,
-      "p5": 2.782,
+      "mean": 67.67,
+      "p5": 2.683,
       "p50": 66.899,
-      "p95": 130.791
+      "p95": 130.922
      },
      "latency_ms": {
-      "mean": 58.941,
-      "p5": 7.639,
-      "p50": 14.794,
-      "p95": 328.336
+      "mean": 67.501,
+      "p5": 7.63,
+      "p50": 14.416,
+      "p95": 343.136
      },
-     "ru_type1": 0.014,
-     "ru_type2": 0.0695,
-     "initial_bler": 0.3449
+     "ru_type1": 0.0147,
+     "ru_type2": 0.073,
+     "initial_bler": 0.3663
     },
     "cli_dbm_per_prb": {
-     "si": -119.48,
-     "co_site": -132.69,
-     "inter_site": -117.31,
-     "ue_ue": -93.96,
-     "ul_interference": -129.16
+     "si": -119.49,
+     "co_site": -132.68,
+     "inter_site": -117.3,
+     "ue_ue": -94.87,
+     "ul_interference": -128.93
     }
    }
   },
   "medium": {
    "TDD": {
-    "seconds": 318.1,
+    "seconds": 207.4,
     "DL": {
      "packets": 5440,
      "unfinished": 0.002,
      "upt_mbps": {
-      "mean": 473.737,
-      "p5": 182.745,
-      "p50": 441.635,
-      "p95": 837.676
+      "mean": 478.993,
+      "p5": 183.82,
+      "p50": 453.867,
+      "p95": 851.815
      },
      "latency_ms": {
-      "mean": 12.57,
-      "p5": 4.082,
-      "p50": 9.419,
-      "p95": 29.164
+      "mean": 12.503,
+      "p5": 4.039,
+      "p50": 9.312,
+      "p95": 28.865
      },
-     "ru_type1": 0.2145,
-     "ru_type2": 0.2681,
-     "initial_bler": 0.132
+     "ru_type1": 0.2134,
+     "ru_type2": 0.2667,
+     "initial_bler": 0.1317
     },
     "UL": {
      "packets": 647,
-     "unfinished": 0.034,
+     "unfinished": 0.0448,
      "upt_mbps": {
-      "mean": 39.591,
-      "p5": 1.026,
-      "p50": 28.034,
-      "p95": 107.487
+      "mean": 38.859,
+      "p5": 0.617,
+      "p50": 27.807,
+      "p95": 107.965
      },
      "latency_ms": {
-      "mean": 154.522,
-      "p5": 8.97,
-      "p50": 32.81,
-      "p95": 803.152
+      "mean": 171.09,
+      "p5": 9.039,
+      "p50": 33.025,
+      "p95": 900.022
      },
-     "ru_type1": 0.063,
-     "ru_type2": 0.3152,
-     "initial_bler": 0.5627
+     "ru_type1": 0.0585,
+     "ru_type2": 0.2924,
+     "initial_bler": 0.5154
     },
     "cli_dbm_per_prb": {
      "si": null,
      "co_site": null,
      "inter_site": null,
      "ue_ue": null,
-     "ul_interference": -128.8
+     "ul_interference": -128.97
     }
    },
    "Alt 2": {
-    "seconds": 508.0,
+    "seconds": 466.1,
     "DL": {
      "packets": 5440,
-     "unfinished": 0.0037,
+     "unfinished": 0.0101,
      "upt_mbps": {
-      "mean": 371.199,
-      "p5": 106.572,
-      "p50": 349.264,
-      "p95": 697.425
+      "mean": 374.005,
+      "p5": 96.49,
+      "p50": 349.247,
+      "p95": 714.079
      },
      "latency_ms": {
-      "mean": 36.142,
-      "p5": 4.694,
-      "p50": 11.924,
-      "p95": 66.142
+      "mean": 26.546,
+      "p5": 4.647,
+      "p50": 11.715,
+      "p95": 64.815
      },
-     "ru_type1": 0.2522,
-     "ru_type2": 0.4138,
-     "initial_bler": 0.1254
+     "ru_type1": 0.2505,
+     "ru_type2": 0.4109,
+     "initial_bler": 0.1307
     },
     "UL": {
      "packets": 647,
-     "unfinished": 0.0155,
+     "unfinished": 0.0232,
      "upt_mbps": {
-      "mean": 82.614,
-      "p5": 2.36,
-      "p50": 65.384,
-      "p95": 207.907
+      "mean": 82.775,
+      "p5": 1.783,
+      "p50": 67.973,
+      "p95": 206.539
      },
      "latency_ms": {
-      "mean": 84.735,
-      "p5": 4.691,
-      "p50": 13.968,
-      "p95": 389.603
+      "mean": 96.279,
+      "p5": 4.623,
+      "p50": 13.833,
+      "p95": 442.772
      },
-     "ru_type1": 0.0676,
-     "ru_type2": 0.1872,
-     "initial_bler": 0.548
+     "ru_type1": 0.0683,
+     "ru_type2": 0.1891,
+     "initial_bler": 0.5557
     },
     "cli_dbm_per_prb": {
-     "si": -119.46,
-     "co_site": -125.99,
-     "inter_site": -110.94,
-     "ue_ue": -90.16,
-     "ul_interference": -129.8
+     "si": -119.45,
+     "co_site": -126.02,
+     "inter_site": -110.97,
+     "ue_ue": -89.49,
+     "ul_interference": -129.79
     }
    },
    "Alt 4": {
-    "seconds": 463.2,
+    "seconds": 447.0,
     "DL": {
      "packets": 5440,
-     "unfinished": 0.0042,
+     "unfinished": 0.0031,
      "upt_mbps": {
-      "mean": 484.034,
-      "p5": 148.26,
-      "p50": 447.777,
-      "p95": 904.882
+      "mean": 490.812,
+      "p5": 144.417,
+      "p50": 458.607,
+      "p95": 914.26
      },
      "latency_ms": {
-      "mean": 17.66,
-      "p5": 3.789,
-      "p50": 8.968,
-      "p95": 44.325
+      "mean": 17.245,
+      "p5": 3.752,
+      "p50": 8.928,
+      "p95": 44.858
      },
-     "ru_type1": 0.2571,
-     "ru_type2": 0.3375,
-     "initial_bler": 0.1352
+     "ru_type1": 0.2538,
+     "ru_type2": 0.3332,
+     "initial_bler": 0.141
     },
     "UL": {
      "packets": 647,
-     "unfinished": 0.0201,
+     "unfinished": 0.0263,
      "upt_mbps": {
-      "mean": 56.038,
-      "p5": 1.774,
-      "p50": 48.144,
-      "p95": 128.823
+      "mean": 56.915,
+      "p5": 1.511,
+      "p50": 49.682,
+      "p95": 128.938
      },
      "latency_ms": {
-      "mean": 112.431,
-      "p5": 7.706,
-      "p50": 19.238,
-      "p95": 515.786
+      "mean": 115.456,
+      "p5": 7.703,
+      "p50": 18.559,
+      "p95": 516.941
      },
-     "ru_type1": 0.0581,
-     "ru_type2": 0.2886,
-     "initial_bler": 0.4978
+     "ru_type1": 0.0555,
+     "ru_type2": 0.2757,
+     "initial_bler": 0.4578
     },
     "cli_dbm_per_prb": {
-     "si": -119.47,
-     "co_site": -126.87,
-     "inter_site": -111.75,
-     "ue_ue": -88.11,
-     "ul_interference": -126.08
+     "si": -119.49,
+     "co_site": -126.93,
+     "inter_site": -111.82,
+     "ue_ue": -87.36,
+     "ul_interference": -126.02
     }
    }
   },
   "high": {
    "TDD": {
-    "seconds": 769.7,
+    "seconds": 583.4,
     "DL": {
      "packets": 11519,
-     "unfinished": 0.0067,
+     "unfinished": 0.0069,
      "upt_mbps": {
-      "mean": 347.934,
-      "p5": 96.636,
-      "p50": 326.385,
-      "p95": 679.451
+      "mean": 352.278,
+      "p5": 95.353,
+      "p50": 329.403,
+      "p95": 691.58
      },
      "latency_ms": {
-      "mean": 29.399,
-      "p5": 4.645,
-      "p50": 13.949,
-      "p95": 70.44
+      "mean": 28.611,
+      "p5": 4.562,
+      "p50": 13.822,
+      "p95": 69.575
      },
-     "ru_type1": 0.4716,
-     "ru_type2": 0.5895,
-     "initial_bler": 0.1079
+     "ru_type1": 0.4695,
+     "ru_type2": 0.5868,
+     "initial_bler": 0.1077
     },
     "UL": {
      "packets": 1827,
-     "unfinished": 0.0394,
+     "unfinished": 0.0487,
      "upt_mbps": {
-      "mean": 32.297,
-      "p5": 0.858,
-      "p50": 23.195,
-      "p95": 89.897
+      "mean": 31.678,
+      "p5": 0.682,
+      "p50": 22.737,
+      "p95": 88.174
      },
      "latency_ms": {
-      "mean": 167.861,
-      "p5": 9.468,
-      "p50": 42.372,
-      "p95": 772.182
+      "mean": 177.347,
+      "p5": 9.469,
+      "p50": 42.422,
+      "p95": 754.234
      },
-     "ru_type1": 0.1265,
-     "ru_type2": 0.6325,
-     "initial_bler": 0.3655
+     "ru_type1": 0.121,
+     "ru_type2": 0.605,
+     "initial_bler": 0.346
     },
     "cli_dbm_per_prb": {
      "si": null,
      "co_site": null,
      "inter_site": null,
      "ue_ue": null,
-     "ul_interference": -123.97
+     "ul_interference": -124.16
     }
    },
    "Alt 2": {
-    "seconds": 1844.9,
+    "seconds": 1657.9,
     "DL": {
      "packets": 11519,
-     "unfinished": 0.0617,
+     "unfinished": 0.062,
      "upt_mbps": {
-      "mean": 196.609,
-      "p5": 10.432,
-      "p50": 157.372,
-      "p95": 496.678
+      "mean": 198.132,
+      "p5": 12.23,
+      "p50": 158.184,
+      "p95": 498.753
      },
      "latency_ms": {
-      "mean": 125.625,
-      "p5": 6.087,
-      "p50": 31.851,
-      "p95": 437.024
+      "mean": 120.296,
+      "p5": 6.034,
+      "p50": 31.774,
+      "p95": 435.482
      },
-     "ru_type1": 0.5233,
-     "ru_type2": 0.8585,
-     "initial_bler": 0.1099
+     "ru_type1": 0.5238,
+     "ru_type2": 0.8594,
+     "initial_bler": 0.109
     },
     "UL": {
      "packets": 1827,
-     "unfinished": 0.0268,
+     "unfinished": 0.0339,
      "upt_mbps": {
-      "mean": 75.508,
-      "p5": 1.759,
-      "p50": 56.44,
-      "p95": 184.975
+      "mean": 75.529,
+      "p5": 1.411,
+      "p50": 56.696,
+      "p95": 180.912
      },
      "latency_ms": {
-      "mean": 88.845,
-      "p5": 4.96,
-      "p50": 15.899,
-      "p95": 422.3
+      "mean": 99.502,
+      "p5": 5.05,
+      "p50": 15.316,
+      "p95": 405.812
      },
-     "ru_type1": 0.1649,
-     "ru_type2": 0.4566,
-     "initial_bler": 0.4491
+     "ru_type1": 0.1627,
+     "ru_type2": 0.4505,
+     "initial_bler": 0.4505
     },
     "cli_dbm_per_prb": {
      "si": -119.34,
      "co_site": -122.82,
-     "inter_site": -107.43,
-     "ue_ue": -90.31,
-     "ul_interference": -125.1
+     "inter_site": -107.41,
+     "ue_ue": -90.61,
+     "ul_interference": -125.08
     }
    },
    "Alt 4": {
-    "seconds": 1982.0,
+    "seconds": 1705.3,
     "DL": {
      "packets": 11519,
-     "unfinished": 0.0523,
+     "unfinished": 0.0449,
      "upt_mbps": {
-      "mean": 277.632,
-      "p5": 23.311,
-      "p50": 232.18,
-      "p95": 676.484
+      "mean": 286.23,
+      "p5": 28.122,
+      "p50": 240.558,
+      "p95": 692.885
      },
      "latency_ms": {
-      "mean": 91.273,
-      "p5": 4.701,
-      "p50": 19.701,
-      "p95": 358.002
+      "mean": 86.431,
+      "p5": 4.662,
+      "p50": 18.902,
+      "p95": 324.102
      },
-     "ru_type1": 0.6288,
-     "ru_type2": 0.8254,
-     "initial_bler": 0.1148
+     "ru_type1": 0.6286,
+     "ru_type2": 0.825,
+     "initial_bler": 0.1134
     },
     "UL": {
      "packets": 1827,
-     "unfinished": 0.0493,
+     "unfinished": 0.0569,
      "upt_mbps": {
-      "mean": 44.328,
-      "p5": 0.702,
-      "p50": 35.133,
-      "p95": 112.746
+      "mean": 44.887,
+      "p5": 0.566,
+      "p50": 34.381,
+      "p95": 113.016
      },
      "latency_ms": {
-      "mean": 158.39,
-      "p5": 8.286,
-      "p50": 26.389,
-      "p95": 748.332
+      "mean": 159.268,
+      "p5": 8.243,
+      "p50": 24.992,
+      "p95": 654.673
      },
-     "ru_type1": 0.1349,
-     "ru_type2": 0.6694,
-     "initial_bler": 0.3744
+     "ru_type1": 0.1319,
+     "ru_type2": 0.6545,
+     "initial_bler": 0.3491
     },
     "cli_dbm_per_prb": {
      "si": -119.35,
      "co_site": -122.99,
      "inter_site": -107.54,
-     "ue_ue": -87.39,
-     "ul_interference": -120.88
+     "ue_ue": -88.02,
+     "ul_interference": -120.77
     }
    }
   }
@@ -463,7 +463,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "mean",
-    "value": -0.11289999999999999,
+    "value": -0.1183,
     "min": -0.4373,
     "median": -0.27895000000000003,
     "max": -0.01717,
@@ -473,7 +473,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "p5",
-    "value": -0.1857,
+    "value": -0.23010000000000003,
     "min": -0.835,
     "median": -0.33185,
     "max": 0.0,
@@ -483,7 +483,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "p50",
-    "value": -0.1125,
+    "value": -0.1333,
     "min": -0.4828,
     "median": -0.27795000000000003,
     "max": -0.01698,
@@ -493,7 +493,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "p95",
-    "value": -0.0971,
+    "value": -0.1003,
     "min": -0.4123,
     "median": -0.21385,
     "max": 0.04211,
@@ -503,7 +503,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "mean",
-    "value": 1.1362999999999999,
+    "value": 1.131,
     "min": -0.2719,
     "median": 0.62405,
     "max": 1.477,
@@ -513,7 +513,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "p5",
-    "value": 2.4021,
+    "value": 3.1566,
     "min": -1.0,
     "median": 0.7438,
     "max": 5.338,
@@ -523,7 +523,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "p50",
-    "value": 1.3984,
+    "value": 1.4968000000000001,
     "min": -0.3623,
     "median": 0.6298,
     "max": 3.829,
@@ -533,7 +533,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "p95",
-    "value": 0.893,
+    "value": 0.8495,
     "min": -0.171,
     "median": 0.5549999999999999,
     "max": 1.307,
@@ -543,7 +543,7 @@
    {
     "metric": "DL latency change",
     "stat": "mean",
-    "value": 0.2705,
+    "value": 0.3331,
     "min": 0.01813,
     "median": 0.59065,
     "max": 4.781,
@@ -553,7 +553,7 @@
    {
     "metric": "UL latency change",
     "stat": "mean",
-    "value": -0.6406000000000001,
+    "value": -0.6225999999999999,
     "min": -0.8194,
     "median": -0.4121,
     "max": 0.335,
@@ -563,7 +563,7 @@
    {
     "metric": "DL legacy TDD UPT",
     "stat": "mean",
-    "value": 597.97,
+    "value": 601.102,
     "min": 240.5,
     "median": 458.2,
     "max": 1035.0,
@@ -573,7 +573,7 @@
    {
     "metric": "UL legacy TDD UPT",
     "stat": "mean",
-    "value": 42.537,
+    "value": 42.916,
     "min": 13.71,
     "median": 31.74,
     "max": 115.4,
@@ -585,7 +585,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "mean",
-    "value": 0.09949999999999999,
+    "value": 0.095,
     "min": -0.3851,
     "median": -0.1691,
     "max": 0.03941,
@@ -595,7 +595,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "p5",
-    "value": 0.030600000000000002,
+    "value": 0.005,
     "min": -0.9408,
     "median": -0.3247,
     "max": 0.05151,
@@ -605,7 +605,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "p50",
-    "value": 0.08289999999999999,
+    "value": 0.09380000000000001,
     "min": -0.4722,
     "median": -0.1338,
     "max": 0.02768,
@@ -615,7 +615,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "p95",
-    "value": 0.0986,
+    "value": 0.0998,
     "min": -0.2245,
     "median": -0.018994999999999998,
     "max": 0.04801,
@@ -625,7 +625,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "mean",
-    "value": 0.5685,
+    "value": 0.5768,
     "min": -0.6817,
     "median": 0.1963,
     "max": 1.024,
@@ -635,7 +635,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "p5",
-    "value": 1.7858,
+    "value": 2.9873000000000003,
     "min": -1.0,
     "median": 0.5496,
     "max": 4.371,
@@ -645,7 +645,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "p50",
-    "value": 1.1122,
+    "value": 1.1759,
     "min": -0.8104,
     "median": 0.20965,
     "max": 4.118,
@@ -655,7 +655,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "p95",
-    "value": 0.2028,
+    "value": 0.15259999999999999,
     "min": -0.5427,
     "median": 0.01782,
     "max": 0.8169,
@@ -665,7 +665,7 @@
    {
     "metric": "DL latency change",
     "stat": "mean",
-    "value": -0.0083,
+    "value": 0.0116,
     "min": -0.01389,
     "median": 0.54915,
     "max": 5.513,
@@ -675,7 +675,7 @@
    {
     "metric": "UL latency change",
     "stat": "mean",
-    "value": -0.5871,
+    "value": -0.5981000000000001,
     "min": -0.7826,
     "median": -0.2894,
     "max": 1.599,
@@ -685,7 +685,7 @@
    {
     "metric": "DL legacy TDD UPT",
     "stat": "mean",
-    "value": 597.97,
+    "value": 601.102,
     "min": 240.5,
     "median": 458.2,
     "max": 746.8,
@@ -695,7 +695,7 @@
    {
     "metric": "UL legacy TDD UPT",
     "stat": "mean",
-    "value": 42.537,
+    "value": 42.916,
     "min": 13.71,
     "median": 25.27,
     "max": 114.9,
@@ -707,7 +707,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "mean",
-    "value": -0.2164,
+    "value": -0.2192,
     "min": -0.6005,
     "median": -0.36729999999999996,
     "max": -0.05152,
@@ -717,7 +717,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "p5",
-    "value": -0.4168,
+    "value": -0.47509999999999997,
     "min": -1.0,
     "median": -0.6435500000000001,
     "max": -0.04519,
@@ -727,7 +727,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "p50",
-    "value": -0.20920000000000002,
+    "value": -0.2305,
     "min": -0.6957,
     "median": -0.4168,
     "max": -0.05029,
@@ -737,7 +737,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "p95",
-    "value": -0.1674,
+    "value": -0.1617,
     "min": -0.4691,
     "median": -0.27225,
     "max": -0.04815,
@@ -747,7 +747,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "mean",
-    "value": 1.0867,
+    "value": 1.1301999999999999,
     "min": -0.4673,
     "median": 0.4766,
     "max": 1.389,
@@ -757,7 +757,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "p5",
-    "value": 1.3004,
+    "value": 1.889,
     "min": -1.0,
     "median": 0.5223,
     "max": 5.269,
@@ -767,7 +767,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "p50",
-    "value": 1.3322999999999998,
+    "value": 1.4444,
     "min": -0.7642,
     "median": 0.6268499999999999,
     "max": 3.644,
@@ -777,7 +777,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "p95",
-    "value": 0.9343,
+    "value": 0.9129999999999999,
     "min": -0.4044,
     "median": 0.46515,
     "max": 1.262,
@@ -787,7 +787,7 @@
    {
     "metric": "DL latency change",
     "stat": "mean",
-    "value": 1.8753,
+    "value": 1.1231,
     "min": 0.03756,
     "median": 1.226,
     "max": 5.165,
@@ -797,7 +797,7 @@
    {
     "metric": "UL latency change",
     "stat": "mean",
-    "value": -0.45159999999999995,
+    "value": -0.43729999999999997,
     "min": -0.8319,
     "median": -0.34925,
     "max": 0.2281,
@@ -807,7 +807,7 @@
    {
     "metric": "DL legacy TDD UPT",
     "stat": "mean",
-    "value": 473.737,
+    "value": 478.993,
     "min": 141.1,
     "median": 358.8,
     "max": 901.5,
@@ -817,7 +817,7 @@
    {
     "metric": "UL legacy TDD UPT",
     "stat": "mean",
-    "value": 39.591,
+    "value": 38.859,
     "min": 13.19,
     "median": 28.37,
     "max": 111.5,
@@ -829,7 +829,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "mean",
-    "value": 0.0217,
+    "value": 0.024700000000000003,
     "min": -0.6608,
     "median": -0.30035,
     "max": 0.01819,
@@ -839,7 +839,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "p5",
-    "value": -0.1887,
+    "value": -0.2144,
     "min": -1.0,
     "median": -0.80305,
     "max": -0.04519,
@@ -849,7 +849,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "p50",
-    "value": 0.0139,
+    "value": 0.0104,
     "min": -0.7863,
     "median": -0.30505,
     "max": 0.004541,
@@ -859,7 +859,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "p95",
-    "value": 0.0802,
+    "value": 0.0733,
     "min": -0.3406,
     "median": -0.061295,
     "max": 0.04868,
@@ -869,7 +869,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "mean",
-    "value": 0.4154,
+    "value": 0.4647,
     "min": -0.9704,
     "median": -0.099605,
     "max": 0.9346,
@@ -879,7 +879,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "p5",
-    "value": 0.7289,
+    "value": 1.4471,
     "min": -1.0,
     "median": -0.66665,
     "max": 4.927,
@@ -889,7 +889,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "p50",
-    "value": 0.7173999999999999,
+    "value": 0.7867000000000001,
     "min": -0.9961,
     "median": -0.11784,
     "max": 5.242,
@@ -899,7 +899,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "p95",
-    "value": 0.1985,
+    "value": 0.1943,
     "min": -0.9391,
     "median": -0.17965,
     "max": 1.019,
@@ -909,7 +909,7 @@
    {
     "metric": "DL latency change",
     "stat": "mean",
-    "value": 0.405,
+    "value": 0.37920000000000004,
     "min": 0.01019,
     "median": 1.1515,
     "max": 11.79,
@@ -919,7 +919,7 @@
    {
     "metric": "UL latency change",
     "stat": "mean",
-    "value": -0.2724,
+    "value": -0.32520000000000004,
     "min": -0.6827,
     "median": -0.061520000000000005,
     "max": 4.827,
@@ -929,7 +929,7 @@
    {
     "metric": "DL legacy TDD UPT",
     "stat": "mean",
-    "value": 473.737,
+    "value": 478.993,
     "min": 141.1,
     "median": 358.8,
     "max": 570.1,
@@ -939,7 +939,7 @@
    {
     "metric": "UL legacy TDD UPT",
     "stat": "mean",
-    "value": 39.591,
+    "value": 38.859,
     "min": 13.19,
     "median": 23.41,
     "max": 111.5,
@@ -951,7 +951,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "mean",
-    "value": -0.4349,
+    "value": -0.4376,
     "min": -0.8172,
     "median": -0.49175,
     "max": -0.05461,
@@ -961,7 +961,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "p5",
-    "value": -0.892,
+    "value": -0.8717,
     "min": -1.0,
     "median": -0.8579,
     "max": -0.04056,
@@ -971,7 +971,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "p50",
-    "value": -0.5178,
+    "value": -0.5197999999999999,
     "min": -0.9437,
     "median": -0.5769500000000001,
     "max": -0.0546,
@@ -981,7 +981,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "p95",
-    "value": -0.26899999999999996,
+    "value": -0.2788,
     "min": -0.6379,
     "median": -0.35105,
     "max": -0.05974,
@@ -991,17 +991,17 @@
    {
     "metric": "UL UPT gain",
     "stat": "mean",
-    "value": 1.3378999999999999,
+    "value": 1.3843,
     "min": -0.4828,
     "median": 0.33385,
     "max": 1.339,
     "n": 36,
-    "within": true
+    "within": false
    },
    {
     "metric": "UL UPT gain",
     "stat": "p5",
-    "value": 1.0493000000000001,
+    "value": 1.0698999999999999,
     "min": -1.0,
     "median": 0.29905,
     "max": 1.782,
@@ -1011,7 +1011,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "p50",
-    "value": 1.4333,
+    "value": 1.4936,
     "min": -0.7895,
     "median": 0.4928,
     "max": 3.988,
@@ -1021,7 +1021,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "p95",
-    "value": 1.0576,
+    "value": 1.0518,
     "min": -0.3333,
     "median": 0.37925,
     "max": 1.069,
@@ -1031,7 +1031,7 @@
    {
     "metric": "DL latency change",
     "stat": "mean",
-    "value": 3.2731,
+    "value": 3.2045,
     "min": 0.03022,
     "median": 1.8010000000000002,
     "max": 17.65,
@@ -1041,7 +1041,7 @@
    {
     "metric": "UL latency change",
     "stat": "mean",
-    "value": -0.4707,
+    "value": -0.4389,
     "min": -0.7705,
     "median": -0.2375,
     "max": 0.7358,
@@ -1051,7 +1051,7 @@
    {
     "metric": "DL legacy TDD UPT",
     "stat": "mean",
-    "value": 347.934,
+    "value": 352.278,
     "min": 60.16,
     "median": 278.5,
     "max": 603.1,
@@ -1061,7 +1061,7 @@
    {
     "metric": "UL legacy TDD UPT",
     "stat": "mean",
-    "value": 32.297,
+    "value": 31.678,
     "min": 9.942,
     "median": 22.405,
     "max": 87.37,
@@ -1073,7 +1073,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "mean",
-    "value": -0.2021,
+    "value": -0.1875,
     "min": -0.7221,
     "median": -0.3306,
     "max": 0.00789,
@@ -1083,7 +1083,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "p5",
-    "value": -0.7587999999999999,
+    "value": -0.7051000000000001,
     "min": -1.0,
     "median": -0.9420999999999999,
     "max": -0.04056,
@@ -1093,7 +1093,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "p50",
-    "value": -0.28859999999999997,
+    "value": -0.2697,
     "min": -0.9073,
     "median": -0.4449,
     "max": -0.009374,
@@ -1103,7 +1103,7 @@
    {
     "metric": "DL UPT gain",
     "stat": "p95",
-    "value": -0.0044,
+    "value": 0.0019,
     "min": -0.6531,
     "median": -0.062645,
     "max": 0.07764,
@@ -1113,7 +1113,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "mean",
-    "value": 0.3725,
+    "value": 0.41700000000000004,
     "min": -0.9994,
     "median": -0.37129999999999996,
     "max": 0.8856,
@@ -1123,7 +1123,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "p5",
-    "value": -0.182,
+    "value": -0.1702,
     "min": -1.0,
     "median": -0.90005,
     "max": 2.233,
@@ -1133,7 +1133,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "p50",
-    "value": 0.5146000000000001,
+    "value": 0.5122,
     "min": -1.0,
     "median": -0.4795,
     "max": 3.752,
@@ -1143,7 +1143,7 @@
    {
     "metric": "UL UPT gain",
     "stat": "p95",
-    "value": 0.25420000000000004,
+    "value": 0.2817,
     "min": -0.997,
     "median": -0.28075,
     "max": 0.7221,
@@ -1153,7 +1153,7 @@
    {
     "metric": "DL latency change",
     "stat": "mean",
-    "value": 2.1046,
+    "value": 2.0209,
     "min": -0.04314,
     "median": 1.286,
     "max": 22.86,
@@ -1163,7 +1163,7 @@
    {
     "metric": "UL latency change",
     "stat": "mean",
-    "value": -0.0564,
+    "value": -0.10189999999999999,
     "min": -0.7122,
     "median": 0.25065000000000004,
     "max": 7.49,
@@ -1173,7 +1173,7 @@
    {
     "metric": "DL legacy TDD UPT",
     "stat": "mean",
-    "value": 347.934,
+    "value": 352.278,
     "min": 60.16,
     "median": 251.7,
     "max": 382.9,
@@ -1183,7 +1183,7 @@
    {
     "metric": "UL legacy TDD UPT",
     "stat": "mean",
-    "value": 32.297,
+    "value": 31.678,
     "min": 9.474,
     "median": 20.21,
     "max": 87.37,
@@ -1194,7 +1194,7 @@
  },
  "within": {
   "n": 72,
-  "inside": 66
+  "inside": 65
  },
  "dynamic": {
   "per_cell": 10,
@@ -1202,200 +1202,200 @@
   "load": "medium",
   "runs": {
    "TDD DDDSU": {
-    "seconds": 55.3,
+    "seconds": 54.9,
     "DL": {
      "packets": 1359,
      "unfinished": 0.0081,
      "upt_mbps": {
-      "mean": 506.327,
-      "p5": 183.108,
-      "p50": 493.871,
-      "p95": 886.789
+      "mean": 513.623,
+      "p5": 184.863,
+      "p50": 507.661,
+      "p95": 890.718
      },
      "latency_ms": {
-      "mean": 14.742,
-      "p5": 3.967,
-      "p50": 8.792,
-      "p95": 31.135
+      "mean": 14.529,
+      "p5": 3.925,
+      "p50": 8.61,
+      "p95": 29.935
      },
-     "ru_type1": 0.2324,
-     "ru_type2": 0.2905,
-     "initial_bler": 0.1429
+     "ru_type1": 0.2307,
+     "ru_type2": 0.2884,
+     "initial_bler": 0.1423
     },
     "UL": {
      "packets": 158,
-     "unfinished": 0.1203,
+     "unfinished": 0.1392,
      "upt_mbps": {
-      "mean": 39.059,
-      "p5": 0.964,
-      "p50": 24.712,
-      "p95": 115.062
+      "mean": 37.995,
+      "p5": 0.685,
+      "p50": 23.387,
+      "p95": 115.861
      },
      "latency_ms": {
-      "mean": 123.998,
-      "p5": 8.616,
-      "p50": 33.614,
-      "p95": 581.102
+      "mean": 123.812,
+      "p5": 8.613,
+      "p50": 34.6,
+      "p95": 616.031
      },
-     "ru_type1": 0.0609,
-     "ru_type2": 0.3044,
-     "initial_bler": 0.356
+     "ru_type1": 0.0591,
+     "ru_type2": 0.2957,
+     "initial_bler": 0.3338
     },
     "cli_dbm_per_prb": {
      "si": null,
      "co_site": null,
      "inter_site": null,
      "ue_ue": null,
-     "ul_interference": -130.28
+     "ul_interference": -130.96
     },
     "ul_slot_share": 0.2
    },
    "dynamic, every cell": {
-    "seconds": 91.0,
+    "seconds": 90.2,
     "DL": {
      "packets": 1359,
-     "unfinished": 0.0235,
+     "unfinished": 0.0213,
      "upt_mbps": {
-      "mean": 375.654,
-      "p5": 59.741,
-      "p50": 315.932,
-      "p95": 874.476
+      "mean": 388.007,
+      "p5": 67.712,
+      "p50": 332.97,
+      "p95": 885.229
      },
      "latency_ms": {
-      "mean": 42.631,
-      "p5": 3.528,
-      "p50": 13.547,
-      "p95": 168.669
+      "mean": 39.875,
+      "p5": 3.492,
+      "p50": 12.897,
+      "p95": 156.835
      },
-     "ru_type1": 0.2278,
-     "ru_type2": 0.4275,
-     "initial_bler": 0.1379
+     "ru_type1": 0.221,
+     "ru_type2": 0.4173,
+     "initial_bler": 0.1378
     },
     "UL": {
      "packets": 158,
      "unfinished": 0.1519,
      "upt_mbps": {
-      "mean": 37.502,
-      "p5": 0.434,
-      "p50": 23.204,
-      "p95": 116.556
+      "mean": 38.671,
+      "p5": 0.358,
+      "p50": 23.933,
+      "p95": 116.674
      },
      "latency_ms": {
-      "mean": 113.701,
-      "p5": 8.572,
-      "p50": 35.069,
-      "p95": 590.538
+      "mean": 112.575,
+      "p5": 8.328,
+      "p50": 35.385,
+      "p95": 590.61
      },
-     "ru_type1": 0.1071,
-     "ru_type2": 0.212,
-     "initial_bler": 0.4292
+     "ru_type1": 0.1051,
+     "ru_type2": 0.2081,
+     "initial_bler": 0.4213
     },
     "cli_dbm_per_prb": {
      "si": null,
-     "co_site": -85.2,
-     "inter_site": -68.34,
-     "ue_ue": -83.77,
-     "ul_interference": -130.62
+     "co_site": -85.17,
+     "inter_site": -68.57,
+     "ue_ue": -86.71,
+     "ul_interference": -133.22
     },
-    "ul_slot_share": 0.4249
+    "ul_slot_share": 0.4245
    },
    "dynamic, per site": {
-    "seconds": 91.6,
+    "seconds": 92.1,
     "DL": {
      "packets": 1359,
-     "unfinished": 0.0346,
+     "unfinished": 0.0361,
      "upt_mbps": {
-      "mean": 279.736,
-      "p5": 33.289,
-      "p50": 237.203,
-      "p95": 724.017
+      "mean": 288.405,
+      "p5": 35.772,
+      "p50": 243.162,
+      "p95": 712.516
      },
      "latency_ms": {
-      "mean": 61.417,
-      "p5": 4.003,
-      "p50": 25.584,
-      "p95": 220.84
+      "mean": 56.683,
+      "p5": 3.83,
+      "p50": 23.761,
+      "p95": 203.778
      },
-     "ru_type1": 0.2108,
-     "ru_type2": 0.5056,
-     "initial_bler": 0.1304
+     "ru_type1": 0.2069,
+     "ru_type2": 0.498,
+     "initial_bler": 0.1281
     },
     "UL": {
      "packets": 158,
-     "unfinished": 0.1329,
+     "unfinished": 0.1392,
      "upt_mbps": {
-      "mean": 40.812,
-      "p5": 0.587,
-      "p50": 24.634,
-      "p95": 137.547
+      "mean": 41.617,
+      "p5": 0.544,
+      "p50": 28.365,
+      "p95": 137.958
      },
      "latency_ms": {
-      "mean": 121.142,
-      "p5": 7.254,
-      "p50": 32.882,
-      "p95": 552.837
+      "mean": 104.067,
+      "p5": 7.247,
+      "p50": 30.319,
+      "p95": 546.215
      },
-     "ru_type1": 0.1014,
-     "ru_type2": 0.1711,
-     "initial_bler": 0.4328
+     "ru_type1": 0.0958,
+     "ru_type2": 0.1622,
+     "initial_bler": 0.4052
     },
     "cli_dbm_per_prb": {
      "si": null,
      "co_site": null,
-     "inter_site": -70.74,
-     "ue_ue": -87.43,
-     "ul_interference": -128.12
+     "inter_site": -70.67,
+     "ue_ue": -88.71,
+     "ul_interference": -131.83
     },
-    "ul_slot_share": 0.5554
+    "ul_slot_share": 0.5566
    },
    "dynamic, whole network": {
-    "seconds": 73.4,
+    "seconds": 74.2,
     "DL": {
      "packets": 1359,
-     "unfinished": 0.0309,
+     "unfinished": 0.0412,
      "upt_mbps": {
-      "mean": 237.919,
-      "p5": 46.736,
-      "p50": 203.039,
-      "p95": 542.111
+      "mean": 238.627,
+      "p5": 47.25,
+      "p50": 197.112,
+      "p95": 533.576
      },
      "latency_ms": {
-      "mean": 55.545,
-      "p5": 4.796,
-      "p50": 30.463,
-      "p95": 207.52
+      "mean": 54.802,
+      "p5": 4.699,
+      "p50": 31.15,
+      "p95": 185.086
      },
-     "ru_type1": 0.2008,
-     "ru_type2": 0.5398,
-     "initial_bler": 0.1152
+     "ru_type1": 0.1977,
+     "ru_type2": 0.5335,
+     "initial_bler": 0.1147
     },
     "UL": {
      "packets": 158,
      "unfinished": 0.0696,
      "upt_mbps": {
-      "mean": 113.751,
-      "p5": 3.115,
-      "p50": 66.816,
-      "p95": 329.418
+      "mean": 116.034,
+      "p5": 2.289,
+      "p50": 64.457,
+      "p95": 326.359
      },
      "latency_ms": {
-      "mean": 42.354,
-      "p5": 3.081,
-      "p50": 15.136,
-      "p95": 192.021
+      "mean": 48.503,
+      "p5": 3.029,
+      "p50": 14.576,
+      "p95": 210.634
      },
-     "ru_type1": 0.0749,
-     "ru_type2": 0.1192,
-     "initial_bler": 0.4808
+     "ru_type1": 0.0772,
+     "ru_type2": 0.1226,
+     "initial_bler": 0.4878
     },
     "cli_dbm_per_prb": {
      "si": null,
      "co_site": null,
      "inter_site": null,
      "ue_ue": null,
-     "ul_interference": -135.39
+     "ul_interference": -136.54
     },
-    "ul_slot_share": 0.628
+    "ul_slot_share": 0.6295
    }
   }
  }
