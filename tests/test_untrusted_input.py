@@ -19,6 +19,7 @@ def test_receiver_goes_on(bad):
     port = box.listen()
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 65535)    # macOS sends at most 9216 bytes without this
             for data in (bad, json.dumps(dict(time=1, phone="b", levels=dict(x=-80), position=[1, 2])).encode()):
                 s.sendto(data, ("127.0.0.1", port))
             end = time.time() + 10
