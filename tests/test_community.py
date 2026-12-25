@@ -195,6 +195,7 @@ def test_community_places_in_search_and_load(upload, tmp_path, monkeypatch):
     sc = atlas.load("community/unit-town")
     assert sc.name == "unit-town" and sc.summary()["n_paths"] == e["n_paths"]
     assert (tmp_path / "cache" / "community" / "unit-town.pgs").exists()
+    sc.close()                                  # Windows keeps an open file from being deleted
     # a damaged download is refused
     (tmp_path / "cache" / "community" / "unit-town.pgs").unlink()
     (tmp_path / "zenodo.pgs").write_bytes(b"not the file")
@@ -206,7 +207,7 @@ def test_community_places_in_search_and_load(upload, tmp_path, monkeypatch):
     index.write_text(json.dumps(doc))
     community.community_index(refresh=True)
     with pytest.warns(UserWarning, match="replaced by community/unit-town-2"):
-        atlas.load("community/unit-town")
+        atlas.load("community/unit-town").close()
     doc["scenarios"]["unit-town"].update(status="withdrawn", reason="the licence of the map data was wrong")
     index.write_text(json.dumps(doc))
     community.community_index(refresh=True)

@@ -374,10 +374,13 @@ def _check_format(path, rep):
     if bad:
         _add(rep, "Format", False, "; ".join(bad))
         return None
+    sc = None
     try:
         sc = Scenario.open(path, verify=True)
         sc.verify()                              # every array read and checked; nothing pickled is ever loaded
     except Exception as exc:  # noqa: BLE001 - any failure to read the file fails the check
+        if sc is not None and sc._zip is not None:
+            sc._zip.close()                      # an open file cannot be deleted on Windows
         _add(rep, "Format", False, f"Propagon cannot read it: {type(exc).__name__}: {exc}")
         return None
     odd = sorted(n for n, a in sc._arrays.items() if a.dtype.kind not in "biufc" or a.dtype.fields)
