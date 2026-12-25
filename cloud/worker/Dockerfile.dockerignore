@@ -1,0 +1,9 @@
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!propagon
+!desktop/propagon_desktop
+!bot/propagon_bot
+!cloud/worker/propagon_worker
+**/__pycache__

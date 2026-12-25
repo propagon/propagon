@@ -1,0 +1,10 @@
+{
+  "note": "For a server without workers of its own: every user runs on Google Colab and pays Google, never this server. `cost` and `how` are shown as they are; check them now and then against https://colab.research.google.com/signup",
+  "machines": [
+    { "key": "colab", "name": "Colab's free plan", "about": "For most experiments", "own": true, "cores": 2, "memoryMb": 11000, "seconds": 14400, "gpu": null, "centsPerHour": 0, "cost": "Free" },
+    { "key": "colab-memory", "name": "Colab with more memory", "about": "Big maps and many users", "own": true, "cores": 8, "memoryMb": 48000, "seconds": 43200, "gpu": null, "centsPerHour": 0,
+      "cost": "Colab Pro, about $10 a month, paid to Google", "how": "There, choose Runtime, Change runtime type, and switch High-RAM on. That needs Colab Pro or units that you buy from Google." },
+    { "key": "colab-gpu", "name": "Colab with a graphics card", "about": "For studies that calculate on a graphics card", "own": true, "cores": 2, "memoryMb": 11000, "seconds": 43200, "gpu": "15 GB", "centsPerHour": 0,
+      "cost": "About $0.12 an hour, paid to Google", "how": "There, choose Runtime, Change runtime type, T4 GPU. The free plan lends one for short times; longer runs need units that you buy from Google." }
+  ]
+}
