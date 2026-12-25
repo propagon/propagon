@@ -1,10 +1,32 @@
 # Changelog
 
-## Unreleased
+## 9.1.1 - Corrected errors in models, files and setups
+A search for errors in the whole simulator found the ones below. Most gave a wrong result without a warning. Results that
+change: beam datasets, the uplink of system simulations, ray tracing with terrain maps or buildings that hang in the air,
+coverage maps with the 3GPP formulas on hills, and everything read from or saved to the files named here.
+
+- Fixed in the ray tracer, its maps and its files (none of these gave a warning before):
+  - The rim of a terrain map no longer diffracts. It gave users without any path a false one, near -137 dB in the test.
+  - Buildings and extruded objects that hang in the air have an underside, with its edges. Before, waves went into them
+    from below without loss, and reflected off the inside of the roof.
+  - `from_osm` and `from_geojson` say how many buildings have no height in the map data and were given `default_height`.
+    `Building.height_source` tells where each height comes from (`"height"`, `"levels"` or `"assumed"`). Scenario files
+    keep it, and new city files hold the shares as `height_sources`. A building that
+    OpenStreetMap describes both as an outline and as a relation comes in once.
+  - Coverage maps with the 3GPP formulas, and hybrid channels, count antenna heights from the ground, not from sea level
+    (up to 5 dB at 1 km in the test). Coverage, radio and line-of-sight maps follow `scene.ground_z`.
+  - Two materials with the same name and other values stay apart in a scene and in scenario files. Files also keep
+    absorbers and the values of the layers of a wall.
+  - Hybrid channels keep velocities, Doppler shifts and antenna turns.
+  - `radar_echoes` counts the turning of a target in its Doppler shift, and leaves the order of the objects as it was.
+  - Leaves in `oak() + rain(10)` no longer fall with the rain. `add_traffic` puts vehicles on the ground of hills.
+  - `radio_map(method="sbr")` obeys `los=False`.
+  - Warnings where something is left out: trees, weather, pillars, people and patterned walls in `method="sbr"` and in
+    scenario files, patterned walls in the differentiable tracer, and `permeability` in the ray tracer.
 - Fixed: `ai.beam_dataset` sent its transmit beams with the steering vector instead of its conjugate. The beams were mirrored left to
   right and pointed above the horizon. The best beam gains 4.5 to 6 dB, and beam prediction becomes harder: with 8 of 32
   beams measured, the strongest measured beam is the best one in 22 % of the cases instead of 42 %, and the network finds it in
-  67 % instead of 76 %. Datasets made with 2.1.0 to 9.0.0, and edition 1 of the beam benchmarks, have this error.
+  67 % instead of 76 %. Datasets made with 2.1.0 to 9.1.0, and edition 1 of the beam benchmarks, have this error.
 - AI benchmarks edition v2: new data and leaderboards for `beam-spatial` and `beam-temporal`, with the corrected beams. The other six
   tasks and their results are the same as in edition v1.
 - Fixed: in `SystemSimulation` (uplink) and `DuplexSimulation`, a user that repeats a block and sends a new one in the same
@@ -16,6 +38,35 @@
 - Fixed: `CDL.from_3gpp` (V2X) and `TDL.from_3gpp` (EPA, EVA, ETU) ignored a delay spread of exactly 100 ns.
 - Fixed: `Constellation.tracks(min_elevation_deg=0.0)` returned satellites below the horizon.
 - `SystemSimulation` warns that `csi_delay=0` means one slot. The guide now says that `Simulation` without a seed uses seed 0.
+- Fixed, files of other programs: polygons with a notch in OBJ and PLY files (a wall around a door) were filled in; PLY
+  files with texture coordinates per face or with other columns before x, y and z were misread; glTF files with
+  quantized coordinates came out thousands of metres large, and those with Draco compression as an empty scene (now an
+  error says what to do).
+- Fixed, saved materials: `save_gltf` keeps layers, permeability, frequency bands and ranges. A Mitsuba file cannot hold
+  layers and permeability, and now a warning says so. Two materials of one name stay two. Site files keep own layers, and two
+  sites opened in one session no longer share a material because it has the same name.
+- Fixed, setup files: a misspelled setting gives a warning, and `propagon check` lists it, with files that are missing.
+  `propagon check` then returns 1. Setup files are UTF-8 on every system. `formats = ["csv"]` writes `links.csv` for the 3GPP
+  model and `coverage.csv` for coverage maps (before: nothing, and an npz file). `summary.json` has `null` where a
+  receiver has no path (before: `-Infinity`, which is not JSON).
+- Fixed: the same seed gave other 3GPP channels with NumPy 1 than with NumPy 2. Now NumPy 1 gives those of NumPy 2, which
+  do not change. With NumPy 1, `mean_rate` and lists of worn and fixed antennas work again.
+- Fixed: the energy-saving study, the TR 38.843 reference results and other data files are read on Windows in Chinese,
+  Japanese and Korean. SUMO recordings in which a vehicle and a person have the same id. The SOCKS5 proxy answers programs
+  that send greeting and request at once. `Replay(loop=True)` leaves the reports it was given unchanged.
+- Faster: `run_config` and `propagon run` computed the results of all receivers again for every receiver. The summary of a
+  ray-traced setup now takes time in proportion to the number of receivers, with the same values.
+- Security: `python -m propagon.hil bridge zmq` listens on this computer only. `--public` opens it to the network, and with
+  `--gnb` on another computer the port that the gNB reads from is open. A broken report no longer stops the UDP receiver of the live twin or
+  spoils its levels. Titles and names in 3D view pages are shown as text, never as HTML.
+
+Known limits, not corrected in this release:
+- Many buildings of both city libraries (atlas-1 and atlas-2) have no height in OpenStreetMap and stand there with an assumed 10 m.
+- The ray tracer keeps the 400 strongest scattering tiles of a transmitter (`max_tiles`). In cities, users deep in shadow can lack
+  scattered power or have no path. More tiles help and cost time.
+- In large scenes a path around a corner is missed now and then, because an edge is tested for visibility at five points only.
+- `system.mec.uplink_rates` takes the transmit power for 10 resource blocks but the rate over the whole carrier, so its
+  rates are too high for users whose power is the limit.
 
 ## 9.1.0 - Community places and corrected scattering
 The scenario library opens to everyone: places that Propagon users trace and publish on their own Zenodo records join

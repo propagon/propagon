@@ -262,6 +262,8 @@ def _build_edges(scene: Scene, terrain: bool = True) -> _Edges:
     """Diffracting edges of the buildings: convex vertical corners and the
     roof edges (wall-roof wedges, 90 degree interior angle)."""
     rows = []
+    raised = np.r_[scene._raised_buildings(), scene._raised_objects()[[o.is_prism for o in scene.objects.values()]]]
+    under = []                               # (row, a point just below and outside or inside) of the edges of undersides
     for bi, (fp, base, height, mat_w, mat_r, _) in enumerate(scene.prisms()):
         fp = np.asarray(fp, float)
         if len(fp) > 1 and np.allclose(fp[0], fp[-1]):
@@ -287,6 +289,12 @@ def _build_edges(scene: Scene, terrain: bool = True) -> _Edges:
             n0 = np.array([0.0, 0.0, 1.0])
             outv = np.r_[nout, 1.0] / np.sqrt(2)
             rows.append((np.r_[a, top], np.r_[u, 0.0], L, 1.5, t0, n0, outv, mr, mw, bi))
+            if raised[bi]:                   # the same edge of the underside
+                eu = np.cross(n0, t0)        # n0 x t0 points backwards for the turned normal -n0
+                pu = a if eu[:2] @ u > 0 else c
+                if bi < len(scene.buildings):
+                    under += [(len(rows), np.r_[0.5 * (a + c) + s * nout, base - 0.02]) for s in (0.02, -0.02)]
+                rows.append((np.r_[pu, base], eu, L, 1.5, t0, -n0, np.r_[nout, -1.0] / np.sqrt(2), mr, mw, bi))
             # vertical corner at vertex c (between this wall and the next)
             e2 = fp[(i + 2) % m] - c
             L2 = float(np.hypot(*e2))
@@ -305,6 +313,10 @@ def _build_edges(scene: Scene, terrain: bool = True) -> _Edges:
             bis = bis / max(np.linalg.norm(bis), 1e-12)
             rows.append((np.r_[c, base], np.array([0.0, 0.0, 1.0]), top - base, n_w,
                          np.r_[v_prev, 0.0], np.r_[nout, 0.0], np.r_[bis, 0.0], mw, mw, bi))
+    if under:                                # no edge where the building stands on another one or on the ground
+        k, q = np.array([i for i, _ in under]), np.array([p for _, p in under])
+        gone = set(k[~scene._above_ground(q[:, :2], q[:, 2] + 0.02)].tolist())
+        rows = [r for i, r in enumerate(rows) if i not in gone]
     rows += _mesh_edges(scene, terrain)
     if not rows:
         z = np.zeros((0, 3))
@@ -321,12 +333,14 @@ def _mesh_edges(scene: Scene, terrain: bool = True, tol: float = 1e-4) -> list:
     two triangles that meet at a convex angle, and free edges (screens, n = 2).
     Face normals follow the triangles' winding (outward for closed meshes, as
     in Sionna RT); edges on the ground plane are left out, and with
-    ``terrain=False`` those of the terrain (8.0)."""
+    ``terrain=False`` those of the terrain (8.0). The rim of the terrain is where
+    the map ends, not an edge of the ground: it does not diffract."""
     blocks = [b for b in scene._blocks if b["building"] < 0 and (terrain or not b.get("terrain"))]
     if not blocks:
         return []
     tris = np.concatenate([b["tris"] for b in blocks])
     mats = np.concatenate([b["mats"] for b in blocks])
+    of_terrain = np.concatenate([np.full(len(b["tris"]), bool(b.get("terrain"))) for b in blocks])
     q = np.round(tris.reshape(-1, 3) / tol).astype(np.int64)
     _, vid = np.unique(q, axis=0, return_inverse=True)
     vid = vid.reshape(-1, 3)
@@ -397,6 +411,8 @@ def _mesh_edges(scene: Scene, terrain: bool = True, tol: float = 1e-4) -> list:
         ta = inward(t0_, k0)
         na = nrm[t0_]
         if cnt[g] == 1:
+            if of_terrain[t0_]:
+                continue
             out = -ta
             rows.append((p0, e, L, 2.0, ta, na, out, int(mats[t0_]), int(mats[t0_]), -1))
             continue
@@ -986,6 +1002,11 @@ class RayTracer:
         if wall_model not in ("half-space", "slab"):
             raise ValueError("wall_model is 'half-space' or 'slab'")
         self.wall_model = wall_model
+        magnetic = [m.name for m in (*scene.materials, scene.ground_material) if m.permeability != 1.0]
+        if magnetic:
+            import warnings
+            warnings.warn(f"rays treat {', '.join(magnetic)} as not magnetic: permeability counts only in "
+                          "Material.transmission_loss_db", stacklevel=2)
         if engine not in ("bvh", "brute"):
             raise ValueError("engine is 'bvh' or 'brute'")
         self.engine = engine
@@ -2517,14 +2538,14 @@ class RayTracer:
 
     def coverage(self, tx, x, y, z: float = 1.5, fc: float = 28e9, tx_pol: str = "V",
                  coherent: bool = False) -> dict:
-        """Path-gain map over the grid ``x`` (nx,) by ``y`` (ny,) at height ``z``.
+        """Path-gain map over the grid ``x`` (nx,) by ``y`` (ny,) at height ``z`` above the ground.
 
         Returns ``gain_db (ny, nx)`` (NaN inside buildings), ``los`` mask,
         ``n_paths``, ``delay_spread`` and the :class:`Paths`."""
         X, Y = np.meshgrid(np.asarray(x, float), np.asarray(y, float))
         pts = np.c_[X.ravel(), Y.ravel(), np.full(X.size, float(z))]
-        if getattr(self.scene, "terrain", None) is not None:      # z above the terrain
-            pts[:, 2] += self.scene.terrain.height(pts[:, 0], pts[:, 1])
+        ter = getattr(self.scene, "terrain", None)                # z above the ground
+        pts[:, 2] += self.scene.ground_z if ter is None else ter.height(pts[:, 0], pts[:, 1])
         inside = self.scene.inside(pts) >= 0 if self.scene.n_buildings else np.zeros(len(pts), bool)
         out_idx = np.nonzero(~inside)[0]
         with self._map(x, y):
