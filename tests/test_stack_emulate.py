@@ -319,6 +319,10 @@ def test_socks(browsing):
             assert s.recv(2) == b"\5\0"
             s.sendall(ask)
             assert everything(s)[1] == answer
+    with connect(proxy) as s:                                         # greeting and request at once
+        s.sendall(b"\5\1\0\5\1\0\1\xc0\0\2\7\0\x50GET / HTTP/1.1\r\nHost: web.example\r\nConnection: close\r\n\r\n")
+        got = everything(s)
+        assert got.startswith(b"\5\0\5\0\0\1" + bytes(6) + b"HTTP/1.1") and got.endswith(DATA)
     with connect(proxy) as s:
         s.sendall(b"\5\1\2")                                          # only with a password
         assert everything(s) == b""

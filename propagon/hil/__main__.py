@@ -30,8 +30,10 @@ def bridge(a):
                         sample_rate=a.rate * 1e6)
         print(f"waiting for the UE at port {a.port}; the gNB is at {a.gnb}:4043")
     else:
-        b = ZmqBridge(down, up, gnb_tx=f"tcp://{a.gnb}:2000", ue_rx="tcp://*:2100", ue_tx="tcp://localhost:2001",
-                      gnb_rx="tcp://*:2101", sample_rate=a.rate * 1e6, timeout=3600)
+        far = a.gnb not in ("127.0.0.1", "localhost")                 # then the gNB has to reach this computer
+        b = ZmqBridge(down, up, gnb_tx=f"tcp://{a.gnb}:2000", ue_rx=f"tcp://{'*' if a.public else '127.0.0.1'}:2100",
+                      ue_tx="tcp://localhost:2001",
+                      gnb_rx=f"tcp://{'*' if a.public or far else '127.0.0.1'}:2101", sample_rate=a.rate * 1e6, timeout=3600)
         print("gNB: tx_port 2000, rx_port 2101; UE: tx_port 2001, rx_port 2100")
     end = time.time() + a.seconds if a.seconds else None
     try:
