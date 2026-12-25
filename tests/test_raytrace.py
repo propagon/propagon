@@ -189,7 +189,71 @@ def test_diffuse_scattering_energy_and_reciprocity():
     assert spec(p) == pytest.approx(0.75 * spec(plain), rel=1e-9)        # |R|^2 (1 - S^2)
     sp = p.path_gain()[0][p.kind[0] == R.KIND_SCATTERING]
     sq = q.path_gain()[0][q.kind[0] == R.KIND_SCATTERING]
-    assert len(sp) > 50 and sp.sum() == pytest.approx(sq.sum(), rel=1e-6)   # reciprocity
+    # the published model takes the reflection coefficient at the angle of incidence: a concrete wall
+    # scatters almost, but not exactly, the same in both directions, a metal wall exactly
+    assert len(sp) > 50 and sp.sum() == pytest.approx(sq.sum(), rel=0.01, abs=0)
     assert np.all(p.delay[0][p.kind[0] == R.KIND_SCATTERING] > p.delay[0][p.kind[0] == R.KIND_LOS][0])
     # a large wall close to both ends: the diffuse total is of the order of the specular power
     assert 0.1 < sp.sum() / spec(p) < 5.0
+    sc.set_material(0, "metal")
+    rt = R.RayTracer(sc, scattering=True, scattering_coefficient=0.5, **kw)
+    p, q = rt.trace(a, b[None], fc), rt.trace(b, a[None], fc)
+    scat = lambda x: x.path_gain()[0][x.kind[0] == R.KIND_SCATTERING].sum()    # noqa: E731
+    assert scat(p) == pytest.approx(scat(q), rel=1e-3, abs=0)
+
+
+@pytest.mark.parametrize("pol", ["V", "H"])
+@pytest.mark.parametrize("fc", [3.5e9, 28e9])
+def test_scattered_power_is_a_share_of_the_reflected_power(pol, fc):
+    """Effective roughness model as published (Degli-Esposti et al. 2007): the wall integral of
+    ``S^2 |R|^2 cos_i cos_s / (pi ri^2 rs^2) (lambda / 4 pi)^2``, worked out here without the tracer."""
+    sc = pg.Scene(origin=(0, 0))
+    sc.add_building(np.array([[-30, 20], [30, 20], [30, 30], [-30, 30]]), height=20, material="concrete")
+    S = 0.4
+    rt = R.RayTracer(sc, max_depth=1, los=False, reflection=False, diffraction=False, ground=False, tile_size=1.0,
+                     max_tiles=100000, scattering=True, scattering_coefficient=S)
+    a, b = np.array([-25, 14, 5.0]), np.array([6, -4, 1.5])
+    got = rt.trace(a, b[None], fc).path_gain(pol).sum()
+    h = 0.25
+    x, z = np.meshgrid(np.arange(-30 + h / 2, 30, h), np.arange(h / 2, 20, h))
+    P = np.c_[x.ravel(), np.full(x.size, 20.0), z.ravel()]
+    ki, ko = P - a, b - P
+    ri, rs = np.linalg.norm(ki, axis=1), np.linalg.norm(ko, axis=1)
+    ki = ki / ri[:, None]
+    ci, cs = ki[:, 1], -ko[:, 1] / rs
+    eps = 5.24 - 1j * 0.0462 * (fc / 1e9) ** 0.7822 / (2 * np.pi * fc * 8.8541878128e-12)      # ITU-R P.2040 concrete
+    root = np.sqrt(eps - 1 + ci ** 2)
+    te, tm = np.abs((ci - root) / (ci + root)) ** 2, np.abs((eps * ci - root) / (eps * ci + root)) ** 2
+    e_h = np.c_[-ki[:, 1], ki[:, 0], np.zeros(len(ki))]                # horizontal unit vector across the ray
+    e_h /= np.linalg.norm(e_h, axis=1)[:, None]
+    e = np.cross(ki, e_h) if pol == "V" else e_h
+    across = np.cross(ki, [0.0, 1.0, 0.0])
+    across /= np.linalg.norm(across, axis=1)[:, None]
+    share = np.sum(e * across, 1) ** 2                                 # of the incident power in TE
+    R2 = share * te + (1 - share) * tm
+    want = np.sum(S ** 2 * R2 * ci * cs / (np.pi * ri ** 2 * rs ** 2)) * h * h * (lam(fc) / (4 * np.pi)) ** 2
+    assert got == pytest.approx(want, rel=0.01, abs=0)
+    assert got < 0.6 * want / np.sum(R2 * ci * cs / (ri * rs) ** 2) * np.sum(ci * cs / (ri * rs) ** 2)     # 9.0.0 left R2 out
+
+
+def test_overlapping_walls_count_once():
+    """Two buildings whose walls lie in one plane and overlap give the paths of one longer building."""
+    kw = dict(max_depth=2, scattering=True, scattering_coefficient=0.4, tile_size=2.0, max_tiles=100000, mixed=True)
+    rx = np.array([[6, 2, 1.5], [-20, 5, 2], [55, 25, 1.5]])
+
+    def trace(*spans):
+        sc = pg.Scene(origin=(0, 0))
+        for x0, x1 in spans:
+            sc.add_building(np.array([[x0, 20], [x1, 20], [x1, 30], [x0, 30.0]]), height=20, material="concrete")
+        return R.RayTracer(sc, **kw).trace([-5, 0, 5], rx, 3.5e9)
+
+    def total(p, i, *kinds):
+        return p.path_gain()[i][np.isin(p.kind[i], kinds)].sum()
+
+    one, two, same = trace((-30, 50)), trace((-30, 30), (-10, 50)), trace((-30, 50), (-30, 50))
+    for i in range(len(rx)):
+        assert total(two, i, R.KIND_LOS, R.KIND_REFLECTION) == pytest.approx(total(one, i, R.KIND_LOS, R.KIND_REFLECTION), rel=1e-9, abs=0)
+        for k in (R.KIND_REFLECTION, R.KIND_DIFFRACTION, R.KIND_SCATTERING):
+            assert total(same, i, k) == pytest.approx(total(one, i, k), rel=1e-9, abs=0)
+            assert np.sum(same.kind[i] == k) == np.sum(one.kind[i] == k)
+        assert total(two, i, R.KIND_SCATTERING) == pytest.approx(total(one, i, R.KIND_SCATTERING), rel=0.03, abs=0)
