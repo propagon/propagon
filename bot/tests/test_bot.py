@@ -434,6 +434,14 @@ def test_map_tiles(tg, tmp_path, monkeypatch, capsys):
         tiles.fetch(*PLACE, 100.0, tg.url + "/planet")
 
 
+def test_dense_town(tg, tmp_path, monkeypatch):
+    monkeypatch.setattr(sims, "MAX_BUILDINGS", 12)
+    s, radius = sims._scene(*PLACE, sims.RADIUS, shrink=True)
+    assert 0 < s.n_buildings <= 12 and {b["building"] for b in s._blocks} == set(range(s.n_buildings))
+    r = sims.coverage(str(tmp_path), *PLACE, live=True)
+    assert "instead of 500 m" in r["text"] and 60 <= r["grid"]["half"] < 250
+
+
 def test_signal_text():
     g = dict(lat=0.0, lon=0.0, ghz="3.5", half=20.0, rx=[[999.0, -80.0, -200.0]] * 3, los=[[0, 1, 0]] * 3,
              rate=[[0, 500.0, 0]] * 3, mast=[0, 0, 10], where="here")

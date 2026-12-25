@@ -71,12 +71,19 @@ def _map_text(lat: float, lon: float, radius: float) -> str:
     return text
 
 
-def _scene(lat: float, lon: float, radius: float):
+def _scene(lat: float, lon: float, radius: float, shrink=False):
+    """The buildings around a point. ``shrink`` returns (scene, radius) and takes a smaller area in a dense old town."""
     b = radius + 40
     try:
         scene = pg.from_osm(_map_text(lat, lon, radius), origin=(lat, lon), bbox=(-b, -b, b, b))
     except ValueError:                                                       # no building at all
         scene = pg.Scene(origin=(lat, lon))
+    if shrink:
+        far = np.sort([np.abs(q.footprint.mean(0)).max() for q in scene.buildings])
+        if len(far) > MAX_BUILDINGS:
+            radius = max(60.0, 10.0 * math.floor((far[MAX_BUILDINGS - 1] - 40) / 10))
+            scene.remove(*[k for k, q in enumerate(scene.buildings) if np.abs(q.footprint.mean(0)).max() > radius + 40])
+        return scene, radius
     if scene.n_buildings > MAX_BUILDINGS:
         raise Problem(f"There are {scene.n_buildings} buildings around this place, more than one job here can trace. "
                       "Propagon on your own computer has no such limit: pip install propagon")
@@ -216,9 +223,9 @@ def coverage_map(sites, x, y, points=350, **kw):
 # --------------------------------------------------------------------------- #
 def coverage(folder, lat, lon, ghz="3.5", live=False):
     bw, power = BANDS[ghz]
-    scene = _scene(lat, lon, RADIUS)
+    scene, radius = _scene(lat, lon, RADIUS, shrink=True)
     mast, where = _roof_near(scene) if live else _mast(scene)
-    x = np.linspace(-RADIUS, RADIUS, 51 if scene.n_buildings > 250 else 63)
+    x = np.linspace(-radius, radius, 51 if scene.n_buildings > 250 else 63)
     tracer = pg.RayTracer(scene, max_depth=1 if scene.n_buildings > 250 else 2)
     cov = coverage_map(pg.Site(mast, power), x, x, fc=float(ghz) * 1e9, scene=scene, tracer=tracer, bandwidth=bw)
     rx, los, se = cov.best_rx_dbm, cov.los[0], cov.spectral_efficiency()
@@ -235,10 +242,10 @@ def coverage(folder, lat, lon, ghz="3.5", live=False):
     fig.subplots_adjust(0.036, 0.05, 0.826, 0.99)
     im = ax.pcolormesh(x, x, np.where(out, np.maximum(rx, -130), np.nan), vmin=-110, vmax=-30, shading="nearest",
                        cmap=LinearSegmentedColormap.from_list("blue", RAMP), zorder=1)
-    _city(ax, scene, RADIUS)
-    _mark(ax, mast[0], mast[1], "Base station", SERIES[1], RADIUS)
+    _city(ax, scene, radius)
+    _mark(ax, mast[0], mast[1], "Base station", SERIES[1], radius)
     if live:
-        _mark(ax, 0, 0, "Start", INK, RADIUS)
+        _mark(ax, 0, 0, "Start", INK, radius)
     cb = fig.colorbar(im, cax=fig.add_axes([0.85, 0.05, 0.02, 0.94]), extend="both")
     cb.outline.set_visible(False)
     cb.set_label("Received power (dBm)")
@@ -249,12 +256,14 @@ def coverage(folder, lat, lon, ghz="3.5", live=False):
                    (_rate(np.nanmedian(se[out]) * bw), "or more at half of the places, alone in the cell")),
              f"<i>{scene.n_buildings} buildings, up to {tracer.max_depth} reflection{'s' * (tracer.max_depth > 1)} and "
              f"corners, {power:.0f} dBm radiated, {_hz(bw)} wide</i>"]
+    if radius < RADIUS:
+        lines.append(f"The houses stand close here, so the map shows {2 * radius:.0f} m instead of {2 * RADIUS:.0f} m.")
     if not scene.n_buildings:
         lines.append("OpenStreetMap has no buildings here, so this is open ground.")
     res = dict(text="\n".join(lines), photo=photo, files=[])
     if live:
         g = np.where(np.isfinite(rx), np.round(rx, 1), np.where(out, -200.0, 999.0))
-        res["grid"] = dict(lat=lat, lon=lon, ghz=ghz, half=RADIUS, rx=g.tolist(), los=los.astype(int).tolist(),
+        res["grid"] = dict(lat=lat, lon=lon, ghz=ghz, half=radius, rx=g.tolist(), los=los.astype(int).tolist(),
                            mast=[float(v) for v in mast], where=where, rate=np.nan_to_num(se * bw / 1e6).round(1).tolist())
     return res
 
