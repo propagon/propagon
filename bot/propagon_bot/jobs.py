@@ -18,7 +18,8 @@ from . import limits
 
 log = logging.getLogger("propagon_bot")
 KEEP_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "PYTHONPATH", "SYSTEMROOT", "BOT_CACHE", "NUMBA_CACHE_DIR",
-            "MPLCONFIGDIR", "HTTPS_PROXY", "https_proxy", "SSL_CERT_FILE", "BOT_OVERPASS_URL", "NUMBA_CPU_NAME", "NUMBA_CPU_FEATURES")
+            "MPLCONFIGDIR", "HTTPS_PROXY", "https_proxy", "SSL_CERT_FILE", "BOT_OVERPASS_URL",
+            "BOT_TILES_URL", "NUMBA_CPU_NAME", "NUMBA_CPU_FEATURES")
 
 
 class Refused(Exception):
