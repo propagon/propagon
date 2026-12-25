@@ -37,6 +37,16 @@ export function amount(field: Row, v: unknown): number {
   }, 0);
 }
 
+/**
+ * How a cost grows when a setting is `k` times its default, from one measurement: `ratio` at `factor` times the default.
+ * It may be a power (users against users) or a fixed part and one that grows (start-up and blocks); the larger of the two
+ * is taken, because a run that ends early is better than one that is stopped at its limit.
+ */
+export function grown(k: number, factor: number, ratio: number): number {
+  const power = Math.min(3, Math.max(-3, Math.log(Math.max(ratio, 1e-3)) / Math.log(factor))), slope = (1 - ratio) / (1 - factor);
+  return Math.max(k ** power, 1 + slope * (k - 1));
+}
+
 function studyWork(spec: Row, catalog: Row): Work | undefined {
   const cost = catalog.costs?.studies?.[spec.study], study = catalog.studies.find((s: Row) => s.key === spec.study);
   if (!cost || !study) return undefined;
@@ -46,12 +56,10 @@ function studyWork(spec: Row, catalog: Row): Work | undefined {
     if (!m) continue;
     if (f.when && !Object.entries(f.when as Record<string, unknown[]>).every(([k, list]) => list.map(String).includes(String(spec.values[k])))) continue;
     if (Array.isArray(m)) {
-      // measured at `factor` times the default: t = t0 * factor^p, which gives p
       const [factor, t, mb] = m, k = amount(f, v) / amount(f, f.value);
       if (!(k > 0)) continue;
-      const power = (r: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.log(Math.max(r, 1e-3)) / Math.log(factor)));
-      time *= k ** power(t, -3, 3);
-      memory *= k ** power(mb, -2, 2);
+      time *= grown(k, factor, t);
+      memory *= grown(k, factor, mb);
     } else if (m[String(v)]) {
       time *= m[String(v)][0];
       memory *= m[String(v)][1];

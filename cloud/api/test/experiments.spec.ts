@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
-import { Browser, claim, config, db, heavy, pay, person, start, stop, study, until, worker } from './help.js';
+import { Browser, app, claim, config, db, heavy, pay, person, start, stop, study, until, worker } from './help.js';
 
 beforeAll(start);
 afterAll(stop);
@@ -79,7 +79,8 @@ describe('experiments', () => {
     expect(me.storage.used).toBe(600_000);
     const user = (await db.one('SELECT id FROM users WHERE email = $1', b.email)).id, dir = `${process.env.FILES_DIR}/${user}`;
     await b.call('DELETE', `/experiments/${id}`);
-    await until(() => readdirSync(dir).length === 0);
+    if (config.storage === 'local') await until(() => readdirSync(dir).length === 0);
+    await until(async () => !(await db.rows('SELECT 1 FROM trash WHERE key LIKE $1', `${user}/%`)).length);
     expect((await b.get('/account')).body.storage.used).toBe(0);
   });
   it('limits free runs, also when they are deleted', async () => {
@@ -210,6 +211,24 @@ describe('expensive runs', () => {
     await pay(id, config.machines[1].centsPerHour * 1.5);
     const all = await Promise.all([1, 2, 3].map(() => b.post(`/experiments/${exp}/runs`, { machine: 'large', mostSeconds: 3600 })));
     expect(all.map((r) => r.status).sort()).toEqual([201, 402, 402]);
+  });
+  it('starts a computer that only runs while there is work', async () => {
+    const { createServer } = await import('node:http');
+    const { ExperimentsService } = await import('../dist/experiments/experiments.service.js');
+    const calls: string[] = [], srv = createServer((q, r) => { calls.push(`${q.method} ${q.headers.authorization}`); r.end('{}'); }).listen(0);
+    const gpu = config.machines[2], s = app.get(ExperimentsService), b = await person(), exp = await study(b);
+    await pay(await userId(b), 1000);
+    expect((await b.post(`/experiments/${exp}/runs`, { machine: 'gpu', mostSeconds: 600 })).status).toBe(400);
+    Object.assign(gpu, { wake: `http://127.0.0.1:${(srv.address() as any).port}/start` });
+    config.wakeToken = 'key';
+    await s.wake();
+    expect(calls).toEqual([]);
+    expect((await b.post(`/experiments/${exp}/runs`, { machine: 'gpu', mostSeconds: 600 })).status).toBe(201);
+    await s.wake();
+    await s.wake();
+    expect(calls).toEqual(['POST Bearer key']);
+    delete gpu.wake;
+    srv.close();
   });
   it('learns from what runs took', async () => {
     const b = await person(), exp = await study(b);

@@ -20,17 +20,17 @@ location / { try_files $uri /index.html; }
 location ~ ^/(?!api/).*\.[a-z0-9]+$ { try_files $uri =404; }
 
 location /api/ {
-    limit_req zone=api burst=60 nodelay;
+    limit_req zone=calls burst=60 nodelay;
     client_max_body_size 4m;
     proxy_pass http://api;
 }
 location ^~ /api/auth/ {
-    limit_req zone=auth burst=10 nodelay;
+    limit_req zone=signin burst=10 nodelay;
     proxy_pass http://api;
 }
 # files on their way in and archives on their way out are passed on as they come
 location ~ ^/api/(maps$|runs/[0-9a-f-]+/files$|export$|(runs|experiments)/[0-9a-f-]+/download$) {
-    limit_req zone=api burst=60 nodelay;
+    limit_req zone=calls burst=60 nodelay;
     client_max_body_size 0;                      # the server counts, because the limit depends on the user
     client_body_timeout 120s;
     proxy_request_buffering off;

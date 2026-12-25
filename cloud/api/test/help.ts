@@ -10,7 +10,7 @@ import request from 'supertest';
 Object.assign(process.env, {
   DATABASE_URL: process.env.TEST_DATABASE_URL ?? 'postgres://propagon:propagon@localhost:5432/propagon_test',
   PUBLIC_URL: 'https://cloud.test', WORKER_TOKEN: 'w'.repeat(32), SIGNUP: 'open', FILES_DIR: mkdtempSync(join(tmpdir(), 'propagon-test-')), TRUST_PROXIES: '1',
-  RUNS_PER_DAY: '6', RUNS_AT_ONCE: '3', QUOTA_MB: '1', STRIPE_SECRET_KEY: 'sk_test', STRIPE_WEBHOOK_SECRET: 'whsec_test',
+  RUNS_PER_DAY: '6', RUNS_AT_ONCE: '3', QUOTA_MB: '1', ...(process.env.TEST_S3 && { STORAGE: 's3', S3_BUCKET: 'propagon', S3_ENDPOINT: process.env.TEST_S3, S3_REGION: 'us-east-1', AWS_ACCESS_KEY_ID: 'x', AWS_SECRET_ACCESS_KEY: 'x' }), STRIPE_SECRET_KEY: 'sk_test', STRIPE_WEBHOOK_SECRET: 'whsec_test',
 });
 const { AppModule } = await import('../dist/app.module.js');
 const { setup } = await import('../dist/setup.js');

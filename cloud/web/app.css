@@ -24,7 +24,7 @@ nav a:hover,nav button:hover{color:#fff}nav a[aria-current]{color:#fff;border-co
 nav a:focus-visible,nav button:focus-visible{outline:2px solid var(--blue);outline-offset:4px}
 footer{display:flex;flex-wrap:wrap;gap:6px 16px;padding:22px max(3vw,16px);border-top:1px solid var(--line);background:#0d0e10;color:var(--mute);font-size:12.5px;letter-spacing:.16em;text-transform:uppercase}
 footer b{color:#fff;font-weight:600}
-@media(max-width:620px){header{gap:14px}.logo span{display:none}nav{gap:16px}nav a,nav button{letter-spacing:.06em}}
+@media(max-width:620px){header{gap:14px}.logo span{display:none}nav{gap:13px}nav a,nav button{letter-spacing:.03em;font-size:12px;white-space:nowrap}}
 
 .btn,button{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 16px;border:1px solid #4a525d;background:transparent;color:#fff;font:600 14px Barlow,sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
 .btn:hover,button:hover{border-color:#fff}
@@ -134,3 +134,4 @@ dialog{border:1px solid #4a525d;background:#101317;color:var(--ink);width:min(46
 .cost>.row{gap:10px 20px;align-items:end}.cost>.row:not(:empty){margin-top:14px}.cost>.row label{margin:0;flex:0 1 260px}.cost>.row p{margin:0 0 6px}
 .amount{width:120px;margin:0}.amount select{margin:0;min-height:38px!important}.history{margin-top:40px;max-width:760px}
 textarea{margin-bottom:18px}.tabs{margin-top:4px}
+.files+.row,.work+.row,.empty+.row{margin-top:18px}

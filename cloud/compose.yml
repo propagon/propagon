@@ -75,7 +75,6 @@ services:
     networks: [jobs]
     deploy: { replicas: "${WORKERS:-1}", resources: { limits: { cpus: "2", memory: "${WORKER_MEMORY:-3500M}", pids: 300 } } }
     cap_drop: [ALL]
-    read_only: true
     tmpfs: ["/tmp:size=1g,mode=1777"]
     stop_grace_period: 20s
     depends_on: { api: { condition: service_healthy } }
