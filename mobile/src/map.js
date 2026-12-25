@@ -1,7 +1,7 @@
 // The city in 3D: buildings with shadows, antenna, receivers, signal paths and the coverage picture.
 // Drawn with WebGL; the markers are drawn on a second canvas on top, so they stay sharp and readable.
 // One finger moves the map or drags a marker, two fingers zoom, turn and tilt, a tap places or picks.
-import { KIND_COLOR, isDark, ramp } from './charts.js';
+import { KIND_COLOR, LETTERS, isDark, ramp, series } from './charts.js';
 
 const HIT = 28;                                  // finger-sized target around a marker (px)
 const FOV = 1 / Math.tan(0.30), UE = 1.5;        // lens, and the height of a receiver (m)
@@ -46,7 +46,7 @@ function triangles(x, y) {
 export class CityMap {
   /** on: {tap(xy), roof(xy, building), pick(i), move(kind, i, xy, done), read(xy)} */
   constructor(canvas, top, on) {
-    Object.assign(this, { cv: canvas, ov: top, on, map: null, tx: null, htx: 10, rx: [], sel: 0, rays: [], cov: null, inset: { top: 0, bottom: 0, left: 0 }, flat: false, me: null });
+    Object.assign(this, { cv: canvas, ov: top, on, map: null, txs: [{ p: null, h: 10 }], one: 0, showRx: true, rx: [], sel: 0, ends: null, way: null, walker: null, rays: [], cov: null, layer: 'signal', inset: { top: 0, bottom: 0, left: 0 }, flat: false, me: null });
     this.c = top.getContext('2d'); this.ptr = new Map();
     this.view = { x: 0, y: 0, dist: 400, yaw: -0.5, tilt: 0.85, sx: 0, sy: 0 };
     this.start();
@@ -57,6 +57,9 @@ export class CityMap {
     canvas.addEventListener('wheel', e => { e.preventDefault(); this.zoom(Math.exp(-e.deltaY / 400)); }, { passive: false });
     new ResizeObserver(() => this.resize()).observe(canvas); this.resize();
   }
+  /** The antenna that is being edited: its place on the ground and its height. */
+  get tx() { return this.txs[this.one].p; } set tx(p) { this.txs[this.one].p = p; }
+  get htx() { return this.txs[this.one].h; } set htx(h) { this.txs[this.one].h = h; }
   start() {
     const gl = this.gl = this.cv.getContext('webgl', { antialias: true, stencil: true, alpha: false, preserveDrawingBuffer: false });
     if (!gl) throw new Error('This phone cannot draw 3D');
@@ -107,16 +110,18 @@ export class CityMap {
       const nx = cov.x.length, ny = cov.y.length, vals = cov.z.flat().filter(v => v != null).sort((a, b) => a - b);
       cov.hi = vals.length ? vals[Math.floor(vals.length * 0.99)] : -60;
       cov.lo = Math.max(cov.hi - 90, vals.length ? vals[Math.floor(vals.length * 0.03)] : -120);
+      cov.top = Math.max(1, ...(cov.mbps || []).flat().filter(v => v != null));
+      const look = { signal: (r, q) => ramp((cov.z[r][q] - cov.lo) / (cov.hi - cov.lo || 1)), speed: (r, q) => ramp(cov.mbps[r][q] / cov.top), server: (r, q) => (cov.server[r][q] < 0 ? null : rgb(series(cov.server[r][q])).map(v => v * 255)) }[cov.mbps ? this.layer : 'signal'];
       if (gl) {
         const px = new Uint8Array(nx * ny * 4);
-        cov.z.forEach((row, r) => row.forEach((v, q) => px.set(v == null ? [0, 0, 0, 0] : [...ramp((v - cov.lo) / (cov.hi - cov.lo || 1)), 245], (r * nx + q) * 4)));
+        cov.z.forEach((row, r) => row.forEach((v, q) => { const c = v == null ? null : look(r, q); px.set(c ? [...c, this.layer === 'server' ? 200 : 245] : [0, 0, 0, 0], (r * nx + q) * 4); }));
         gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, nx, ny, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
         for (const [k, v] of [['MIN_FILTER', 'NEAREST'], ['MAG_FILTER', 'NEAREST'], ['WRAP_S', 'CLAMP_TO_EDGE'], ['WRAP_T', 'CLAMP_TO_EDGE']]) gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], gl[v]);
       }
     }
     this.queue();
   }
-  setRays(rays) {
+  setRays(rays, still) {
     this.rays = rays; const gl = this.gl, V = []; if (!gl) return;
     const best = Math.max(...rays.map(r => r.db), -400);
     [...rays].reverse().forEach(r => {
@@ -128,7 +133,7 @@ export class CityMap {
       }
     });
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buf.ray); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.DYNAMIC_DRAW); this.count.ray = V.length / 14;
-    if (rays.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) this.pulse = performance.now();   // light runs along the paths for a while
+    if (!still && rays.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) this.pulse = performance.now();   // light runs along the paths for a while
     this.queue();
   }
 
@@ -198,20 +203,20 @@ export class CityMap {
   building(p) { return this.map.buildings.find(b => covers(b, p)); }
   covAt([x, y]) {
     const { x: gx, y: gy, z, indoor } = this.cov, i = Math.round((x - gx[0]) / (gx[1] - gx[0])), j = Math.round((y - gy[0]) / (gy[1] - gy[0]));
-    return i < 0 || j < 0 || i >= gx.length || j >= gy.length ? null : { dbm: z[j][i], indoor: indoor[j][i] };
+    return i < 0 || j < 0 || i >= gx.length || j >= gy.length ? null : { dbm: z[j][i], indoor: indoor[j][i], mbps: this.cov.mbps?.[j][i], server: this.cov.server?.[j][i] ?? 0 };
   }
   pinAt(p, z) { const q = this.project([p[0], p[1], z]); return [q[0], q[1] - 24]; }
   hit(px, py) {
     let best = null, bd = HIT; const near = (p, z, id) => { const q = this.pinAt(p, z), d = Math.hypot(q[0] - px, q[1] - py); if (d < bd) { bd = d; best = id; } };
-    if (!this.cov) this.rx.forEach((p, i) => near(p, UE, ['rx', i]));
-    if (this.tx) near(this.tx, this.htx, ['tx', 0]);
+    if (this.ends) this.ends.forEach((p, i) => near(p, UE, ['end', i])); else if (!this.cov && this.showRx) this.rx.forEach((p, i) => near(p, UE, ['rx', i]));
+    this.txs.forEach((t, i) => t.p && near(t.p, t.h, ['tx', i]));
     return best;
   }
   down(e) {
     if (!this.map) return;
     try { this.cv.setPointerCapture(e.pointerId); } catch { /* the finger is already up */ }
     this.ptr.set(e.pointerId, [e.offsetX, e.offsetY]); this.move = null;
-    if (this.ptr.size === 1) { const hit = this.hit(e.offsetX, e.offsetY); this.g = { x: e.offsetX, y: e.offsetY, hit, moved: false, z: hit?.[0] === 'tx' ? this.htx : hit ? UE : 0, off: 0 }; if (hit) this.g.off = 24; } else if (this.g) { this.g.moved = true; this.g.hit = null; this.g.two = null; }
+    if (this.ptr.size === 1) { const hit = this.hit(e.offsetX, e.offsetY); this.g = { x: e.offsetX, y: e.offsetY, hit, moved: false, z: hit?.[0] === 'tx' ? this.txs[hit[1]].h : hit ? UE : 0, off: 0 }; if (hit) this.g.off = 24; } else if (this.g) { this.g.moved = true; this.g.hit = null; this.g.two = null; }
   }
   moved(e) {
     const last = this.ptr.get(e.pointerId), g = this.g; if (!last || !g) return;
@@ -228,8 +233,8 @@ export class CityMap {
       if (!g.moved && Math.hypot(now[0] - g.x, now[1] - g.y) > 7) g.moved = true;
       if (g.moved && g.hit) {
         const p = this.at(now[0], now[1] + g.off, g.z), q = this.map.extent, c = [Math.max(q[0], Math.min(q[1], p[0])), Math.max(q[2], Math.min(q[3], p[1]))].map(t => Math.round(t * 10) / 10);
-        if (g.hit[0] === 'tx') this.tx = c; else this.rx[g.hit[1]] = c;
-        if (!g.told) { g.told = true; this.on.move(...g.hit, c, false); }
+        if (g.hit[0] === 'tx') this.txs[g.hit[1]].p = c; else (g.hit[0] === 'end' ? this.ends : this.rx)[g.hit[1]] = c;
+        this.on.move(...g.hit, c, false);
         g.to = c; this.queue();
       } else if (g.moved) { const a = this.at(...last), b = this.at(...now); if (Math.hypot(a[0] - b[0], a[1] - b[1]) < v.dist) { v.x += a[0] - b[0]; v.y += a[1] - b[1]; } this.hold(); }
     }
@@ -239,7 +244,7 @@ export class CityMap {
     if (!this.ptr.delete(e.pointerId) || this.ptr.size || !this.g) return;
     const g = this.g; this.g = null;
     if (e.type === 'pointercancel' || g.moved) { if (g.to) this.on.move(...g.hit, g.to, true); return; }
-    if (g.hit) { if (g.hit[0] === 'rx') this.on.pick(g.hit[1]); return; }
+    if (g.hit) { if (g.hit[0] !== 'end') this.on.pick(g.hit[1], g.hit[0]); return; }
     const b = this.blocked(this.ray(g.x, g.y)), p = this.at(g.x, g.y, UE).map(v => Math.round(v * 10) / 10);
     if (b) {                                        // a wall counts as the roof just behind it
       let q = b.xy; if (!b.roof) { const { d } = this.ray(g.x, g.y), L = Math.hypot(d[0], d[1]) || 1; for (let s = 3; s > 0.2 && !covers(b.b, q); s -= 0.5) q = [b.xy[0] + d[0] / L * s, b.xy[1] + d[1] / L * s]; }
@@ -296,13 +301,26 @@ export class CityMap {
       c.beginPath(); c.arc(p[0], y, r, 0, 7); c.fillStyle = fill; c.fill(); inner(p[0], y); c.globalAlpha = 1;
     };
     if (this.map.me) { const p = this.project([...this.map.me, 0]); c.beginPath(); c.arc(p[0], p[1], 9, 0, 7); c.fillStyle = '#fff'; c.fill(); c.beginPath(); c.arc(p[0], p[1], 6, 0, 7); c.fillStyle = accent; c.fill(); }
-    if (!this.cov) this.rx.map((p, i) => [p, i, this.project([...p, UE])[2]]).sort((a, b) => b[2] - a[2]).forEach(([p, i]) => {
+    if (this.way) {                                // the walk, on the ground
+      const line = (n, w, col) => { c.beginPath(); this.way.slice(0, n).forEach((p, i) => { const q = this.project([...p, 0.3]); c[i ? 'lineTo' : 'moveTo'](q[0], q[1]); }); c.lineWidth = w; c.strokeStyle = col; c.stroke(); };
+      c.lineJoin = c.lineCap = 'round'; line(Infinity, 7, dark ? 'rgba(10,13,19,.7)' : 'rgba(255,255,255,.9)'); c.setLineDash([0.1, 7]); line(Infinity, 3.5, dark ? '#a9b4c4' : '#5b6675'); c.setLineDash([]); if (this.walker) line(this.walker.n, 4, accent);
+    }
+    if (this.ends) this.ends.forEach((p, i) => pin(p, UE, 11, dark ? '#3a4657' : '#5b6675', '#fff', (x, y) => {   // start: a triangle, finish: a flag
+      c.fillStyle = c.strokeStyle = '#fff'; c.beginPath(); if (i) { c.lineWidth = 1.8; c.moveTo(x - 3.5, y + 6); c.lineTo(x - 3.5, y - 6); c.stroke(); c.beginPath(); c.moveTo(x - 3.5, y - 6); c.lineTo(x + 5.5, y - 2.5); c.lineTo(x - 3.5, y + 1); } else { c.moveTo(x - 3.5, y - 5); c.lineTo(x + 5.5, y); c.lineTo(x - 3.5, y + 5); } c.closePath(); c.fill();
+    }));
+    if (this.walker) { const p = this.project([...this.walker.p, 1]); for (const [r, f] of [[20, 'rgba(10,122,255,.22)'], [11, '#fff'], [8, accent]]) { c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fillStyle = f; c.fill(); } }
+    if (!this.cov && !this.ends && this.showRx) this.rx.map((p, i) => [p, i, this.project([...p, UE])[2]]).sort((a, b) => b[2] - a[2]).forEach(([p, i]) => {
       const on = i === this.sel; pin(p, UE, on ? 14 : 11, on ? accent : dark ? '#3a4657' : '#5b6675', '#fff', (x, y) => { c.fillStyle = '#fff'; c.font = `600 ${on ? 15 : 12}px ${font}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(i + 1), x, y + 0.5); });
     });
     if (this.cov && this.readAt) { const p = this.project([...this.readAt, 0]); c.beginPath(); c.arc(p[0], p[1], 8, 0, 7); c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,.45)'; c.stroke(); c.lineWidth = 2.5; c.strokeStyle = '#fff'; c.stroke(); }
-    if (this.tx) pin(this.tx, this.htx, 15, L.ink, L.pin, (x, y) => {   // a mast with waves
-      c.strokeStyle = c.fillStyle = '#fff'; c.lineCap = 'round'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y + 8); c.lineTo(x, y - 1); c.stroke(); c.beginPath(); c.arc(x, y - 2, 2.2, 0, 7); c.fill();
-      c.lineWidth = 1.7; [5.2, 8.6].forEach(r => { for (const a of [0, Math.PI]) { c.beginPath(); c.arc(x, y - 2, r, a - 0.75, a + 0.75); c.stroke(); } });
+    const many = this.txs.length > 1;
+    this.txs.map((t, i) => [t, i]).filter(([t]) => t.p).sort((a, b) => this.project([...b[0].p, b[0].h])[2] - this.project([...a[0].p, a[0].h])[2]).forEach(([t, i]) => {
+      const tint = many && this.cov && this.layer === 'server' ? series(i) : L.ink;
+      pin(t.p, t.h, many && i !== this.one ? 13 : 15, tint, many && i === this.one ? accent : L.pin, (x, y) => {   // a mast with waves, or its letter when there are several
+        c.strokeStyle = c.fillStyle = '#fff'; if (many) { c.font = `700 ${i === this.one ? 16 : 14}px ${font}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(LETTERS[i], x, y + 0.5); return; }
+        c.lineCap = 'round'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y + 8); c.lineTo(x, y - 1); c.stroke(); c.beginPath(); c.arc(x, y - 2, 2.2, 0, 7); c.fill();
+        c.lineWidth = 1.7; [5.2, 8.6].forEach(r => { for (const a of [0, Math.PI]) { c.beginPath(); c.arc(x, y - 2, r, a - 0.75, a + 0.75); c.stroke(); } });
+      });
     });
   }
   /** A small picture of the map for the list of runs. */
@@ -310,6 +328,14 @@ export class CityMap {
     this.draw(); const o = document.createElement('canvas'), k = Math.min(this.w, Math.max(140, this.h - this.inset.top - this.inset.bottom)) * this.d; o.width = o.height = size;
     const x = (this.cv.width + this.inset.left * this.d - k) / 2, y = this.inset.top * this.d; for (const s of [this.cv, this.ov]) o.getContext('2d').drawImage(s, x, y, k, k, 0, 0, size, size);
     return o.toDataURL('image/jpeg', 0.8);
+  }
+  /** The whole city in the shape w × h, without the panels of the app; the screen looks the same afterwards. */
+  poster(w, h) {
+    const was = { view: { ...this.view }, inset: this.inset, touched: this.touched, move: this.move, pulse: this.pulse }, k = Math.min(1, this.h * w / h / this.w), cw = this.w * k, ch = cw * h / w, x = (this.w - cw) / 2;
+    this.inset = { top: 0, bottom: this.h - ch, left: 0 }; this.move = null; this.pulse = 0; this.view = this.target(); this.draw();
+    const o = document.createElement('canvas'); o.width = w; o.height = h;
+    for (const s of [this.cv, this.ov]) o.getContext('2d').drawImage(s, x * this.d, 0, cw * this.d, ch * this.d, 0, 0, w, h);
+    Object.assign(this, was); this.draw(); return o;
   }
 }
 function covers(b, [x, y]) {

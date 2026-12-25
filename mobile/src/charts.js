@@ -6,6 +6,8 @@ export const onTheme = f => night.addEventListener('change', f);
 // series colours in fixed order: every pair stays apart for colour-blind readers (checked on white and on #1c1c1e)
 const SERIES = [['#3b8ef5', '#eb6834', '#12a37f', '#a3307f'], ['#3b8ef5', '#eb6834', '#1baf7a', '#d6409f']];
 const color = i => SERIES[+isDark()][i], other = () => (isDark() ? '#98989f' : '#6b6b70');
+/** The colour of antenna `i` in the picture of who serves where; its letter says the same. */
+export const series = i => color(i % 4), LETTERS = 'ABCD';
 const KINDS = { reflection: 0, diffraction: 1, scattering: 2, penetration: 3 };
 /** The colour of a kind of path; the direct path wears ink. */
 export const KIND_COLOR = k => (k === 'LOS' ? (isDark() ? '#ffffff' : '#1c1c1e') : k in KINDS ? color(KINDS[k]) : other());
@@ -66,7 +68,7 @@ function touch(svg, f) {
 }
 
 function line(host, o) {
-  const f = frame(host, o, 210), { svg, W, H, m, read } = f;
+  const f = frame(host, o, o.height || 210), { svg, W, H, m, read } = f;
   let [x0, x1] = range(o.series.flatMap(s => s.x)), [y0, y1] = o.y_range || range(o.series.flatMap(s => s.y));
   if (!o.y_range && !o.y_log) { const p = (y1 - y0) * 0.06 || 1; y0 -= p; y1 += p; }
   const L = Math.log10, w = W - m.l - m.r, h = H - m.t - m.b;
@@ -91,9 +93,9 @@ function line(host, o) {
     });
     if (x != null) { cross.setAttribute('x1', X(x)); cross.setAttribute('x2', X(x)); cross.setAttribute('visibility', 'visible'); }
   };
-  show(null);
+  show(null); f.box.at = show;                   // lets a player move the line
   const xs = o.series[0].x;
-  touch(svg, px => show(xs.reduce((b, v) => (Math.abs(X(v) - px) < Math.abs(X(b) - px) ? v : b), xs[0])));
+  touch(svg, px => { const x = xs.reduce((b, v) => (Math.abs(X(v) - px) < Math.abs(X(b) - px) ? v : b), xs[0]); show(x); o.on?.(x); });
 }
 
 function stems(host, o) {                      // o.points: {x, y, color, name}
