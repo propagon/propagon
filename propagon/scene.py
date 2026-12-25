@@ -164,7 +164,7 @@ class Building:
     name: str = ""
     osm_id: str = ""
     tags: dict = field(default_factory=dict)
-    assumed_height: bool = False         # the map has no height for it: ``default_height`` was used
+    height_source: str = ""              # "height" or "levels" of the map, "assumed" (``default_height``), "" unknown
 
     def __post_init__(self):
         self.footprint = clean_polygon(self.footprint)
@@ -172,6 +172,11 @@ class Building:
             raise ValueError("a building footprint needs at least 3 distinct vertices")
         self.height = float(self.height)
         self.base = float(self.base)
+
+    @property
+    def assumed_height(self) -> bool:
+        """True when the map has no height for the building and ``default_height`` was used."""
+        return self.height_source == "assumed"
 
     @property
     def top(self):
@@ -984,23 +989,25 @@ def from_osm(src, origin=None, default_height: float = 10.0, level_height: float
             mat = _OSM_MATERIAL.get(str(tags.get("building:material", "")).lower(), material)
         try:
             scene.add_building(fp, height=h, base=base, material=mat, name=tags.get("name", ""),
-                               osm_id=oid, tags=dict(tags), assumed_height=_no_height(tags))
+                               osm_id=oid, tags=dict(tags), height_source=_height_source(tags))
         except ValueError:
             continue
     _tell_assumed(scene, default_height)
     return scene
 
 
-def _no_height(tags) -> bool:
-    """True when :func:`building_height` has to use its default."""
-    return building_height(tags, 10.0)[0] != building_height(tags, 20.0)[0]
+def _height_source(tags) -> str:
+    """Where :func:`building_height` takes the height from."""
+    if building_height(tags, 10.0)[0] != building_height(tags, 20.0)[0]:
+        return "assumed"
+    return "levels" if _parse_length(tags.get("height") or tags.get("building:height")) is None else "height"
 
 
 def _tell_assumed(scene, default_height):
     n = sum(b.assumed_height for b in scene.buildings)
     if n:
         warnings.warn(f"{n} of {scene.n_buildings} buildings have no height in the map data and were made "
-                      f"{default_height:g} m high (Building.assumed_height)", stacklevel=3)
+                      f"{default_height:g} m high (Building.height_source)", stacklevel=3)
 
 
 def _covered_by_parts(ring, shapes):
@@ -1212,11 +1219,11 @@ def from_geojson(src, origin=None, default_height: float = 10.0, level_height: f
         if bbox is not None and not (bbox[0] <= c[0] <= bbox[2] and bbox[1] <= c[1] <= bbox[3]):
             continue
         h = _parse_length(props.get("height"))
-        assumed = False
+        source = "height"
         if h is None:
             lv = _parse_length(props.get("num_floors") or props.get("building:levels"))
             h = lv * level_height if lv is not None else default_height
-            assumed = lv is None
+            source = "levels" if lv is not None else "assumed"
         base = _parse_length(props.get("min_height"))
         if base is None:
             mf = _parse_length(props.get("min_floor"))
@@ -1232,7 +1239,7 @@ def from_geojson(src, origin=None, default_height: float = 10.0, level_height: f
         try:
             g = float(np.min(terrain.height(fp[:, 0], fp[:, 1]))) if terrain is not None else 0.0
             scene.add_building(fp, height=h - base, base=base + g, material=mat, name=str(name),
-                               osm_id=str(fid), tags=dict(props), assumed_height=assumed)
+                               osm_id=str(fid), tags=dict(props), height_source=source)
         except ValueError:
             continue
     _tell_assumed(scene, default_height)

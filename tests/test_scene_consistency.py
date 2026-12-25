@@ -171,7 +171,13 @@ def test_building_mapped_twice_and_missing_heights():
              for p in ({}, {"height": 10}, {"num_floors": 4})]
     with pytest.warns(UserWarning, match="1 of 3 buildings have no height"):
         g = from_geojson(dict(type="FeatureCollection", features=feats))
-    assert [b.assumed_height for b in g.buildings] == [True, False, False]
+    assert [b.height_source for b in g.buildings] == ["assumed", "height", "levels"] and s.buildings[0].height_source == "height"
+    from propagon.atlas.city import height_sources
+    from propagon.atlas.format import scene_arrays, scene_from_arrays
+    arr, man = scene_arrays(g)
+    back = scene_from_arrays(arr.__getitem__, man)
+    assert [b.assumed_height for b in back.buildings] == [True, False, False]
+    assert height_sources(back) == {"assumed": 0.3333, "height": 0.3333, "levels": 0.3333}
 
 
 def test_radar_sees_a_turning_target_and_leaves_the_scene_as_it_was():

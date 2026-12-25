@@ -288,6 +288,7 @@ def scene_arrays(scene) -> tuple[dict, dict]:
                origin=list(scene.origin) if scene.origin is not None else None,
                n_buildings=len(B), n_triangles=int(len(tris)), objects=objs,
                building_names=[b.name for b in B] if any(b.name for b in B) else None,
+               building_height_source=[b.height_source for b in B] if any(b.height_source for b in B) else None,
                building_ids=[b.osm_id for b in B] if any(b.osm_id for b in B) else None,
                terrain=None if terrain is None else dict(
                    material=mi(terrain.material), origin=list(terrain.origin) if terrain.origin else None,
@@ -309,10 +310,12 @@ def scene_from_arrays(get, man):
         base, h = get("scene/building_base"), get("scene/building_height")
         wm, rm = get("scene/building_wall_material"), get("scene/building_roof_material")
         names = man.get("building_names") or [""] * len(base)
+        src = man.get("building_height_source") or [""] * len(base)
         ids = man.get("building_ids") or [""] * len(base)
         for i in range(len(base)):
             sc.add_building(Building(xy[st[i]:st[i + 1]], float(h[i]), float(base[i]), mats[wm[i]],
-                                     mats[rm[i]] if rm[i] != wm[i] else None, name=names[i] or "", osm_id=ids[i] or ""))
+                                     mats[rm[i]] if rm[i] != wm[i] else None, name=names[i] or "", osm_id=ids[i] or "",
+                                     height_source=src[i] or ""))
     t = man.get("terrain")
     if t is not None:
         ter = Terrain(get("scene/terrain_x"), get("scene/terrain_y"), get("scene/terrain_z").astype(float),

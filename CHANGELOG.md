@@ -9,7 +9,8 @@
   - Buildings and extruded objects that hang in the air have an underside, with its edges. Before, waves went into them
     from below without loss, and reflected off the inside of the roof.
   - `from_osm` and `from_geojson` say how many buildings have no height in the map data and were given `default_height`.
-    `Building.assumed_height` marks them, and scenario files hold the share as `assumed_heights`. A building that
+    `Building.height_source` tells where each height comes from (`"height"`, `"levels"` or `"assumed"`). Scenario files
+    keep it, and new city files hold the shares as `height_sources`. A building that
     OpenStreetMap describes both as an outline and as a relation comes in once.
   - Coverage maps with the 3GPP formulas, and hybrid channels, count antenna heights from the ground, not from sea level
     (up to 5 dB at 1 km in the test). Coverage, radio and line-of-sight maps follow `scene.ground_z`.
