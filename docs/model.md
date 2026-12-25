@@ -1181,9 +1181,10 @@ UPT (system-level) results; the bundled models are for this one configuration.
 
 ## Benchmarks (`propagon.benchmarks`)
 
-Edition v1: 32 frozen `.npz` files (eight tasks; train, val, test, shift), built by
-`tools/build_benchmarks.py`, listed with SHA-256 checksums in `data/index_v1.json` and downloaded on
-first use. A published edition never changes.
+Edition v2: 32 frozen `.npz` files (eight tasks; train, val, test, shift), built by
+`tools/build_benchmarks.py`, listed with SHA-256 checksums in `data/index_v2.json` and downloaded on
+first use. A published edition never changes. Edition v2 replaces the two beam tasks of v1, where the
+transmit beams pointed the wrong way (corrected after 9.0.0), and keeps the v1 files of the other six tasks.
 
 | Task | Source | Test | Shift | Main score |
 |---|---|---|---|---|

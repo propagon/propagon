@@ -5,6 +5,8 @@
   right and pointed above the horizon. The best beam gains 4.5 to 6 dB, and beam prediction becomes harder: with 8 of 32
   beams measured, the strongest measured beam is the best one in 22 % of the cases instead of 42 %, and the network finds it in
   67 % instead of 76 %. Datasets made with 2.1.0 to 9.0.0, and edition 1 of the beam benchmarks, have this error.
+- AI benchmarks edition v2: new data and leaderboards for `beam-spatial` and `beam-temporal`, with the corrected beams. The other six
+  tasks and their results are the same as in edition v1.
 - Fixed: in `SystemSimulation` (uplink) and `DuplexSimulation`, a user that repeats a block and sends a new one in the same
   slot shares its maximum power between them. Until now each block got all of it. Uplink throughput falls by about 3 % in a
   macro network of 57 cells.
