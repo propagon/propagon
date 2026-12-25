@@ -16,6 +16,9 @@
   - `propagon atlas search` and `propagon atlas download` on the command line.
 - `tools/retrace_library.py` traces a whole library again with this version, for library 2.1 with the corner fix of
   8.0.0.
+- New: a Telegram bot (`bot/`, not part of the package): coverage around a location, links between two locations, the
+  signal along a walk, a photo over a 5G link, setup files as jobs, path loss inside any chat, quizzes and answers from the docs.
+  It has the look of the website: a welcome screen with buttons, and results in its font and colors.
 
 ## 9.0.0 - The 6G (IMT-2030) evaluation toolkit
 Release 9.0 of the roadmap. The new package `propagon.imt2030` evaluates a radio technology by the rules that the ITU-R

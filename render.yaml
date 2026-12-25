@@ -1,0 +1,21 @@
+# The Telegram bot (bot/) on the free plan of Render:
+# https://render.com/deploy?repo=https://github.com/propagon/propagon
+services:
+  - type: web
+    name: propagon-telegram-bot
+    runtime: docker
+    plan: free
+    dockerfilePath: ./bot/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    buildFilter:                     # a new version of Propagon or of the bot, not every commit
+      paths: ["bot/**", "pyproject.toml", "render.yaml"]
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN      # from @BotFather; Render asks for it, it is never stored here
+        sync: false
+      - key: BOT_JOB_MEMORY_MB       # 512 MB in total
+        value: "370"
+      - key: BOT_JOB_SECONDS         # a tenth of a processor is slow
+        value: "600"
+      - key: BOT_JOB_THREADS
+        value: "1"
