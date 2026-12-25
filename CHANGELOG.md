@@ -21,7 +21,7 @@ the Atlas after a check. How to add one: [Add your place](https://propagon.githu
   8.0.0.
 - New: a Telegram bot (`bot/`, not part of the package): coverage around a location, links between two locations, the
   signal along a walk, a photo over a 5G link, setup files as jobs, path loss inside any chat, quizzes and answers from the docs.
-  It has the look of the website: a welcome screen with buttons, and results in its font and colors.
+  It has the look of the website: a welcome screen with buttons, and results in its font and colors. Buildings come from the map tiles of OpenFreeMap, with Overpass as the reserve.
 
 ## 9.0.0 - The 6G (IMT-2030) evaluation toolkit
 Release 9.0 of the roadmap. The new package `propagon.imt2030` evaluates a radio technology by the rules that the ITU-R

@@ -33,7 +33,7 @@ START = """Send a <b>location</b> and see 5G and 6G coverage there, ray traced t
 <i>Powered by JuliaSpace LLC</i>"""
 CHICAGO = "41.8685,-87.6244"
 START_KEYS = [[key("Coverage near me", "go:near", main=True)],
-              [key("See an example", f"pin:{CHICAGO}:3.5"), key("Simulate a channel", "sim:UMi:28:150")],
+              [key("See an example", f"pin:{CHICAGO}:3.5"), key("Simulate", "sim:UMi:28:150")],
               [key("Run a job", "go:job"), key("Radio quiz", "go:quiz")],
               [key("All features", "go:help"), page("Website", SITE)]]
 
@@ -99,7 +99,7 @@ formats = ["json", "npz"]        # also "csv" and "ns3-qd"
 
 PRIVACY = f"""{head("Privacy")}
 • The bot keeps no database. Your messages, places and photos stay in memory while a job runs or while a live location is on, and its files are deleted right after.
-• For a location, it asks a public OpenStreetMap server for the buildings around it, with the place rounded to about 100 m and nothing about you. That map stays in a cache.
+• For a location, it asks a public map server (OpenFreeMap, or Overpass) for the buildings around it, with the place rounded to about 100 m and nothing about you. That map stays in a cache.
 • To keep the bot usable for everybody, it counts how many jobs an account sent in the last hour.
 • Telegram itself sees everything you send to a bot. See telegram.org/privacy
 
