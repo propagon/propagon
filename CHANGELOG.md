@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+- Fixed in the ray tracer, its maps and its files (none of these gave a warning before):
+  - The rim of a terrain map no longer diffracts. It gave users without any path a false one, near -137 dB in the test.
+  - Buildings and extruded objects that hang in the air have an underside, with its edges. Before, waves went into them
+    from below without loss, and reflected off the inside of the roof.
+  - `from_osm` and `from_geojson` say how many buildings have no height in the map data and were given `default_height`.
+    `Building.height_source` tells where each height comes from (`"height"`, `"levels"` or `"assumed"`). Scenario files
+    keep it, and new city files hold the shares as `height_sources`. A building that
+    OpenStreetMap describes both as an outline and as a relation comes in once.
+  - Coverage maps with the 3GPP formulas, and hybrid channels, count antenna heights from the ground, not from sea level
+    (up to 5 dB at 1 km in the test). Coverage, radio and line-of-sight maps follow `scene.ground_z`.
+  - Two materials with the same name and other values stay apart in a scene and in scenario files. Files also keep
+    absorbers and the values of the layers of a wall.
+  - Hybrid channels keep velocities, Doppler shifts and antenna turns.
+  - `radar_echoes` counts the turning of a target in its Doppler shift, and leaves the order of the objects as it was.
+  - Leaves in `oak() + rain(10)` no longer fall with the rain. `add_traffic` puts vehicles on the ground of hills.
+  - `radio_map(method="sbr")` obeys `los=False`.
+  - Warnings where something is left out: trees, weather, pillars, people and patterned walls in `method="sbr"` and in
+    scenario files, patterned walls in the differentiable tracer, and `permeability` in the ray tracer.
+
 ## 9.1.0 - Community places and corrected scattering
 The scenario library opens to everyone: places that Propagon users trace and publish on their own Zenodo records join
 the Atlas after a check. How to add one: [Add your place](https://propagon.github.io/docs/atlas-community/). This release also
@@ -37,24 +57,6 @@ corrects the ray tracer: walls scattered too much power, and surfaces that overl
 - New: a Telegram bot (`bot/`, not part of the package): coverage around a location, links between two locations, the
   signal along a walk, a photo over a 5G link, setup files as jobs, path loss inside any chat, quizzes and answers from the docs.
   It has the look of the website: a welcome screen with buttons, and results in its font and colors. Buildings come from the map tiles of OpenFreeMap, with Overpass as the reserve.
-- Fixed in the ray tracer, its maps and its files (none of these gave a warning before):
-  - The rim of a terrain map no longer diffracts. It gave users without any path a false one, near -137 dB in the test.
-  - Buildings and extruded objects that hang in the air have an underside, with its edges. Before, waves went into them
-    from below without loss, and reflected off the inside of the roof.
-  - `from_osm` and `from_geojson` say how many buildings have no height in the map data and were given `default_height`.
-    `Building.height_source` tells where each height comes from (`"height"`, `"levels"` or `"assumed"`). Scenario files
-    keep it, and new city files hold the shares as `height_sources`. A building that
-    OpenStreetMap describes both as an outline and as a relation comes in once.
-  - Coverage maps with the 3GPP formulas, and hybrid channels, count antenna heights from the ground, not from sea level
-    (up to 5 dB at 1 km in the test). Coverage, radio and line-of-sight maps follow `scene.ground_z`.
-  - Two materials with the same name and other values stay apart in a scene and in scenario files. Files also keep
-    absorbers and the values of the layers of a wall.
-  - Hybrid channels keep velocities, Doppler shifts and antenna turns.
-  - `radar_echoes` counts the turning of a target in its Doppler shift, and leaves the order of the objects as it was.
-  - Leaves in `oak() + rain(10)` no longer fall with the rain. `add_traffic` puts vehicles on the ground of hills.
-  - `radio_map(method="sbr")` obeys `los=False`.
-  - Warnings where something is left out: trees, weather, pillars, people and patterned walls in `method="sbr"` and in
-    scenario files, patterned walls in the differentiable tracer, and `permeability` in the ray tracer.
 
 ## 9.0.0 - The 6G (IMT-2030) evaluation toolkit
 Release 9.0 of the roadmap. The new package `propagon.imt2030` evaluates a radio technology by the rules that the ITU-R
