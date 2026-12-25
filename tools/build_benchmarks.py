@@ -1,12 +1,13 @@
-"""Build the frozen datasets of propagon.benchmarks (edition v1).
+"""Build the frozen datasets of propagon.benchmarks (edition v2).
 
     python tools/build_benchmarks.py OUT_DIR PART [--workers 4] [--atlas DIR] [--powder DIR]
 
 PART is csi-compression, csi-prediction, beam-spatial, beam-temporal, positioning, radio-map,
 materials, measured-rss or index. Every part writes OUT_DIR/<task>_<split>.npz; ``index`` writes
-propagon/benchmarks/data/index_v1.json with the size and SHA-256 of every file.
+propagon/benchmarks/data/index_v2.json with the size and SHA-256 of every file.
 
-A published edition never changes: a different recipe is a new edition (v2). The files are what
+A published edition never changes: a different recipe is a new edition. Edition v2 has new beam-spatial and
+beam-temporal files (corrected transmit beams) and keeps the v1 files of the other tasks. The files are what
 counts, not this script, because generated floats can differ between NumPy builds.
 
 Splits: train, val, test (same distribution as train, other deployments) and shift (a different
@@ -26,6 +27,7 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 import numpy as np                                                             # noqa: E402
 
 warnings.simplefilter("ignore")
+NEW = ("beam-spatial", "beam-temporal")          # the tasks that changed in edition v2
 SPLITS = ("train", "val", "test", "shift")
 
 
@@ -42,7 +44,7 @@ def centi(a):
 
 def write(out, task, split, arrays, meta):
     from propagon import __version__
-    meta = dict(task=task, split=split, edition="v1", propagon=__version__, **meta)
+    meta = dict(task=task, split=split, edition="v2" if task in NEW else "v1", propagon=__version__, **meta)
     f = Path(out) / f"{task}_{split}.npz"
     np.savez_compressed(f, meta=np.array(json.dumps(meta)), **arrays)
     print(f.name, f"{f.stat().st_size / 1e6:.2f} MB", {k: v.shape for k, v in arrays.items()}, flush=True)
@@ -340,10 +342,10 @@ def index(a):
     for f in sorted(Path(a.out).glob("*.npz")):
         with np.load(f) as z:
             first = next(k for k in z.files if k.startswith("in_"))
-            files[f.name] = dict(bytes=f.stat().st_size, sha256=hashlib.sha256(f.read_bytes()).hexdigest(),
-                                 n=len(z[first]))
-    doc = dict(edition="v1", base_url="https://propagon.github.io/data/benchmarks/v1", files=files)
-    p = Path(__file__).parents[1] / "propagon/benchmarks/data/index_v1.json"
+            files[f.name] = dict(edition="v2" if f.name.rsplit("_", 1)[0] in NEW else "v1", bytes=f.stat().st_size,
+                                 sha256=hashlib.sha256(f.read_bytes()).hexdigest(), n=len(z[first]))
+    doc = dict(edition="v2", base_url="https://propagon.github.io/data/benchmarks", files=files)
+    p = Path(__file__).parents[1] / "propagon/benchmarks/data/index_v2.json"
     p.write_text(json.dumps(doc, indent=1) + "\n")
     print(p, len(files), f"{sum(f['bytes'] for f in files.values()) / 1e6:.1f} MB")
 

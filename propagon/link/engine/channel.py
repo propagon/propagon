@@ -117,7 +117,8 @@ def _noise(y, n0, generator):
 class TDLChannel(torch.nn.Module):
     """TR 38.901 TDL fading drawn on the device for a whole batch.
 
-    ``model`` is ``"A"``..``"E"`` (or a :class:`propagon.cdl.TDL`), ``delay_spread`` in s and
+    ``model`` is ``"A"``..``"E"`` (or a :class:`propagon.cdl.TDL`), ``delay_spread`` in s (default as
+    :meth:`propagon.cdl.TDL.from_3gpp`: 100 ns, the LTE profiles keep their own) and
     ``max_doppler`` in Hz. The model is that of :meth:`propagon.cdl.TDL.channel`: each tap of
     each antenna pair fades by a sum of ``n_sinusoids`` sinusoids with random angles and phases
     (Jakes spectrum), the specular part of a Ricean tap rotates at 0.7 f_D with one phase on all
@@ -125,7 +126,7 @@ class TDLChannel(torch.nn.Module):
     (Kronecker, Sec. 7.7.5.2). Total power is 1 per antenna pair.
     """
 
-    def __init__(self, model="A", delay_spread: float = 100e-9, max_doppler: float = 0.0, n_rx: int = 1,
+    def __init__(self, model="A", delay_spread: float | None = None, max_doppler: float = 0.0, n_rx: int = 1,
                  n_tx: int = 1, n_sinusoids: int = 32, k_factor_db: float | None = None, rx_corr=None,
                  tx_corr=None):
         super().__init__()

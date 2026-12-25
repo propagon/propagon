@@ -3,6 +3,14 @@
 Propagon System has its own version line; it ships inside the `propagon` package
 (`propagon.system.__version__`).
 
+## Unreleased
+- `SystemSimulation` (uplink) and `DuplexSimulation`: the repeated and new blocks of a user in one slot share its maximum power,
+  and it gets no new block when the repeated one already uses that power. The 5 % user loses about 20 %; the cell throughput stays about the same.
+- `SystemSimulation`, `DuplexSimulation` and `NetworkChannel` refuse cells with different carriers or bandwidths.
+- AI beam management: new results with the corrected transmit beams of `beam_dataset`, 15 of 16 values in the companies' range.
+- Full duplex and dynamic TDD: the evaluation of `examples/system/08_duplex.py` computed again with the uplink power corrected. 65 of
+  the 72 values lie in the companies' range (66 before): the mean uplink gain of SBFD Alt 2 at the high load, +138 %, is just above it.
+
 ## System 3.2.1 - half the memory for large arrays
 - `SystemSimulation` no longer holds two copies of the channels while it sorts them, and frees the channels of a
   finished drop at once. A reference cycle kept them until Python's garbage collector ran. A dense urban network with

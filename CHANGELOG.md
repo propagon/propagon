@@ -19,6 +19,21 @@
   - `radio_map(method="sbr")` obeys `los=False`.
   - Warnings where something is left out: trees, weather, pillars, people and patterned walls in `method="sbr"` and in
     scenario files, patterned walls in the differentiable tracer, and `permeability` in the ray tracer.
+- Fixed: `ai.beam_dataset` sent its transmit beams with the steering vector instead of its conjugate. The beams were mirrored left to
+  right and pointed above the horizon. The best beam gains 4.5 to 6 dB, and beam prediction becomes harder: with 8 of 32
+  beams measured, the strongest measured beam is the best one in 22 % of the cases instead of 42 %, and the network finds it in
+  67 % instead of 76 %. Datasets made with 2.1.0 to 9.0.0, and edition 1 of the beam benchmarks, have this error.
+- AI benchmarks edition v2: new data and leaderboards for `beam-spatial` and `beam-temporal`, with the corrected beams. The other six
+  tasks and their results are the same as in edition v1.
+- Fixed: in `SystemSimulation` (uplink) and `DuplexSimulation`, a user that repeats a block and sends a new one in the same
+  slot shares its maximum power between them, and gets no new block when the repeated one already uses it. Until now each block got
+  the full power. In a macro network of 57 cells the uplink throughput stays about the same, and the 5 % user loses 20 %.
+- Changed: `SystemSimulation`, `DuplexSimulation` and `NetworkChannel` refuse a network with different carriers or
+  bandwidths. They used those of the first cell for all cells without a warning.
+- Fixed: `run_ris` with `absolute_delays=False` gives the delay of the surface relative to the direct path.
+- Fixed: `CDL.from_3gpp` (V2X) and `TDL.from_3gpp` (EPA, EVA, ETU) ignored a delay spread of exactly 100 ns.
+- Fixed: `Constellation.tracks(min_elevation_deg=0.0)` returned satellites below the horizon.
+- `SystemSimulation` warns that `csi_delay=0` means one slot. The guide now says that `Simulation` without a seed uses seed 0.
 - New, not yet used by the libraries: heights from open data for the buildings that the map gives none.
   `atlas.heights.fill_heights` tries EUBUCCO v0.1 (Europe), PLATEAU (Japan) and Google Open Buildings 2.5D Temporal,
   2023 layer (Africa, South and South-East Asia, Latin America), then the median of the place's known heights; what is
