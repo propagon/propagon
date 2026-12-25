@@ -56,6 +56,9 @@ coverage maps with the 3GPP formulas on hills, and everything read from or saved
   that send greeting and request at once. `Replay(loop=True)` leaves the reports it was given unchanged.
 - Faster: `run_config` and `propagon run` computed the results of all receivers again for every receiver. The summary of a
   ray-traced setup now takes time in proportion to the number of receivers, with the same values.
+- Security: `python -m propagon.hil bridge zmq` listens on this computer only. `--public` opens it to the network, and with
+  `--gnb` on another computer the port that the gNB reads from is open. A broken report no longer stops the UDP receiver of the live twin or
+  spoils its levels. Titles and names in 3D view pages are shown as text, never as HTML.
 
 Known limits, not corrected in this release:
 - Many buildings of both city libraries (atlas-1 and atlas-2) have no height in OpenStreetMap and stand there with an assumed 10 m.
