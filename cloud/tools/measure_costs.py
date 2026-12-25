@@ -58,6 +58,11 @@ def median(runs):
     return sorted(runs, key=lambda r: r["s"])[len(runs) // 2] if runs else None
 
 
+def again(base, key, values, limit):
+    """Short runs are measured three times: a moment of other work on the computer is a large part of them."""
+    return median([r for r in (measure(key, values, limit) for _ in range(3 if base["s"] < 8 else 1)) if r])
+
+
 def variants(field, slow):
     """(name, value, factor) of the changed settings of a field."""
     from propagon_desktop.studies import parse_numbers
@@ -97,6 +102,7 @@ def main():
     with ThreadPoolExecutor(a.at_once) as pool:
         # as many at the same time as later, because runs that share a computer slow each other down
         times = -(-a.at_once // max(1, len(studies)))
+        list(pool.map(lambda s: measure(s.key, {}, 900), studies))          # the first one also reads and compiles the programs
         several = list(pool.map(lambda s: measure(s.key, {}, 900), [s for s in studies for _ in range(times)]))
         base = {s.key: median([r for r in several[i * times:(i + 1) * times] if r]) for i, s in enumerate(studies)}
         jobs = []
@@ -109,7 +115,7 @@ def main():
             jobs += [(s, *v) for f in s.fields for v in variants(f, b["s"] > 6)]
         print(f"{len(base)} studies, {sum(b['s'] for b in base.values() if b):.0f} s in total; {len(jobs)} changed settings", file=sys.stderr, flush=True)
         last = None
-        for (s, k, v, factor), r in zip(jobs, pool.map(lambda j: measure(j[0].key, {j[1]: j[2]}, a.limit), jobs)):
+        for (s, k, v, factor), r in zip(jobs, pool.map(lambda j: again(base[j[0].key], j[0].key, {j[1]: j[2]}, a.limit), jobs)):
             if last not in (None, s.key):                       # a long run that is stopped keeps the finished studies
                 save()
                 print(f"{last}: done after {(time.time() - t0) / 60:.0f} min", file=sys.stderr, flush=True)
