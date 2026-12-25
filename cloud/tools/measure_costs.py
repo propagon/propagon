@@ -53,6 +53,11 @@ def measure(key, values, limit):
         return dict(s=float(limit), mb=0, empty=0, shared=0, gpu=0, late=True)
 
 
+def median(runs):
+    """The run with the time in the middle."""
+    return sorted(runs, key=lambda r: r["s"])[len(runs) // 2] if runs else None
+
+
 def variants(field, slow):
     """(name, value, factor) of the changed settings of a field."""
     from propagon_desktop.studies import parse_numbers
@@ -90,7 +95,10 @@ def main():
     studies = [s for k, s in catalog().items() if not a.study or k in a.study]
     t0 = time.time()
     with ThreadPoolExecutor(a.at_once) as pool:
-        base = dict(zip([s.key for s in studies], pool.map(lambda s: measure(s.key, {}, 900), studies)))
+        # as many at the same time as later, because runs that share a computer slow each other down
+        times = -(-a.at_once // max(1, len(studies)))
+        several = list(pool.map(lambda s: measure(s.key, {}, 900), [s for s in studies for _ in range(times)]))
+        base = {s.key: median([r for r in several[i * times:(i + 1) * times] if r]) for i, s in enumerate(studies)}
         jobs = []
         for s in studies:
             b = base[s.key]
