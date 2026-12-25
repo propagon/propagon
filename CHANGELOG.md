@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 9.1.1 - Corrected errors in models, files and setups
+A search for errors in the whole simulator found the ones below. Most gave a wrong result without a warning. Results that
+change: beam datasets, the uplink of system simulations, ray tracing with terrain maps or buildings that hang in the air,
+coverage maps with the 3GPP formulas on hills, and everything read from or saved to the files named here.
+
 - Fixed in the ray tracer, its maps and its files (none of these gave a warning before):
   - The rim of a terrain map no longer diffracts. It gave users without any path a false one, near -137 dB in the test.
   - Buildings and extruded objects that hang in the air have an underside, with its edges. Before, waves went into them
@@ -22,7 +26,7 @@
 - Fixed: `ai.beam_dataset` sent its transmit beams with the steering vector instead of its conjugate. The beams were mirrored left to
   right and pointed above the horizon. The best beam gains 4.5 to 6 dB, and beam prediction becomes harder: with 8 of 32
   beams measured, the strongest measured beam is the best one in 22 % of the cases instead of 42 %, and the network finds it in
-  67 % instead of 76 %. Datasets made with 2.1.0 to 9.0.0, and edition 1 of the beam benchmarks, have this error.
+  67 % instead of 76 %. Datasets made with 2.1.0 to 9.1.0, and edition 1 of the beam benchmarks, have this error.
 - AI benchmarks edition v2: new data and leaderboards for `beam-spatial` and `beam-temporal`, with the corrected beams. The other six
   tasks and their results are the same as in edition v1.
 - Fixed: in `SystemSimulation` (uplink) and `DuplexSimulation`, a user that repeats a block and sends a new one in the same
@@ -34,6 +38,30 @@
 - Fixed: `CDL.from_3gpp` (V2X) and `TDL.from_3gpp` (EPA, EVA, ETU) ignored a delay spread of exactly 100 ns.
 - Fixed: `Constellation.tracks(min_elevation_deg=0.0)` returned satellites below the horizon.
 - `SystemSimulation` warns that `csi_delay=0` means one slot. The guide now says that `Simulation` without a seed uses seed 0.
+- Fixed, files of other programs: polygons with a notch in OBJ and PLY files (a wall around a door) were filled in; PLY
+  files with texture coordinates per face or with other columns before x, y and z were misread; glTF files with
+  quantized coordinates came out thousands of metres large, and those with Draco compression as an empty scene (now an
+  error says what to do).
+- Fixed, saved materials: `save_gltf` keeps layers, permeability, frequency bands and ranges. A Mitsuba file cannot hold
+  layers and permeability, and now a warning says so. Two materials of one name stay two. Site files keep own layers, and two
+  sites opened in one session no longer share a material because it has the same name.
+- Fixed, setup files: a misspelled setting gives a warning, and `propagon check` lists it, with files that are missing.
+  `propagon check` then returns 1. Setup files are UTF-8 on every system. `formats = ["csv"]` writes `links.csv` for the 3GPP
+  model and `coverage.csv` for coverage maps (before: nothing, and an npz file). `summary.json` has `null` where a
+  receiver has no path (before: `-Infinity`, which is not JSON).
+- Fixed: the same seed gave other 3GPP channels with NumPy 1 than with NumPy 2. Now NumPy 1 gives those of NumPy 2, which
+  do not change. With NumPy 1, `mean_rate` and lists of worn and fixed antennas work again.
+- Fixed: the energy-saving study, the TR 38.843 reference results and other data files are read on Windows in Chinese,
+  Japanese and Korean. SUMO recordings in which a vehicle and a person have the same id. The SOCKS5 proxy answers programs
+  that send greeting and request at once. `Replay(loop=True)` leaves the reports it was given unchanged.
+
+Known limits, not corrected in this release:
+- Many buildings of both city libraries (atlas-1 and atlas-2) have no height in OpenStreetMap and stand there with an assumed 10 m.
+- The ray tracer keeps the 400 strongest scattering tiles of a transmitter (`max_tiles`). In cities, users deep in shadow can lack
+  scattered power or have no path. More tiles help and cost time.
+- In large scenes a path around a corner is missed now and then, because an edge is tested for visibility at five points only.
+- `system.mec.uplink_rates` takes the transmit power for 10 resource blocks but the rate over the whole carrier, so its
+  rates are too high for users whose power is the limit.
 
 ## 9.1.0 - Community places and corrected scattering
 The scenario library opens to everyone: places that Propagon users trace and publish on their own Zenodo records join
@@ -72,22 +100,6 @@ corrects the ray tracer: walls scattered too much power, and surfaces that overl
 - New: a Telegram bot (`bot/`, not part of the package): coverage around a location, links between two locations, the
   signal along a walk, a photo over a 5G link, setup files as jobs, path loss inside any chat, quizzes and answers from the docs.
   It has the look of the website: a welcome screen with buttons, and results in its font and colors. Buildings come from the map tiles of OpenFreeMap, with Overpass as the reserve.
-- Fixed, files of other programs: polygons with a notch in OBJ and PLY files (a wall around a door) were filled in; PLY
-  files with texture coordinates per face or with other columns before x, y and z were misread; glTF files with
-  quantized coordinates came out thousands of metres large, and those with Draco compression as an empty scene (now an
-  error says what to do).
-- Fixed, saved materials: `save_gltf` keeps layers, permeability, frequency bands and ranges. A Mitsuba file cannot hold
-  layers and permeability, and now a warning says so. Two materials of one name stay two. Site files keep own layers, and two
-  sites opened in one session no longer share a material because it has the same name.
-- Fixed, setup files: a misspelled setting gives a warning, and `propagon check` lists it, with files that are missing.
-  `propagon check` then returns 1. Setup files are UTF-8 on every system. `formats = ["csv"]` writes `links.csv` for the 3GPP
-  model and `coverage.csv` for coverage maps (before: nothing, and an npz file). `summary.json` has `null` where a
-  receiver has no path (before: `-Infinity`, which is not JSON).
-- Fixed: the same seed gave other 3GPP channels with NumPy 1 than with NumPy 2. Now NumPy 1 gives those of NumPy 2, which
-  do not change. With NumPy 1, `mean_rate` and lists of worn and fixed antennas work again.
-- Fixed: the energy-saving study, the TR 38.843 reference results and other data files are read on Windows in Chinese,
-  Japanese and Korean. SUMO recordings in which a vehicle and a person have the same id. The SOCKS5 proxy answers programs
-  that send greeting and request at once. `Replay(loop=True)` leaves the reports it was given unchanged.
 
 ## 9.0.0 - The 6G (IMT-2030) evaluation toolkit
 Release 9.0 of the roadmap. The new package `propagon.imt2030` evaluates a radio technology by the rules that the ITU-R
