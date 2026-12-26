@@ -270,6 +270,6 @@ export class ExperimentsService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private clean() {
-    void this.files.sweep().catch(() => undefined); // tried again every minute
+    void this.files.sweep().catch(() => undefined); // tried again every hour
   }
 }

@@ -67,10 +67,20 @@ describe('own computer', () => {
     await b.call('DELETE', `/account/tokens/${own}`);
     expect((await mine(t, 'POST', '/claim', { machine: 'own' })).status).toBe(401);
   });
+  it('lets the database sleep between visitors', async () => {
+    const ask = vi.spyOn(db, 'one');
+    for (let i = 0; i < 5; i++) expect((await (await person()).get('/health')).status).toBe(200);
+    expect(ask.mock.calls.filter(([sql]) => sql === 'SELECT 1').length).toBeLessThanOrEqual(1);
+    ask.mockRestore();
+  });
   it('says when a run needs more than the free plan, and what that costs', async () => {
     const b = await person(), ask = async (v: object) => (await b.post('/estimate', { kind: 'study', spec: heavy(v) })).body.estimate;
     const small = await ask({});
     expect(small.advice).toMatchObject({ level: 'small', machine: 'colab' });
+    // a processor of Colab is slower than the one that measured the times
+    const colab = small.machines[0], { seconds, shared } = small.work;
+    expect(colab.speed).toBeLessThan(1);
+    expect(Math.sqrt(colab.time[0] * colab.time[1])).toBeCloseTo(3 + (seconds * (1 - shared + shared / 2)) / colab.speed, 0);
     const big = await ask({ users: 100 });
     expect(big.advice).toMatchObject({ level: 'large', machine: 'colab-memory' });
     expect(big.advice.text).toContain("needs more memory than Colab's free plan has");

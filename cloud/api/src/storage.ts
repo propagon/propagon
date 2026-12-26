@@ -88,7 +88,8 @@ export class Files implements OnModuleInit, OnApplicationShutdown {
   constructor(private readonly db: Db) {}
 
   onModuleInit() {
-    this.timer = setInterval(() => void this.sweep().catch((e) => this.log.error(e.message)), 60_000);
+    // a deletion sweeps at once; this is for what failed then. Seldom, so that a database can sleep
+    this.timer = setInterval(() => void this.sweep().catch((e) => this.log.error(e.message)), 3_600_000);
   }
   onApplicationShutdown() {
     clearInterval(this.timer);

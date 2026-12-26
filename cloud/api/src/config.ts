@@ -10,6 +10,8 @@ export interface Machine {
   about: string;
   cores: number;
   memoryMb: number;
+  /** How fast one of its cores is; 1, when left out, is the computer that measured `costs.json`. */
+  speed?: number;
   /** The longest that one run may take. */
   seconds: number;
   gpu: string | null;
@@ -29,7 +31,7 @@ export interface Machine {
 }
 function machines(): Machine[] {
   const list: Machine[] = JSON.parse(readFileSync(env.MACHINES_FILE || new URL('../machines.json', import.meta.url), 'utf8')).machines;
-  for (const m of list) if (!/^[a-z0-9-]+$/.test(m.key) || !(m.cores > 0) || !(m.memoryMb > 0) || !(m.seconds > 0) || !(m.centsPerHour >= 0)) throw new Error(`machines.json: check the machine "${m.key}"`);
+  for (const m of list) if (!/^[a-z0-9-]+$/.test(m.key) || !(m.cores > 0) || !(m.memoryMb > 0) || !(m.seconds > 0) || !(m.centsPerHour >= 0) || !((m.speed ?? 1) > 0)) throw new Error(`machines.json: check the machine "${m.key}"`);
   if (!list.length || new Set(list.map((m) => m.key)).size !== list.length) throw new Error('machines.json needs machines with different keys');
   if (list.some((m) => m.own && (m.centsPerHour || m.wake))) throw new Error('machines.json: this server cannot charge for a computer of the user, or start it');
   return list;
