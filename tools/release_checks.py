@@ -64,7 +64,7 @@ GROUPS = {
         "walls slabs": ("check_walls.py slabs --json", "fullwave-walls-benchmark"),
         "walls bricks": ("check_walls.py bricks --json", "fullwave-walls-benchmark"),
         "walls metal": ("check_walls.py metal --json", "fullwave-walls-benchmark"),
-        "walls array": ("check_walls.py array --json", "fullwave-walls-benchmark"),
+        "walls array": ("check_walls.py array --order 3 --grade 1 --json", "fullwave-walls-benchmark"),
         "walls blindness": ("check_walls.py blindness --json", "fullwave-walls-benchmark"),
         "walls scene": ("check_walls.py scene --json", "fullwave-walls-benchmark"),
     },
