@@ -1,4 +1,6 @@
+import importlib.util
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -81,7 +83,10 @@ def test_coverage_setup(tmp_path):
 
 def test_release_checks_see_what_moved():
     """A result that got worse counts, rounding and run times do not."""
-    c = _load("release_checks")
+    file = Path(__file__).resolve().parents[1] / "tools" / "release_checks.py"
+    spec = importlib.util.spec_from_file_location("release_checks", file)
+    c = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(c)
     old = dict(spheres=[dict(name="a", rms_db=0.5, seconds=3.0), dict(name="b", rms_db=1.0)], noise=2e-13, ok=True)
     assert not c.moved(old, dict(spheres=[dict(name="a", rms_db=0.505, seconds=9.0), dict(name="b", rms_db=1.01)], noise=9e-13, ok=True))
     got = c.moved(old, dict(spheres=[dict(name="a", rms_db=0.9), dict(name="b", rms_db=1.0)], noise=1e-6, ok=False))
