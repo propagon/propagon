@@ -207,9 +207,10 @@ for name, o in (("local", "local"), ("all to the edge", "edge"), ("best response
     res = mec.simulate_offloading(mlb, tk, o, duration_s=20 if quick else 60, seed=2)
     pol[name] = dict(res.summary(), cdf=cdf(res.latency_s * 1e3))
 tk2 = mec.Tasks(f_server_hz=10e9, independent_work=True)
-res = mec.simulate_offloading(mlb, tk2, "edge", duration_s=100 if quick else 600, seed=3)
-site = mnet.site_of_cell[mlb.serving]
 on = mec.uplink_rates(mlb)[0] > 0
+on &= mec.uplink_rates(mlb, offloading=on)[0] > 1.2 * tk2.bits * tk2.rate_hz        # uplinks that can carry their tasks
+res = mec.simulate_offloading(mlb, tk2, on, duration_s=100 if quick else 600, seed=3)
+site = mnet.site_of_cell[mlb.serving]
 mm1 = []
 for s_ in np.unique(site):
     m = res.edge & (site[res.user] == s_)

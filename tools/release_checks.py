@@ -33,8 +33,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # group -> part: (command, stored file or None); the tools write their results with --json or --out
 GROUPS = {
     "rays": {
-        "ray tracer same": ("check_ray_tracer.py same --seconds 60 --json", "ray-tracer-checks"),
-        "ray tracer search": ("check_ray_tracer.py search --seconds 60 --json", "ray-tracer-checks"),
+        "ray tracer same": ("check_ray_tracer.py same --json", "ray-tracer-checks"),
+        "ray tracer search": ("check_ray_tracer.py search --json", "ray-tracer-checks"),
         "band scenes": ("check_band.py scenes --json", "fullwave-band-benchmark"),
         "band edges": ("check_band.py edges --json", "fullwave-band-benchmark"),
         "band corners": ("check_band.py corners --json", "fullwave-band-benchmark"),
