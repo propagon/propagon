@@ -41,7 +41,11 @@ their present terms first.
    redirect address `PUBLIC_URL/api/auth/google/back`. Put its id and secret into Render.
 5. Open the page and sign in. Then try one experiment on Colab before you invite anybody.
 
-`free/machines.json` has the kinds of Colab that people can choose, with what Google asks for them. The notebook is
+Neon's free plan counts the hours that the database is awake: 100 CU-hours a month, which are 400 hours at the smallest size.
+It sleeps after 5 minutes without questions, so the server asks nothing while nobody is there.
+
+`free/machines.json` has the kinds of Colab that people can choose, with what Google asks for them. `speed`
+corrects the time estimates for their processors. The notebook is
 `colab/propagon_cloud.ipynb`. It is started by its owner, runs what waits, shows it, and ends: Google does not allow its free
 notebooks to be controlled from another website, so keep it like that, and read the
 [rules of Colab](https://research.google.com/colaboratory/faq.html). `QUOTA_MB` (50) times the number of people should

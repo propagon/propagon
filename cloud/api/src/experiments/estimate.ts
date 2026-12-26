@@ -100,7 +100,7 @@ export function work(kind: string, spec: Row, catalog: Row, buildings = 0): Work
 export const coresFor = (w: Work, m: Machine) => Math.max(1, Math.min(m.cores, Math.floor(m.memoryMb / (w.memoryMb * 1.2))));
 
 /** Seconds on a machine: start, the part for one core, and the part that all cores divide. */
-export const on = (w: Work, m: Machine) => 3 + w.seconds * (1 - w.shared + w.shared / coresFor(w, m));
+export const on = (w: Work, m: Machine) => 3 + (w.seconds * (1 - w.shared + w.shared / coresFor(w, m))) / (m.speed ?? 1);
 
 const round = (cents: number) => Math.round(cents * 100) / 100;
 export const priceOf = (m: Machine, seconds: number) => round((m.centsPerHour * seconds) / 3600);
