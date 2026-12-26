@@ -1,0 +1,145 @@
+{
+ "flat": {
+  "vertical": {
+   "rms": 0.0215,
+   "worst": 0.063
+  },
+  "horizontal": {
+   "rms": 0.0015,
+   "worst": 0.013
+  }
+ },
+ "hills": {
+  "450 MHz vertical": {
+   "median_db": 0.02,
+   "p95_db": 0.03,
+   "deepest_loss_db": 37.0
+  },
+  "450 MHz horizontal": {
+   "median_db": 0.02,
+   "p95_db": 0.03,
+   "deepest_loss_db": 39.0
+  },
+  "900 MHz vertical": {
+   "median_db": 0.03,
+   "p95_db": 0.04,
+   "deepest_loss_db": 39.0
+  },
+  "900 MHz horizontal": {
+   "median_db": 0.03,
+   "p95_db": 0.04,
+   "deepest_loss_db": 41.0
+  }
+ },
+ "back": {
+  "worst_db": 0.01
+ },
+ "screens": {
+  "wood_db": 20.0,
+  "wood_expected_db": 20.0,
+  "screens": [
+   {
+    "above_the_line_m": -4.0,
+    "loss_db": 1.1,
+    "formula_db": 1.0
+   },
+   {
+    "above_the_line_m": 0.0,
+    "loss_db": 6.3,
+    "formula_db": 6.0
+   },
+   {
+    "above_the_line_m": 8.0,
+    "loss_db": 16.0,
+    "formula_db": 15.3
+   },
+   {
+    "above_the_line_m": 16.0,
+    "loss_db": 22.0,
+    "formula_db": 20.9
+   }
+  ]
+ },
+ "denmark": {
+  "bare ground": {
+   "mean_db": -9.4,
+   "spread_db": 5.3,
+   "rms_db": 10.8,
+   "n": 197
+  },
+  "with trees": {
+   "mean_db": -1.5,
+   "spread_db": 6.5,
+   "rms_db": 6.7,
+   "n": 196
+  },
+  "with trees and houses": {
+   "mean_db": 2.5,
+   "spread_db": 8.3,
+   "rms_db": 8.6,
+   "n": 196
+  }
+ },
+ "farm": {
+  "receivers 6 m high": {
+   "bare ground": {
+    "mean_db": -5.2,
+    "spread_db": 6.0,
+    "rms_db": 7.9,
+    "n": 16
+   },
+   "with trees": {
+    "mean_db": 0.5,
+    "spread_db": 7.6,
+    "rms_db": 7.6,
+    "n": 16
+   },
+   "with trees and houses": {
+    "mean_db": 2.9,
+    "spread_db": 7.8,
+    "rms_db": 8.4,
+    "n": 16
+   }
+  },
+  "receivers 10 m high": {
+   "bare ground": {
+    "mean_db": -8.2,
+    "spread_db": 4.9,
+    "rms_db": 9.6,
+    "n": 16
+   },
+   "with trees": {
+    "mean_db": -2.4,
+    "spread_db": 6.5,
+    "rms_db": 6.9,
+    "n": 16
+   },
+   "with trees and houses": {
+    "mean_db": -1.4,
+    "spread_db": 6.7,
+    "rms_db": 6.9,
+    "n": 16
+   }
+  },
+  "receivers 15 m high": {
+   "bare ground": {
+    "mean_db": -12.1,
+    "spread_db": 5.2,
+    "rms_db": 13.2,
+    "n": 16
+   },
+   "with trees": {
+    "mean_db": -6.5,
+    "spread_db": 6.3,
+    "rms_db": 9.1,
+    "n": 16
+   },
+   "with trees and houses": {
+    "mean_db": -5.3,
+    "spread_db": 6.5,
+    "rms_db": 8.4,
+    "n": 16
+   }
+  }
+ }
+}

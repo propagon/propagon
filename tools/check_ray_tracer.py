@@ -3,14 +3,13 @@
     python tools/check_ray_tracer.py same      # links lose the same backwards, and in a scene that is turned, moved or mirrored
     python tools/check_ray_tracer.py search    # the paths found in small towns against every pair of faces, one after the other
 
-Each runs for about a minute (``--seconds``), prints a table and, with ``--json FILE``, updates its
-entry in the file.
+Each takes about a minute, prints a table and, with ``--json FILE``, updates its entry in the file.
+``--share 3`` tries three times as many scenes.
 """
 from __future__ import annotations
 
 import argparse
 import json
-import time
 import warnings
 from pathlib import Path
 
@@ -55,13 +54,13 @@ def outdoors(rng, n, half, middle, radius, gap=1.0):
     return p[(np.linalg.norm(p[:, None] - middle, axis=2) > radius + gap).all(1)][:n]
 
 
-def same(seconds):
+def same(share):
     """Houses, masts, a person and a tree; one transmitter and six receivers in each scene."""
     out = {}
     for name, options in (("walls that block", {}), ("walls that waves pass", dict(refraction=True, wall_model="slab"))):
-        rng, end = np.random.default_rng(1), time.time() + seconds / 2
+        rng = np.random.default_rng(1)
         worst = {"backwards": [], "turned and moved": [], "mirrored": []}
-        while time.time() < end:
+        for _ in range(max(1, round(140 * share))):
             box, middle, radius = houses(rng, int(rng.integers(1, 7)), 40)
             masts, people, trees = (outdoors(rng, int(rng.integers(0, k)), 50, middle, radius, gap) for k, gap in ((3, 1), (2, 1), (2, 5)))
             facing, fc = rng.uniform(0, 360), float(rng.choice([0.9e9, 2.4e9, 5.9e9, 28e9]))
@@ -97,15 +96,15 @@ def same(seconds):
     return out
 
 
-def search(seconds):
+def search(share):
     """A mast in the middle of a town, waves pass walls, up to two reflections: the power of the paths against all pairs."""
     out = {}
-    towns = ((10, 45), (60, 150), (250, 300))
+    towns = ((10, 45, 120), (60, 150, 40), (250, 300, 10))                 # houses, half the side in m, towns
     cases = {"before 8.0": 20000, "20,000 rays": 20000, "200,000 rays": 200000}
-    for n, half in towns:
-        rng, end = np.random.default_rng(n), time.time() + seconds / len(towns)
+    for n, half, count in towns:
+        rng = np.random.default_rng(n)
         missing = {key: ([], []) for key in cases}
-        while time.time() < end:
+        for _ in range(max(1, round(count * share))):
             box, middle, radius = houses(rng, n, half, 3.0)
             sc = pg.Scene()
             for corners, height, material in box:
@@ -133,20 +132,20 @@ def search(seconds):
         out[f"{n} houses"] = {}
         for key, (inside, street) in missing.items():
             for place, d in (("inside houses", np.concatenate(inside)), ("in the street", np.concatenate(street))):
-                share = [round(100 * float((d > x).mean()), 2) for x in (0.1, 1.0)]
-                out[f"{n} houses"][f"{place}, {key}"] = dict(links=len(d), percent_over_01_db=share[0], percent_over_1_db=share[1])
-                print(f"{n:4d} houses, {place:13s} {key:12s} {len(d):5d} links: {share[0]:5.2f} % lack more than 0.1 dB, {share[1]:5.2f} % more than 1 dB")
+                part = [round(100 * float((d > x).mean()), 2) for x in (0.1, 1.0)]
+                out[f"{n} houses"][f"{place}, {key}"] = dict(links=len(d), percent_over_01_db=part[0], percent_over_1_db=part[1])
+                print(f"{n:4d} houses, {place:13s} {key:12s} {len(d):5d} links: {part[0]:5.2f} % lack more than 0.1 dB, {part[1]:5.2f} % more than 1 dB")
     return out
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("part", choices=["same", "search"])
-    parser.add_argument("--seconds", type=float, default=60.0)
+    parser.add_argument("--share", type=float, default=1.0)
     parser.add_argument("--json", type=Path)
     args = parser.parse_args()
     warnings.filterwarnings("ignore")
-    result = dict(same=same, search=search)[args.part](args.seconds)
+    result = dict(same=same, search=search)[args.part](args.share)
     if args.json:
         data = json.loads(args.json.read_text()) if args.json.exists() else {}
         data[args.part] = result
