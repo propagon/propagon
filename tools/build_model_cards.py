@@ -172,7 +172,7 @@ def card_radiomap(quick):
     return dict(
         id="neural-radio-map", name="Neural radio map", task="radio map",
         summary="Predicts a 4 m coverage and path-loss map of a 256 x 256 m area from the building map and the "
-                "transmitter position, about 50 times faster than the ray tracer it learned from.",
+                "transmitter position, about 10 times faster than the ray tracer it learned from.",
         file="data/neural_radiomap.json", introduced="2.18.0", loader="propagon.ai.neural_radio_map()",
         inputs="Scene with buildings, transmitter position (x, y, z)",
         outputs="gain (dB) per 4 m cell and a no-path flag",
@@ -184,8 +184,8 @@ def card_radiomap(quick):
         metrics=rows,
         limits=["NLOS error is large, partly because traced maps jump sharply from cell to cell.",
                 "Trained at 3.5 GHz only, with reflections and diffraction up to two interactions.",
-                "On a regular Manhattan grid the RMSE is 6.9 dB.",
-                "On the real cities of the radio-map benchmark it is 13.8 dB RMS (4th of 5); the same network "
+                "On a regular Manhattan grid the RMSE is 7.5 dB.",
+                "On the real cities of the radio-map benchmark it is 13.7 dB RMS (3rd of 5); the same network "
                 "trained on those cities reaches 10.4 dB. Retrain it on real maps for real sites."],
         uses=["Fast first look at coverage before tracing", "Site-planning loops that need many maps"],
         docs="https://propagon.github.io/docs/neural-radio-maps/", model=m)

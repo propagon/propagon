@@ -83,6 +83,7 @@ GROUPS = {
         "planets warmth": ("check_planets.py warmth --json", "fullwave-planets-benchmark"),
         "planets air": ("check_planets.py air --json", "fullwave-planets-benchmark"),
         "planets relays": ("check_planets.py relays --json", "fullwave-planets-benchmark"),
+        "land cover": ("check_landcover.py flat hills back screens --json", "fullwave-landcover-benchmark"),
     },
     "itu": {"itu": ("validate_itu.py --dir {tmp}/itu --json", "itu-validation")},
     "sionna": {
