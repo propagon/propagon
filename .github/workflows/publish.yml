@@ -40,8 +40,15 @@ jobs:
         with:
           name: dist
           path: dist/
+  # hold the release back if a comparison with formulas, standards or other tools changed (9.2)
+  checks:
+    if: startsWith(github.event.release.tag_name, 'v')
+    uses: ./.github/workflows/checks.yml
+  cross-tool:
+    if: startsWith(github.event.release.tag_name, 'v')
+    uses: ./.github/workflows/cross-tool.yml
   pypi:
-    needs: build
+    needs: [build, checks, cross-tool]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:

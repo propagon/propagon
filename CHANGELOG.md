@@ -1,9 +1,53 @@
 # Changelog
 
-## Unreleased
+## 9.2.0 - Every module checked, and farm land
+The parts of the simulator that the search for errors before 9.1.1 did not reach are now compared with formulas, standards,
+other tools or a second calculation of our own. Waves over farm land meet its woods, hedges and houses. From this version on,
+a release goes out only after all stored comparisons gave the same results again.
+
+- New: `fullwave.LandWave` computes the wave over hills with trees, hedges and houses on them (`fullwave.Cover`), from the
+  antenna over the crowns, through them and down behind them. Over bare ground it agrees with `TerrainWave` within 0.04 dB
+  (95 % of the places) and with the exact field over flat metal within 0.07 dB. `terrain.fetch_tree_heights` reads the
+  heights of trees anywhere on Earth from the open map of Meta and the World Resources Institute, and
+  `fullwave.cover_from_heights` turns them into land cover. Compared with two measured drives, without any fitting: on 10 km
+  of road in Denmark (970 MHz) the loss was 9.4 dB too low over bare ground and is 1.5 dB too low with trees, 2.5 dB too high
+  with trees and houses. On a farm in North Carolina (915 MHz) it was 8.2 dB too low and is 2.4 and 1.4 dB too low, if the
+  receivers stood 10 m high (their height is not published). Single places still differ by 6 to 8 dB. A third drive, in the
+  Bekaa valley in Lebanon, could not decide: about 20 dB are missing at every distance, with and without trees, probably in
+  the receiver. Example: `examples/88_farm_land.py`.
+- Fixed: in large scenes the ray tracer missed a path around a corner now and then, because it looked at an edge in five
+  points only. An edge that seems dark is now looked at in 64 points. Of 111,000 links in Chicago and Oakland, 1 in 3,000 had
+  missed a path that matters (more than 0.1 dB); now none does. Tracing takes no longer.
+- Fixed: `system.mec.uplink_rates` gave users the power for 10 resource blocks but the rate of the whole carrier. The power
+  is now spread over the blocks a user gets, users who send tasks at the same time share the blocks, and `n_prb` sets a fixed
+  number. Rates and offloading plans change.
+- Fixed: `mobility`, `duplex`, `rtnet` and the ns-3 export took the carrier of the first cell for all cells of a network with
+  several carriers. They now refuse such a network. The ns-3 export also refuses cells that differ in what its file can't say
+  (antenna, tilt, bandwidth, noise figure), and `ns3.compare` uses only the cells that were exported.
+- The bundled neural radio map learned from maps of 9.1.1 instead of 2.18. Against today's ray tracer the error out of sight
+  falls from 11.2 to 11.0 dB on ten generated cities, and on the Manhattan grid from 9.5 to 8.7 dB. On the benchmark with
+  real cities it is mixed: 13.7 dB (13.8 before) on the test cities, 9.5 dB (8.9 before) on the cities in Africa and Oceania.
+- `tools/train_radiomap.py` works with several workers (it stopped at once before).
+- Checks before a release: `tools/release_checks.py` repeats 40 comparisons and compares the results with the stored ones in
+  `docs/`. The release workflow runs them, and the comparison with Sionna, NeoRadium and the MATLAB 5G Toolbox, before it
+  uploads to PyPI, and stops if one changed. The same checks run on pull requests that set a new version.
+- Checked, without a finding: the ITU recommendations P.452, P.528 and P.1812 against the validation files of the ITU, P.676,
+  P.838, Hata, COST 231 and Walfisch-Ikegami; the CDL, TDL and large-scale tables of TR 38.901; convolutional, turbo, LDPC
+  and polar decoding and the iterative receivers against Sionna; SCMA detection by trying every combination; cell-free
+  networks against closed formulas; scene files in Mitsuba, glTF and scenario format (the same paths after a round trip); the
+  ten bundled models.
+- Not checked: CuPy, real radios, and the workflow with real ns-3 and OMNeT++ installations.
 - Tutorial 24 (`examples/24_measurement_calibration.py`) finds the wall material again (scale 1.74, true 1.8). Since 8.0.0 it
   gave 0.81: the ray tracer finds one more real path, and the comparison of the number of paths moved one receiver 2.5 m
-  away. The example no longer compares that number (`w_unmatched=0`). The simulator itself has not changed.
+  away. The example no longer compares that number (`w_unmatched=0`).
+
+Known limits, not corrected in this release:
+- Many buildings of both city libraries (atlas-1 and atlas-2) have no height in OpenStreetMap and stand there with an assumed
+  10 m.
+- The ray tracer keeps the 400 strongest scattering tiles of a transmitter (`max_tiles`). In cities, users deep in shadow can
+  lack scattered power or have no path. More tiles help and cost time.
+- `LandWave` follows one vertical slice. Waves around the side of a wood or a house, or along a street between houses, are
+  not in it: with many houses on the line the loss comes out too high.
 
 ## 9.1.1 - Corrected errors in models, files and setups
 A search for errors in the whole simulator found the ones below. Most gave a wrong result without a warning. Results that

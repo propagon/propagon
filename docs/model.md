@@ -1033,7 +1033,7 @@ whatever the measurement records.
 
 `NeuralRadioMap` predicts the path gain on a 4 m ground grid (receiver at 1.5 m, 3.5 GHz) around
 one transmitter from the building map alone, in about 0.05-0.1 s per 256 x 256 m map in NumPy,
-instead of 3-6 s for the ray tracer it learned from (`RayTracer(max_depth=2, diffraction=True)`).
+instead of 0.6-0.8 s for the ray tracer it learned from (`RayTracer(max_depth=2, diffraction=True)`).
 
 * Inputs per cell (`FEATURES`): building height, inside a building, map line of sight
   (`Scene.is_los`), log10 3-D distance, transmitter height, a Gaussian blob at the transmitter,
@@ -1047,18 +1047,19 @@ instead of 3-6 s for the ray tracer it learned from (`RayTracer(max_depth=2, dif
   output, rotation and flip augmentation, one-cycle learning rate. The bundled model saw 1,240
   generated cities (`random_city`: random rectangular and rotated blocks, 15-45 % built-up,
   6-45 m tall) with rooftop or street transmitters; 60 passes took 21 minutes on 4 CPU cores.
+  Since 9.2 the bundled model is trained on maps of version 9.1.1; the one before had learned from maps of 2.18.
 
 Accuracy against the ray tracer on 10 generated cities it never saw (`evaluate_radio_map`), on the
 cells the tracer reaches:
 
 | | RMSE | median abs. error |
 |---|---|---|
-| all cells | 9.8 dB | 3.3 dB |
+| all cells | 10.2 dB | 3.4 dB |
 | line of sight | 1.1 dB | |
-| non line of sight | 10.6 dB | 4.3 dB |
+| non line of sight | 11.0 dB | 4.5 dB |
 
 On a 3 x 3 Manhattan grid (`scene.city_grid`, a layout unlike the training cities) the RMSE is
-6.9 dB (LOS 1.0, NLOS 7.9). The no-path output flags 69 % of the cells where the tracer finds no
+7.5 dB (LOS 0.9, NLOS 8.7; 8.3 dB with the model before 9.2). The no-path output flags 69 % of the cells where the tracer finds no
 path and wrongly flags 3.5 % of the cells it reaches.
 
 Limits: most of the NLOS error is in the labels themselves. With two bounces and one diffraction the
@@ -1346,7 +1347,7 @@ downloads the file into `~/.cache/propagon/models`, checks its SHA-256 and loads
 |---|---|---|---|
 | channel-statistics-diffusion | network statistics | median KS 0.040 to the generator; coupling loss 1.2 dB from the 3GPP curves | generator 0.7 dB |
 | channel-link-diffusion | link statistics | median KS 0.041 | |
-| neural-radio-map | coverage map | LOS RMSE 1.1 dB, NLOS 10.6 dB, 0.07 s | ray tracer 4 s |
+| neural-radio-map | coverage map | LOS RMSE 1.1 dB, NLOS 11.0 dB, 0.06 s | ray tracer 0.6 s |
 | csi-compressor-80 / 129 / 234 | CSI feedback | SGCS 0.812 / 0.847 / 0.882 | eType II 0.757 / 0.831 / 0.895 |
 | csi-predictor | CSI prediction, 30 km/h | gain +0.170 over the last report | companies +0.172 |
 | neural-receiver-qpsk / 16qam / 64qam | PDSCH receiver, 120 km/h, 1 DM-RS | BMD rate 0.897 / 0.831 / 0.764 | LMMSE 0.827 / 0.544 / 0.461 |

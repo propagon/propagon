@@ -1,4 +1,6 @@
+import importlib.util
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -77,3 +79,19 @@ def test_coverage_setup(tmp_path):
     cfg["output"]["formats"] = ["json", "npz"]
     res = pc.run_config(cfg, base_dir=str(tmp_path))
     assert res["coverage"].best_rx_dbm.shape == (9, 9) and (tmp_path / "out" / "coverage.npz").exists()
+
+
+def test_release_checks_see_what_moved():
+    """A result that got worse counts, rounding and run times do not."""
+    file = Path(__file__).resolve().parents[1] / "tools" / "release_checks.py"
+    spec = importlib.util.spec_from_file_location("release_checks", file)
+    c = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(c)
+    old = dict(spheres=[dict(name="a", rms_db=0.5, seconds=3.0), dict(name="b", rms_db=1.0)], noise=2e-13, ok=True)
+    assert not c.moved(old, dict(spheres=[dict(name="a", rms_db=0.505, seconds=9.0), dict(name="b", rms_db=1.01)], noise=9e-13, ok=True))
+    got = c.moved(old, dict(spheres=[dict(name="a", rms_db=0.9), dict(name="b", rms_db=1.0)], noise=1e-6, ok=False))
+    assert [g[0] for g in got] == ["noise", "ok", "spheres / 0 / rms_db"]
+    assert c.moved(old, dict(spheres=old["spheres"][:1], noise=2e-13, ok=True))                       # a missing row
+    assert [r["name"] for r in c.rows_of(old["spheres"], [dict(name="b")])] == ["b"]
+    names = [n for g in c.GROUPS.values() for n in g]
+    assert len(names) == len(set(names)) and all((c.ROOT / "docs" / f"{s}.json").exists() for g in c.GROUPS.values() for _, s in g.values())

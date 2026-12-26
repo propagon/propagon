@@ -46,7 +46,7 @@ for rate in (0.5, 1.0, 2.0):
 
 # 4. XR capacity on 100 MHz
 wide = network(100e6)
-for app, rate, loads in (("CG", 8, [8, 16, 24]), ("CG", 30, [2, 4, 6])):
+for app, rate, loads in (("CG", 8, [8, 16, 24]), ("CG", 30, [1, 2, 4])):
     tr = XRTraffic(app, rate)
     print(f"\n{tr.name}, 100 MHz, PDB {tr.pdb_ms:g} ms, satisfied = more than 99 % of packets in time "
           "(nested drops: every load keeps the users of the lighter ones)")

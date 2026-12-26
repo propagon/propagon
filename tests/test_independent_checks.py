@@ -112,3 +112,82 @@ def test_minimum_elevation_of_zero_is_the_horizon():
 def test_csi_delay_of_zero_warns(site):
     with pytest.warns(UserWarning, match="one slot old"):
         SystemSimulation(site[2], n_slots=3, csi_delay=0, seed=1).run()
+
+
+def test_edge_uplink_shares_the_power_over_its_resource_blocks():
+    """No user sends more bits than Shannon allows for its whole power in the band it uses (up to 9.1.1 the power was
+    that of 10 resource blocks and the rate that of the whole carrier)."""
+    from propagon.system import mec
+    net = Network.hexagonal(isd=2000, scenario="UMa", fc=3.5e9, n_rings=0, bandwidth=100e6)
+    lb = link_budget(net, net.drop_ues(20, seed=2), seed=2)
+    rate, _ = mec.uplink_rates(lb, ul_share=1.0, overhead=0.0)
+    gain = lb.coupling_db[np.arange(lb.n_ues), lb.serving]
+    noise = np.array([net.cells[c].noise_figure_db for c in lb.serving]) - 174.0
+    b = 250 * 12 * 30e3                                                         # 90 % of 100 MHz
+    snr = 10 ** ((23.0 + gain - noise - 10 * np.log10(b)) / 10)
+    assert np.all(rate <= b * np.log2(1 + snr))
+    far = (rate > 0) & (snr < 1)
+    assert far.sum() >= 3
+    ten, _ = mec.uplink_rates(lb, ul_share=1.0, overhead=0.0, n_prb=10)
+    assert np.all(rate >= ten) and np.all(ten <= 10 * 12 * 30e3 * 8)
+    # two users of one cell get half the band each: at least half the rate, at most the rate alone
+    both = np.zeros(lb.n_ues, bool)
+    both[np.flatnonzero(lb.serving == lb.serving[0])[:2]] = True
+    half, _ = mec.uplink_rates(lb, both, ul_share=1.0, overhead=0.0)
+    assert np.all(half[both] <= rate[both]) and np.all(half[both] >= 0.45 * rate[both])
+
+
+def test_network_tools_refuse_mixed_carriers(site):
+    """These tools put every cell on the first cell's carrier: a cell on another one would interfere in error."""
+    from propagon.system import MobilitySimulation, network_map, rt_link_budget
+    from propagon.system.duplex import gnb_gnb_links, ue_ue_links
+    net, ues = site[0].copy(), site[1]
+    net.cells[1] = dataclasses.replace(net.cells[1], fc=2.1e9)
+    for f in (lambda: MobilitySimulation(net), lambda: gnb_gnb_links(net), lambda: ue_ue_links(net, ues),
+              lambda: rt_link_budget(net, ues), lambda: network_map(net, None)):
+        with pytest.raises(ValueError, match="same carrier"):
+            f()
+
+
+def test_ns3_export_keeps_to_what_the_file_can_say(tmp_path):
+    """The file has one downtilt, and only the exported cells interfere in the comparison."""
+    from propagon import AntennaArray
+    from propagon.system import ns3
+    net = Network.hexagonal(500.0, n_rings=1, scenario="UMa", fc=3.5e9, wrap_around=False, downtilt=12.0,
+                            antenna=AntennaArray(1, 1, "V", "3gpp", fc=3.5e9))
+    lb = link_budget(net, net.drop_ues(20, seed=1), seed=1)
+    ns3.export_network(lb, tmp_path, cells=[4])
+    users = np.load(tmp_path / "propagon_users.npy")
+    (tmp_path / "results.txt").write_text("".join(f"{i} 1 {i + 1} 0 5 9 9 1 5 9\n" for i in range(len(users))),
+                                          encoding="utf-8")
+    c = ns3.compare(lb, ns3.read_results(tmp_path / "results.txt"), realizations=2)
+    # a cell without neighbours has no interference, only noise
+    around = ns3.compare(lb, ns3.read_results(tmp_path / "results.txt"), realizations=2, cells=range(21))
+    assert c["n_propagon"] == 2 * len(users) and c["propagon_db"][3] > around["propagon_db"][3] + 8
+    net.cells[5] = dataclasses.replace(net.cells[5], downtilt=6.0)
+    with pytest.raises(ValueError, match="downtilt"):
+        ns3.export_network(dataclasses.replace(lb, network=net), tmp_path)
+    ns3.export_network(dataclasses.replace(lb, network=net), tmp_path, cells=range(5))
+
+
+def test_large_scene_misses_no_corner(monkeypatch):
+    """In a large scene only the edges that the transmitter sees are tried. Trying every edge gives the same power (up
+    to 9.1.1 a path was missing now and then, because an edge was looked at in five points only)."""
+    from propagon import raytrace
+    rng = np.random.default_rng(3)
+    s = pg.Scene()
+    for x in range(-90, 91, 20):
+        for y in range(-90, 91, 20):
+            w, d = rng.uniform(8, 17, 2) / 2
+            s.add_building([(x - w, y - d), (x + w, y - d), (x + w, y + d), (x - w, y + d)], height=rng.uniform(4, 25))
+    rx = np.c_[rng.uniform(-90, 90, (2000, 2)), np.full(2000, 1.5)]
+    rx = rx[s.inside(rx) < 0]
+    rt = pg.RayTracer(s, max_depth=0, diffraction=True)
+    for tx in np.array([(0.0, 0.0, 1.5), (0.0, 40.0, 10.0), (-20.0, 20.0, 1.5)]):
+        n, power = [], []
+        for most in (10 ** 9, 0):
+            monkeypatch.setattr(raytrace, "ALL_FACES", most)
+            n.append(len(rt._lit_edges(tx)))
+            power.append(np.sum(np.abs(rt.trace(tx, rx, 3.5e9).a) ** 2, axis=(1, 2, 3)))
+        assert n[1] < 0.8 * n[0]
+        assert np.allclose(power[0], power[1], rtol=1e-9, atol=0)
