@@ -119,7 +119,8 @@ def fill_heights(scene, sources=LIBRARY_HEIGHTS, *, min_known: int = 20, overlap
     and PLATEAU it returns ``(rings, heights, labels)`` with rings as
     ``(n, 2)`` arrays of longitude and latitude, for Google ``(height,
     presence, transform, epsg)`` rasters (see :func:`open_buildings_raster`).
-    Returns how many buildings each source gave a height, and how many stay
+    Returns how many buildings got a height under each ``height_source`` they
+    now record (``"plateau-2023"``, not ``"plateau"``), and how many stay
     assumed."""
     if scene.origin is None:
         raise ValueError("the scene needs an origin (latitude, longitude) to look up heights")
@@ -140,9 +141,7 @@ def fill_heights(scene, sources=LIBRARY_HEIGHTS, *, min_known: int = 20, overlap
             known = [b.height for b in scene.buildings if b.height_source not in ("assumed",)]
             if len(known) >= min_known:
                 h = float(np.median(known))
-                n = _apply(scene, {i: (h, "place-median") for i in todo})
-                if n:
-                    done["place-median"] = n
+                done.update(_apply(scene, {i: (h, "place-median") for i in todo}))
             continue
         if name not in readers:
             raise ValueError(f"unknown height source {name!r}: one of {sorted(_READERS) + ['place-median']}")
@@ -151,9 +150,8 @@ def fill_heights(scene, sources=LIBRARY_HEIGHTS, *, min_known: int = 20, overlap
             est = _raster_heights(scene, todo, *got)
         else:
             est = _vector_heights(scene, todo, *got, overlap=overlap)
-        n = _apply(scene, est)
-        if n:
-            done[name] = n
+        for label, n in _apply(scene, est).items():
+            done[label] = done.get(label, 0) + n
     done["assumed"] = sum(b.height_source == "assumed" for b in scene.buildings)
     return done
 
@@ -173,17 +171,20 @@ def _wall_height(b, total_height):
     return h if h >= MIN_HEIGHT else None
 
 
-def _apply(scene, est) -> int:
-    """Set ``{index: (total height, label)}``, walls and roofs made again; returns how many were set."""
+def _apply(scene, est) -> dict:
+    """Set ``{index: (total height, label)}``, walls and roofs made again; returns how many were set
+    under each label."""
     new = {}
     for i, (h, label) in est.items():
         w = _wall_height(scene.buildings[i], h)
         if w is not None:
             new[i] = (w, label)
     scene.set_building_heights({i: w for i, (w, _) in new.items()})
+    count = {}
     for i, (_, label) in new.items():
         scene.buildings[i].height_source = label
-    return len(new)
+        count[label] = count.get(label, 0) + 1
+    return count
 
 
 def _box(scene, margin):

@@ -26,6 +26,8 @@ come in a release of their own.
 - Downloads of map, height and terrain data try again after a dropped connection or a server error (three more
   times, after 1, 2 and 4 s). A data set file whose index could not be read is tried again the next time, instead
   of being left out for good.
+- Base stations go on roofs of the same height in the order of the map, so every computer places them alike: before,
+  which of several equal roofs got a mast could differ from one processor to another.
 - New ray tracer setting: `RayTracer(tiles_per_user=400)` draws 400 scattering tiles at random
   for each receiver among all the tiles the transmitter lights, weighted so that the expected scattered power is that
   of every lit tile. With today's 400 tiles per transmitter, 39 to 90 % of the links out of sight in nine published

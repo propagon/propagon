@@ -69,7 +69,7 @@ def test_too_few_known_heights_stay_assumed_and_raised_parts_keep_their_base():
                           fetch={"plateau": lambda *a: ([_square(80, 0, 8)], np.array([20.0]), ["plateau-2023"])})
     assert [b.height_source for b in s.buildings] == ["height", "assumed", "plateau-2023"]
     assert s.buildings[1].height == 10.0 and s.buildings[2].height == pytest.approx(14.0, abs=0)
-    assert done == {"plateau": 1, "assumed": 1}
+    assert done == {"plateau-2023": 1, "assumed": 1}
     assert H.dataset_of("plateau-2023") == "plateau" and "Project PLATEAU" in H.attribution(s)[0]
 
 
