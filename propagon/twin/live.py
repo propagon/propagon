@@ -180,6 +180,7 @@ class LiveTwin:
         self.followers: dict[str, Follower] = {}
         self.phones: dict[str, _Phone] = {}
         self.last_reports: dict[str, Report] = {}
+        self._items: list = []                              # what the last step brought
         self.stats = dict(steps=0, reports=0, used=0, seconds=0.0)
         self.errors = deque(maxlen=5000)                    # (time, cell, measured - predicted before learning, its sd)
         self._recent: dict[str, deque] = {}                 # per cell: paths of the newest measurements
@@ -369,7 +370,7 @@ class LiveTwin:
         computer's clock) and bring the twin up to date. Returns what it noticed."""
         t0 = _time.perf_counter()
         now = _time.time() if now is None else float(now)
-        items = [x for f in self.feeds for x in f.poll(now)]
+        items = self._items = [x for f in self.feeds for x in f.poll(now)]
         self._move([x for x in items if isinstance(x, Track)], now)
         self.now = now
         reports = [x for x in items if isinstance(x, Report)]

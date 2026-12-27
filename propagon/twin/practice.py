@@ -36,8 +36,9 @@ class _Shadow:
         return self.amp * np.cos(np.asarray(xy)[:, :2] @ self.k.T + self.phase).sum(1)
 
 
-# a vehicle keeps at least this far from every wall (m), and starts to drive this long before the network does (s)
-_ASIDE, _WARM = 1.0, 30.0
+# a vehicle keeps at least this far from every wall (m), starts to drive this long before
+# the network does (s), and has a track at least after so many steps of the traffic
+_ASIDE, _WARM, _EVERY = 1.0, 30.0, 5
 _MIX = {"car": 0.5, "van": 0.2, "bus": 0.2, "truck": 0.1}
 
 
@@ -64,7 +65,7 @@ class PracticeNetwork:
     by default those of the site, or else streets found between its buildings
     (:func:`~propagon.multimodal.find_streets`). They keep to their lane and a
     metre away from every wall (:class:`~propagon.multimodal.Traffic`), and
-    their tracks are never older than a tenth of a second.
+    their tracks come every half second, the last one never older than a tenth.
     ``cell_sd_db``: how far cells are from their data sheet; ``shadow_sd_db``
     and ``shadow_distance``: shadowing without line of sight (a quarter of its
     variance with); ``fading_db``: error of a single level; ``phone_sd_db``:
@@ -97,7 +98,7 @@ class PracticeNetwork:
             self.rng.integers(5)                            # not used: older versions drew it, and a seed keeps its walks
         self.traffic = self._drive(vehicles, streets, seed) if vehicles else None
         self.now, self._due, self._began = None, None, 0.0
-        self._here, self._told = set(), set()               # the vehicles of the last round, and those reported
+        self._steps, self._here, self._new = -1, set(), []  # of the traffic; the vehicles there; tracks since the last round
         self._built = self.site.scene._static_version
 
     def _look(self):
@@ -143,23 +144,25 @@ class PracticeNetwork:
         warnings.warn(f"no vehicles in the practice network: {why}", stacklevel=3)
         return None
 
-    def _tracks(self, t, before: set) -> list:
-        """Where the vehicles are at ``t``, and which of those ``before`` have left."""
+    def _tracks(self, t) -> list:
+        """Drive on to ``t``. Returns the tracks on the way there, with those who left."""
         if self.traffic is None:
             return []
         self._look()
-        # whole steps, or the traffic would depend on how often somebody asks
-        n = math.floor((t - self._began) / self.traffic.step + 1e-6)
-        self.traffic.advance(_WARM + n * self.traffic.step)
-        t, g, out = self._began + n * self.traffic.step, self.site.settings["ground_z"], []
-        for u in self.traffic.users:
-            a, i = math.radians(u.heading), int(u.name.split()[-1])
-            out.append(Track(t, f"{u.kind} {i + 1}", (u.x, u.y, g), (u.speed * math.cos(a), u.speed * math.sin(a), 0.0),
-                             u.heading, u.kind))
-        here = {x.name for x in out}
-        out += [Track(t, n, gone=True) for n in sorted(before - here)]
-        before.clear()
-        before.update(here)
+        h, g, out = self.traffic.step, self.site.settings["ground_z"], []
+        end = math.floor((t - self._began) / h + 1e-6)      # whole steps, or the traffic would depend on how often somebody asks
+        while self._steps < end:
+            self._steps = min(end, (self._steps // _EVERY + 1) * _EVERY)
+            self.traffic.advance(_WARM + self._steps * h)
+            at, here = self._began + self._steps * h, set()
+            for u in self.traffic.users:
+                a, name = math.radians(u.heading), f"{u.kind} {int(u.name.split()[-1]) + 1}"
+                here.add(name)
+                out.append(Track(at, name, (u.x, u.y, g), (u.speed * math.cos(a), u.speed * math.sin(a), 0.0),
+                                 u.heading, u.kind))
+            out += [Track(at, n, gone=True) for n in sorted(self._here - here)]
+            self._here = here
+        self._new += out
         return out
 
     def _ways(self, n: int = 160):
@@ -259,9 +262,9 @@ class PracticeNetwork:
         if self.now is None:
             self.now = self._due = self._began = now
         while self._due <= now:
-            out += self._round(self._due)
+            out += self._tracks(self._due) + self._round(self._due)
             self._due += self.interval
-        return out + self._tracks(now, self._told)
+        return out + self._tracks(now)
 
     def _round(self, t) -> list:
         dt = t - self.now
@@ -280,8 +283,8 @@ class PracticeNetwork:
             u = (b - a) / length
             pos.append((a + m["at"] * u)[:2])
             vel.append((m["speed"] * u)[:2])
-        self._twin._move(self._tracks(t, self._here), t)
-        self._twin.now = t
+        self._twin._move(self._new, t)
+        self._twin.now, self._new = t, []
         if not pos:
             return []
         level = self.levels(np.array(pos))

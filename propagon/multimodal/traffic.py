@@ -734,8 +734,13 @@ class Traffic:
         except ValueError:                                # every way is closed
             pass
         for o in list(self._fleet):
-            free = self._free[o.kind]
-            if o.seg not in free or any(m not in free for m in o.grants):
+            free, under, d = self._free[o.kind], [o.seg], o.s
+            for seg in reversed(o.trail):                 # its tail can still be on the way before
+                if d >= o.L:
+                    break
+                under.append(seg)
+                d += seg.length
+            if any(p not in free for p in (*under, *o.grants)):
                 self._fleet.remove(o)
                 self._on[o.seg].remove(o)
             else:
