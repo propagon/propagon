@@ -1,6 +1,78 @@
 # Changelog
 
 ## Unreleased
+- New, not yet used by the libraries: heights from open data for the buildings that the map gives none.
+  `atlas.heights.fill_heights` tries EUBUCCO v0.1 (Europe), PLATEAU (Japan) and Google Open Buildings 2.5D Temporal,
+  2023 layer (Africa, South and South-East Asia, Latin America), then the median of the place's known heights; what is
+  left keeps 10 m as `"assumed"`. Each building's `height_source` names the data set (`"eubucco-0.1"`,
+  `"plateau-2023"`, `"open-buildings-2023"`, `"place-median"`), and `atlas.heights.DATASETS` gives its kind, licence
+  and attribution line. `city_scene` and `city_scenario` take `heights=atlas.heights.LIBRARY_HEIGHTS`;
+  `atlas.heights.mark_assumed` finds the guessed heights in files made before they were recorded. The GeoTIFF
+  reader reads one band of a tiled file that stores its bands one after another (`read_window(..., band=)`).
+- New ray tracer setting for the next libraries: `RayTracer(tiles_per_user=400)` draws 400 scattering tiles at random
+  for each receiver among all the tiles the transmitter lights, weighted so that the expected scattered power is that
+  of every lit tile. With today's 400 tiles per transmitter, 39 to 90 % of the links out of sight in nine published
+  places are more than 1 dB off; with 400 tiles per receiver, 1 to 39 %. A link gets the same tiles at every carrier
+  and in every run. `atlas.LIBRARY_TRACER` uses it, and `prune_paths(..., keep_scattered_power=True)` scales the kept
+  drawn paths so that pruning to 32 paths keeps their power (recorded in the file's `pruning`).
+- `trace_scenario` and `Scenario.retrace` (now also with a list of carriers) trace each base station and group of
+  users at all carriers in turn and keep the answers of the geometry queries between them: the same paths, 3 to 5
+  times faster at the six library carriers. Visibility tests run in pieces of 40,000 segments.
+
+## 9.2.0 - Every module checked, and farm land
+The parts of the simulator that the search for errors before 9.1.1 did not reach are now compared with formulas, standards,
+other tools or a second calculation of our own. Waves over farm land meet its woods, hedges and houses. From this version on,
+a release goes out only after all stored comparisons gave the same results again.
+
+- New: `fullwave.LandWave` computes the wave over hills with trees, hedges and houses on them (`fullwave.Cover`), from the
+  antenna over the crowns, through them and down behind them. Over bare ground it agrees with `TerrainWave` within 0.04 dB
+  (95 % of the places) and with the exact field over flat metal within 0.07 dB. `terrain.fetch_tree_heights` reads the
+  heights of trees anywhere on Earth from the open map of Meta and the World Resources Institute, and
+  `fullwave.cover_from_heights` turns them into land cover. Compared with two measured drives, without any fitting: on 10 km
+  of road in Denmark (970 MHz) the loss was 9.4 dB too low over bare ground and is 1.5 dB too low with trees, 2.5 dB too high
+  with trees and houses. On a farm in North Carolina (915 MHz) it was 8.2 dB too low and is 2.4 and 1.4 dB too low, if the
+  receivers stood 10 m high (their height is not published). Single places still differ by 6 to 8 dB. A third drive, in the
+  Bekaa valley in Lebanon, could not decide: about 20 dB are missing at every distance, with and without trees, probably in
+  the receiver. Example: `examples/88_farm_land.py`.
+- Fixed: in large scenes the ray tracer missed a path around a corner now and then, because it looked at an edge in five
+  points only. An edge that seems dark is now looked at in 64 points. Of 111,000 links in Chicago and Oakland, 1 in 3,000 had
+  missed a path that matters (more than 0.1 dB); now none does. Tracing takes no longer.
+- Fixed: `system.mec.uplink_rates` gave users the power for 10 resource blocks but the rate of the whole carrier. The power
+  is now spread over the blocks a user gets, users who send tasks at the same time share the blocks, and `n_prb` sets a fixed
+  number. Rates and offloading plans change.
+- Fixed: `mobility`, `duplex`, `rtnet` and the ns-3 export took the carrier of the first cell for all cells of a network with
+  several carriers. They now refuse such a network. The ns-3 export also refuses cells that differ in what its file can't say
+  (antenna, tilt, bandwidth, noise figure), and `ns3.compare` uses only the cells that were exported.
+- The bundled neural radio map learned from maps of 9.1.1 instead of 2.18. Against today's ray tracer the error out of sight
+  falls from 11.2 to 11.0 dB on ten generated cities, and on the Manhattan grid from 9.5 to 8.7 dB. On the benchmark with
+  real cities it is mixed: 13.7 dB (13.8 before) on the test cities, 9.5 dB (8.9 before) on the cities in Africa and Oceania.
+- `tools/train_radiomap.py` works with several workers (it stopped at once before).
+- Checks before a release: `tools/release_checks.py` repeats 40 comparisons and compares the results with the stored ones in
+  `docs/`. The release workflow runs them, and the comparison with Sionna, NeoRadium and the MATLAB 5G Toolbox, before it
+  uploads to PyPI, and stops if one changed. The same checks run on pull requests that set a new version.
+- Checked, without a finding: the ITU recommendations P.452, P.528 and P.1812 against the validation files of the ITU, P.676,
+  P.838, Hata, COST 231 and Walfisch-Ikegami; the CDL, TDL and large-scale tables of TR 38.901; convolutional, turbo, LDPC
+  and polar decoding and the iterative receivers against Sionna; SCMA detection by trying every combination; cell-free
+  networks against closed formulas; scene files in Mitsuba, glTF and scenario format (the same paths after a round trip); the
+  ten bundled models.
+- Not checked: CuPy, real radios, and the workflow with real ns-3 and OMNeT++ installations.
+- Tutorial 24 (`examples/24_measurement_calibration.py`) finds the wall material again (scale 1.74, true 1.8). Since 8.0.0 it
+  gave 0.81: the ray tracer finds one more real path, and the comparison of the number of paths moved one receiver 2.5 m
+  away. The example no longer compares that number (`w_unmatched=0`).
+
+Known limits, not corrected in this release:
+- Many buildings of both city libraries (atlas-1 and atlas-2) have no height in OpenStreetMap and stand there with an assumed
+  10 m.
+- The ray tracer keeps the 400 strongest scattering tiles of a transmitter (`max_tiles`). In cities, users deep in shadow can
+  lack scattered power or have no path. More tiles help and cost time.
+- `LandWave` follows one vertical slice. Waves around the side of a wood or a house, or along a street between houses, are
+  not in it: with many houses on the line the loss comes out too high.
+
+## 9.1.1 - Corrected errors in models, files and setups
+A search for errors in the whole simulator found the ones below. Most gave a wrong result without a warning. Results that
+change: beam datasets, the uplink of system simulations, ray tracing with terrain maps or buildings that hang in the air,
+coverage maps with the 3GPP formulas on hills, and everything read from or saved to the files named here.
+
 - Fixed in the ray tracer, its maps and its files (none of these gave a warning before):
   - The rim of a terrain map no longer diffracts. It gave users without any path a false one, near -137 dB in the test.
   - Buildings and extruded objects that hang in the air have an underside, with its edges. Before, waves went into them
@@ -22,7 +94,7 @@
 - Fixed: `ai.beam_dataset` sent its transmit beams with the steering vector instead of its conjugate. The beams were mirrored left to
   right and pointed above the horizon. The best beam gains 4.5 to 6 dB, and beam prediction becomes harder: with 8 of 32
   beams measured, the strongest measured beam is the best one in 22 % of the cases instead of 42 %, and the network finds it in
-  67 % instead of 76 %. Datasets made with 2.1.0 to 9.0.0, and edition 1 of the beam benchmarks, have this error.
+  67 % instead of 76 %. Datasets made with 2.1.0 to 9.1.0, and edition 1 of the beam benchmarks, have this error.
 - AI benchmarks edition v2: new data and leaderboards for `beam-spatial` and `beam-temporal`, with the corrected beams. The other six
   tasks and their results are the same as in edition v1.
 - Fixed: in `SystemSimulation` (uplink) and `DuplexSimulation`, a user that repeats a block and sends a new one in the same
@@ -34,23 +106,35 @@
 - Fixed: `CDL.from_3gpp` (V2X) and `TDL.from_3gpp` (EPA, EVA, ETU) ignored a delay spread of exactly 100 ns.
 - Fixed: `Constellation.tracks(min_elevation_deg=0.0)` returned satellites below the horizon.
 - `SystemSimulation` warns that `csi_delay=0` means one slot. The guide now says that `Simulation` without a seed uses seed 0.
-- New, not yet used by the libraries: heights from open data for the buildings that the map gives none.
-  `atlas.heights.fill_heights` tries EUBUCCO v0.1 (Europe), PLATEAU (Japan) and Google Open Buildings 2.5D Temporal,
-  2023 layer (Africa, South and South-East Asia, Latin America), then the median of the place's known heights; what is
-  left keeps 10 m as `"assumed"`. Each building's `height_source` names the data set (`"eubucco-0.1"`,
-  `"plateau-2023"`, `"open-buildings-2023"`, `"place-median"`), and `atlas.heights.DATASETS` gives its kind, licence
-  and attribution line. `city_scene` and `city_scenario` take `heights=atlas.heights.LIBRARY_HEIGHTS`;
-  `atlas.heights.mark_assumed` finds the guessed heights in files made before they were recorded. The GeoTIFF
-  reader reads one band of a tiled file that stores its bands one after another (`read_window(..., band=)`).
-- New ray tracer setting for the next libraries: `RayTracer(tiles_per_user=400)` draws 400 scattering tiles at random
-  for each receiver among all the tiles the transmitter lights, weighted so that the expected scattered power is that
-  of every lit tile. With today's 400 tiles per transmitter, 39 to 90 % of the links out of sight in nine published
-  places are more than 1 dB off; with 400 tiles per receiver, 1 to 39 %. A link gets the same tiles at every carrier
-  and in every run. `atlas.LIBRARY_TRACER` uses it, and `prune_paths(..., keep_scattered_power=True)` scales the kept
-  drawn paths so that pruning to 32 paths keeps their power (recorded in the file's `pruning`).
-- `trace_scenario` and `Scenario.retrace` (now also with a list of carriers) trace each base station and group of
-  users at all carriers in turn and keep the answers of the geometry queries between them: the same paths, 3 to 5
-  times faster at the six library carriers. Visibility tests run in pieces of 40,000 segments.
+- Fixed, files of other programs: polygons with a notch in OBJ and PLY files (a wall around a door) were filled in; PLY
+  files with texture coordinates per face or with other columns before x, y and z were misread; glTF files with
+  quantized coordinates came out thousands of metres large, and those with Draco compression as an empty scene (now an
+  error says what to do).
+- Fixed, saved materials: `save_gltf` keeps layers, permeability, frequency bands and ranges. A Mitsuba file cannot hold
+  layers and permeability, and now a warning says so. Two materials of one name stay two. Site files keep own layers, and two
+  sites opened in one session no longer share a material because it has the same name.
+- Fixed, setup files: a misspelled setting gives a warning, and `propagon check` lists it, with files that are missing.
+  `propagon check` then returns 1. Setup files are UTF-8 on every system. `formats = ["csv"]` writes `links.csv` for the 3GPP
+  model and `coverage.csv` for coverage maps (before: nothing, and an npz file). `summary.json` has `null` where a
+  receiver has no path (before: `-Infinity`, which is not JSON).
+- Fixed: the same seed gave other 3GPP channels with NumPy 1 than with NumPy 2. Now NumPy 1 gives those of NumPy 2, which
+  do not change. With NumPy 1, `mean_rate` and lists of worn and fixed antennas work again.
+- Fixed: the energy-saving study, the TR 38.843 reference results and other data files are read on Windows in Chinese,
+  Japanese and Korean. SUMO recordings in which a vehicle and a person have the same id. The SOCKS5 proxy answers programs
+  that send greeting and request at once. `Replay(loop=True)` leaves the reports it was given unchanged.
+- Faster: `run_config` and `propagon run` computed the results of all receivers again for every receiver. The summary of a
+  ray-traced setup now takes time in proportion to the number of receivers, with the same values.
+- Security: `python -m propagon.hil bridge zmq` listens on this computer only. `--public` opens it to the network, and with
+  `--gnb` on another computer the port that the gNB reads from is open. A broken report no longer stops the UDP receiver of the live twin or
+  spoils its levels. Titles and names in 3D view pages are shown as text, never as HTML.
+
+Known limits, not corrected in this release:
+- Many buildings of both city libraries (atlas-1 and atlas-2) have no height in OpenStreetMap and stand there with an assumed 10 m.
+- The ray tracer keeps the 400 strongest scattering tiles of a transmitter (`max_tiles`). In cities, users deep in shadow can lack
+  scattered power or have no path. More tiles help and cost time.
+- In large scenes a path around a corner is missed now and then, because an edge is tested for visibility at five points only.
+- `system.mec.uplink_rates` takes the transmit power for 10 resource blocks but the rate over the whole carrier, so its
+  rates are too high for users whose power is the limit.
 
 ## 9.1.0 - Community places and corrected scattering
 The scenario library opens to everyone: places that Propagon users trace and publish on their own Zenodo records join

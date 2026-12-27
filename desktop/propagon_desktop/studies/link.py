@@ -38,6 +38,11 @@ def _crossing(x, y, target=0.1):
     return float(x[0]) if len(x) and y[0] <= target else float("nan")
 
 
+def _reach(x, y, target=0.1):
+    """`_crossing` for a table: in words when the whole curve is below ``target``, because the first point is not the answer."""
+    return f"below {x[0]:g}" if len(x) and y[0] <= target else _crossing(x, y, target)
+
+
 def _db(v):
     return 10 * np.log10(np.maximum(v, 1e-30))
 
@@ -100,7 +105,7 @@ def coded(p, ctx):
     n_rb, scs = _carrier(p["band"]).n_rb, float(p["band"].split(",")[1])
     slot = 1e-3 / (scs / 15)
     best = np.max([[r["mbps"] for r in row] for row in rows], axis=0)
-    at10 = [_crossing(snr, [r["bler"] for r in row]) for row in rows]
+    at10 = [_reach(snr, [r["bler"] for r in row]) for row in rows]
     floor = 0.5 / max(r["blocks"] for row in rows for r in row)
     name = lambda m, row: f"MCS {m} ({_mod(row[0]['qm'])} {row[0]['rate']:.2f})"          # noqa: E731
     return dict(
@@ -513,7 +518,7 @@ def impaired(p, ctx):
     jobs = [(p, m, s) for m in modes for s in p["snr"]]
     res = np.array(ctx.map(_impaired, jobs, text="Simulating transport blocks", weight=lambda j: 1 if j[1] == "ideal" else 3)).reshape(len(modes), -1)
     return dict(charts=[lines("Block error rate", "SNR (dB)", "Block error rate", [(v, p["snr"], b, "dash" if k == "ideal" else "line") for (k, v), b in zip(modes.items(), res)], log=True, ylim=[0.5 / p["blocks"], 1])],
-                tables=[table("SNR at 10 % block errors", ["Receiver", "SNR (dB)"], [[v, _crossing(p["snr"], b)] for v, b in zip(modes.values(), res)])])
+                tables=[table("SNR at 10 % block errors", ["Receiver", "SNR (dB)"], [[v, _reach(p["snr"], b)] for v, b in zip(modes.values(), res)])])
 
 
 # --------------------------------------------------------------------------- #
@@ -724,7 +729,7 @@ def noma(p, ctx):
     for i, (s, u) in enumerate(pairs):
         b = np.mean([r[0] for r in res[i * split:(i + 1) * split]], axis=0)
         ser.append((f"{u} users, spreading {s}", p["snr"], b))
-        rows.append([u, s, res[i * split][1], _crossing(p["snr"], b)])
+        rows.append([u, s, res[i * split][1], _reach(p["snr"], b)])
     return dict(charts=[lines("Block error rate", "SNR (dB)", "Block error rate", ser, log=True)], tables=[table("SNR at 10 % block errors", ["Users", "Spreading", "Code rate", "SNR (dB)"], rows)])
 
 

@@ -1,0 +1,111 @@
+# Everything on one server: `./start.sh` writes .env and starts it.
+name: propagon-cloud
+
+x-common: &common
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
+
+services:
+  web:
+    <<: *common
+    build: { context: .., dockerfile: cloud/nginx/Dockerfile }
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      WORKERS_FROM: ${WORKERS_FROM:-}
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
+    volumes:
+      - files:/data/files:ro
+      - certificates:/etc/letsencrypt:ro
+      - acme:/var/www/acme:ro
+    networks: [front]
+    depends_on: { api: { condition: service_healthy } }
+
+  api:
+    <<: *common
+    build: api
+    environment:
+      DATABASE_URL: postgres://propagon:${DB_PASSWORD:?run ./start.sh first}@db:5432/propagon
+      PUBLIC_URL: ${PUBLIC_URL:?}
+      WORKER_TOKEN: ${WORKER_TOKEN:?}
+      TRUST_PROXIES: "1"
+      ACCEL_PREFIX: ${ACCEL_PREFIX-/_files/}
+      SIGNUP: ${SIGNUP:-invite}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      STORAGE: ${STORAGE:-local}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_REGION: ${S3_REGION:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      WAKE_TOKEN: ${WAKE_TOKEN:-}
+      QUOTA_MB: ${QUOTA_MB:-}
+      RUNS_PER_DAY: ${RUNS_PER_DAY:-}
+      RUNS_AT_ONCE: ${RUNS_AT_ONCE:-}
+      FILE_MB: ${FILE_MB:-}
+    volumes:
+      - files:/data/files
+      - ./api/machines.json:/srv/machines.json:ro
+    networks: [front, data, jobs]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
+    depends_on: { db: { condition: service_healthy } }
+
+  db:
+    <<: *common
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: propagon, POSTGRES_PASSWORD: "${DB_PASSWORD:?}", POSTGRES_DB: propagon }
+    volumes: ["db:/var/lib/postgresql/data"]
+    networks: [data]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "propagon", "-h", "127.0.0.1"], interval: 5s, timeout: 3s, retries: 20 }
+
+  # Simulations. It sees neither the database nor the files of users, only the server.
+  worker:
+    <<: *common
+    build: { context: .., dockerfile: cloud/worker/Dockerfile }
+    environment:
+      SERVER_URL: http://api:3000
+      WORKER_TOKEN: ${WORKER_TOKEN:?}
+      MACHINE: standard
+      JOB_CORES: "2"
+    networks: [jobs]
+    deploy: { replicas: "${WORKERS:-1}", resources: { limits: { cpus: "2", memory: "${WORKER_MEMORY:-3500M}", pids: 300 } } }
+    cap_drop: [ALL]
+    tmpfs: ["/tmp:size=1g,mode=1777"]
+    stop_grace_period: 20s
+    depends_on: { api: { condition: service_healthy } }
+
+  # Certificates of Let's Encrypt; only with a domain (COMPOSE_PROFILES=tls in .env).
+  certbot:
+    <<: *common
+    image: certbot/certbot
+    profiles: [tls]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        trap 'exit 0' TERM
+        while :; do
+          certbot certonly --webroot -w /var/www/acme -d "$$DOMAIN" --email "$$TLS_EMAIL" --agree-tos --no-eff-email --non-interactive --keep-until-expiring && pause=43200 || pause=3600
+          sleep $$pause & wait $$!
+        done
+    environment: { DOMAIN: "${DOMAIN:-localhost}", TLS_EMAIL: "${TLS_EMAIL:-}" }
+    volumes: ["certificates:/etc/letsencrypt", "acme:/var/www/acme"]
+    networks: [front]
+    depends_on: [web]
+
+networks:
+  front:
+  data: { internal: true }
+  jobs:
+
+volumes:
+  db:
+  files:
+  certificates:
+  acme:

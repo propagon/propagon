@@ -16,9 +16,9 @@
     57.0,
     66.0
    ],
-   "paths": 93,
+   "paths": 133,
    "frequencies": 257,
-   "worst_error_percent": 0.0024,
+   "worst_error_percent": 0.0029,
    "seconds": 1.81,
    "seconds_for_one_frequency": 0.01
   },

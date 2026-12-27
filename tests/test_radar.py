@@ -7,6 +7,8 @@ from propagon import isac, radar
 from propagon.geometry import SPEED_OF_LIGHT
 from propagon.mesh import icosphere, subdivide
 
+trapezoid = getattr(np, "trapezoid", None) or np.trapz          # its name before NumPy 2
+
 
 def _plate(w, h):
     v = np.array([[-w / 2, 0, -h / 2], [w / 2, 0, -h / 2], [w / 2, 0, h / 2], [-w / 2, 0, h / 2]])
@@ -24,7 +26,7 @@ def test_plate_matches_textbook_po():
 def test_sphere_matches_po_integral():
     k = 2 * np.pi * 1e9 / SPEED_OF_LIGHT
     mu = np.linspace(0, 1, 200001)
-    exact = (k ** 2 / np.pi) * (2 * np.pi) ** 2 * abs(np.trapezoid(mu * np.exp(2j * k * mu), mu)) ** 2
+    exact = (k ** 2 / np.pi) * (2 * np.pi) ** 2 * abs(trapezoid(mu * np.exp(2j * k * mu), mu)) ** 2
     V, F = icosphere(5, radius=1.0)
     S = radar.monostatic_pattern((V, F), 1e9, [0, 33, 77], [0, 20, -10], two_sided=False)
     assert np.allclose(radar.rcs_dbsm(S, "VV"), 10 * np.log10(exact), atol=0.05)

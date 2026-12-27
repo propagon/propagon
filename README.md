@@ -884,12 +884,25 @@ pg.fullwave.TerrainWave(x, z, 450e6, height=10, ground=soil).loss_db(d, 1.5)   #
 Over hills with slopes up to 36 degrees the field is within 0.04 dB (rms) of a complete solution, and behind the horizon of
 balls within 0.3 dB of the exact one, down to 60 dB below free space. Where hidden places lose less than 60 dB beyond free
 space, the usual formula of ITU-R P.526 gives 10 dB less loss at the lunar south pole and 2 dB less in the Apollo 17 valley
-(medians at 2.4 GHz). Over farm land on Earth the loss comes out too low, by 9.5 dB on average in the one drive that was
-compared, probably because height maps show no trees, hedges and houses. Points every 5 to 10 m are enough for the height
-map. The solver compiles with
+(medians at 2.4 GHz). Points every 5 to 10 m are enough for the
+height map. The solver compiles with
 `pip install propagon[fast]`: 4 km then take 0.1 to 0.2 s and a map of 10,000 places 12 s, without it 4 km take 0.6 to 3 s.
 Checks: `tools/check_planets.py`, results in `docs/fullwave-planets-benchmark.json`.
 Example: `examples/87_moon_and_mars.py`.
+
+Farm land (v9.2). Height maps show no trees, hedges and houses. `LandWave` takes them along, from your own list or from an
+open map of tree heights:
+
+```python
+trees = pg.terrain.fetch_tree_heights(lat, lon)                          # metres, at places along the link, anywhere on Earth
+cover = fw.cover_from_heights(s, trees) + [fw.Cover(3500, 3515, 7.0, "house")]
+fw.LandWave(x, z, 868e6, height=10, radius=8.5e6, cover=cover).loss_db(d, 1.5)    # dB beyond free space (fw = pg.fullwave)
+```
+
+Two measured drives over farm land, with nothing adjusted to them: on 10 km of road in Denmark the loss was 9.4 dB too low over
+bare ground, 1.5 dB too low with trees and 2.5 dB too high with trees and houses. On the roads of a farm in North Carolina it was
+8.2, 2.4 and 1.4 dB too low, if the receivers stood 10 m high (their height is not published). Only the average gets better: single places still
+differ by 6 to 8 dB. Checks: `tools/check_landcover.py`. Example: `examples/88_farm_land.py`.
 
 ## Setup files, command line and ns-3 export (2.0, module 8)
 

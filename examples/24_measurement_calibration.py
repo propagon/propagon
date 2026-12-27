@@ -36,8 +36,9 @@ meas = [pg.measurement_from_paths(P, i, noise_db=0.0, rx=gps[i], rng=rng) for i 
 scene = twin()
 rt = pg.RayTracer(scene, max_depth=2, diffraction=True, n_rays=3000)
 for i, m in enumerate(meas):
-    # time-synchronised sounder: absolute delays are kept (align="none")
-    r = pg.calibrate_location(rt, m, "rx", d_max=6.0, coarse=1.5, loss_kw=dict(align="none"))
+    # time-synchronised sounder: absolute delays are kept (align="none"). The number of paths is not compared
+    # (w_unmatched=0): with the library's concrete, a weak path of the real walls can fall below the 25 dB threshold
+    r = pg.calibrate_location(rt, m, "rx", d_max=6.0, coarse=1.5, loss_kw=dict(align="none", w_unmatched=0.0))
     print(f"RX {i}: GPS error {np.linalg.norm(gps[i] - rx[i]):.1f} m -> {np.linalg.norm(r.rx - rx[i]):.1f} m, "
           f"PDP loss {r.loss_before:.2f} -> {r.loss_after:.2f} ({r.n_traces} traces)")
     m.rx = r.rx

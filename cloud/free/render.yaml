@@ -1,0 +1,24 @@
+# A server that costs nothing, see "Free of charge" in cloud/README.md. In Render: New, Blueprint, and this file as the path.
+services:
+  - type: web
+    name: propagon-cloud
+    runtime: docker
+    plan: free
+    region: ohio                                   # near the database and the files; it cannot be changed later
+    autoDeploy: false
+    dockerfilePath: ./cloud/free/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - { key: PUBLIC_URL, sync: false }           # https://….onrender.com, as Render shows it
+      - { key: DATABASE_URL, sync: false }         # the connection string of Neon
+      - { key: S3_BUCKET, sync: false }
+      - { key: S3_ENDPOINT, sync: false }
+      - { key: S3_REGION, sync: false }
+      - { key: AWS_ACCESS_KEY_ID, sync: false }     # keyID of the application key at Backblaze
+      - { key: AWS_SECRET_ACCESS_KEY, sync: false }
+      - { key: GOOGLE_CLIENT_ID, sync: false }
+      - { key: GOOGLE_CLIENT_SECRET, sync: false }
+      - { key: SIGNUP, value: open }                # anybody with a Google account; "invite" for people you choose
+      - { key: QUOTA_MB, value: "50" }              # for each person
+      - { key: FILE_MB, value: "25" }

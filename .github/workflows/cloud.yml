@@ -1,0 +1,70 @@
+name: cloud
+on:
+  push:
+    branches: [main]
+    paths: ["cloud/**", "desktop/propagon_desktop/**", ".github/workflows/cloud.yml"]
+  pull_request:
+    paths: ["cloud/**", "desktop/propagon_desktop/**", ".github/workflows/cloud.yml"]
+permissions:
+  contents: read
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: propagon, POSTGRES_PASSWORD: propagon, POSTGRES_DB: propagon_test }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 20
+    defaults: { run: { working-directory: cloud/api } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: cloud/api/package-lock.json }
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm audit --omit=dev --audit-level=high
+  worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python -m pip install -e ".[fast]" pytest
+      - run: python -m pytest -q cloud/worker/tests
+        env: { PYTHONPATH: "cloud/worker:desktop:bot" }
+  whole:
+    runs-on: ubuntu-latest
+    env: { HTTPS_PORT: "8443" }                    # not used without a domain, and 443 is sometimes taken on these machines
+    steps:
+      - uses: actions/checkout@v4
+      - run: DOMAIN=localhost ./start.sh
+        working-directory: cloud
+      - run: python3 scripts/check.py
+        working-directory: cloud
+      - run: scripts/backup.sh && echo yes | scripts/restore.sh backups/* && python3 scripts/check.py
+        working-directory: cloud
+      - if: failure()
+        run: docker compose logs --tail 80
+        working-directory: cloud
+  free:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: propagon, POSTGRES_PASSWORD: propagon, POSTGRES_DB: propagon }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f cloud/free/Dockerfile -t propagon-free .
+      - name: Starts with the memory and processor of a free plan
+        run: |
+          docker run -d --name free --network host --memory 512m --cpus 0.1 -e PORT=10000 -e PUBLIC_URL=http://localhost:10000 -e STORAGE=local -e FILES_DIR=/tmp/files \
+            -e DATABASE_URL=postgres://propagon:propagon@localhost:5432/propagon propagon-free
+          curl -sf --retry 60 --retry-delay 2 --retry-all-errors http://localhost:10000/api/health
+          curl -sf http://localhost:10000/api/site | grep '"served":false'
+          curl -sf http://localhost:10000/ | grep -i propagon
+      - if: failure()
+        run: docker logs free

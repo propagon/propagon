@@ -144,11 +144,11 @@
    "places": 1521,
    "seen_mean_db": 2.5,
    "seen_spread_db": 4.3,
-   "hidden_mean_db": -45.6,
-   "hidden_spread_db": 11.0,
-   "without_any_ray_percent": 3.3,
-   "seconds_waves": 1.0,
-   "seconds_rays": 9.3
+   "hidden_mean_db": -73.6,
+   "hidden_spread_db": 16.1,
+   "without_any_ray_percent": 3.6,
+   "seconds_waves": 1.5,
+   "seconds_rays": 6.9
   }
  },
  "sites": {
