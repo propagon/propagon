@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+- Fixed: vehicles of the live twin drove through buildings. The practice network knew no streets, the twin moved a vehicle
+  straight on between two tracks, and the page drew it ahead of its tracks and too large. Practice vehicles now drive on the
+  streets of the site with the traffic model of `propagon.multimodal`, and keep a metre away from every wall where the street
+  is wide enough. The twin stops a vehicle in front of a wall when its next track is late. The page draws vehicles about a
+  second late, on the way they have really taken. In 40 minutes of traffic in a piece of Chicago, no vehicle touched a building.
+- New: a site can hold streets (`site.add("street", ...)`), and maps from OpenStreetMap bring theirs. For other maps,
+  `multimodal.find_streets` looks for streets between the buildings.
+- New: `multimodal.Traffic` runs the traffic step by step. With `scene=`, vehicles stay clear of the buildings, as people did
+  before, and `signals=False` leaves out the signals.
+- Fixed: a long truck between two close junctions waited there for ever and blocked the street.
+
 ## 9.3.0 - Real building heights, and the tools to make the city libraries again
 Buildings that the map gives no height get one from open data, and the ray tracer draws the scattering tiles for each
 receiver instead of keeping the 400 strongest of a transmitter. `atlas.remake_scenario` and
