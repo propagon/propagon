@@ -97,8 +97,8 @@ class StreetNetwork:
         neighbouring streets meet, plus room for a crosswalk and turning."""
         return self._radius(self.ends(node))
 
-    def _radius(self, e) -> float:
-        """The same from the street ends at the node."""
+    def _radius(self, e, cut: bool = True) -> float:
+        """The same from the street ends at the node. ``cut``: less where a street is short."""
         if len(e) < 2:
             return 0.0
         r = 0.0
@@ -111,7 +111,7 @@ class StreetNetwork:
                 r = max(r, (wj + wi * math.cos(ang)) / math.sin(ang), (wi + wj * math.cos(ang)) / math.sin(ang))
         w = max(self.streets[x[0]].half_width for x in e)
         r = r + 7.0 if len(e) > 2 else max(r, 1.0)
-        return float(min(r, 4.0 * w + 10.0, 0.4 * min(self.streets[x[0]].length for x in e)))
+        return float(min(r, 4.0 * w + 10.0, 0.4 * min(self.streets[x[0]].length for x in e) if cut else np.inf))
 
     def kerbs(self) -> list:
         """The edges of the carriageways as polylines ``(K, 2)``, two per street and
@@ -120,6 +120,21 @@ class StreetNetwork:
         r = [self._radius(e) if len(e) > 2 else 0.0 for e in self._ends()]
         return [_trim(_offset(s.line, side * s.half_width), r[s.a], r[s.b]) for s in self.streets
                 if s.length > r[s.a] + r[s.b] + 2.0 for side in (1, -1)]
+
+    def crosswalks(self) -> list:
+        """The middle lines ``(2, 2)`` of the crosswalks, from kerb to kerb: one on every
+        street at a junction of three or more, just inside the stop line."""
+        from .traffic import _offset, _trim
+        r = [max(self._radius(e) - 2.0, 0.0) if len(e) > 2 else 0.0 for e in self._ends()]
+        out = []
+        for s in self.streets:
+            side = [_trim(_offset(s.line, k * (s.half_width + s.sidewalk / 2)), r[s.a], r[s.b]) for k in (1, -1)]
+            for node, end in ((s.a, 0), (s.b, -1)):
+                if r[node]:
+                    p, q = side[0][end], side[1][end]         # where people step off the middle of the sidewalk
+                    kerb = 0.5 * s.sidewalk / (2 * s.half_width + s.sidewalk) * (q - p)
+                    out.append(np.array([p + kerb, q - kerb]))
+        return out
 
     # ------------------------------------------------------------------ #
     def ground_labels(self, xy) -> np.ndarray:
@@ -150,10 +165,14 @@ class StreetNetwork:
         out[cross] = CROSSWALK
         return out
 
-    def clip(self, x=(-np.inf, np.inf), y=(-np.inf, np.inf)) -> StreetNetwork:
+    def clip(self, x=(-np.inf, np.inf), y=(-np.inf, np.inf), junctions: bool = False) -> StreetNetwork:
         """The part of the network inside a box; streets are cut at its border
-        (the cut ends are where vehicles enter and leave)."""
+        (the cut ends are where vehicles enter and leave). With ``junctions=True``
+        those in the box keep their shape: their streets go on beyond the border
+        until they are clear of them, and end before the next junction outside."""
         lo, hi = np.array([x[0], y[0]], float), np.array([x[1], y[1]], float)
+        if junctions:
+            return self._clip(lo, hi)
         pieces = []
         for s in self.streets:
             run = []
@@ -182,6 +201,24 @@ class StreetNetwork:
         return _assemble([(np.array(r), dict(lanes_ab=s.lanes_ab, lanes_ba=s.lanes_ba, lane_width=s.lane_width,
                                              sidewalk=s.sidewalk, speed=s.speed, name=s.name, info=s.info))
                           for s, r in pieces], self.drive_on, self.attribution)
+
+    def _clip(self, lo, hi) -> StreetNetwork:
+        """:meth:`clip` with whole junctions."""
+        from .traffic import _Path, _points, _trim
+        within, radius, pieces = ((self.nodes >= lo) & (self.nodes <= hi)).all(1), [self._radius(e) for e in self._ends()], []
+        for s in self.streets:
+            at = np.linspace(0.0, s.length, int(s.length) + 2)
+            at = at[((_points(_Path(s.line, 1.0), at) >= lo) & (_points(_Path(s.line, 1.0), at) <= hi)).all(1)]
+            if not len(at):
+                continue
+            cut = []                                          # how much is left out at the start and at the end
+            for node, other, far in ((s.a, s.b, at[0]), (s.b, s.a, s.length - at[-1])):
+                clear = s.length - (2.5 * radius[other] + 0.1 if within[other] else 0.0)      # see _radius
+                cut.append(0.0 if within[node] else max(min(max(far, radius[node]), clear), 0.0))
+            if within[s.a] or within[s.b] or s.length - sum(cut) > 15.0:
+                pieces.append((s, _trim(s.line, *cut) if any(cut) else s.line))
+        return _assemble([(r, {k: getattr(s, k) for k in s.__dataclass_fields__ if k not in ("a", "b", "line")}) for s, r in pieces],
+                         self.drive_on, self.attribution)
 
     def largest_component(self) -> StreetNetwork:
         """Only the largest connected part of the network (by street length)."""
