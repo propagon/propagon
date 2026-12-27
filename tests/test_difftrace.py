@@ -31,6 +31,7 @@ def _rx(n=12, seed=1):
     dict(max_depth=2, refraction=True, wall_model="slab", roughness=0.01),
     dict(max_depth=3, mixed=True, scattering=True, scattering_pattern="backscattering", scattering_xpd=0.3,
          max_tiles=60, mixed_rays=48, mixed_band=90),
+    dict(max_depth=2, scattering=True, scattering_xpd=0.3, tiles_per_user=24),     # weighted drawn tiles
 ])
 def test_rebuild_equals_ray_tracer(kw):
     """Every path kind rebuilt in PyTorch equals the NumPy ray tracer."""
