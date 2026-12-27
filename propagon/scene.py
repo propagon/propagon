@@ -518,6 +518,22 @@ class Scene:
             self._blocks, self.buildings = blocks, keep
         self._touch(static=bool(drop_b))
 
+    def set_building_heights(self, heights: dict):
+        """Change the heights of buildings, ``{index: height}`` (m above their base):
+        their walls and roofs are made again. Setting ``Building.height`` alone
+        leaves the triangles that the ray tracer sees as they were."""
+        if not heights:
+            return
+        blocks = {blk["building"]: blk for blk in self._blocks if blk["building"] >= 0}
+        for i, h in heights.items():
+            b = self.buildings[int(i)]
+            b.height = float(h)
+            tris, kinds = b.triangles()
+            blk = blocks[int(i)]
+            mw, mr = self._mat(b.material), self._mat(b.roof_material or b.material)
+            blk.update(tris=tris, kinds=kinds, mats=np.where(kinds == 1, mr, mw))
+        self._touch()
+
     def edit(self, add=(), remove=()):
         """Add and remove several things in one change: ``add`` objects (or
         ``(footprint, height)`` building tuples / :class:`Building`), ``remove``

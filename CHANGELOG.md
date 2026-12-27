@@ -9,6 +9,13 @@
   and attribution line. `city_scene` and `city_scenario` take `heights=atlas.heights.LIBRARY_HEIGHTS`;
   `atlas.heights.mark_assumed` finds the guessed heights in files made before they were recorded. The GeoTIFF
   reader reads one band of a tiled file that stores its bands one after another (`read_window(..., band=)`).
+  `Scene.set_building_heights` changes heights with the walls and roofs that the ray tracer sees (setting
+  `Building.height` alone leaves them as they were).
+- New: `atlas.remake_scenario` makes a stored library place again: heights from open data for the buildings that the
+  map gave none, materials and base stations placed again on the new roofs, every link traced with the library setting
+  of this version; footprints, terrain, user grid and carriers stay, and `meta["remade"]` records what changed.
+  `tools/retrace_library.py --remake` does it for a whole library, side by side and resuming, with a report per place
+  (height sources, users in view and without any path, before and after).
 - New ray tracer setting for the next libraries: `RayTracer(tiles_per_user=400)` draws 400 scattering tiles at random
   for each receiver among all the tiles the transmitter lights, weighted so that the expected scattered power is that
   of every lit tile. With today's 400 tiles per transmitter, 39 to 90 % of the links out of sight in nine published

@@ -150,3 +150,113 @@ def test_reader_takes_one_band_of_a_file_with_several(tmp_path):
         assert np.array_equal(v, bands[k][3:30, 5:40])
     with pytest.raises(ValueError, match="band 3"):
         T.read_window(f, 0, 2, 0, 2, info, band=3)
+
+
+def _roof(s, i):
+    """Highest point of building ``i`` among the triangles that the ray tracer sees."""
+    tris, _, _, blk = s.triangles()
+    owner = np.array([b["building"] for b in s._all_blocks()])[blk]
+    return tris[owner == i][..., 2].max()
+
+
+def test_filled_heights_move_the_walls_and_roofs_the_tracer_sees():
+    s = _scene([{"height": 30}, {}, {}])
+    assert _roof(s, 1) == pytest.approx(10.0, abs=1e-9)
+    H.fill_heights(s, ("eubucco-0.1",), fetch={"eubucco-0.1": lambda *a: ([_square(40, 0, 8)], np.array([27.0]),
+                                                                          ["eubucco-0.1"])})
+    assert s.buildings[1].height == pytest.approx(27.0, abs=0)
+    assert _roof(s, 1) == pytest.approx(27.0, abs=1e-9) and _roof(s, 2) == pytest.approx(10.0, abs=1e-9)
+    assert s.bounds()[1][2] == pytest.approx(30.0, abs=1e-9)
+
+
+def _town(props, step=40.0):
+    """Buildings on a 3 x 3 grid around the origin, ``props`` in row order."""
+    at = [(x, y) for y in (-step, 0.0, step) for x in (-step, 0.0, step)]
+    feats = [dict(type="Feature", properties=p, geometry=dict(type="Polygon", coordinates=[_square(*at[k], 8).tolist()]))
+             for k, p in enumerate(props)]
+    with pytest.warns(UserWarning, match="have no height"):
+        return from_geojson(dict(type="FeatureCollection", features=feats), origin=ORIGIN)
+
+
+def test_remake_of_a_stored_place(tmp_path):
+    from propagon import atlas
+    from propagon.atlas import Scenario, community
+
+    # the building in the middle is the one the data set knows
+    s = _town([{"height": 30}, {}, {}, {"num_floors": 4}, {}, {"height": 6}, {"height": 7}, {"height": 8}, {"height": 9}])
+    for b in s.buildings:
+        b.height_source = ""                      # as in the files of the published libraries
+    atlas.city_scenario("old", *ORIGIN, 40.0, carriers=[3.5e9, 28e9], n_bs=2, grid_spacing=10.0, scene=s,
+                        tracer=dict(scattering=False), meta=dict(city="Somewhere", attribution=["map line"]),
+                        out=str(tmp_path / "old.pgs"))
+    old = Scenario.open(str(tmp_path / "old.pgs"))
+    grid, bs_old = old.rx_sets["grid"].positions.copy(), old.tx_sets["bs"].positions.copy()
+    assert bs_old[:, 2].max() < 16                # on the flat 10 and 12 m roofs
+
+    def eub(south, west, north, east, cache_dir):
+        return [_square(0, 0, 8)], np.array([45.0]), ["eubucco-0.1"]
+
+    new = atlas.remake_scenario(old, heights=("eubucco-0.1", "place-median"), tracer=dict(scattering=False),
+                                fetch={"eubucco-0.1": eub}, out=str(tmp_path / "new.pgs"))
+    r = new.meta["remade"]
+    assert r["marked_assumed"] == 3 and r["assumed_before"] == 0.3333 and r["heights"] == {"eubucco-0.1": 1, "assumed": 2}
+    assert r["bs_before"] == np.round(bs_old, 2).tolist() and r["by"].startswith("propagon ")
+    assert new.meta["height_sources"] == {"assumed": 0.2222, "eubucco-0.1": 0.1111, "unknown": 0.6667}
+    assert new.meta["city"] == "Somewhere" and new.meta["attribution"][0] == "map line"
+    assert H.DATASETS["eubucco-0.1"]["attribution"] in new.meta["attribution"]
+    assert new.meta["setup"]["heights"] == ["eubucco-0.1", "place-median"]
+    assert new.tracer["tiles_per_user"] == atlas.LIBRARY_TRACER["tiles_per_user"]
+    assert new.meta["pruning"] == dict(max_paths=32, threshold_db=None, keep_scattered_power=True)
+    # the 45 m building has glass walls now and carries a mast; the users stay where they were
+    sc = new.scene()
+    assert sc.buildings[4].height == 45.0 and getattr(sc.buildings[4].material, "name", sc.buildings[4].material) == "itu-glass"
+    assert new.tx_sets["bs"].positions[:, 2].max() == pytest.approx(48.0, abs=1e-6)
+    assert np.array_equal(new.rx_sets["grid"].positions, grid)
+    assert {(l["tx_set"], l["rx_set"], l["fc"]) for l in new.links} == {(l["tx_set"], l["rx_set"], l["fc"]) for l in old.links}
+    again = Scenario.open(str(tmp_path / "new.pgs"), verify=True)
+    assert _roof(again.scene(), 4) == pytest.approx(45.0, abs=1e-6)
+    # the stored paths are those of the stored scene: the community check traces links again from the file
+    rep = community.check_upload(str(tmp_path / "new.pgs"), links=20, seed=1)
+    assert rep["ok"], community.format_report(rep)
+    assert rep["retrace"]["worst_db"] < 1e-6
+
+
+def test_remake_library_tool(tmp_path):
+    # tools/retrace_library.py --remake: a new file with the tracer of this version, a report, and a run that resumes
+    import importlib
+    import json
+    import os
+    import sys
+    from pathlib import Path
+
+    from propagon import atlas
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+    rl = importlib.import_module("retrace_library")
+    s = _town([{"height": 30}, {}, {}, {"num_floors": 4}, {}, {"height": 6}, {"height": 7}, {"height": 8}, {"height": 9}])
+    for b in s.buildings:
+        b.height_source = ""
+    (tmp_path / "lib").mkdir()
+    path = tmp_path / "lib" / "unit.pgs"
+    old = atlas.city_scenario("unit", *ORIGIN, 40.0, carriers=[3.5e9], n_bs=2, grid_spacing=10.0, scene=s,
+                              tracer=dict(scattering=False), out=str(path))
+    entry = dict(old.summary(), file="unit.pgs", bytes=os.path.getsize(path), sha256=rl.sha256_file(path),
+                 lat=ORIGIN[0], lon=ORIGIN[1], city="Test", seconds=1.0)
+    entry.pop("materials", None)
+    idx = tmp_path / "library_unit.json"
+    idx.write_text(json.dumps(dict(library="unit", base_url="https://example.invalid/unit", scenarios={"unit": entry})))
+    out = tmp_path / "out"
+    args = ["--index", str(idx), "--find", str(path.parent), "--out", str(out), "--workers", "1", "--remake",
+            "--heights", "none"]
+    assert rl.main(args) == 0
+    rep = json.loads((out / "remake_report.json").read_text())["unit"]
+    assert rep["marked_assumed"] == 3 and rep["assumed_before"] == 0.3333 and rep["heights"] == {}
+    assert rep["height_sources"] == {"assumed": 0.3333, "unknown": 0.6667}
+    assert set(rep["before"]) == {"n_paths", "in_view", "no_path"} and rep["after"]["in_view"]["3.5GHz"] > 0
+    new = atlas.load(str(out / "unit.pgs"))
+    assert new.meta["remade"]["previous_sha256"] == entry["sha256"] and new.meta["setup"]["heights"] is None
+    assert new.tracer["tiles_per_user"] == atlas.LIBRARY_TRACER["tiles_per_user"] and new.tracer["scattering"]
+    e = json.loads((out / "index.json").read_text())["scenarios"]["unit"]
+    assert e["city"] == "Test" and e["sha256"] == rl.sha256_file(out / "unit.pgs") and e["height_sources"]["assumed"] > 0
+    log = (out / "remake.log").read_text()
+    assert "[done] unit" in log and "heights guessed 33 % -> 33 %" in log
+    assert rl.main(args) == 0 and "0 to make again, 1 done" in (out / "remake.log").read_text()

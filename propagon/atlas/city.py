@@ -431,6 +431,78 @@ def city_scenario(name: str, lat: float, lon: float, radius_m: float = 250.0, ca
     return sc
 
 
+#: Fields of a stored scenario's ``meta`` that :func:`remake_scenario` writes again.
+_REMAKE_SETS = ("setup", "height_sources", "trace_seconds", "retraced", "remade", "pruning", "attribution")
+
+
+def remake_scenario(old: Scenario, heights=None, tracer: dict | None = None, cache_dir=None, fetch=None,
+                    progress=None, out: str | None = None) -> Scenario:
+    """A stored library place made again with the pipeline of this version.
+
+    The buildings keep their footprints, and the terrain and the user grid stay
+    as stored. Buildings without a height in the map (``"assumed"``; in files
+    made before the heights were recorded, those exactly 10 m high) get one from
+    ``heights`` (default :data:`~propagon.atlas.heights.LIBRARY_HEIGHTS`, empty
+    for none), the materials are set again (glass on the tall buildings), the
+    base stations are placed again on the roofs, and every pair is traced at the
+    stored carriers with :data:`LIBRARY_TRACER` (``tracer`` overrides) and the
+    stored pruning. ``fetch`` replaces the readers of the data sets (see
+    :func:`~propagon.atlas.heights.fill_heights`). ``meta["remade"]`` records
+    the version, the height sources and the share of guessed heights before,
+    how many buildings each source gave a height and where the base stations
+    stood before."""
+    from .. import __version__
+    from ..raytrace import RayTracer
+    from . import heights as _heights
+    from .format import trace_scenario
+    t0 = time.time()
+    setup = dict(old.meta.get("setup") or {})
+    missing = [k for k in ("lat", "lon", "radius_m", "n_bs", "bs_method", "mast", "bs_to_bs", "glass_height",
+                           "max_paths") if k not in setup]
+    if missing:
+        raise ValueError(f"{old.name}: the file does not say how it was made ({', '.join(missing)} missing "
+                         "from meta['setup'])")
+    if setup.get("variants"):
+        raise ValueError(f"{old.name}: places with variants ({', '.join(setup['variants'])}) cannot be remade yet")
+    if "bs" not in old.tx_sets or "grid" not in old.rx_sets:
+        raise ValueError(f"{old.name}: a library place has the transmitters 'bs' and the receivers 'grid'")
+    heights = _heights.LIBRARY_HEIGHTS if heights is None else tuple(heights)
+    scene = old.scene()
+    before = height_sources(scene)
+    marked = _heights.mark_assumed(scene)
+    assumed = round(sum(b.height_source == "assumed" for b in scene.buildings) / max(scene.n_buildings, 1), 4)
+    filled = {}
+    if heights:
+        filled = _heights.fill_heights(scene, heights, cache_dir=cache_dir, fetch=fetch)
+    assign_materials(scene, setup["glass_height"])        # glass goes on the buildings that are tall now
+    bs = place_base_stations(scene, int(setup["n_bs"]), setup["bs_method"], setup["mast"],
+                             half_size=setup["radius_m"])
+    tx = DeviceSet("bs", bs, "bs")
+    receivers, pairs = {"grid": old.rx_sets["grid"]}, [("bs", "grid")]
+    if setup["bs_to_bs"] and len(bs) > 1:
+        receivers["bs"] = tx
+        pairs.append(("bs", "bs"))
+    settings = dict(LIBRARY_TRACER, **(tracer or {}))
+    rt = RayTracer(scene, **settings)
+    attrib = list(old.meta.get("attribution", []))
+    attrib += [a for a in _heights.attribution(scene) if a not in attrib]
+    m = {k: v for k, v in old.meta.items() if k not in _REMAKE_SETS}
+    m.update(attribution=attrib, height_sources=height_sources(scene),
+             setup=dict(setup, tracer=settings, heights=list(heights) or None),
+             remade=dict(by=f"propagon {__version__}", height_sources_before=before, marked_assumed=marked,
+                         assumed_before=assumed, heights=filled,
+                         bs_before=np.round(old.tx_sets["bs"].positions, 2).tolist()))
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message=".*extrapolated.*")
+        sc = trace_scenario(old.name, scene, {"bs": tx}, receivers, old.carriers, tracer=rt, pairs=pairs, meta=m,
+                            progress=progress, max_paths=setup["max_paths"], threshold_db=setup.get("threshold_db"))
+    sc.tracer = tracer_settings(rt)
+    sc.meta["trace_seconds"] = round(time.time() - t0, 1)
+    if out:
+        sc.save(out)
+    return sc
+
+
 def sha256_file(path, chunk: int = 1 << 20) -> str:
     """SHA-256 hex digest of a file, read in chunks of ``chunk`` bytes."""
     h = hashlib.sha256()

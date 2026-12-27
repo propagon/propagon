@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import urllib.parse
 import urllib.request
@@ -135,9 +136,9 @@ def fill_heights(scene, sources=LIBRARY_HEIGHTS, *, min_known: int = 20, overlap
             known = [b.height for b in scene.buildings if b.height_source not in ("assumed",)]
             if len(known) >= min_known:
                 h = float(np.median(known))
-                for i in todo:
-                    _set(scene.buildings[i], h, "place-median")
-                done["place-median"] = len(todo)
+                n = _apply(scene, {i: (h, "place-median") for i in todo})
+                if n:
+                    done["place-median"] = n
             continue
         if name not in readers:
             raise ValueError(f"unknown height source {name!r}: one of {sorted(_READERS) + ['place-median']}")
@@ -146,10 +147,9 @@ def fill_heights(scene, sources=LIBRARY_HEIGHTS, *, min_known: int = 20, overlap
             est = _raster_heights(scene, todo, *got)
         else:
             est = _vector_heights(scene, todo, *got, overlap=overlap)
-        for i, (h, label) in est.items():
-            _set(scene.buildings[i], h, label)
-        if est:
-            done[name] = len(est)
+        n = _apply(scene, est)
+        if n:
+            done[name] = n
     done["assumed"] = sum(b.height_source == "assumed" for b in scene.buildings)
     return done
 
@@ -158,15 +158,28 @@ def fill_heights(scene, sources=LIBRARY_HEIGHTS, *, min_known: int = 20, overlap
 # Matching
 # --------------------------------------------------------------------------- #
 
-def _set(b, total_height, label):
-    """Total height above the ground ``total_height``; the building's own
-    ``min_height`` (a raised part) is kept below it."""
+def _wall_height(b, total_height):
+    """The height of the walls that gives ``total_height`` above the ground: the
+    building's own ``min_height`` (a raised part) is kept below it. None when
+    that is below :data:`MIN_HEIGHT`."""
     raised = _scene._parse_length(b.tags.get("min_height")) if b.tags else None
     if raised is None and b.tags and _scene._parse_length(b.tags.get("min_floor")) is not None:
         raised = LEVEL_HEIGHT * _scene._parse_length(b.tags.get("min_floor"))
     h = float(total_height) - (raised or 0.0)
-    if h >= MIN_HEIGHT:
-        b.height, b.height_source = h, label
+    return h if h >= MIN_HEIGHT else None
+
+
+def _apply(scene, est) -> int:
+    """Set ``{index: (total height, label)}``, walls and roofs made again; returns how many were set."""
+    new = {}
+    for i, (h, label) in est.items():
+        w = _wall_height(scene.buildings[i], h)
+        if w is not None:
+            new[i] = (w, label)
+    scene.set_building_heights({i: w for i, (w, _) in new.items()})
+    for i, (_, label) in new.items():
+        scene.buildings[i].height_source = label
+    return len(new)
 
 
 def _box(scene, margin):
@@ -262,6 +275,13 @@ def _cache(cache_dir) -> Path:
     return c
 
 
+def _write_json(path: Path, obj) -> None:
+    """Write a cache file whole or not at all: several processes may fill the cache at once."""
+    part = path.with_name(f"{path.name}.{os.getpid()}.part")
+    part.write_text(json.dumps(obj), encoding="utf-8")
+    os.replace(part, path)
+
+
 def _s3_keys(prefix, url=SOURCE_COOP):
     keys, token = [], None
     while True:
@@ -305,7 +325,7 @@ def _parquet_index(name, list_keys, columns, cache_dir, url=SOURCE_COOP):
         return [key, size, groups]
     with ThreadPoolExecutor(16) as pool:                 # one footer per file, read side by side
         index = list(pool.map(footer, [(k, n) for k, n in list_keys() if k.endswith(".parquet") and n > 0]))
-    f.write_text(json.dumps(index), encoding="utf-8")
+    _write_json(f, index)
     return index
 
 
@@ -334,12 +354,16 @@ def _rings(wkb):
     return out
 
 
+def _eubucco_index(cache_dir=None):
+    return _parquet_index("eubucco-0.1", lambda: _s3_keys(EUBUCCO_PREFIX),
+                          [f"bbox.{c}" for c in ("xmin", "ymin", "xmax", "ymax")], cache_dir)
+
+
 def eubucco_buildings(south, west, north, east, cache_dir=None):
     """EUBUCCO v0.1 buildings in a box: ``(rings, heights, labels)``."""
     import pyarrow.compute as pc
 
-    index = _parquet_index("eubucco-0.1", lambda: _s3_keys(EUBUCCO_PREFIX),
-                           [f"bbox.{c}" for c in ("xmin", "ymin", "xmax", "ymax")], cache_dir)
+    index = _eubucco_index(cache_dir)
     rings, heights = [], []
     for _, t in _read_box(index, south, west, north, east, ["height", "geometry", "bbox"]):
         bb = t.column("bbox")
@@ -364,11 +388,18 @@ def _flateau_keys():
     return [(k, s) for k, s, _ in best.values()]
 
 
+_PLATEAU_BOX = ("cal_xmin", "cal_ymin", "cal_xmax", "cal_ymax")
+
+
+def _plateau_index(cache_dir=None):
+    return _parquet_index("plateau", _flateau_keys, list(_PLATEAU_BOX), cache_dir)
+
+
 def plateau_buildings(south, west, north, east, cache_dir=None):
     """PLATEAU buildings (through Flateau) in a box: ``(rings, heights, labels)``;
     the measured height, else storeys times 3 m."""
-    cols = ["cal_xmin", "cal_ymin", "cal_xmax", "cal_ymax"]
-    index = _parquet_index("plateau", _flateau_keys, cols, cache_dir)
+    cols = list(_PLATEAU_BOX)
+    index = _plateau_index(cache_dir)
     rings, heights, labels = [], [], []
     for key, t in _read_box(index, south, west, north, east, ["GEOM", "measured_height", "storeys_above_ground"] + cols):
         x0, x1 = (np.asarray(t.column(c).to_numpy(zero_copy_only=False), float) for c in ("cal_xmin", "cal_xmax"))
@@ -407,7 +438,7 @@ def _open_buildings_tiles(epsg, cache_dir):
             token = d.get("nextPageToken")
             if not token:
                 break
-        lst.write_text(json.dumps(names), encoding="utf-8")
+        _write_json(lst, names)
     tiles = []
     for name in names:
         if not name.endswith(f"_EPSG_{epsg}_{OPEN_BUILDINGS_DATE}.json"):
@@ -419,8 +450,13 @@ def _open_buildings_tiles(epsg, cache_dir):
             for s in ts["sources"]:
                 a, d = s["affineTransform"], s["dimensions"]
                 tiles.append([pre + s["uris"][0], a["translateX"], a["translateY"], a["scaleX"], d["width"], d["height"]])
-    f.write_text(json.dumps(tiles), encoding="utf-8")
+    _write_json(f, tiles)
     return tiles
+
+
+def _utm_epsg(lat, lon) -> int:
+    """EPSG code of the UTM zone of a point (326xx north, 327xx south)."""
+    return (32700 if lat < 0 else 32600) + int((lon + 180) // 6) + 1
 
 
 def open_buildings_raster(south, west, north, east, cache_dir=None):
@@ -429,10 +465,8 @@ def open_buildings_raster(south, west, north, east, cache_dir=None):
     where there is no tile."""
     from ..terrain import geotiff_info, read_window
 
-    lat, lon = (south + north) / 2, (west + east) / 2
-    zone = int((lon + 180) // 6) + 1
-    south_ = lat < 0
-    epsg = (32700 if south_ else 32600) + zone
+    epsg = _utm_epsg((south + north) / 2, (west + east) / 2)
+    zone, south_ = epsg % 100, epsg >= 32700
     ux, uy = utm_from_latlon(np.array([south, south, north, north]), np.array([west, east, west, east]), zone, south_)
     px = 0.5
     x0, y0 = math.floor(ux.min()), math.ceil(uy.max())
@@ -450,6 +484,21 @@ def open_buildings_raster(south, west, north, east, cache_dir=None):
             blk = out[b0 - r0:b1 - r0, a0 - c0:a1 - c0]
             np.copyto(blk, v, where=np.isnan(blk))
     return height, presence, (float(x0), float(y0), px), epsg
+
+
+def prepare(places, sources=LIBRARY_HEIGHTS, cache_dir=None) -> dict:
+    """Fill the caches of ``sources`` for ``places`` ``[(lat, lon), ...]`` once, so that
+    processes that fill heights side by side do not each build them. Returns the number
+    of files indexed per data set (for Google, of tiles per UTM zone)."""
+    out = {}
+    if "eubucco-0.1" in sources:
+        out["eubucco-0.1"] = len(_eubucco_index(cache_dir))
+    if "plateau" in sources:
+        out["plateau"] = len(_plateau_index(cache_dir))
+    if "open-buildings-2023" in sources:
+        zones = sorted({_utm_epsg(lat, lon) for lat, lon in places})
+        out["open-buildings-2023"] = {z: len(_open_buildings_tiles(z, cache_dir)) for z in zones}
+    return out
 
 
 _READERS = {"eubucco-0.1": eubucco_buildings, "plateau": plateau_buildings,
