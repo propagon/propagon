@@ -271,7 +271,7 @@
       this.draw();
     }
 
-    // lines: [{a, b, color: [r, g, b, a], width}], by name ("paths", "borders", "selection", "draft")
+    // lines: [{a, b, color: [r, g, b, a], width}], by name ("paths", "borders", "streets", "selection", "draft")
     setLines(name, lines) {
       this.lines = this.lines || {};
       this.lines[name] = lines && lines.length ? lines : null;
@@ -491,13 +491,13 @@
         gl.uniform2f(u.uV, w / 2, h / 2);
         const pass = (grow, tint) => { gl.uniform1f(u.uGrow, grow * dpr); gl.uniform4f(u.uT, ...tint); this._show("lines-" + name, 0, true); };
         if (dpr !== this._dpr || !lines.scaled) this._scaleLines(name, dpr);
-        if (name !== "borders") {
+        if (name !== "borders" && name !== "streets") {
           gl.depthFunc(gl.GREATER);
           gl.uniform1f(u.uGrow, 0); gl.uniform4f(u.uT, ...C.back, 0.62);
           this._show("lines-" + name, 0, true);
           gl.depthFunc(gl.LEQUAL);
         }
-        if (name === "paths") pass(3, [...C.back, 0.9]);
+        if (name === "paths" || name === "streets") pass(3 - 1.5 * (name === "streets"), [...C.back, 0.9]);
         pass(0, [0, 0, 0, 0]);
       }
       this._dpr = dpr;

@@ -169,11 +169,13 @@ class Studio:
                                    or _color(MATERIALS[m], "building")] for m in MATERIALS})
 
     def site(self) -> dict:
-        """The whole document."""
+        """The whole document, and the kerbs of its streets."""
         with self._turn():
             s = self.twin.site
+            net = s.streets
             return dict(doc=s.to_dict(), edits=self.edits, undo=bool(s._undo), redo=bool(s._redo),
-                        file=self.path.name if self.path else None)
+                        file=self.path.name if self.path else None,
+                        kerbs=[np.round(k, 2) for k in net.kerbs()] if net is not None else [])
 
     def _edited(self, ops) -> dict:
         self.edits += 1
