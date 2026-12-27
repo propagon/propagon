@@ -23,6 +23,9 @@ come in a release of their own.
   (height sources, users in view and without any path, before and after).
 - New extra: `pip install "propagon[cities]"` installs pyarrow and shapely, which reading Overture Maps and filling
   heights need.
+- Downloads of map, height and terrain data try again after a dropped connection or a server error (three more
+  times, after 1, 2 and 4 s). A data set file whose index could not be read is tried again the next time, instead
+  of being left out for good.
 - New ray tracer setting: `RayTracer(tiles_per_user=400)` draws 400 scattering tiles at random
   for each receiver among all the tiles the transmitter lights, weighted so that the expected scattered power is that
   of every lit tile. With today's 400 tiles per transmitter, 39 to 90 % of the links out of sight in nine published

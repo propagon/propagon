@@ -260,3 +260,65 @@ def test_remake_library_tool(tmp_path):
     log = (out / "remake.log").read_text()
     assert "[done] unit" in log and "heights guessed 33 % -> 33 %" in log
     assert rl.main(args) == 0 and "0 to make again, 1 done" in (out / "remake.log").read_text()
+
+
+def test_downloads_are_tried_again_after_a_dropped_connection(monkeypatch):
+    import io
+    import urllib.error
+    import urllib.request
+
+    from propagon import scene as S
+    calls = []
+
+    class Answer(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def flaky(req, timeout=None):
+        calls.append(req)
+        if len(calls) < 3:
+            raise ConnectionResetError(54, "Connection reset by peer")
+        return Answer(b"ok")
+
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    monkeypatch.setattr(urllib.request, "urlopen", flaky)
+    assert S._read_url("https://example.invalid/a") == b"ok" and len(calls) == 3
+
+    def missing(req, timeout=None):
+        calls.append(req)
+        raise urllib.error.HTTPError("https://example.invalid/b", 404, "Not Found", {}, None)
+
+    calls.clear()
+    monkeypatch.setattr(urllib.request, "urlopen", missing)
+    with pytest.raises(urllib.error.HTTPError):
+        S._read_url("https://example.invalid/b")
+    assert len(calls) == 1                         # a missing file is not asked for again
+
+
+def test_a_data_set_file_not_read_is_tried_again_next_time(tmp_path, monkeypatch):
+    pa = pytest.importorskip("pyarrow")
+    pq = pytest.importorskip("pyarrow.parquet")
+    f = tmp_path / "part.parquet"
+    pq.write_table(pa.table({"x0": [1.0, 2.0], "y0": [5.0, 6.0], "x1": [1.5, 2.5], "y1": [5.5, 6.5]}), f)
+    fail = [True]
+
+    class Local:                                   # stands in for the HTTP range reader
+        def __init__(self, url, size):
+            if fail[0]:
+                raise ConnectionResetError(54, "Connection reset by peer")
+            self._f = open(f, "rb")
+
+        def __getattr__(self, name):
+            return getattr(self._f, name)
+
+    monkeypatch.setattr(H._scene, "_HTTPRange", Local)
+    keys = lambda: [("data/part.parquet", f.stat().st_size)]          # noqa: E731
+    with pytest.warns(UserWarning, match="tried again"):
+        assert H._parquet_index("unit", keys, ["x0", "y0", "x1", "y1"], tmp_path) == []
+    fail[0] = False
+    index = H._parquet_index("unit", keys, ["x0", "y0", "x1", "y1"], tmp_path)
+    assert index == [["data/part.parquet", f.stat().st_size, [[1.0, 5.0, 2.5, 6.5]]]]
+    assert H._parquet_index("unit", lambda: [], ["x0", "y0", "x1", "y1"], tmp_path) == index     # from the cache

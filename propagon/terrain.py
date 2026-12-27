@@ -41,7 +41,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .scene import _default_cache, enu_from_latlon, latlon_from_enu
+from .scene import _default_cache, _read_url, enu_from_latlon, latlon_from_enu
 
 ATTRIBUTION = ("produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and "
                "Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved")
@@ -125,8 +125,7 @@ class _Source:
 
         req = urllib.request.Request(self.src, headers={"Range": f"bytes={offset}-{offset + n - 1}",
                                                         "User-Agent": "propagon"})
-        with urllib.request.urlopen(req, timeout=120) as r:
-            return r.read()
+        return _read_url(req)
 
     def close(self):
         if self._fh:

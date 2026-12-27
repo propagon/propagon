@@ -1301,6 +1301,28 @@ def overture_releases(url: str = OVERTURE_S3):
     return sorted(re.findall(r"<Prefix>release/([^/<]+)/</Prefix>", text))
 
 
+def _read_url(req, timeout: float = 120.0, tries: int = 4) -> bytes:
+    """``urlopen(req).read()``, tried again after a dropped connection or a server error
+    (5xx), waiting 1, 2 and 4 s. Other HTTP errors (a missing file) are raised at once."""
+    import http.client
+    import time
+    import urllib.error
+    import urllib.request
+
+    for k in range(tries):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code < 500 or k + 1 == tries:
+                raise
+        except (OSError, http.client.HTTPException):
+            if k + 1 == tries:
+                raise
+        time.sleep(2 ** k)
+    raise AssertionError("not reached")
+
+
 class _HTTPRange:
     """Seekable read-only file over HTTP range requests (for parquet footers and row groups)."""
 
@@ -1323,8 +1345,7 @@ class _HTTPRange:
         if n <= 0:
             return b""
         req = urllib.request.Request(self.url, headers={"Range": f"bytes={self.pos}-{self.pos + n - 1}"})
-        with urllib.request.urlopen(req, timeout=120) as r:
-            data = r.read()
+        data = _read_url(req)
         self.pos += len(data)
         return data
 

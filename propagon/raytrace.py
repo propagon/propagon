@@ -1178,11 +1178,11 @@ class RayTracer:
         d20 = (w * v1).sum(-1)
         d21 = (w * v2).sum(-1)
         den = d00 * d11 - d01 ** 2
-        with np.errstate(divide="ignore", invalid="ignore"):
+        tol = -1e-6
+        with np.errstate(divide="ignore", invalid="ignore"):       # flat triangles (den 0) are left out below
             v = (d11 * d20 - d01 * d21) / den
             u = (d00 * d21 - d01 * d20) / den
-        tol = -1e-6
-        inside = (v >= tol) & (u >= tol) & (u + v <= 1 - tol) & (tri_idx >= 0) & (np.abs(den) > 1e-18)
+            inside = (v >= tol) & (u >= tol) & (u + v <= 1 - tol) & (tri_idx >= 0) & (np.abs(den) > 1e-18)
         ok[cand] = inside.any(1)
         return ok
 

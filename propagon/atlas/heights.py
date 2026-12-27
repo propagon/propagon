@@ -37,7 +37,6 @@ import math
 import os
 import re
 import urllib.parse
-import urllib.request
 import warnings
 from pathlib import Path
 
@@ -293,8 +292,7 @@ def _s3_keys(prefix, url=SOURCE_COOP):
         q = f"{url}/?list-type=2&prefix={urllib.parse.quote(prefix)}"
         if token:
             q += "&continuation-token=" + urllib.parse.quote(token, safe="")
-        with urllib.request.urlopen(q, timeout=60) as r:
-            text = r.read().decode()
+        text = _scene._read_url(q, timeout=60).decode()
         for blk in re.findall(r"<Contents>(.*?)</Contents>", text, re.DOTALL):
             keys.append((re.search(r"<Key>([^<]+)", blk).group(1), int(re.search(r"<Size>(\d+)", blk).group(1))))
         m = re.search(r"<NextContinuationToken>([^<]+)", text)
@@ -312,26 +310,32 @@ def _parquet_index(name, list_keys, columns, cache_dir, url=SOURCE_COOP):
 
     f = _cache(cache_dir) / f"{name}_index.json"
     if f.exists():
-        return json.loads(f.read_text(encoding="utf-8"))
+        index = json.loads(f.read_text(encoding="utf-8"))
+    else:
+        index = [[k, n, None] for k, n in list_keys() if k.endswith(".parquet") and n > 0]
 
     def footer(item):
         key, size = item
         try:
             md = pq.ParquetFile(_scene._HTTPRange(f"{url}/{key}", size)).metadata
-        except Exception as exc:  # noqa: BLE001 - a broken file in the data set: leave it out, say so
-            warnings.warn(f"{key}: not read ({exc})")
-            return [key, size, []]
+        except Exception as exc:  # noqa: BLE001 - a file not read now: left out, and tried again next time
+            warnings.warn(f"{key}: not read ({exc}); it is tried again the next time")
+            return None
         names = [md.schema.column(i).path for i in range(md.num_columns)]
         ci = [names.index(c) for c in columns]
         groups = []
         for g in range(md.num_row_groups):
             st = [md.row_group(g).column(i).statistics for i in ci]
             groups.append([st[0].min, st[1].min, st[2].max, st[3].max])
-        return [key, size, groups]
-    with ThreadPoolExecutor(16) as pool:                 # one footer per file, read side by side
-        index = list(pool.map(footer, [(k, n) for k, n in list_keys() if k.endswith(".parquet") and n > 0]))
-    _write_json(f, index)
-    return index
+        return groups
+    todo = [i for i, e in enumerate(index) if not e[2]]      # new, or not read before
+    if todo:
+        with ThreadPoolExecutor(16) as pool:                 # one footer per file, read side by side
+            got = list(pool.map(footer, [(index[i][0], index[i][1]) for i in todo]))
+        for i, g in zip(todo, got):
+            index[i][2] = g
+        _write_json(f, index)
+    return [e for e in index if e[2]]
 
 
 def _read_box(index, south, west, north, east, columns, url=SOURCE_COOP):
@@ -437,8 +441,7 @@ def _open_buildings_tiles(epsg, cache_dir):
         while True:
             q = ("https://storage.googleapis.com/storage/v1/b/open-buildings-temporal-data/o?prefix=v1/manifests/"
                  "&fields=items(name),nextPageToken&maxResults=1000" + (f"&pageToken={token}" if token else ""))
-            with urllib.request.urlopen(q, timeout=60) as r:
-                d = json.loads(r.read())
+            d = json.loads(_scene._read_url(q, timeout=60))
             names += [i["name"] for i in d.get("items", [])]
             token = d.get("nextPageToken")
             if not token:
@@ -448,8 +451,7 @@ def _open_buildings_tiles(epsg, cache_dir):
     for name in names:
         if not name.endswith(f"_EPSG_{epsg}_{OPEN_BUILDINGS_DATE}.json"):
             continue
-        with urllib.request.urlopen(f"{OPEN_BUILDINGS}/{name}", timeout=120) as r:
-            m = json.loads(r.read())
+        m = json.loads(_scene._read_url(f"{OPEN_BUILDINGS}/{name}"))
         pre = m["uriPrefix"].replace("gs://open-buildings-temporal-data/", f"{OPEN_BUILDINGS}/")
         for ts in m["tilesets"]:
             for s in ts["sources"]:
