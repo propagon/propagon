@@ -7,8 +7,10 @@ import numpy as np
 import pytest
 
 import propagon as pg
+from propagon import multimodal as mm
 from propagon import objects as ob
 from propagon.coverage import Site
+from propagon.multimodal.traffic import _separation
 from propagon.raytrace import INTER_REFLECTION
 from propagon.twin import (Follower, Inbox, LiveTracer, LiveTwin, PracticeNetwork, Replay, Report,
                            SiteModel, Track, read_reports, report_from_rrc, report_to_rrc, write_reports)
@@ -272,6 +274,8 @@ def test_site_edits_undo_and_scene():
     dict(op="set", what="cell", id="west-1", value=dict(power_dbm=float("nan"))),
     dict(op="set", what="cell", id="west-1", value=dict(colour="red")),
     dict(op="add", what="object", value=dict(kind="ship")),
+    dict(op="add", what="street", value=dict(line=[[0, 0]])),
+    dict(op="add", what="street", value=dict(line=[[0, 0], [50, 0]], lanes=[0, 0])),
     dict(op="explode"), "text"])
 def test_bad_edits_change_nothing(op):
     m = small_site()
@@ -288,6 +292,29 @@ def test_site_file(tmp_path):
     assert q.to_dict() == m.to_dict()
     with pytest.raises(ValueError):
         SiteModel.from_dict({"hello": 1})
+
+
+def test_streets_of_a_site(tmp_path):
+    net = mm.grid_streets(4, 4)
+    m = SiteModel.from_scene(pg.city_grid(4, 4), streets=net)
+    m.save(tmp_path / "s.json")
+    for s in (m.streets, SiteModel.load(tmp_path / "s.json").streets, m.copy().streets):
+        assert len(s.streets) == len(net.streets) and sorted(s.degree) == sorted(net.degree)
+        assert [x.half_width for x in s.streets] == [x.half_width for x in net.streets]
+    for i in list(m.things["street"]):
+        m.remove("street", i)
+    assert m.streets is None and SiteModel().streets is None
+    # an OpenStreetMap file brings its streets along, as far as its buildings reach
+    nodes = dict(a=(0, -.003), b=(0, .003), c=(-.0005, -.0005), d=(-.0005, .0005), e=(-.0009, .0005), f=(-.0009, -.0005), g=(.0005, 0), h=(.0009, 0), i=(.0009, .0004))
+    text = "".join(f'<node id="{ord(k)}" lat="{41 + y}" lon="{-87 + x}"/>' for k, (y, x) in nodes.items())
+    for i, (way, tag) in enumerate([("ab", 'k="highway" v="residential"'), ("cdefc", 'k="building" v="yes"'), ("ghig", 'k="building" v="yes"')]):
+        text += f'<way id="{i}">' + "".join(f'<nd ref="{ord(k)}"/>' for k in way) + f"<tag {tag}/></way>"
+    (tmp_path / "map.osm").write_text(f'<osm version="0.6">{text}</osm>')
+    with pytest.warns(UserWarning, match="no height"):
+        m = SiteModel.load(tmp_path / "map.osm")
+    (s,) = m.streets.streets
+    lo, hi = m.scene.bounds()
+    assert len(m.things["building"]) == 2 and np.ptp(s.line[:, 0]) == pytest.approx(hi[0] - lo[0], abs=0.1)
 
 
 # --------------------------------------------------------------------------- live twin
@@ -438,6 +465,79 @@ def test_twin_only_watches_when_told_so():
     kinds = [e.kind for e in tw.events if e.cell == "west-2"]
     assert kinds[:2] == ["silent", "back"] and len(kinds) == 2
     assert site.things["cell"]["west-2"]["on"]
+
+
+def in_buildings(site):
+    """The vehicles of a site that touch one of its (rectangular) buildings."""
+    out = []
+    for n, o in site.things["object"].items():
+        (length, width, _), h = mm.DIMENSIONS[o["kind"]], np.radians(o["heading"])
+        c = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]]) / 2 * (length, width)
+        c = c @ [[np.cos(h), np.sin(h)], [-np.sin(h), np.cos(h)]] + o["position"][:2]
+        out += [n for b in site.scene.buildings if _separation(c, b.footprint) < 0]
+    return out
+
+
+@pytest.mark.parametrize("streets", [True, False])
+def test_vehicles_of_the_practice_network_stay_on_the_streets(streets):
+    net = mm.grid_streets(4, 4)
+    site = SiteModel.from_scene(pg.city_grid(4, 4, seed=1), [Site([-80, 0, 32], 43, None, name="mast")], streets=net if streets else None)
+    feed = PracticeNetwork(site, phones=2, vehicles=9, seed=4)
+    tw, rng, t, kinds, seen = LiveTwin(site, feed), np.random.default_rng(0), 0.0, set(), set()
+    house = dict(op="add", what="building", id="house", value=dict(footprint=[[-8, 60], [8, 60], [8, 100], [-8, 100]], height=9))
+    for k in range(160):
+        tw.step(t)
+        t += rng.choice([0.13, 0.5, 1.9])                   # the twin asks when it likes
+        assert not in_buildings(tw.site), t
+        things = tw.site.things["object"]
+        kinds |= {o["kind"] for o in things.values()}
+        seen |= set(things)
+        if k == 80:                                         # somebody builds a house in the middle of a street
+            assert len(things) == 9
+            for s in (tw.site, feed.site):
+                s.apply(house)
+            tw.step(t + 0.1)                                # (those who were there are gone)
+            t += 0.2
+    assert len(kinds) >= 3 and len(seen) > 12 and len(tw.site.things["object"]) == 9
+    if streets:                                             # and on the lanes of this very network
+        P = np.array([x.position[:2] for x in feed.poll(t + 1) if isinstance(x, Track)])
+        assert len(P) and np.all(net.ground_labels(P) != 1)
+
+
+def test_practice_traffic_is_the_same_however_often_it_is_asked():
+    def tracks(times):
+        net, out, left = PracticeNetwork(small_site(), phones=2, vehicles=6, seed=5), {}, set()
+        for t in times:
+            for x in net.poll(t):
+                if isinstance(x, Track) and x.gone:
+                    left.add(x.name)
+                elif isinstance(x, Track):
+                    out[x.time, x.name] = (x.position, x.heading)
+        return out, left
+    (a, left), (b, also) = tracks(np.arange(0, 40.1, 0.5)), tracks([0.0, 0.31, 7.77, 8.0, 21.3, 40.0])
+    whole = {k for k in b if abs(k[0] * 2 - round(k[0] * 2)) < 1e-6}
+    assert whole == set(a) and all(a[k] == b[k] for k in whole)      # every half second, also between two questions
+    assert left == also and len(left) > 2
+    last = [max(t for t, _ in tracks([0.0, x])[0]) for x in (3.27, 3.99)]
+    assert last == pytest.approx([3.2, 3.9])
+
+
+def test_a_vehicle_waits_in_front_of_a_wall():
+    m = SiteModel()
+    m.add("building", footprint=[[30, -10], [50, -10], [50, 10], [30, 10]], height=9)
+    v = (10.0, 0.0, 0.0)
+    tw = LiveTwin(m, Replay([Track(0.0, "car", (0, 0, 0), v), Track(0.0, "beside", (0, 14, 0), v), Track(0.0, "drone", (0, 0, 20), v, kind="drone"),
+                             Track(0.0, "lost", (40, 0, 0), v), Track(6.0, "car", (0, 0, 0), v)]))
+    tw.step(0.0)
+    x = lambda n: tw.site.things["object"][n]["position"][0]     # noqa: E731
+    tw.step(2.0)
+    assert x("car") == pytest.approx(20)
+    tw.step(5.0)
+    length = tw._size("car")[0]
+    assert x("car") == pytest.approx(30 - 0.3 - length / 2) and not any(m.scene.objects["car"].velocity)
+    assert [x(n) for n in ("beside", "drone", "lost")] == pytest.approx([50, 50, 90])        # the map or its position is wrong: it goes on
+    tw.step(9.5)                                            # a late track: the car went on from there, but not through the wall
+    assert x("car") == pytest.approx(30 - 0.3 - length / 2)
 
 
 def test_vehicles_come_go_and_coast():

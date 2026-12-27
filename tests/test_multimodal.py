@@ -7,6 +7,7 @@ import pytest
 import propagon as pg
 from propagon import multimodal as mm
 from propagon.multimodal.sensors import LABELS
+from propagon.multimodal.traffic import _separation
 
 C = 299_792_458.0
 
@@ -95,6 +96,111 @@ def test_vehicles_keep_to_their_side():
         off = np.abs(tr.position[..., 1][east])
         y = tr.position[..., 1][east]
         assert east.any() and np.allclose(y - np.sign(y) * 40, sign * 1.625, atol=0.05), off
+
+
+def gap_to_walls(users, scene):
+    """Distance (m) from the nearest vehicle body to a (rectangular) building."""
+    out = [np.inf]
+    for u in users:
+        (length, width, _), h = mm.DIMENSIONS[u.kind], math.radians(u.heading)
+        c = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]]) / 2 * (length, width)
+        c = c @ [[math.cos(h), math.sin(h)], [-math.sin(h), math.cos(h)]] + [u.x, u.y]
+        out += [_separation(c, b.footprint) for b in scene.buildings]
+    return min(out)
+
+
+def test_traffic_step_by_step():
+    net = mm.grid_streets(3, 3)
+    tr = mm.simulate_traffic(net, 10, 4, duration=6, dt=0.5, seed=6)
+    live = mm.Traffic(net, 10, 4, seed=6)
+    for i, t in enumerate(tr.times):
+        live.advance(30 + t)
+        now = {u.name: u for u in live.users}
+        assert sorted(now) == sorted(np.array(tr.names)[tr.present[i]])
+        for n, u in now.items():
+            k = tr.index(n)
+            assert (u.x, u.y, u.heading, u.speed) == (*tr.position[i, k, :2], tr.heading[i, k], tr.speed[i, k]) and u.kind == tr.kinds[k]
+    assert live.time == pytest.approx(36)
+
+
+def test_vehicles_stay_out_of_buildings():
+    net, scene = mm.grid_streets(3, 3), pg.city_grid(3, 3)
+    mix = dict(car=0.4, van=0.2, bus=0.2, truck=0.2)
+    scene.add_building([[34, -5], [44, -5], [44, 5], [34, 5]], 12)                    # a house in the middle of a street
+    scene.add_building([[-34, 8], [-34.5, 8], [-34.5, 12], [-34, 12]], 12)            # and a post beside the lane of another one
+    traffic = mm.Traffic(net, 12, seed=2, scene=scene, mix=mix, signals=False, margin=0.5)
+    used, free = set(), []
+    for t in np.arange(0, 240, 0.5):
+        traffic.advance(t)
+        assert gap_to_walls(traffic.users, scene) > 0.45
+        used |= {(round(u.x / 80), u.kind) for u in traffic.users if abs(abs(u.x) - 40) < 3 and abs(u.y) < 25}
+        free.append(sum(u.speed > 1 for u in traffic.users))
+    assert not {k for x, k in used if x > 0} and len({k for x, k in used}) >= 2 and np.mean(free) > 5
+    with pytest.raises(ValueError, match="no vehicle gets past"):
+        everywhere = pg.Scene()
+        everywhere.add_building([[-200, -200], [200, -200], [200, 200], [-200, 200]], 10)
+        mm.Traffic(net, 3, scene=everywhere)
+
+
+def test_a_new_building_closes_a_street():
+    net, scene = mm.grid_streets(3, 3), pg.city_grid(3, 3)
+    traffic = mm.Traffic(net, 14, seed=1, scene=scene, signals=False)
+    traffic.advance(40)
+    before = {u.name for u in traffic.users}
+    scene.add_building([[30, -60], [50, -60], [50, 60], [30, 60]], 12)                 # over a whole street and its junctions
+    traffic.rebuild(scene)
+    assert gap_to_walls(traffic.users, scene) > 0.25 and before - {u.name for u in traffic.users}
+    for t in np.arange(40, 160, 0.5):
+        traffic.advance(t)
+        assert gap_to_walls(traffic.users, scene) > 0.25
+    assert len(traffic.users) == 14                                                    # others came for those who are gone
+
+
+def test_long_vehicles_get_out_of_short_streets():
+    """A truck does not fit between two close junctions, so it needs the right to
+    drive through both of them at once, or it waits in the first one for ever."""
+    n = [(-120, 0), (0, 0), (16, 0), (136, 0), (0, 90), (0, -90), (16, 90), (16, -90)]
+    ways = [(0, 1), (1, 2), (2, 3), (1, 4), (1, 5), (2, 6), (2, 7)]
+    net = mm.StreetNetwork(n, [mm.Street(a, b, [n[a], n[b]]) for a, b in ways])
+    tr = mm.simulate_traffic(net, 8, duration=400, dt=20, warmup=0, seed=0, mix=dict(truck=1.0), signals=False)
+    went = np.linalg.norm(tr.position[6:] - tr.position[:-6], axis=-1)
+    assert not np.any(went < 1) and len(tr.names) > 40                                 # nobody stands still for two minutes
+
+
+def test_streets_are_found_between_the_buildings():
+    scene = pg.city_grid(4, 4)
+    net = mm.find_streets(scene)
+    real = mm.grid_streets(4, 4)
+    inner = real.nodes[real.degree == 4]
+    assert np.sum(net.degree == 4) == len(inner) == 9                                  # the junctions of the grid
+    assert all(np.linalg.norm(net.nodes - p, axis=1).min() < 3 for p in inner)
+    assert len(net.largest_component().streets) == len(net.streets)
+    traffic = mm.Traffic(net, 10, seed=0, scene=scene)
+    for t in range(0, 60, 2):
+        traffic.advance(t)
+        assert gap_to_walls(traffic.users, scene) > 0.25
+    # a ring around a single house, a crossing where there is nothing, and shapes that are no buildings
+    house, tent = pg.Scene(), pg.Scene()
+    house.add_building([[-20, -15], [20, -15], [20, 15], [-20, 15]], 10)
+    tent.add_mesh([[-20, -15, 0], [20, -15, 0], [0, 15, 0], [0, 0, 12]], [[0, 1, 3], [1, 2, 3], [2, 0, 3]])
+    area = ((-100, 100), (-90, 90))
+    for s in (house, tent):
+        ring = mm.find_streets(s, area)
+        p = np.concatenate([x.line for x in ring.streets])
+        assert np.ptp(p, axis=0).min() > 60 and np.abs(p).max(1).min() > 20, ring
+    assert len(mm.find_streets(pg.Scene(), area).streets) == 4
+    with pytest.raises(ValueError, match="too small"):
+        mm.find_streets(house, ((-20, 20), (-20, 20)))
+
+
+def test_kerbs():
+    n = [(0, 0), (100, 0), (0, 100), (-100, 0)]
+    net = mm.StreetNetwork(n, [mm.Street(0, k, [n[0], n[k]], lane_width=3.0) for k in (1, 2, 3)])
+    kerbs = net.kerbs()
+    r = net.junction_radius(0)
+    assert len(kerbs) == 6 and r > 5
+    np.testing.assert_allclose(sorted(k[0].tolist() for k in kerbs[:2]), [[r, -3], [r, 3]])
+    np.testing.assert_allclose([k[-1][0] for k in kerbs[:2]], 100)
 
 
 def test_trajectories_resample_and_sumo_round_trip(tmp_path):

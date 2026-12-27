@@ -763,7 +763,9 @@ class Traffic:
     def advance(self, until: float):
         """Let the time go on to ``until`` (s)."""
         while until - self.time > 1e-9:
-            self._go(min(self.step, until - self.time))
+            left = until - self.time
+            self._go(left if left < self.step - 1e-9 else self.step)             # whole steps are all the same
+        self.time = max(self.time, until)
 
     def _new(self, seg, s, v):
         """A new vehicle on ``seg``, of a kind that has room there."""

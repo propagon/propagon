@@ -5,7 +5,9 @@ import http.client
 import importlib.util
 import json
 import re
+import shutil
 import socket
+import subprocess
 import time
 
 import numpy as np
@@ -13,6 +15,10 @@ import pytest
 
 from propagon.backend import get_backend, set_backend
 from propagon.config import main
+from propagon.coverage import Site
+from propagon.multimodal import grid_streets
+from propagon.multimodal.traffic import _separation
+from propagon.scene import city_grid
 from propagon.twin import LiveTwin, Report, SiteModel, Studio, Track
 from propagon.twin.feed import Inbox, read_reports
 from propagon.twin.studio import page_file
@@ -209,6 +215,90 @@ def test_practice_network(studio, tmp_path):
     now = studio.twin.now
     assert ok(studio.call("state"))["now"] == now           # the clock stands still
     assert {type(x) for x in read_reports(studio.record)} == {Report, Track}
+
+
+def test_vehicles_of_the_network_are_not_part_of_the_site():
+    site = SiteModel.from_scene(city_grid(3, 3), [Site([0, 0, 40], 43, None, name="mast")], streets=grid_streets(3, 3))
+    site.add("object", id="mine", kind="bus", position=[0, 70, 0])
+    s = Studio(site, threaded=False)
+    ok(s.call("practice", dict(phones=2, vehicles=5)))
+    first = ok(s.call("state"))
+    r = ok(s.call("site"))
+    assert set(r["doc"]["object"]) == {"mine"} and len(first["objects"]) == 6
+    assert len(r["kerbs"]) == 2 * len(r["doc"]["street"]) and np.shape(r["kerbs"][0]) == (2, 2)
+    s._last, s.speed = None, 8.0                            # four seconds on, at once
+    r = ok(s.call("state", dict(since=first["now"])))
+    now, ways = r["now"], r["ways"]
+    assert now == pytest.approx(first["now"] + 4) and "o mine" not in ways and len([k for k in ways if k[0] == "p"]) == 2
+    for name, *_ in first["objects"][1:]:
+        t = np.array([p[0] for p in ways["o " + name]])     # every half second
+        assert t[0] - first["now"] < 0.51 and np.all(np.diff(t) < 0.51) and now - 0.11 < t[-1] <= now
+    assert not ok(s.call("state", dict(since=now + 1e3)))["ways"]
+    s.close()
+
+
+PLAY = """
+// plays the answers of a studio to its page, without a browser, and writes down what is drawn
+const fs = require("fs"), [file, ...page] = process.argv.slice(2), { site, kinds, answers, frames } = JSON.parse(fs.readFileSync(file));
+let wall = 0, next = [];
+const drawn = [];
+globalThis.document = { hidden: false };
+globalThis.requestAnimationFrame = f => next.push(f);
+Object.defineProperty(globalThis, "performance", { value: { now: () => wall }, configurable: true });
+page.forEach(f => require(f));
+const s = Object.assign(Object.create(PropagonStudio.Studio.prototype), {
+  tracks: new Map(), events: [], edits: 0, layer: "none", kinds, el: { isConnected: true },
+  doc: Object.assign({ building: {}, object: {}, mesh: {}, street: {} }, site, { cell: {} }),
+  view: { lift: 0, dist: 1000, setThings: (boxes, phones) => drawn.push([s.time, s.now.now - s.time, boxes.map(b => [b.id, b.x, b.y, b.heading, b.size]), phones.map(p => [p.id, p.x, p.y])]) },
+});
+for (const k of ["_panel", "_bar", "_live", "_events", "select", "say", "_mapLater"]) s[k] = () => {};
+for (const a of answers) {
+  s._state(a);
+  for (let i = 0; i < frames; i++) { wall += 500 / frames; next.splice(0).forEach(f => f(wall)); }
+}
+process.stdout.write(JSON.stringify(drawn));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js to run the script of the page")
+@pytest.mark.parametrize("speed", [1, 10])
+def test_page_draws_vehicles_only_where_they_were(speed, tmp_path):
+    site = SiteModel.from_scene(city_grid(4, 4, seed=1), [Site([-80, 0, 32], 43, None, name="mast")])
+    s = Studio(site, threaded=False, speed=speed)
+    s.practice(phones=3, vehicles=8, seed=2)
+    now, answers = None, []
+    for k in range(50):
+        s._last = None                                      # half a second between two answers, as in a page
+        if k == 47:
+            s.run(False)
+        answers.append(ok(s.call("state", dict(since=now))))
+        now = answers[-1]["now"]
+    data = dict(site=ok(s.call("site"))["doc"], kinds=ok(s.call("hello"))["kinds"], answers=answers, frames=10)
+    (tmp_path / "data.json").write_text(json.dumps(data))
+    (tmp_path / "play.js").write_text(PLAY, encoding="utf-8")
+    for f in ("view3d.js", "studio.js"):
+        (tmp_path / f).write_text(page_file(f), encoding="utf-8")
+    r = subprocess.run(["node", *(str(tmp_path / f) for f in ("play.js", "data.json", "view3d.js", "studio.js"))], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    drawn, before, turned = json.loads(r.stdout), {}, 0
+    walls = [np.array(b.footprint) for b in site.scene.buildings]
+    middle = np.array([w.mean(0) for w in walls])
+    for t, late, boxes, phones in drawn:
+        assert 0 <= late < 1.6 * speed                      # not much later than the network
+        for n, x, y, heading, (length, width, _) in boxes:
+            h = np.radians(heading)
+            c = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]]) / 2 * (length, width) @ [[np.cos(h), np.sin(h)], [-np.sin(h), np.cos(h)]] + [x, y]
+            for i in np.flatnonzero(np.abs(middle - [x, y]).max(1) < 45):
+                assert _separation(c, walls[i]) > 0, (n, t)
+            if n in before and t > before[n][0]:            # it drives, and does not jump
+                assert np.hypot(x - before[n][1], y - before[n][2]) < 17 * (t - before[n][0]) + 0.1, (n, t)
+                turned += abs((heading - before[n][3] + 180) % 360 - 180)
+            before[n] = (t, x, y, heading)
+        for n, x, y in phones:
+            assert site.scene.inside(np.array([[x, y, 1.0]]))[0] < 0, (n, t)
+    assert len(drawn) > 450 and turned > 180                # around corners too
+    last = {n: [x, y] for n, _, x, y, *_ in answers[-1]["objects"]}
+    assert {b[0]: pytest.approx(b[1:3], abs=0.02) for b in drawn[-1][2]} == last       # at the end, everybody is where the twin says
 
 
 def test_twin_goes_on_in_its_own_thread():
