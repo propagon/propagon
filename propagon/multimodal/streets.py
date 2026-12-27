@@ -114,10 +114,12 @@ class StreetNetwork:
         return float(min(r, 4.0 * w + 10.0, 0.4 * min(self.streets[x[0]].length for x in e)))
 
     def kerbs(self) -> list:
-        """The edges of the carriageways as polylines ``(K, 2)``, open at the junctions."""
+        """The edges of the carriageways as polylines ``(K, 2)``, two per street and
+        open at the junctions. A street that lies within its junctions has none."""
         from .traffic import _offset, _trim
         r = [self._radius(e) if len(e) > 2 else 0.0 for e in self._ends()]
-        return [_trim(_offset(s.line, side * s.half_width), r[s.a], r[s.b]) for s in self.streets for side in (1, -1)]
+        return [_trim(_offset(s.line, side * s.half_width), r[s.a], r[s.b]) for s in self.streets
+                if s.length > r[s.a] + r[s.b] + 2.0 for side in (1, -1)]
 
     # ------------------------------------------------------------------ #
     def ground_labels(self, xy) -> np.ndarray:

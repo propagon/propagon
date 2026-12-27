@@ -201,6 +201,10 @@ def test_kerbs():
     assert len(kerbs) == 6 and r > 5
     np.testing.assert_allclose(sorted(k[0].tolist() for k in kerbs[:2]), [[r, -3], [r, 3]])
     np.testing.assert_allclose([k[-1][0] for k in kerbs[:2]], 100)
+    # two junctions so close together that nothing of the street between them is left
+    n = [(0, 0), (9, 0), (-80, 0), (90, 0), (0, 80), (9, -80)]
+    net = mm.StreetNetwork(n, [mm.Street(a, b, [n[a], n[b]]) for a, b in ((2, 0), (0, 1), (1, 3), (0, 4), (1, 5))])
+    assert len(net.kerbs()) == 8
 
 
 def test_trajectories_resample_and_sumo_round_trip(tmp_path):
