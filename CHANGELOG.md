@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
-- New, not yet used by the libraries: heights from open data for the buildings that the map gives none.
+## 9.3.0 - Real building heights, and the tools to make the city libraries again
+Buildings that the map gives no height get one from open data, and the ray tracer draws the scattering tiles for each
+receiver instead of keeping the 400 strongest of a transmitter. `atlas.remake_scenario` and
+`tools/retrace_library.py --remake` make a stored library place again with both. The two city libraries made this way
+come in a release of their own.
+
+- New: heights from open data for the buildings that the map gives none.
   `atlas.heights.fill_heights` tries EUBUCCO v0.1 (Europe), PLATEAU (Japan) and Google Open Buildings 2.5D Temporal,
   2023 layer (Africa, South and South-East Asia, Latin America), then the median of the place's known heights; what is
   left keeps 10 m as `"assumed"`. Each building's `height_source` names the data set (`"eubucco-0.1"`,
@@ -16,7 +21,9 @@
   of this version; footprints, terrain, user grid and carriers stay, and `meta["remade"]` records what changed.
   `tools/retrace_library.py --remake` does it for a whole library, side by side and resuming, with a report per place
   (height sources, users in view and without any path, before and after).
-- New ray tracer setting for the next libraries: `RayTracer(tiles_per_user=400)` draws 400 scattering tiles at random
+- New extra: `pip install "propagon[cities]"` installs pyarrow and shapely, which reading Overture Maps and filling
+  heights need.
+- New ray tracer setting: `RayTracer(tiles_per_user=400)` draws 400 scattering tiles at random
   for each receiver among all the tiles the transmitter lights, weighted so that the expected scattered power is that
   of every lit tile. With today's 400 tiles per transmitter, 39 to 90 % of the links out of sight in nine published
   places are more than 1 dB off; with 400 tiles per receiver, 1 to 39 %. A link gets the same tiles at every carrier
@@ -25,6 +32,15 @@
 - `trace_scenario` and `Scenario.retrace` (now also with a list of carriers) trace each base station and group of
   users at all carriers in turn and keep the answers of the geometry queries between them: the same paths, 3 to 5
   times faster at the six library carriers. Visibility tests run in pieces of 40,000 segments.
+
+Known limits, not corrected in this release:
+- The published city libraries (atlas-1 and atlas-2) are still those made before: the versions made again come in a
+  release of their own.
+- Where none of the data sets has the buildings (among others South Korea, China, Taiwan, Iran, Turkey, Morocco, Russia,
+  and North America beyond the heights in the map), they get the median of the place's known heights, or keep an
+  assumed 10 m when the place knows fewer than 20.
+- In places made again from old files, the buildings whose height came from the map have an empty `height_source`:
+  the old files do not say whether the map gave a height or a number of floors.
 
 ## 9.2.0 - Every module checked, and farm land
 The parts of the simulator that the search for errors before 9.1.1 did not reach are now compared with formulas, standards,

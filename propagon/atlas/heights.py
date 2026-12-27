@@ -124,6 +124,11 @@ def fill_heights(scene, sources=LIBRARY_HEIGHTS, *, min_known: int = 20, overlap
     assumed."""
     if scene.origin is None:
         raise ValueError("the scene needs an origin (latitude, longitude) to look up heights")
+    try:
+        import pyarrow  # noqa: F401
+        import shapely  # noqa: F401
+    except ImportError as e:            # pragma: no cover - optional dependency
+        raise ImportError("filling heights needs pyarrow and shapely: pip install 'propagon[cities]'") from e
     fetch = dict(fetch or {})
     readers = dict(_READERS, **fetch)
     done = {}
