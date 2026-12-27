@@ -14,6 +14,16 @@ OUT/index.json holds the new index entries, OUT/retrace_report.json how much
 the received power of each link changed (links in line of sight and the others
 apart), and OUT/retrace.log the progress. --library-index FILE writes a library
 index for the new files, with --base-url, --index-url, --doi and --title.
+
+--remake makes each place again instead (:func:`propagon.atlas.remake_scenario`):
+the buildings that the map gave no height get one from open data
+(atlas.heights.LIBRARY_HEIGHTS; the data set indexes are cached in
+--heights-cache, by default ~/.cache/propagon/heights, and filled once before
+the workers start), the base stations are placed again on the roofs, and all
+links are traced with atlas.LIBRARY_TRACER of this version. The user grid,
+terrain and carriers stay. OUT/remake_report.json then holds, per place, how
+many buildings each source gave a height, and the share of users in line of
+sight and without any path before and after; the log is OUT/remake.log.
 """
 from __future__ import annotations
 
@@ -71,6 +81,26 @@ def link_stats(before, after) -> dict:
     return out
 
 
+def _no_path_share(sc, fc):
+    """Share of the grid users that no base station reaches at carrier ``fc``."""
+    import numpy as np
+    try:
+        f = sc.link_arrays("bs", "grid", fc)
+    except KeyError:
+        return None
+    off = np.asarray(f["offsets"], np.int64)
+    has = (off[1:] > off[:-1]).reshape(len(sc.tx_sets["bs"]), len(sc.rx_sets["grid"]))
+    return round(float(1.0 - has.any(0).mean()), 4)
+
+
+def _place_numbers(sc):
+    from propagon.atlas import fc_key
+    from propagon.atlas.city import _los_share
+    return dict(n_paths=int(sum(l["n_paths"] for l in sc.links)),
+                in_view={fc_key(f): _los_share(sc, f) for f in sc.carriers},
+                no_path={fc_key(f): _no_path_share(sc, f) for f in sc.carriers})
+
+
 def _init(backend, device, threads):
     import propagon as pg
     if threads:
@@ -92,8 +122,7 @@ def retrace_one(name: str, src: str, dst: str, old_entry: dict) -> tuple[str, di
     t0 = time.time()
     sc = Scenario.open(src, verify=True)
     before = {l["key"]: sc.link_arrays(l["tx_set"], l["rx_set"], l["fc"]) for l in sc.links}
-    for fc in sc.carriers:
-        sc.retrace(fc)                                   # every stored pair, same pruning and settings
+    sc.retrace(sc.carriers)                              # every stored pair and carrier, same pruning and settings
     report = {}
     for l in sc.links:
         report[f"{l['tx_set']}->{l['rx_set']}@{fc_key(l['fc'])}"] = link_stats(
@@ -105,6 +134,31 @@ def retrace_one(name: str, src: str, dst: str, old_entry: dict) -> tuple[str, di
     entry.update({k: v for k, v in sc.summary().items() if k != "materials"})
     entry.update(file=os.path.basename(path), bytes=os.path.getsize(path), sha256=sha256_file(path),
                  seconds=round(time.time() - t0, 1), los_share={fc_key(f): _los_share(sc, f) for f in sc.carriers})
+    return name, entry, report
+
+
+def remake_one(name: str, src: str, dst: str, old_entry: dict, cache_dir=None, heights=None) -> tuple[str, dict, dict]:
+    """Make one place again (see --remake); returns (name, new index entry, report)."""
+    from propagon.atlas import Scenario, fc_key, remake_scenario
+    from propagon.atlas.city import _los_share
+
+    t0 = time.time()
+    old = Scenario.open(src, verify=True)
+    before = _place_numbers(old)
+    sc = remake_scenario(old, heights=heights, cache_dir=cache_dir)
+    sc.meta["remade"].update(previous_sha256=old_entry.get("sha256"),
+                             at=_dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    path = sc.save(dst)
+    entry = dict(old_entry)
+    entry.update({k: v for k, v in sc.summary().items() if k != "materials"})
+    entry.update(file=os.path.basename(path), bytes=os.path.getsize(path), sha256=sha256_file(path),
+                 seconds=round(time.time() - t0, 1), los_share={fc_key(f): _los_share(sc, f) for f in sc.carriers},
+                 height_sources=sc.meta["height_sources"])
+    rem = sc.meta["remade"]
+    report = dict(heights=rem["heights"], marked_assumed=rem["marked_assumed"], assumed_before=rem["assumed_before"],
+                  height_sources_before=rem["height_sources_before"], height_sources=sc.meta["height_sources"],
+                  before=before, after=_place_numbers(sc), bytes_before=old_entry.get("bytes"), bytes=entry["bytes"],
+                  seconds=entry["seconds"])
     return name, entry, report
 
 
@@ -155,6 +209,12 @@ def main(argv=None):
     ap.add_argument("--threads", type=int, default=None, help="threads per worker (default: cores / workers)")
     ap.add_argument("--backend", default="numpy", help="numpy, torch (CUDA/MPS/CPU) or cupy")
     ap.add_argument("--device", default=None)
+    ap.add_argument("--remake", action="store_true",
+                    help="make each place again: real building heights, base stations placed again, today's tracer")
+    ap.add_argument("--heights", default="library",
+                    help="height data sets for --remake, in order: 'library' (atlas.heights.LIBRARY_HEIGHTS), "
+                         "'none', or names separated by commas")
+    ap.add_argument("--heights-cache", help="cache of the height data sets (default ~/.cache/propagon/heights)")
     ap.add_argument("--library-index", help="write a library index for the new files to this path")
     ap.add_argument("--base-url")
     ap.add_argument("--index-url")
@@ -170,10 +230,11 @@ def main(argv=None):
         want = set(a.only.split(","))
         names = [n for n in names if n in want]
     os.makedirs(a.out, exist_ok=True)
-    idx_path, rep_path = os.path.join(a.out, "index.json"), os.path.join(a.out, "retrace_report.json")
+    what = "remake" if a.remake else "retrace"
+    idx_path, rep_path = os.path.join(a.out, "index.json"), os.path.join(a.out, f"{what}_report.json")
     done = json.load(open(idx_path))["scenarios"] if os.path.exists(idx_path) else {}
     report = json.load(open(rep_path)) if os.path.exists(rep_path) else {}
-    logf = open(os.path.join(a.out, "retrace.log"), "a", buffering=1)
+    logf = open(os.path.join(a.out, f"{what}.log"), "a", buffering=1)
 
     def log(msg):
         line = time.strftime("%Y-%m-%d %H:%M:%S ") + msg
@@ -198,8 +259,17 @@ def main(argv=None):
     for v in THREAD_VARS:
         os.environ.setdefault(v, str(threads))
     import propagon as pg
-    log(f"propagon {pg.__version__}: {len(todo)} to trace again, {len(names) - len(todo)} done, "
-        f"{a.workers} workers x {threads} threads, backend {a.backend}")
+    log(f"propagon {pg.__version__}: {len(todo)} to {'make again' if a.remake else 'trace again'}, "
+        f"{len(names) - len(todo)} done, {a.workers} workers x {threads} threads, backend {a.backend}")
+    from propagon.atlas import heights as H
+    sources = (H.LIBRARY_HEIGHTS if a.heights == "library" else () if a.heights == "none"
+               else tuple(x.strip() for x in a.heights.split(",") if x.strip()))
+    if a.remake and todo and sources:
+        t = time.time()
+        got = H.prepare([(old["scenarios"][n]["lat"], old["scenarios"][n]["lon"]) for n in todo
+                         if "lat" in old["scenarios"][n]], sources, cache_dir=a.heights_cache)
+        log(f"height data indexes ready in {time.time() - t:.0f} s: EUBUCCO {got.get('eubucco-0.1', 0)} files, "
+            f"PLATEAU {got.get('plateau', 0)} files, Google tiles in {len(got.get('open-buildings-2023', {}))} UTM zones")
 
     def source(n):
         entry = old["scenarios"][n]                 # a merged index keeps each library's base_url in its entries
@@ -223,9 +293,13 @@ def main(argv=None):
                 except IOError as exc:
                     log(f"[fail] {n}: {exc}")
                     continue
+                dst = os.path.join(a.out, old["scenarios"][n]["file"])
                 try:
-                    jobs[pool.submit(retrace_one, n, src, os.path.join(a.out, old["scenarios"][n]["file"]),
-                                     old["scenarios"][n])] = (n, src)
+                    if a.remake:
+                        fut = pool.submit(remake_one, n, src, dst, old["scenarios"][n], a.heights_cache, sources)
+                    else:
+                        fut = pool.submit(retrace_one, n, src, dst, old["scenarios"][n])
+                    jobs[fut] = (n, src)
                 except BrokenProcessPool:
                     log("[stop] the worker processes stopped; run the same command again to resume")
                     queue.clear()
@@ -250,10 +324,19 @@ def main(argv=None):
                     os.remove(src)
                 left = len(queue) + len(jobs)
                 eta = (time.time() - t0) / n_done * left / 3600
-                nv = rep.get("bs->grid@28GHz", {}).get("not_in_view", {})
-                log(f"[done] {n}: {entry['seconds']:.0f} s, {entry['bytes'] / 1e6:.1f} MB; 28 GHz links not in "
-                    f"view over 1 dB {100 * nv.get('over_1_db', 0):.1f} %, up to {nv.get('max_abs_db', 0):.1f} dB; "
-                    f"{left} left, about {eta:.1f} h")
+                if a.remake:
+                    b, f = rep["before"], rep["after"]
+                    guessed, still = rep["assumed_before"], rep["height_sources"].get("assumed", 0)
+                    log(f"[done] {n}: {entry['seconds']:.0f} s, {entry['bytes'] / 1e6:.1f} MB; heights guessed "
+                        f"{100 * guessed:.0f} % -> {100 * still:.0f} %; users in view at 28 GHz "
+                        f"{100 * (b['in_view'].get('28GHz') or 0):.0f} -> {100 * (f['in_view'].get('28GHz') or 0):.0f} %, "
+                        f"without any path {100 * (b['no_path'].get('28GHz') or 0):.1f} -> "
+                        f"{100 * (f['no_path'].get('28GHz') or 0):.1f} %; {left} left, about {eta:.1f} h")
+                else:
+                    nv = rep.get("bs->grid@28GHz", {}).get("not_in_view", {})
+                    log(f"[done] {n}: {entry['seconds']:.0f} s, {entry['bytes'] / 1e6:.1f} MB; 28 GHz links not in "
+                        f"view over 1 dB {100 * nv.get('over_1_db', 0):.1f} %, up to {nv.get('max_abs_db', 0):.1f} dB; "
+                        f"{left} left, about {eta:.1f} h")
             submit()
     complete = [n for n in names if finished(n)]
     log(f"finished: {len(complete)} of {len(names)} done")

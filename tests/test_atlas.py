@@ -153,6 +153,14 @@ def test_ground_from_dsm_and_base_stations():
     assert np.all(sc.inside(grid.positions) < 0) and grid.grid["shape"] == [21, 21]
 
 
+def test_roofs_of_equal_height_are_picked_in_map_order():
+    # most roofs at the same 10 m: which of them get a mast must not depend on how the computer sorts equal values
+    sc = pg.city_grid(10, 10, height=10.0)
+    sc.set_building_heights({i: 11.0 + 0.5 * i for i in range(0, 100, 5)})
+    bs = atlas.place_base_stations(sc, 3)
+    assert np.allclose(bs, [[-90.707, 10.707, 31.5], [170.707, 10.707, 51.5], [-170.707, -170.707, 13.0]], atol=1e-3)
+
+
 def test_city_scenario_on_given_scene(tmp_path):
     sc = pg.city_grid(2, 2)
     s = atlas.city_scenario("tiny", 41.0, -87.0, 60.0, carriers=[3.5e9], n_bs=2, grid_spacing=15.0, scene=sc,
