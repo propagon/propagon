@@ -21,6 +21,9 @@ pip install -e ".[dev]"             # from a clone, with test and build tools
 
 Python 3.10 or newer. Only NumPy is required.
 
+Take the newest version. [Which version?](https://propagon.github.io/docs/known-issues/) lists what every version
+corrected and the known errors that are still in it.
+
 ## GPU acceleration
 
 Channel generation (large-scale parameters, clusters, rays) is light and stays in NumPy.
