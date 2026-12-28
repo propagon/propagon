@@ -546,24 +546,34 @@ class _Sweeps:
     def near_lines(self, lines, room) -> list:
         """For each of the ``lines`` (polylines) the ``(way, kind)`` on which a body comes
         closer to it than its ``room`` metres."""
-        owner = np.repeat(np.arange(len(self.group)), self.count)
+        out = [set() for _ in lines]
+        if not out:
+            return out
+        owner, of = np.repeat(np.arange(len(self.group)), self.count), np.repeat(np.arange(len(lines)), [len(x) - 1 for x in lines])
+        P, Q, r = np.concatenate([x[:-1] for x in lines]), np.concatenate([x[1:] for x in lines]), np.asarray(room, float)[of]
+        far = (r + 0.5 * math.hypot(*self.size.max(0)))[:, None]
+        lo, hi = np.minimum(P, Q) - far, np.maximum(P, Q) + far
         order = np.argsort(self.at[:, 0])
-        x, reach, out = self.at[order, 0], 0.5 * math.hypot(*self.size.max(0)), []
-        for line, r in zip(lines, room):
-            hit, far = set(), r + reach
-            for p, q in zip(line[:-1], line[1:]):
-                lo, hi = np.minimum(p, q) - far, np.maximum(p, q) + far
-                near = order[np.searchsorted(x, lo[0]):np.searchsorted(x, hi[0])]
-                near = near[(self.at[near, 1] > lo[1]) & (self.at[near, 1] < hi[1])]
-                d = _apart(self.at[near], self.ahead[near], self.size[near], p, q)
-                hit.update(np.unique(owner[near[d < r]]).tolist())
-            out.append({self.group[g] for g in hit})
+        x = self.at[order, 0]
+        first = np.searchsorted(x, lo[:, 0])
+        n = np.searchsorted(x, hi[:, 0]) - first          # those from x to x of each straight line
+        k = 0
+        while k < len(n):
+            m = k + max(1, int(np.searchsorted(np.cumsum(n[k:]), 200_000)))                       # not too many at once
+            i = np.repeat(np.arange(k, m), n[k:m])
+            j = order[np.arange(len(i)) + np.repeat(first[k:m] + n[k:m] - np.cumsum(n[k:m]), n[k:m])]
+            near = (self.at[j, 1] > lo[i, 1]) & (self.at[j, 1] < hi[i, 1])
+            i, j = i[near], j[near]
+            hit = _apart(self.at[j], self.ahead[j], self.size[j], P[i], Q[i]) < r[i]
+            for line, g in np.unique(np.c_[of[i[hit]], owner[j[hit]]], axis=0).tolist():
+                out[line].add(self.group[g])
+            k = m
         return out
 
 
 def _apart(at, ahead, size, p, q) -> np.ndarray:
     """Distances ``(M,)`` between rectangles (middle, direction, length and width) and
-    the straight line from ``p`` to ``q``: 0 where they touch."""
+    the straight lines from ``p`` to ``q``, one for all or one for each: 0 where they touch."""
     half = 0.5 * size
     side = np.c_[-ahead[:, 1], ahead[:, 0]]
     P, Q = (np.c_[np.sum((e - at) * ahead, 1), np.sum((e - at) * side, 1)] for e in (p, q))     # as each of them sees it
