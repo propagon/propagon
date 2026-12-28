@@ -209,6 +209,36 @@ def test_library_search_and_download(tmp_path, monkeypatch):
     httpd.shutdown()
 
 
+def test_newer_library_takes_a_place_and_the_older_stays_reachable(tmp_path, monkeypatch):
+    from propagon.atlas import library
+
+    def doc(lib, names, base):
+        return dict(library=lib, base_url=base, scenarios={n: dict(file=f"{n}.pgs", bytes=1, sha256="0" * 64,
+                                                                   city="C", country="X", continent="Europe",
+                                                                   environment="urban", lat=1.0, lon=2.0)
+                                                           for n in names})
+    old, new, newest = doc("t-2", ["x", "y"], "http://old"), doc("t-3", ["x"], "http://new"), doc("t-10", ["z"], "http://z")
+    monkeypatch.setenv(library.ENV_CACHE, str(tmp_path / "cache"))
+    monkeypatch.setattr(library, "_bundled_indexes", lambda: [old, new, newest])
+    monkeypatch.setattr(library, "_INDEX", None)
+    (tmp_path / "cache").mkdir()
+    (tmp_path / "cache" / "index.json").write_text(json.dumps(old))     # an index fetched earlier: still older
+    idx = library.library_index()
+    assert idx["scenarios"]["x"]["library"] == "t-3" and idx["scenarios"]["y"]["library"] == "t-2"
+    assert sorted(idx["by_library"]) == ["t-10", "t-2", "t-3"]
+    assert library.scenario_url("x") == "http://new/x.pgs"                 # the newest library that holds it
+    assert library.scenario_url("x", library="t-2") == library.scenario_url("t-2/x") == "http://old/x.pgs"
+    assert sorted(r["name"] for r in atlas.search(library="t-2")) == ["x", "y"]   # an older library stays whole
+    assert sorted((r["name"], r["library"]) for r in atlas.search()) == [("x", "t-3"), ("y", "t-2"), ("z", "t-10")]
+    assert library.is_library_name("t-2/x") and library.is_library_name("x")
+    assert not library.is_library_name("nowhere/x") and not library.is_library_name("t-2/x.pgs")
+    with pytest.raises(KeyError):
+        library.scenario_url("y", library="t-3")
+    with pytest.raises(KeyError):
+        library.scenario_url("x", library="t-9")
+    assert library._order("atlas-10") > library._order("atlas-2")
+
+
 def test_special_scenes_and_variants():
     off = atlas.office_scene()
     assert off.n_buildings > 50 and off.n_triangles > off.n_buildings

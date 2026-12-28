@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+- A newer city library takes the place of an older one that holds a place of the same name: `atlas.load(name)`,
+  `atlas.search()` and `propagon atlas download` take the newest. The earlier files stay where they were:
+  `atlas.load("atlas-2/havana")`, `atlas.search(library="atlas-2")` (every place of that library),
+  `atlas.library.download(name, library="atlas-1")` and `propagon atlas download NAME --library atlas-1`.
+  `library_index()["by_library"]` keeps each library whole. A newer library's files go in a folder of their own in
+  the cache, as they keep the names of the earlier ones.
+
 ## 9.3.0 - Real building heights, and the tools to make the city libraries again
 Buildings that the map gives no height get one from open data, and the ray tracer draws the scattering tiles for each
 receiver instead of keeping the 400 strongest of a transmitter. `atlas.remake_scenario` and

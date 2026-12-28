@@ -17,7 +17,7 @@ def add_parser(sub):
     c = a.add_subparsers(dest="action", required=True)
     p = c.add_parser("search", help="library places that match")
     p.add_argument("text", nargs="*", help="words in the name, city or country")
-    p.add_argument("--library", help="atlas-1, atlas-2 or community")
+    p.add_argument("--library", help="atlas-1, atlas-2, atlas-3 or community")
     p.add_argument("--community", action="store_true", help="also places that Propagon users published")
     p.add_argument("--continent")
     p.add_argument("--environment")
@@ -26,6 +26,7 @@ def add_parser(sub):
     p = c.add_parser("download", help="download a place by name (community/<name> for a community place)")
     p.add_argument("name")
     p.add_argument("--force", action="store_true")
+    p.add_argument("--library", help="the library to take it from (default: the newest that holds it)")
     p = c.add_parser("check", help="the checks that a community upload must pass")
     p.add_argument("file")
     p.add_argument("--entry", help="also check this index entry (JSON) and its Zenodo record")
@@ -71,7 +72,7 @@ def run(a) -> int:
             else:
                 _table(rows)
         elif a.action == "download":
-            print(library.download(a.name, force=a.force))
+            print(library.download(a.name, force=a.force, library=a.library))
         elif a.action == "check":
             entry = None
             if a.entry:
