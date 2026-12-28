@@ -59,3 +59,12 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+  # the same version as a Docker image in GitHub Packages; a failure here does not touch the release on PyPI
+  docker:
+    needs: pypi
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker.yml
+    with:
+      tag: ${{ github.event.release.tag_name }}

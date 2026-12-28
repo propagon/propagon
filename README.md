@@ -24,6 +24,18 @@ Python 3.10 or newer. Only NumPy is required.
 Take the newest version. [Which version?](https://propagon.github.io/docs/known-issues/) lists what every version
 corrected and the known errors that are still in it.
 
+Or run it with [Docker](https://www.docker.com), with NumPy, numba, SciPy, Matplotlib and the city tools installed, on
+Intel, AMD and ARM machines:
+
+```bash
+docker run -it --rm ghcr.io/propagon/propagon                                       # Python, ready for "import propagon"
+docker run --rm -v "$PWD:/work" ghcr.io/propagon/propagon propagon run setup.toml   # a setup file in this folder
+docker run --rm -v "$PWD:/work" ghcr.io/propagon/propagon:9.3.1 python study.py     # your script, with a fixed version
+```
+
+On Linux, add `--user "$(id -u):$(id -g)"` to own the files it writes. The image has no GPU packages. The live twin
+and the scene editor open a page on your own computer: install Propagon with pip for those.
+
 ## GPU acceleration
 
 Channel generation (large-scale parameters, clusters, rays) is light and stays in NumPy.
