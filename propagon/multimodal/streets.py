@@ -176,13 +176,8 @@ class StreetNetwork:
         pieces = []
         for s in self.streets:
             run = []
-            for p, q in zip(s.line[:-1], s.line[1:]):
+            for p, q, t0, te in zip(s.line[:-1], s.line[1:], *_within(s.line, lo, hi)):
                 d = q - p
-                with np.errstate(divide="ignore", invalid="ignore"):
-                    t1 = np.where(d != 0, (lo - p) / d, np.where((p >= lo) & (p <= hi), -np.inf, np.inf))
-                    t2 = np.where(d != 0, (hi - p) / d, np.where((p >= lo) & (p <= hi), np.inf, -np.inf))
-                t0 = max(0.0, float(np.max(np.minimum(t1, t2))))
-                te = min(1.0, float(np.min(np.maximum(t1, t2))))
                 if t0 >= te:
                     if len(run) > 1:
                         pieces.append((s, run))
@@ -204,15 +199,16 @@ class StreetNetwork:
 
     def _clip(self, lo, hi) -> StreetNetwork:
         """:meth:`clip` with whole junctions."""
-        from .traffic import _Path, _points, _trim
+        from .traffic import _trim
         within, radius, pieces = ((self.nodes >= lo) & (self.nodes <= hi)).all(1), [self._radius(e) for e in self._ends()], []
         for s in self.streets:
-            at = np.linspace(0.0, s.length, int(s.length) + 2)
-            at = at[((_points(_Path(s.line, 1.0), at) >= lo) & (_points(_Path(s.line, 1.0), at) <= hi)).all(1)]
-            if not len(at):
+            t0, te = _within(s.line, lo, hi)
+            if not np.any(t0 < te):
                 continue
+            step = np.linalg.norm(np.diff(s.line, axis=0), axis=1)
+            at = np.cumsum(step) - step
             cut = []                                          # how much is left out at the start and at the end
-            for node, other, far in ((s.a, s.b, at[0]), (s.b, s.a, s.length - at[-1])):
+            for node, other, far in ((s.a, s.b, np.min((at + t0 * step)[t0 < te])), (s.b, s.a, s.length - np.max((at + te * step)[t0 < te]))):
                 clear = s.length - (2.5 * radius[other] + 0.1 if within[other] else 0.0)      # see _radius
                 cut.append(0.0 if within[node] else max(min(max(far, radius[node]), clear), 0.0))
             if within[s.a] or within[s.b] or s.length - sum(cut) > 15.0:
@@ -283,6 +279,17 @@ def _with(s: Street, **kw) -> Street:
     d = {k: getattr(s, k) for k in s.__dataclass_fields__}
     d.update(kw)
     return Street(**d)
+
+
+def _within(line, lo, hi) -> tuple:
+    """From where to where each piece of a polyline lies in a box (0 its start, 1 its
+    end; it does not where the first of them is not smaller)."""
+    p, d = line[:-1], np.diff(line, axis=0)
+    inside = (p >= lo) & (p <= hi)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        t1 = np.where(d != 0, (lo - p) / d, np.where(inside, -np.inf, np.inf))
+        t2 = np.where(d != 0, (hi - p) / d, np.inf)
+    return np.maximum(np.minimum(t1, t2).max(1), 0.0), np.minimum(np.maximum(t1, t2).min(1), 1.0)
 
 
 def _distance(P, line):

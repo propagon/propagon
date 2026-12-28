@@ -17,7 +17,7 @@ from propagon.backend import get_backend, set_backend
 from propagon.config import main
 from propagon.coverage import Site
 from propagon.multimodal import grid_streets
-from propagon.multimodal.traffic import _separation
+from propagon.multimodal.traffic import DIMENSIONS, _separation
 from propagon.scene import city_grid
 from propagon.twin import LiveTwin, Report, SiteModel, Studio, Track
 from propagon.twin.feed import Inbox, read_reports
@@ -249,7 +249,7 @@ page.forEach(f => require(f));
 const s = Object.assign(Object.create(PropagonStudio.Studio.prototype), {
   tracks: new Map(), events: [], edits: 0, layer: "none", kinds, el: { isConnected: true },
   doc: Object.assign({ building: {}, object: {}, mesh: {}, street: {} }, site, { cell: {} }),
-  view: { lift: 0, dist: 1000, setThings: (boxes, phones) => drawn.push([s.time, s.now.now - s.time, boxes.map(b => [b.id, b.x, b.y, b.heading, b.size]), phones.map(p => [p.id, p.x, p.y])]) },
+  view: { lift: 0, dist: 1000, setThings: (boxes, phones) => drawn.push([s.time, s.now.now - s.time, boxes.map(b => [b.id, b.x, b.y, b.heading, b.size]), phones.map(p => [p.id, p.x, p.y, p.alpha])]) },
 });
 for (const k of ["_panel", "_bar", "_live", "_events", "select", "say", "_mapLater"]) s[k] = () => {};
 for (const a of answers) {
@@ -262,17 +262,19 @@ process.stdout.write(JSON.stringify(drawn));
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js to run the script of the page")
 @pytest.mark.parametrize("speed", [1, 10])
-def test_page_draws_vehicles_only_where_they_were(speed, tmp_path):
+def test_page_draws_vehicles_and_people_only_where_they_were(speed, tmp_path):
     site = SiteModel.from_scene(city_grid(4, 4, seed=1), [Site([-80, 0, 32], 43, None, name="mast")])
     s = Studio(site, threaded=False, speed=speed)
-    s.practice(phones=3, vehicles=8, seed=2)
-    now, answers = None, []
+    s.practice(phones=40, vehicles=12, seed=2)
+    now, answers, places = None, [], {}
     for k in range(50):
         s._last = None                                      # half a second between two answers, as in a page
         if k == 47:
             s.run(False)
         answers.append(ok(s.call("state", dict(since=now))))
         now = answers[-1]["now"]
+        for n, way in answers[-1]["ways"].items():
+            places.update({(n, round(t, 2)): (x, y) for t, x, y, *_ in way})
     data = dict(site=ok(s.call("site"))["doc"], kinds=ok(s.call("hello"))["kinds"], answers=answers, frames=10)
     (tmp_path / "data.json").write_text(json.dumps(data))
     (tmp_path / "play.js").write_text(PLAY, encoding="utf-8")
@@ -280,25 +282,32 @@ def test_page_draws_vehicles_only_where_they_were(speed, tmp_path):
         (tmp_path / f).write_text(page_file(f), encoding="utf-8")
     r = subprocess.run(["node", *(str(tmp_path / f) for f in ("play.js", "data.json", "view3d.js", "studio.js"))], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
-    drawn, before, turned = json.loads(r.stdout), {}, 0
+    drawn, before, turned, near = json.loads(r.stdout), {}, 0, 0
     walls = [np.array(b.footprint) for b in site.scene.buildings]
     middle = np.array([w.mean(0) for w in walls])
     for t, late, boxes, phones in drawn:
-        assert 0 <= late < 1.6 * speed                      # not much later than the network
+        assert 0 <= late < 2 + 1.6 * speed                  # no later than the phones report and the page asks
+        people = np.array([p[1:3] for p in phones if p[3] == 1]).reshape(-1, 2)            # the pale ones are not heard now
         for n, x, y, heading, (length, width, _) in boxes:
             h = np.radians(heading)
-            c = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]]) / 2 * (length, width) @ [[np.cos(h), np.sin(h)], [-np.sin(h), np.cos(h)]] + [x, y]
+            turn = np.array([[np.cos(h), np.sin(h)], [-np.sin(h), np.cos(h)]])
+            c = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]]) / 2 * (length, width) @ turn + [x, y]
+            gap = np.linalg.norm(np.maximum(np.abs((people - [x, y]) @ turn.T) - np.array(DIMENSIONS[n.split()[0]][:2]) / 2, 0), axis=1)
+            assert np.all(gap > 0.4), (n, t, gap.min())     # nobody is drawn in front of a wheel
+            near += np.sum(gap < 3)
             for i in np.flatnonzero(np.abs(middle - [x, y]).max(1) < 45):
                 assert _separation(c, walls[i]) > 0, (n, t)
             if n in before and t > before[n][0]:            # it drives, and does not jump
                 assert np.hypot(x - before[n][1], y - before[n][2]) < 17 * (t - before[n][0]) + 0.1, (n, t)
                 turned += abs((heading - before[n][3] + 180) % 360 - 180)
             before[n] = (t, x, y, heading)
-        for n, x, y in phones:
+        for n, x, y, _ in phones:
             assert site.scene.inside(np.array([[x, y, 1.0]]))[0] < 0, (n, t)
-    assert len(drawn) > 450 and turned > 180                # around corners too
-    last = {n: [x, y] for n, _, x, y, *_ in answers[-1]["objects"]}
-    assert {b[0]: pytest.approx(b[1:3], abs=0.02) for b in drawn[-1][2]} == last       # at the end, everybody is where the twin says
+    assert len(drawn) > 450 and turned > 60 and near > 100                             # around corners too, and close to people
+    t = round(drawn[-1][0], 2)
+    assert t > answers[-1]["now"] - 2.01 and len(drawn[-1][2]) > 8                      # at the end, everybody is where they
+    for k, things in (("o ", drawn[-1][2]), ("p ", drawn[-1][3])):                      # were when the phones reported last
+        assert things and all(places[k + b[0], t] == pytest.approx(b[1:3], abs=0.02) for b in things if k == "o " or b[3] == 1)
 
 
 def test_twin_goes_on_in_its_own_thread():

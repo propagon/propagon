@@ -120,13 +120,16 @@ class People:
 
     def look(self):
         """See which ways are open between the buildings as they are now. Who is on
-        one that is not, goes on from the nearest place with a way."""
+        one that is not, goes on from the nearest place with a way. Where nothing
+        is open any more, it stays as it was (``ValueError``)."""
         s = self.site.scene
         if s.objects:                                       # vehicles are not in the way for long
             still = self.site.copy()
             still.things["object"] = {}
             s = still.scene
         (a, b), z, ok = self.ways.T, self._z(), np.ones(len(self.ways), bool)
+        if s.n_buildings:
+            ok = (s.inside(np.c_[self.at, np.full(len(self.at), z)]) < 0)[self.ways].all(1)
         if s.n_triangles and len(ok):
             p, q = self.at[a], self.at[b]
             side = q - p
@@ -139,19 +142,17 @@ class People:
             if not nowhere.any():
                 break
             ok &= ~nowhere
-        self.next = [[] for _ in self.at]
-        self.zone = {}
-        for i, j, k in zip(a[ok].tolist(), b[ok].tolist(), self.zones[ok].tolist()):
-            self.next[i].append(j)
-            self.next[j].append(i)
-            if k >= 0:
-                self.zone[i, j] = self.zone[j, i] = k
-        parts = self._parts()
+        to = [[] for _ in self.at]
+        for i, j in zip(a[ok].tolist(), b[ok].tolist()):
+            to[i].append(j)
+            to[j].append(i)
+        parts = _parts(to)
         if not parts:
             raise ValueError("there is no way through the area")
         paved = [p for p in parts if min(p) < self._paved]
         keep = set().union(*(paved or [max(parts, key=len)]))         # nobody in a courtyard without a way out
-        self.next = [to if k in keep else [] for k, to in enumerate(self.next)]
+        self.next = [x if k in keep else [] for k, x in enumerate(to)]
+        self.zone = {way: z for i, j, z in zip(a[ok].tolist(), b[ok].tolist(), self.zones[ok].tolist()) if z >= 0 for way in ((i, j), (j, i))}
         for k, m in enumerate(getattr(self, "all", ())):
             way = m.way
             if len(way) > 1 and way[1] in self.next[way[0]]:
@@ -163,23 +164,6 @@ class People:
                 m.way, m.at = [open_[int(np.argmin(np.linalg.norm(self.at[open_] - p, axis=1)))]], 0.0
                 self._off(k, m)
             self._plan(k, m)
-
-    def _parts(self) -> list:
-        """The connected parts of the places, those with two or more."""
-        out, seen = [], set()
-        for k, to in enumerate(self.next):
-            if to and k not in seen:
-                part, todo = [], [k]
-                seen.add(k)
-                while todo:
-                    a = todo.pop()
-                    part.append(a)
-                    for b in self.next[a]:
-                        if b not in seen:
-                            seen.add(b)
-                            todo.append(b)
-                out.append(part)
-        return out
 
     # ------------------------------------------------------------------ #
     # Walking
@@ -261,6 +245,24 @@ class People:
             if s < m.stop:
                 vel[k] = m.speed * u
         return pos, vel
+
+
+def _parts(to) -> list:
+    """The connected parts, of two or more places, where one can go on from place ``k`` to those in ``to[k]``."""
+    out, seen = [], set()
+    for k, ways in enumerate(to):
+        if ways and k not in seen:
+            part, todo = [], [k]
+            seen.add(k)
+            while todo:
+                a = todo.pop()
+                part.append(a)
+                for b in to[a]:
+                    if b not in seen:
+                        seen.add(b)
+                        todo.append(b)
+            out.append(part)
+    return out
 
 
 def _on_median(p, a, b, half, width: float) -> np.ndarray:

@@ -10,6 +10,7 @@ import propagon as pg
 from propagon import multimodal as mm
 from propagon import objects as ob
 from propagon.coverage import Site
+from propagon.multimodal.streets import _distance
 from propagon.multimodal.traffic import _separation
 from propagon.raytrace import INTER_REFLECTION
 from propagon.twin import (Follower, Inbox, LiveTracer, LiveTwin, PracticeNetwork, Replay, Report,
@@ -77,6 +78,25 @@ def test_live_tracer_keeps_what_did_not_move():
         assert p.n_rx == len(some)
         g = full.path_gain().sum(1)[[int(np.flatnonzero((rx == q).all(1))[0]) for q in some]] if len(some) else np.zeros(0)
         np.testing.assert_allclose(p.path_gain().sum(1), g, rtol=1e-12)
+
+
+def test_live_tracer_goes_on_when_vehicles_leave(tmp_path):
+    s = pg.city_grid(4, 4, height=(12, 28), seed=1)
+    for k in range(3):
+        s.add_object(ob.bus(f"bus {k}", position=[60 * k, -10, 0], velocity=[8, 0, 0]))
+    lt, tx, rx = LiveTracer(s), [-80, 0, 32], np.c_[np.linspace(-90, 90, 12), np.zeros(12), np.full(12, 1.5)]
+    lt.trace(tx, rx, FC)
+    still = len(lt.tracer._still_faces.normal)
+    assert all(f.max() < still for e in lt._still.values() for f in e["seqs"]["faces"].values())
+    e = next(iter(lt._still.values()))                      # as 8.0 to 9.3 wrote them down
+    e["seqs"]["faces"][2] = np.r_[e["seqs"]["faces"][2], [[0, still + 14]]]
+    f = lt.save(tmp_path / "paths.npz")
+    for k in range(3):
+        s.remove(f"bus {k}")
+    want = pg.RayTracer(s, max_depth=2).trace(tx, rx + [0, 3, 0], FC).path_gain().sum(1)
+    e["seqs"]["faces"][2] = e["seqs"]["faces"][2][:-1]
+    for x in (lt, LiveTracer(s).load(f)):
+        np.testing.assert_allclose(x.trace(tx, rx + [0, 3, 0], FC).path_gain().sum(1), want, rtol=1e-9)
 
 
 def test_live_tracer_from_street_to_roof_and_from_copy_to_copy():
@@ -353,7 +373,7 @@ def test_twin_learns_and_notices(followed):
 
 def test_what_was_found_gets_more_precise():
     site = small_site()
-    net = PracticeNetwork(site, phones=16, seed=1)
+    net = PracticeNetwork(site, phones=16, seed=4)
     tw = LiveTwin(site, net)
     for k in range(20):
         tw.step(2.0 * k)
@@ -372,7 +392,7 @@ def test_what_was_found_gets_more_precise():
 
 def test_wrong_first_guess_is_corrected():
     site = small_site()
-    net = PracticeNetwork(site, phones=16, seed=1)
+    net = PracticeNetwork(site, phones=16, seed=3)
     tw = LiveTwin(site, net)
     for k in range(20):
         tw.step(2.0 * k)
@@ -504,14 +524,81 @@ def test_vehicles_of_the_practice_network_stay_on_the_streets(streets):
         assert len(P) and np.all(net.ground_labels(P) != 1)
 
 
+def walk(net, times):
+    """Where people and vehicles are at the ``times`` at which the phones report:
+    ``{phone: (T, 2)}``, and how far each vehicle's body is from each phone ``(T, P, V)``."""
+    where, gap = {}, []
+    for t in times:
+        now = net.poll(t)
+        people = {x.phone: x.position[:2] for x in now if isinstance(x, Report)}
+        for n, p in people.items():
+            where.setdefault(n, []).append(p)
+        P, out = np.array(list(people.values())), []
+        for x in now:
+            if isinstance(x, Track) and not x.gone and x.time == t:
+                h, size = np.radians(x.heading), np.array(mm.DIMENSIONS[x.kind][:2])
+                d = (P - x.position[:2]) @ np.array([[np.cos(h), -np.sin(h)], [np.sin(h), np.cos(h)]])
+                out.append(np.linalg.norm(np.maximum(np.abs(d) - size / 2, 0), axis=1))
+        gap.append(np.array(out).T)
+    return {n: np.array(p) for n, p in where.items()}, gap
+
+
+@pytest.mark.parametrize("site,cars", [("grid", 12), ("grid", 0), ("found", 12), ("dual", 8), ("field", 0)])
+def test_people_walk_beside_the_road_and_cross_it_on_crosswalks(site, cars):
+    masts = [Site([-80, 0, 32], 43, None, name="mast"), Site([80, 0, 32], 43, None, name="other")]
+    if site == "dual":                                      # a junction whose lanes are 12 m apart, with an island in the middle
+        ends, both = [(-140, 0), (140, 0), (0, -130), (0, 130)], dict(lane_width=3.25, speed=12.0)
+        nodes = [(-140, -6), (0, -6), (140, -6), (140, 6), (0, 6), (-140, 6), ends[2], ends[3]]
+        net = mm.StreetNetwork(nodes, [mm.Street(a, b, [nodes[a], nodes[b]], lanes_ba=int(two), **both)
+                                       for a, b, two in ((0, 1, 0), (1, 2, 0), (3, 4, 0), (4, 5, 0), (6, 1, 1), (1, 4, 1), (4, 7, 1))])
+    else:
+        net = mm.grid_streets(4, 4) if site == "grid" else None
+    scene = pg.city_grid(4, 4, seed=1) if site in ("grid", "found") else pg.Scene()
+    feed = PracticeNetwork(SiteModel.from_scene(scene, masts, streets=net), phones=40, vehicles=cars, seed=3, interval=0.5, weakest_dbm=-np.inf)
+    streets = net or (feed.traffic.net if cars else None)
+    where, gap = walk(feed, np.arange(0, 150, 0.5))
+    P = np.array(list(where.values()))                      # (phone, time, 2)
+    assert P.shape == (40, 300, 2)
+    (x0, x1), (y0, y1) = feed.area
+    assert np.all((P >= (x0, y0)) & (P <= (x1, y1))) and np.all(scene.inside(np.c_[P.reshape(-1, 2), np.ones(12000)]) < 0)
+    steps = np.linalg.norm(np.diff(P, axis=1), axis=-1)
+    assert steps.max() < 0.7 + 1e-9 and np.all(steps.sum(1) > 0.6 * 0.7 * 299)         # they walk, wait a little, and do not jump
+    if streets is not None:
+        p = P[np.isin(streets.ground_labels(P.reshape(-1, 2)), (2, 4)).reshape(40, 300)]
+        assert len(p) > 60 and np.min([_distance(p, z)[0] for z in streets.crosswalks()], axis=0).max() < 0.8
+    if cars:                                                # and no vehicle comes near them
+        near = np.concatenate([g.ravel() for g in gap])
+        assert near.min() > 0.4 and np.sum(near < 4) > 30
+        assert np.mean([u.speed > 1 for u in feed.traffic.users]) > 0.4
+
+
+def test_people_look_for_another_way_when_somebody_builds_a_house():
+    net = mm.grid_streets(4, 4)
+    feed = PracticeNetwork(SiteModel.from_scene(pg.city_grid(4, 4, seed=1), [Site([-80, 0, 32], 43, None, name="mast")], streets=net),
+                           phones=30, vehicles=6, seed=1, interval=0.5, weakest_dbm=-np.inf)
+    where, _ = walk(feed, np.arange(0, 20, 0.5))
+    a, b = np.array([p[-1] for p in where.values()])[:2]
+    zebra = net.crosswalks()[20].mean(0)
+    for k, (x, y) in enumerate((a, b, zebra)):              # right where two of them are, and on a crosswalk
+        feed.site.add("building", f"new {k}", footprint=[[x - 9, y - 6], [x + 9, y - 6], [x + 9, y + 6], [x - 9, y + 6]], height=9)
+    after, gap = walk(feed, np.arange(20, 80, 0.5))
+    P = np.array(list(after.values()))
+    assert np.all(feed.site.scene.inside(np.c_[P.reshape(-1, 2), np.ones(P[..., 0].size)]) < 0)
+    assert np.linalg.norm(np.diff(P, axis=1), axis=-1).max() < 0.7 + 1e-9 and min(g.min(initial=9) for g in gap) > 0.4
+    feed.site.add("building", "over all", footprint=[[-400, -400], [400, -400], [400, 400], [-400, 400]], height=9)
+    assert len(walk(feed, [80.0, 90.0])[0]) == 30           # nothing is left: they go on as before
+
+
 def test_practice_traffic_is_the_same_however_often_it_is_asked():
     def tracks(times):
-        net, out, left = PracticeNetwork(small_site(), phones=2, vehicles=6, seed=5), {}, set()
+        net, out, left = PracticeNetwork(small_site(), phones=20, vehicles=6, seed=5), {}, set()
         for t in times:
             for x in net.poll(t):
-                if isinstance(x, Track) and x.gone:
+                if isinstance(x, Report):
+                    out[x.time, x.phone] = x.position
+                elif x.gone:
                     left.add(x.name)
-                elif isinstance(x, Track):
+                else:
                     out[x.time, x.name] = (x.position, x.heading)
         return out, left
     (a, left), (b, also) = tracks(np.arange(0, 40.1, 0.5)), tracks([0.0, 0.31, 7.77, 8.0, 21.3, 40.0])

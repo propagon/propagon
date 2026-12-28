@@ -7,6 +7,7 @@ import pytest
 import propagon as pg
 from propagon import multimodal as mm
 from propagon.multimodal.sensors import LABELS
+from propagon.multimodal.streets import _assemble, _distance
 from propagon.multimodal.traffic import _separation
 
 C = 299_792_458.0
@@ -205,6 +206,75 @@ def test_kerbs():
     n = [(0, 0), (9, 0), (-80, 0), (90, 0), (0, 80), (9, -80)]
     net = mm.StreetNetwork(n, [mm.Street(a, b, [n[a], n[b]]) for a, b in ((2, 0), (0, 1), (1, 3), (0, 4), (1, 5))])
     assert len(net.kerbs()) == 8
+
+
+def slanted_streets():
+    """A road with a lane on each side of a narrow strip, and two side streets that
+    cross it at 45 degrees: sharp corners, where long vehicles swing out."""
+    one, both, lines, xs = dict(lanes_ab=1, lanes_ba=0), dict(lanes_ab=1, lanes_ba=1), [], (-50.0, 40.0)
+    for y, way in ((-4.5, 1), (4.5, -1)):
+        stops = [-130.0, *(x + y for x in xs), 130.0]
+        lines += [(np.array([[a, y], [b, y]][::way]), one) for a, b in zip(stops[:-1], stops[1:])]
+    for x in xs:
+        lines += [(np.array([[x + a, a], [x + b, b]]), both) for a, b in ((-90, -4.5), (-4.5, 4.5), (4.5, 90))]
+    return _assemble(lines)
+
+
+def test_crosswalks():
+    net = mm.grid_streets(3, 3, lanes=2, lane_width=3.0)
+    zebra = net.crosswalks()
+    assert len(zebra) == 4 * np.sum(net.degree == 4) == 16                             # and none at the ends of the streets
+    for a, b in zebra:
+        k = int(np.argmin(np.linalg.norm(net.nodes - (a + b) / 2, axis=1)))
+        assert np.hypot(*(b - a)) == pytest.approx(12) and np.linalg.norm(net.nodes[k] - (a + b) / 2) == pytest.approx(net.junction_radius(k) - 2)
+    assert np.all(net.ground_labels([z.mean(0) for z in zebra]) == 4)
+    # there, and nowhere else, people cross a street
+    tr = mm.simulate_traffic(net, 0, 60, duration=60, dt=0.5, warmup=20, seed=1, signals=False)
+    p = tr.position[..., :2].reshape(-1, 2)
+    p = p[np.isin(net.ground_labels(p), (2, 4))]
+    assert len(p) > 200 and np.min([_distance(p, z)[0] for z in zebra], axis=0).max() < 1.2
+
+
+def test_junctions_keep_their_shape_at_the_edge():
+    net = mm.grid_streets(4, 4)
+    size = [net.junction_radius(k) for k in range(len(net.nodes)) if net.degree[k] == 4]
+    x, y = (-90.0, 75.0), (-85.0, 85.0)                                                # five metres beyond some junctions, and before others
+    cut, whole = net.clip(x, y), net.clip(x, y, junctions=True)
+    for n, same in ((cut, False), (whole, True)):
+        inside = [k for k, p in enumerate(n.nodes) if x[0] < p[0] < x[1] and y[0] < p[1] < y[1] and n.degree[k] > 2]
+        r = [n.junction_radius(k) for k in inside]
+        assert len(r) == 6 and (np.allclose(r, size[0]) if same else min(r) < 0.5 * size[0])
+    assert np.all((cut.nodes >= (x[0], y[0])) & (cut.nodes <= (x[1], y[1])))              # nothing of the street right behind the edge
+    reach = np.abs(whole.nodes).max(0)
+    assert np.all(reach < 80 + 2.6 * size[0]) and whole.nodes[:, 0].max() == pytest.approx(80 - size[0])
+    assert len(net.clip((-20, 20), (-60, -20), junctions=True).streets) == 1           # a street without a junction there
+    assert not net.clip((10, 20), (10, 20), junctions=True).streets
+
+
+@pytest.mark.parametrize("signals", [True, False])
+def test_vehicles_and_people_wait_for_each_other(signals):
+    tr = mm.simulate_traffic(slanted_streets(), 14, 50, duration=60, dt=0.1, warmup=20, seed=2, signals=signals)
+    foot = np.isin(tr.kinds, ("pedestrian", "child"))
+    people, near = tr.position[:, foot, :2], 0
+    for k in np.flatnonzero(~foot):
+        h = np.radians(tr.heading[:, k])
+        ahead, d = np.stack([np.cos(h), np.sin(h)], -1), people - tr.position[:, k, None, :2]
+        a, b = np.einsum("tkj,tj->tk", d, ahead), np.einsum("tkj,tj->tk", d, np.stack([-ahead[:, 1], ahead[:, 0]], -1))
+        gap = np.hypot(np.maximum(np.abs(a) - tr.dims[k, 0] / 2, 0), np.maximum(np.abs(b) - tr.dims[k, 1] / 2, 0))
+        gap = gap[tr.present[:, k]]
+        assert gap.min(initial=9) > 0.25, tr.names[k]                                  # nobody is run over, not even at the corners
+        near += np.sum(gap < 3)
+    assert near > 500 and np.nanmean(tr.speed[:, foot]) > 0.8 and np.nanmean(tr.speed[:, ~foot] > 1) > 0.3      # and both get on
+
+
+def test_a_vehicle_goes_around_the_block_again():
+    """Between junctions so close together it asks for several at once, and has driven them before."""
+    traffic = mm.Traffic(mm.grid_streets(4, 4, block=12, street=10), 6, seed=4, signals=False, mix=dict(van=1.0))
+    still = {}
+    for t in range(300):
+        traffic.advance(t)
+        still = {u.name: 0 if u.speed > 0.1 else still.get(u.name, 0) + 1 for u in traffic.users}
+        assert max(still.values()) < 70, t
 
 
 def test_trajectories_resample_and_sumo_round_trip(tmp_path):

@@ -12,8 +12,9 @@ sidewalks and crosswalks. What the papers do not cover is Propagon's own and
 kept simple: fixed-time signals at junctions of three or more streets, one
 vehicle movement per conflict area at a time, turn choice at random (buses and
 trucks go straight on where they can), no lane changes, and sidewalk edges as
-hard limits. Buses and trucks are rigid, so in a tight turn their tail can cut
-a corner.
+hard limits. Vehicles and people wait for each other where their ways cross.
+Buses and trucks are rigid, so in a tight turn their tail can cut a corner, but
+not one on which people walk.
 
 For larger studies run SUMO and read its floating-car data with
 :func:`read_sumo_fcd`; :meth:`StreetNetwork.to_sumo` writes the same streets
@@ -547,9 +548,9 @@ class _Sweeps:
         closer to it than its ``room`` metres."""
         owner = np.repeat(np.arange(len(self.group)), self.count)
         order = np.argsort(self.at[:, 0])
-        x, out = self.at[order, 0], []
+        x, reach, out = self.at[order, 0], 0.5 * math.hypot(*self.size.max(0)), []
         for line, r in zip(lines, room):
-            hit, far = set(), r + 0.5 * math.hypot(*self.size.max(0))
+            hit, far = set(), r + reach
             for p, q in zip(line[:-1], line[1:]):
                 lo, hi = np.minimum(p, q) - far, np.maximum(p, q) + far
                 near = order[np.searchsorted(x, lo[0]):np.searchsorted(x, hi[0])]
