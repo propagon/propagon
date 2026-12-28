@@ -10,39 +10,39 @@
     "minutes": 20.0,
     "reports": 7200,
     "false_alarms": 0,
-    "rms_db": 2.615725046886357
+    "rms_db": 2.6850667231933696
    },
    "turned by 60 degrees": {
     "tried": 18,
     "found": 17,
     "median_s": 0.0,
-    "first_guess_other_kind": 1,
+    "first_guess_other_kind": 0,
     "untrue_events": 0,
-    "mean_abs_error": 3.5294117647058822
+    "mean_abs_error": 1.7647058823529411
    },
    "turned by 30 degrees": {
     "tried": 18,
-    "found": 11,
-    "median_s": 0.0,
+    "found": 16,
+    "median_s": 3.0,
     "first_guess_other_kind": 0,
-    "untrue_events": 1,
-    "mean_abs_error": 1.8181818181818181
+    "untrue_events": 0,
+    "mean_abs_error": 3.125
    },
    "tilted by 8 degrees": {
     "tried": 18,
-    "found": 9,
-    "median_s": 4.0,
+    "found": 4,
+    "median_s": 30.0,
     "first_guess_other_kind": 0,
     "untrue_events": 0,
-    "mean_abs_error": 0.3333333333333333
+    "mean_abs_error": 0.75
    },
    "6 dB weaker": {
     "tried": 18,
-    "found": 7,
-    "median_s": 2.0,
+    "found": 8,
+    "median_s": 13.0,
     "first_guess_other_kind": 0,
     "untrue_events": 0,
-    "mean_abs_error": 0.390526658727378
+    "mean_abs_error": 1.2528586785726494
    },
    "silent": {
     "tried": 18,
@@ -57,7 +57,7 @@
     "minutes": 20.0,
     "reports": 15000,
     "false_alarms": 0,
-    "rms_db": 2.6200520851405944
+    "rms_db": 2.4893803755187185
    },
    "turned by 60 degrees": {
     "tried": 18,
@@ -65,7 +65,7 @@
     "median_s": 0.0,
     "first_guess_other_kind": 0,
     "untrue_events": 0,
-    "mean_abs_error": 3.888888888888889
+    "mean_abs_error": 2.5
    },
    "turned by 30 degrees": {
     "tried": 18,
@@ -73,23 +73,23 @@
     "median_s": 0.0,
     "first_guess_other_kind": 0,
     "untrue_events": 0,
-    "mean_abs_error": 1.4705882352941178
+    "mean_abs_error": 1.7647058823529411
    },
    "tilted by 8 degrees": {
     "tried": 18,
-    "found": 13,
-    "median_s": 0.0,
+    "found": 11,
+    "median_s": 2.0,
     "first_guess_other_kind": 0,
-    "untrue_events": 0,
-    "mean_abs_error": 0.46153846153846156
+    "untrue_events": 1,
+    "mean_abs_error": 0.6363636363636364
    },
    "6 dB weaker": {
     "tried": 18,
-    "found": 17,
+    "found": 16,
     "median_s": 0.0,
     "first_guess_other_kind": 0,
     "untrue_events": 0,
-    "mean_abs_error": 0.4845067377318549
+    "mean_abs_error": 0.5130780000313976
    },
    "silent": {
     "tried": 18,
