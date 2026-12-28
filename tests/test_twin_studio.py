@@ -5,14 +5,21 @@ import http.client
 import importlib.util
 import json
 import re
+import shutil
 import socket
+import subprocess
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from propagon.backend import get_backend, set_backend
 from propagon.config import main
+from propagon.coverage import Site
+from propagon.multimodal import grid_streets
+from propagon.multimodal.traffic import DIMENSIONS, _separation
+from propagon.scene import city_grid
 from propagon.twin import LiveTwin, Report, SiteModel, Studio, Track
 from propagon.twin.feed import Inbox, read_reports
 from propagon.twin.studio import page_file
@@ -209,6 +216,139 @@ def test_practice_network(studio, tmp_path):
     now = studio.twin.now
     assert ok(studio.call("state"))["now"] == now           # the clock stands still
     assert {type(x) for x in read_reports(studio.record)} == {Report, Track}
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """The clock of a studio, on which only passes what a test adds: a computer that needs no time for its work."""
+    now = [0.0]
+    monkeypatch.setattr("propagon.twin.studio._time", SimpleNamespace(perf_counter=lambda: now[0], time=time.time, sleep=time.sleep))
+    return now
+
+
+def test_vehicles_of_the_network_are_not_part_of_the_site(clock):
+    site = SiteModel.from_scene(city_grid(3, 3), [Site([0, 0, 40], 43, None, name="mast")], streets=grid_streets(3, 3))
+    site.add("object", id="mine", kind="bus", position=[0, 70, 0])
+    s = Studio(site, threaded=False)
+    ok(s.call("practice", dict(phones=2, vehicles=5)))
+    first = ok(s.call("state"))
+    r = ok(s.call("site"))
+    assert set(r["doc"]["object"]) == {"mine"} and len(first["objects"]) == 6
+    assert len(r["kerbs"]) == 2 * len(r["doc"]["street"]) and np.shape(r["kerbs"][0]) == (2, 2)
+    s.speed = 4.0
+    for _ in range(2):                                      # two seconds on, twice, and the page missed the first answer
+        clock[0] += 0.5
+        r = ok(s.call("state", dict(since=first["now"])))
+    now, ways = r["now"], r["ways"]
+    assert now == pytest.approx(first["now"] + 4) and "o mine" not in ways and len([k for k in ways if k[0] == "p"]) == 2
+    for name, *_ in first["objects"][1:]:
+        t = np.array([p[0] for p in ways["o " + name]])     # every half second
+        assert t[0] - first["now"] < 0.51 and np.all(np.diff(t) < 0.51) and now - 0.11 < t[-1] <= now
+    assert not ok(s.call("state", dict(since=now + 1e3)))["ways"]
+    s.close()
+
+
+PLAY = """
+// plays the answers of a studio to its page, without a browser, and writes down what is drawn
+const fs = require("fs"), [file, ...page] = process.argv.slice(2), { site, kinds, answers, at } = JSON.parse(fs.readFileSync(file));
+let wall = 0, next = [];
+const drawn = [];
+globalThis.document = { hidden: false };
+globalThis.requestAnimationFrame = f => next.push(f);
+Object.defineProperty(globalThis, "performance", { value: { now: () => wall }, configurable: true });
+page.forEach(f => require(f));
+const s = Object.assign(Object.create(PropagonStudio.Studio.prototype), {
+  tracks: new Map(), events: [], edits: 0, layer: "none", kinds, el: { isConnected: true },
+  doc: Object.assign({ building: {}, object: {}, mesh: {}, street: {} }, site, { cell: {} }),
+  view: { lift: 0, dist: 1000, setThings: (boxes, phones) => drawn.push([wall / 1000, s.time, s.now.now - s.time, boxes.map(b => [b.id, b.x, b.y, b.heading, b.size]), phones.map(p => [p.id, p.x, p.y, p.alpha])]) },
+});
+for (const k of ["_panel", "_bar", "_live", "_events", "select", "say", "_mapLater"]) s[k] = () => {};
+for (let k = 0; wall < (at[at.length - 1] + 0.5) * 1000; next.splice(0).forEach(f => f(wall))) {
+  while (k < at.length && at[k] * 1000 <= wall) s._state(answers[k++]);
+  wall += 50;
+}
+process.stdout.write(JSON.stringify(drawn));
+"""
+
+
+def play(studio, answers, at, folder):
+    """What the page draws when the ``answers`` come ``at`` these times (s): the
+    time, the moment that it shows, how late that is, vehicles and phones."""
+    data = dict(site=ok(studio.call("site"))["doc"], kinds=ok(studio.call("hello"))["kinds"], answers=answers, at=at)
+    (folder / "data.json").write_text(json.dumps(data))
+    (folder / "play.js").write_text(PLAY, encoding="utf-8")
+    for f in ("view3d.js", "studio.js"):
+        (folder / f).write_text(page_file(f), encoding="utf-8")
+    r = subprocess.run(["node", *(str(folder / f) for f in ("play.js", "data.json", "view3d.js", "studio.js"))], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js to run the script of the page")
+@pytest.mark.parametrize("speed", [1, 10])
+def test_page_draws_vehicles_and_people_only_where_they_were(speed, clock, tmp_path):
+    site = SiteModel.from_scene(city_grid(4, 4, seed=1), [Site([-80, 0, 32], 43, None, name="mast")])
+    s = Studio(site, threaded=False, speed=speed)
+    s.practice(phones=40, vehicles=12, seed=2)
+    now, answers, places = None, [], {}
+    for k in range(50):
+        clock[0] = k / 2
+        if k == 47:
+            s.run(False)
+        answers.append(ok(s.call("state", dict(since=now))))
+        now = answers[-1]["now"]
+        for n, way in answers[-1]["ways"].items():
+            places.update({(n, round(t, 2)): (x, y) for t, x, y, *_ in way})
+    drawn, before, turned, near = play(s, answers, [k / 2 for k in range(50)], tmp_path), {}, 0, 0
+    walls = [np.array(b.footprint) for b in site.scene.buildings]
+    middle = np.array([w.mean(0) for w in walls])
+    for _, t, late, boxes, phones in drawn:
+        assert 0 <= late < 2 + 1.6 * speed                  # no later than the phones report and the page asks
+        people = np.array([p[1:3] for p in phones if p[3] == 1]).reshape(-1, 2)            # the pale ones are not heard now
+        for n, x, y, heading, (length, width, _) in boxes:
+            h = np.radians(heading)
+            turn = np.array([[np.cos(h), np.sin(h)], [-np.sin(h), np.cos(h)]])
+            c = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]]) / 2 * (length, width) @ turn + [x, y]
+            gap = np.linalg.norm(np.maximum(np.abs((people - [x, y]) @ turn.T) - np.array(DIMENSIONS[n.split()[0]][:2]) / 2, 0), axis=1)
+            assert np.all(gap > 0.4), (n, t, gap.min())     # nobody is drawn in front of a wheel
+            near += np.sum(gap < 3)
+            for i in np.flatnonzero(np.abs(middle - [x, y]).max(1) < 45):
+                assert _separation(c, walls[i]) > 0, (n, t)
+            if n in before and t > before[n][0]:            # it drives, and does not jump
+                assert np.hypot(x - before[n][1], y - before[n][2]) < 17 * (t - before[n][0]) + 0.1, (n, t)
+                turned += abs((heading - before[n][3] + 180) % 360 - 180)
+            before[n] = (t, x, y, heading)
+        for n, x, y, _ in phones:
+            assert site.scene.inside(np.array([[x, y, 1.0]]))[0] < 0, (n, t)
+    assert len(drawn) > 450 and turned > 60 and near > 100                             # around corners too, and close to people
+    _, t, _, boxes, phones = drawn[-1]
+    t = round(t, 2)
+    assert t > now - 2.01 and len(boxes) > 8                                            # at the end, everybody is where they
+    for k, things in (("o ", boxes), ("p ", phones)):                                   # were when the phones reported last
+        assert things and all(places[k + b[0], t] == pytest.approx(b[1:3], abs=0.02) for b in things if k == "o " or b[3] == 1)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js to run the script of the page")
+@pytest.mark.parametrize("speed, work", [(1, 0.2), (5, 0.3), (30, 0.3), (1, 1.6)])
+def test_page_moves_everybody_evenly_on_a_slow_computer(speed, work, clock, tmp_path):
+    s = Studio(SiteModel.from_scene(city_grid(3, 3), [Site([0, 0, 40], 43, None, name="mast")]), threaded=False, speed=speed)
+    s.practice(phones=3, vehicles=1)
+    step = s.twin.step
+
+    def slow(now):                                          # ``work`` seconds for one of the network, when the phones report
+        rounds = now // 2 - (s.twin.now or 0.0) // 2
+        step(now)
+        clock[0] += 0.02 + 2 * work * rounds
+    s.twin.step = slow
+    now, answers, at = None, [], []
+    while clock[0] < 40:
+        answers.append(ok(s.call("state", dict(since=now))))
+        at.append(clock[0])
+        now = answers[-1]["now"]
+        clock[0] += 0.05 if answers[-1]["hurry"] else 0.5
+    wall, t = np.array([d[:2] for d in play(s, answers, at, tmp_path)]).T
+    pace = np.diff(np.interp(np.arange(10, 40), wall, t))    # from second to second, once the page knows how fast this computer is
+    assert pace.mean() == pytest.approx(min(speed, 1 / work), rel=0.25) and np.all(np.abs(pace / pace.mean() - 1) < 0.3)
 
 
 def test_twin_goes_on_in_its_own_thread():
