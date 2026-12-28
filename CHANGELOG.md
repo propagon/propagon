@@ -12,6 +12,9 @@
   up to 2.5 GB per continent; `new-version` makes the next version of a record and sets its fields; `upload`
   sends the zips several at a time and resumes, and `status` compares the draft with the folder. Nothing is
   published: that stays a click on Zenodo.
+- `tools/remake_summary.py` sums up a library remake from its output folders: size and paths before and after,
+  where the building heights come from, the places that keep guessed heights, and where the users without any
+  path changed most.
 
 ## 9.3.0 - Real building heights, and the tools to make the city libraries again
 Buildings that the map gives no height get one from open data, and the ray tracer draws the scattering tiles for each
