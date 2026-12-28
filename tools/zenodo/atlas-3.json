@@ -2,100 +2,52 @@
  "title": "Propagon Atlas: A Ray-Traced 6G Channel Dataset of 608 Places in 145 Countries from 3.5 to 140 GHz",
  "version": "atlas-3",
  "description": "<p><strong>What it is.</strong> Ray-traced radio channels for 608 real places in 145 countries on six continents (Asia 238, Europe 120, Africa 91, North America 79, South America 64, Oceania 16): 500 urban cores (79 of them dense urban), 60 suburbs and 48 rural towns. Each place is a 400 m square with 3 rooftop base stations and a user grid at 5 m spacing, 1.5 m above ground: 2,919,334 users in total. This version joins the two earlier versions of this record (atlas-1, 100 city centres, and atlas-2, 508 places) into one library, and every place was made again with real building heights and the ray tracer of Propagon 9.3.0.</p><p><strong>What is new in this version.</strong> Buildings that the map gives no height now get one from open data: EUBUCCO in Europe, Project PLATEAU in Japan, Google Open Buildings 2.5D in Africa, South and Southeast Asia and Latin America, and else the median height of the place's buildings that have one (where at least 20 do). Every building records where its height comes from, and the index gives the shares for each place (height_sources). The base stations were placed again on the new roofs. The ray tracer has the corrections made since the earlier versions: paths around building corners (Propagon 8.0.0), the strength of diffuse scattering and surfaces that overlap (9.1.0), and scattering tiles drawn for each user (9.3.0).</p><p><strong>Carriers and propagation.</strong> 3.5, 7, 15, 28, 60 and 140 GHz. Line of sight and up to two reflections, with diffraction and diffuse scattering, for base station to user and base station to base station links. The 32 strongest paths per link are kept, each with its 2&times;2 polarimetric complex gain, delay, departure and arrival directions, Doppler and interaction points. Each file also records the place's population.</p><p><strong>How to use.</strong> <code>pip install \"propagon&gt;=9.3.1\"</code>, then <code>from propagon import atlas; sc = atlas.load(\"osaka\")</code>. <code>atlas.search(environment=\"rural\")</code> lists the 48 towns, and the index lets you pick places by country, environment, buildings, line of sight or the share of real heights. The files of the earlier versions stay available: <code>atlas.load(\"atlas-2/osaka\")</code> opens the earlier file.</p><p><strong>Files.</strong> Each continent is split into zips of up to about 2.5 GB (atlas-3-&lt;continent&gt;-partN.zip). Every zip holds one .pgs scenario file per place, and zenodo_parts.json lists the places in each zip. library_atlas-3.json is the index, with the size and SHA-256 checksum of every file. The same .pgs files are also published one by one as the GitHub release atlas-3.</p><p><strong>Data sources and attribution.</strong> Buildings: Overture Maps Foundation and OpenStreetMap contributors (ODbL 1.0). Building heights in Europe: EUBUCCO v0.1, Milojevic-Dupont et al., Scientific Data 10, 147 (2023), ODbL 1.0. Building heights in Japan: Project PLATEAU, Ministry of Land, Infrastructure, Transport and Tourism (CC BY 4.0), through Flateau by Pacific Spatial Solutions (CC BY 4.0). Building heights: Google Open Buildings 2.5D Temporal, 2023 layer (CC BY 4.0 or ODbL 1.0). Terrain: Copernicus DEM GLO-30, (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA. Ray traced with Propagon 9.3.0.</p><p><strong>Known limits.</strong> Where no data set has heights, buildings keep an assumed height of 10 m, mainly in China, Russia, the Gulf states, Iran, Turkey and Morocco; the share for each place is in the index. Google's heights are estimates from satellite images, and its layer stops at 100 m, so towers of 90 m or more are lower bounds. With real heights, some users behind large, tall blocks have no path within two reflections at 28 GHz: in Osaka Umeda 31 % of the users (0.4 % in atlas-1), where the station block is 24 m tall and 180 m wide, and in Paris La Défense 14 % (4 % in atlas-1).</p>",
- "related_identifiers": [
+ "keywords": [
+  "6G",
+  "building heights",
+  "dataset",
+  "digital twin",
+  "FR3",
+  "MIMO",
+  "mmWave",
+  "OpenStreetMap",
+  "Propagon",
+  "radio propagation",
+  "ray tracing",
+  "rural",
+  "sub-THz",
+  "suburban",
+  "urban scenarios",
+  "wireless channel model"
+ ],
+ "related": [
   {
    "identifier": "https://github.com/propagon/propagon",
-   "scheme": "url",
-   "relation_type": {
-    "id": "issupplementto"
-   },
-   "resource_type": {
-    "id": "software"
-   }
+   "relation": "isSupplementTo",
+   "resource_type": "software",
+   "scheme": "url"
   },
   {
    "identifier": "https://github.com/propagon/propagon/releases/tag/atlas-3",
-   "scheme": "url",
-   "relation_type": {
-    "id": "isidenticalto"
-   },
-   "resource_type": {
-    "id": "dataset"
-   }
+   "relation": "isIdenticalTo",
+   "resource_type": "dataset",
+   "scheme": "url"
   },
   {
    "identifier": "https://propagon.github.io/atlas/",
-   "scheme": "url",
-   "relation_type": {
-    "id": "isdocumentedby"
-   }
+   "relation": "isDocumentedBy",
+   "scheme": "url"
   },
   {
    "identifier": "https://propagon.github.io/docs/scenario-library/",
-   "scheme": "url",
-   "relation_type": {
-    "id": "isdocumentedby"
-   }
+   "relation": "isDocumentedBy",
+   "scheme": "url"
   },
   {
    "identifier": "https://pypi.org/project/propagon/",
-   "scheme": "url",
-   "relation_type": {
-    "id": "issupplementto"
-   },
-   "resource_type": {
-    "id": "software"
-   }
-  }
- ],
- "subjects": [
-  {
-   "subject": "6G"
-  },
-  {
-   "subject": "building heights"
-  },
-  {
-   "subject": "dataset"
-  },
-  {
-   "subject": "digital twin"
-  },
-  {
-   "subject": "FR3"
-  },
-  {
-   "subject": "MIMO"
-  },
-  {
-   "subject": "mmWave"
-  },
-  {
-   "subject": "OpenStreetMap"
-  },
-  {
-   "subject": "Propagon"
-  },
-  {
-   "subject": "radio propagation"
-  },
-  {
-   "subject": "ray tracing"
-  },
-  {
-   "subject": "rural"
-  },
-  {
-   "subject": "sub-THz"
-  },
-  {
-   "subject": "suburban"
-  },
-  {
-   "subject": "urban scenarios"
-  },
-  {
-   "subject": "wireless channel model"
+   "relation": "isSupplementTo",
+   "resource_type": "software",
+   "scheme": "url"
   }
  ]
 }

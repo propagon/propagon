@@ -144,9 +144,10 @@ class _Fake(BaseHTTPRequestHandler):
                                                      checksum="md5:" + hashlib.md5(v).hexdigest())
                                                 for k, v in s["files"].items()]})
         if p == "/api/deposit/depositions/900":
-            if not s["bucket"]:
-                return self._send(404)
-            return self._send(200, {"links": {"bucket": f"http://127.0.0.1:{s['port']}/api/files/bkt"}})
+            links = {"html": "https://zenodo.example/deposit/900"}
+            if s["bucket"]:
+                links["bucket"] = f"http://127.0.0.1:{s['port']}/api/files/bkt"
+            return self._send(200, dict(id=900, state="unsubmitted", submitted=False, links=links, metadata=s["dep"]))
         return self._send(404)
 
     def do_PUT(self):
@@ -154,9 +155,12 @@ class _Fake(BaseHTTPRequestHandler):
         if not self._auth():
             return self._send(403)
         body = self._body()
-        if p == "/api/records/900/draft":
-            s["doc"].update(json.loads(body))
-            return self._send(200, s["doc"])
+        if p == "/api/deposit/depositions/900":
+            md = json.loads(body)["metadata"]
+            if "prereserve_doi" in md or isinstance(md.get("license"), dict):
+                return self._send(500, {"message": "internal error"})
+            s["dep"] = md
+            return self._send(200, {"metadata": md})
         if p.startswith("/api/records/900/draft/files/") and p.endswith("/content"):
             key = p.split("/")[-2]
             assert key in s["pending"]
@@ -181,6 +185,9 @@ def server():
     srv = ThreadingHTTPServer(("127.0.0.1", 0), _Fake)
     _Fake.state = dict(port=srv.server_address[1], drafts=0, files={}, puts=[], fail_once=set(), auth=set(),
                        bucket=True, pending=set(), deleted=[], quota=10 ** 9,
+                       dep=dict(title="old", version=None, upload_type="dataset", license={"id": "odc-odbl"},
+                                publication_date="2026-12-28", creators=[{"name": "Jalali, Jalal"}],
+                                prereserve_doi={"doi": "10.5281/zenodo.900", "recid": 900}),
                        doc={"id": "900", "metadata": {"title": "old", "version": "atlas-2",
                                                       "rights": [{"id": "odc-odbl"}]},
                             "access": {"record": "public"}, "files": {"enabled": True},
@@ -191,22 +198,29 @@ def server():
     srv.shutdown()
 
 
-def test_new_version_reserves_doi_and_sets_fields_without_showing_the_token(server, tmp_path, capsys):
+def test_new_version_sets_fields_without_showing_the_token(server, tmp_path, capsys):
     state, api = server
     meta = tmp_path / "meta.json"
-    meta.write_text(json.dumps(dict(title="Propagon Atlas 608", version="atlas-3", publication_date="2026-12-28",
-                                    description="<p>new</p>")))
+    meta.write_text(json.dumps(dict(title="Propagon Atlas 608", version="atlas-3", description="<p>new</p>",
+                                    keywords=["6G", "ray tracing"],
+                                    related=[dict(identifier="https://x/atlas-3", relation="isIdenticalTo",
+                                                  resource_type="dataset", scheme="url", note="dropped")])))
     tok = tmp_path / "tok"
     tok.write_text(TOKEN + "\n")
     assert zl.main(["new-version", "--api", api, "--token-file", str(tok), "--record", "100",
                     "--metadata", str(meta)]) == 0
-    md = state["doc"]["metadata"]
-    assert (md["title"], md["version"], md["publication_date"]) == ("Propagon Atlas 608", "atlas-3", "2026-12-28")
-    assert md["rights"] == [{"id": "odc-odbl"}]                                 # the rest is kept
-    assert state["doc"]["pids"]["doi"]["identifier"] == "10.5281/zenodo.900" and state["drafts"] == 1
+    md = state["dep"]
+    assert (md["title"], md["version"], md["description"]) == ("Propagon Atlas 608", "atlas-3", "<p>new</p>")
+    assert md["keywords"] == ["6G", "ray tracing"] and md["related_identifiers"] == [
+        dict(identifier="https://x/atlas-3", relation="isIdenticalTo", resource_type="dataset", scheme="url")]
+    assert md["license"] == "odc-odbl" and md["publication_date"] == "2026-12-28"       # the rest is kept
+    assert md["creators"] == [{"name": "Jalali, Jalal"}] and state["drafts"] == 1
     out = capsys.readouterr().out
-    assert "https://zenodo.example/uploads/900" in out and "10.5281/zenodo.900" in out
+    assert "draft 900 made" in out and "https://zenodo.example/deposit/900" in out and "10.5281/zenodo.900" in out
     assert TOKEN not in out and TOKEN not in repr(zl.Zenodo(TOKEN, api))
+    assert zl.main(["show", "--api", api, "--token-file", str(tok), "--draft", "900"]) == 0
+    assert "bucket yes" in capsys.readouterr().out
+    assert zl.doi_of({"id": 25701175, "metadata": {}}) == "10.5281/zenodo.25701175"
 
 
 def test_upload_retries_skips_what_is_there_and_sends_changed_files(server, tmp_path, monkeypatch):

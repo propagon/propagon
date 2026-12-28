@@ -7,7 +7,7 @@ the next version of a record, upload the zips, and see what the draft holds.
         --out library_atlas-3.json
     python tools/zenodo_library.py pack --index library_atlas-3.json \\
         --find ~/propagon-remake/atlas-1 ~/propagon-remake/atlas-2 --out ~/atlas-3-zenodo --prefix atlas-3
-    python tools/zenodo_library.py new-version --record 25550774 --metadata zenodo_atlas-3.json
+    python tools/zenodo_library.py new-version --record 25550774 --metadata tools/zenodo/atlas-3.json
     python tools/zenodo_library.py upload --draft 26000001 --dir ~/atlas-3-zenodo --jobs 6
     python tools/zenodo_library.py status --draft 26000001 --dir ~/atlas-3-zenodo
 
@@ -24,11 +24,13 @@ until it is complete, so a stopped run resumes. zenodo_parts.json lists the
 places in each zip, and the index goes along.
 
 new-version makes a draft of the next version of a published record (Zenodo's
-REST API, which does not copy the earlier files), reserves its DOI, and sets the
-fields of --metadata (title, description, version, publication_date,
-related_identifiers, subjects; the date is today when not given). It prints the
-address of the draft and its DOI. set-metadata sets the same fields on an
-existing draft. Nothing is published: that is a click on the draft's page.
+REST API, which does not copy the earlier files) and sets the fields of
+--metadata through the deposit API (title, description, version,
+publication_date, keywords, related: identifier, relation, scheme,
+resource_type; the other fields stay). It prints the address of the draft and
+its DOI (Zenodo's DOI of a record is 10.5281/zenodo.<id>). set-metadata sets the
+fields on an existing draft, and show prints what Zenodo holds about it.
+Nothing is published: that is a click on the draft's page.
 
 upload sends the files of --dir that the draft does not hold yet, --jobs at a
 time (Zenodo limits the speed of each connection), the small ones first, into
@@ -43,7 +45,6 @@ https://sandbox.zenodo.org/api for trials.
 from __future__ import annotations
 
 import argparse
-import datetime as _dt
 import hashlib
 import json
 import os
@@ -58,7 +59,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 API = "https://zenodo.org/api"
 RELEASES = "https://github.com/propagon/propagon/releases/download"
-FIELDS = ("title", "description", "version", "publication_date", "related_identifiers", "subjects")
 FULL = ("quota", "size limit", "file size", "exceed", "too large")     # the draft is full: no use trying again
 _print_lock = threading.Lock()
 
@@ -222,23 +222,22 @@ class Zenodo:
     def new_version(self, record) -> dict:
         return self.request("POST", f"/records/{record}/versions")
 
-    def reserve_doi(self, draft) -> dict:
-        return self.request("POST", f"/records/{draft}/draft/pids/doi")
-
     def draft(self, draft) -> dict:
         return self.request("GET", f"/records/{draft}/draft")
 
-    def update_draft(self, draft, doc: dict) -> dict:
-        keep = {k: doc[k] for k in ("access", "files", "metadata", "pids", "custom_fields") if k in doc}
-        return self.request("PUT", f"/records/{draft}/draft", body=keep)
+    def deposition(self, draft) -> dict:
+        return self.request("GET", f"/deposit/depositions/{draft}")
+
+    def put_deposition(self, draft, md: dict) -> dict:
+        return self.request("PUT", f"/deposit/depositions/{draft}", body={"metadata": md})
 
     def files(self, draft) -> dict:
         return {e["key"]: e for e in self.request("GET", f"/records/{draft}/draft/files").get("entries", [])}
 
     def bucket(self, draft) -> str | None:
-        """The draft's file bucket (Zenodo's older API), or None."""
+        """The draft's file bucket (the deposit API), or None."""
         try:
-            return (self.request("GET", f"/deposit/depositions/{draft}").get("links") or {}).get("bucket")
+            return (self.deposition(draft).get("links") or {}).get("bucket")
         except RuntimeError:
             return None
 
@@ -296,40 +295,64 @@ def read_token(token_file: str | None) -> str:
     return tok
 
 
-def apply_metadata(doc: dict, meta: dict) -> dict:
-    """Set the FIELDS of meta on a draft as the REST API returns it; the date is today unless given."""
-    md = doc.setdefault("metadata", {})
-    for k in FIELDS:
+def deposit_metadata(md: dict, meta: dict) -> dict:
+    """The deposit API's metadata of a draft with the fields of meta set: title,
+    description, version, publication_date, keywords (words) and related
+    (identifier, relation such as isSupplementTo, scheme, resource_type). The
+    other fields stay; fields that are only shown are left out."""
+    md = {k: v for k, v in md.items() if k not in ("doi", "prereserve_doi", "doi_url")}
+    if isinstance(md.get("license"), dict):
+        md["license"] = md["license"].get("id")
+    for k in ("title", "description", "version", "publication_date", "keywords"):
         if k in meta:
             md[k] = meta[k]
-    if "publication_date" not in meta:
-        md["publication_date"] = _dt.date.today().isoformat()
-    return doc
+    if "related" in meta:
+        md["related_identifiers"] = [{k: r[k] for k in ("identifier", "relation", "resource_type", "scheme") if k in r}
+                                     for r in meta["related"]]
+    return md
 
 
-def describe(doc: dict, api: str, n_files: int) -> str:
-    rid = doc.get("id")
-    html = (doc.get("links") or {}).get("self_html") or f"{api.rsplit('/api', 1)[0]}/uploads/{rid}"
-    doi = ((doc.get("pids") or {}).get("doi") or {}).get("identifier", "")
-    md = doc.get("metadata", {})
-    return (f"draft {rid}: {html}  DOI {doi or '(none reserved)'}; title {md.get('title')!r}; "
-            f"version {md.get('version')!r}; date {md.get('publication_date')}; files in it: {n_files}")
+def doi_of(dep: dict) -> str:
+    """The DOI of a draft: the one reserved, else the one Zenodo gives it on publishing."""
+    pre = (dep.get("metadata") or {}).get("prereserve_doi") or {}
+    return (pre.get("doi") if isinstance(pre, dict) else "") or f"10.5281/zenodo.{dep.get('id') or dep.get('record_id')}"
 
 
-def new_version(z: Zenodo, record, meta: dict | None, draft=None) -> dict:
+def describe(z: Zenodo, draft) -> str:
+    dep = z.deposition(draft)
+    md = dep.get("metadata") or {}
+    html = (dep.get("links") or {}).get("html") or f"{z.api.rsplit('/api', 1)[0]}/uploads/{draft}"
+    return (f"draft {draft}: {html}  DOI {doi_of(dep)}; state {dep.get('state')!r}, submitted "
+            f"{dep.get('submitted')!r}; title {md.get('title')!r}; version {md.get('version')!r}; date "
+            f"{md.get('publication_date')}; files in it: {len(z.files(draft))}")
+
+
+def set_fields(z: Zenodo, draft, meta: dict) -> None:
+    dep = z.deposition(draft)
+    if dep.get("submitted") and dep.get("state") == "done":
+        raise SystemExit(f"{draft} is published: its fields are changed on Zenodo's page")
+    z.put_deposition(draft, deposit_metadata(dep.get("metadata") or {}, meta))
+
+
+def new_version(z: Zenodo, record, meta: dict | None, draft=None) -> None:
     if draft is None:
-        doc = z.new_version(record)
-        draft = doc["id"]
+        draft = z.new_version(record)["id"]
         say(f"draft {draft} made as the next version of record {record}")
-    doc = z.draft(draft)
-    if not ((doc.get("pids") or {}).get("doi") or {}).get("identifier"):
-        z.reserve_doi(draft)
-        doc = z.draft(draft)
     if meta:
-        z.update_draft(draft, apply_metadata(doc, meta))
-        doc = z.draft(draft)
-    say(describe(doc, z.api, len(z.files(draft))))
-    return doc
+        set_fields(z, draft, meta)
+    say(describe(z, draft))
+
+
+def show(z: Zenodo, draft) -> None:
+    """What the two APIs say about a draft, without the token."""
+    doc, dep = z.draft(draft), z.deposition(draft)
+    say(f"records API: keys {sorted(doc)}; status {doc.get('status')!r}; pids {json.dumps(doc.get('pids'))}; "
+        f"files {json.dumps({k: v for k, v in (doc.get('files') or {}).items() if k != 'entries'})}")
+    md = dep.get("metadata") or {}
+    say(f"deposit API: state {dep.get('state')!r}; submitted {dep.get('submitted')!r}; bucket "
+        f"{'yes' if (dep.get('links') or {}).get('bucket') else 'no'}; prereserve_doi "
+        f"{json.dumps(md.get('prereserve_doi'))}; metadata keys {sorted(md)}")
+    say(describe(z, draft))
 
 
 # ------------------------------------------------------------------- upload
@@ -445,7 +468,7 @@ def main(argv=None) -> int:
     p.add_argument("--prefix", required=True)
     p.add_argument("--part-gb", type=float, default=2.5)
     p.add_argument("--no-check", action="store_true", help="check sizes only, not SHA-256")
-    for name in ("new-version", "set-metadata", "upload", "status"):
+    for name in ("new-version", "set-metadata", "show", "upload", "status"):
         q = sub.add_parser(name)
         q.add_argument("--api", default=API)
         q.add_argument("--token-file")
@@ -477,6 +500,9 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "set-metadata":
         new_version(z, None, meta, draft=a.draft)
+        return 0
+    if a.cmd == "show":
+        show(z, a.draft)
         return 0
     if a.cmd == "upload":
         return upload(z, a.draft, a.dir, a.jobs)

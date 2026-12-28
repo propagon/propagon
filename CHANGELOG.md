@@ -9,7 +9,7 @@
   the cache, as they keep the names of the earlier ones.
 - `tools/zenodo_library.py` puts a city library on Zenodo: `join` makes one library index of the indexes that
   `tools/retrace_library.py` writes, with the credits of the height data sets the places use; `pack` makes zips of
-  up to 2.5 GB per continent; `new-version` makes the next version of a record and reserves its DOI; `upload`
+  up to 2.5 GB per continent; `new-version` makes the next version of a record and sets its fields; `upload`
   sends the zips several at a time and resumes, and `status` compares the draft with the folder. Nothing is
   published: that stays a click on Zenodo.
 
