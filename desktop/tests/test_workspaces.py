@@ -92,6 +92,19 @@ def test_choice_of_the_installer_is_taken_once(tmp_path, monkeypatch):
     assert not library.Library(tmp_path).state()["first"], "the question comes only once"
 
 
+def test_cities_come_from_library_1(tmp_path, monkeypatch):
+    """The app shows the cities of library 1, so it downloads their files, not those of a newer library of the
+    same names (which go into another folder and have other checksums)."""
+    from propagon import atlas
+    monkeypatch.setenv("PROPAGON_ATLAS_CACHE", str(tmp_path / "atlas"))
+    calls = []
+    monkeypatch.setattr(atlas, "download", lambda name, **kw: calls.append((name, kw.get("library"))) or "")
+    lib = library.Library(tmp_path)
+    lib._queue = ["rome-centro"]
+    lib._work()
+    assert calls == [("rome-centro", "atlas-1")] and not lib.state()["queue"] and lib.state()["error"] is None
+
+
 def test_catalog_of_cities_matches_the_atlas(api):
     c = api.cities()
     assert len(c["cities"]) == 100 and set(c["starter"]) <= {e["name"] for e in c["cities"]}

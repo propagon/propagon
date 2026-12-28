@@ -129,7 +129,7 @@ class Library:
                 if self._stop or self._queue[:1] != [name]:
                     raise Cancelled                # the part that is there is used next time
             try:
-                atlas.download(name, progress=progress)
+                atlas.download(name, progress=progress, library="atlas-1")      # the files of the cities shown
             except Cancelled:
                 continue
             except Exception as e:
