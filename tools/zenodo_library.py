@@ -355,11 +355,20 @@ def new_version(z: Zenodo, record, meta: dict | None, draft=None) -> None:
     say(describe(z, draft))
 
 
+def files_summary(files) -> dict:
+    """A draft's ``files`` in short: Zenodo gives a dict while the draft is empty, and a list of the files once it
+    holds some."""
+    if isinstance(files, dict):
+        return {k: v for k, v in files.items() if k != "entries"}
+    files = [f for f in files or [] if isinstance(f, dict)]
+    return dict(count=len(files), bytes=sum(int(f.get("filesize") or f.get("size") or 0) for f in files))
+
+
 def show(z: Zenodo, draft) -> None:
     """What the two APIs say about a draft, without the token."""
     doc, dep = z.draft(draft), z.deposition(draft)
     say(f"records API: keys {sorted(doc)}; status {doc.get('status')!r}; pids {json.dumps(doc.get('pids'))}; "
-        f"files {json.dumps({k: v for k, v in (doc.get('files') or {}).items() if k != 'entries'})}")
+        f"files {json.dumps(files_summary(doc.get('files')))}")
     md = dep.get("metadata") or {}
     room, held = z.quota((dep.get("links") or {}).get("bucket"))
     say(f"deposit API: state {dep.get('state')!r}; submitted {dep.get('submitted')!r}; bucket "

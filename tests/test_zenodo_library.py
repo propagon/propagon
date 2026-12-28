@@ -222,6 +222,9 @@ def test_new_version_sets_fields_without_showing_the_token(server, tmp_path, cap
     assert TOKEN not in out and TOKEN not in repr(zl.Zenodo(TOKEN, api))
     assert zl.main(["show", "--api", api, "--token-file", str(tok), "--draft", "900"]) == 0
     assert "bucket yes" in capsys.readouterr().out
+    state["doc"]["files"] = [dict(key="a.zip", filesize=300), dict(key="zenodo_parts.json", filesize=20)]
+    assert zl.main(["show", "--api", api, "--token-file", str(tok), "--draft", "900"]) == 0    # files as a list
+    assert '"count": 2, "bytes": 320' in capsys.readouterr().out
     assert zl.doi_of({"id": 25701175, "metadata": {}}) == "10.5281/zenodo.25701175"
 
 
