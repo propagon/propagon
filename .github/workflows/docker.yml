@@ -1,0 +1,83 @@
+# Publishes the Docker image ghcr.io/propagon/propagon, which shows under "Packages" on the repository's page.
+# publish.yml calls it with every release, after the release is on PyPI. A change of the image itself on main publishes
+# the newest release again. To publish any release by hand: Actions, docker, Run workflow, and type its tag (v9.3.1).
+# On pull requests it only builds and checks the image. It needs no secret: GitHub's own token may write the package.
+name: docker
+on:
+  workflow_call:
+    inputs:
+      tag: { type: string, required: true }
+  workflow_dispatch:
+    inputs:
+      tag: { type: string, required: true, description: "Release to publish, such as v9.3.1" }
+  push:
+    branches: [main]
+    paths: ["docker/**", ".github/workflows/docker.yml"]
+  pull_request:
+    paths: ["docker/**", ".github/workflows/docker.yml", "pyproject.toml"]
+permissions:
+  contents: read
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/propagon/propagon
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find the release
+        id: release
+        env:
+          TAG: ${{ inputs.tag }}
+          PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
+        run: |
+          # version tags only: the city library has releases too (atlas-3)
+          newest=$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          if [ "$PULL_REQUEST" = true ]; then
+            tag= version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          else
+            tag=${TAG:-$newest} version=${TAG:-$newest}
+            [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "'$tag' is not a version tag such as v9.3.1"; exit 1; }
+            version=${version#v}
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # "latest" stays at the newest release when an older one is published again
+          if [ "$tag" = "$newest" ]; then echo "latest=true" >> "$GITHUB_OUTPUT"; fi
+      # the simulator comes from the release, the Dockerfile from here: releases before 9.3.2 have none
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release.outputs.tag && format('refs/tags/{0}', steps.release.outputs.tag) || github.sha }}
+          path: release
+      - uses: docker/setup-qemu-action@v4
+        with: { platforms: arm64 }
+      - uses: docker/setup-buildx-action@v4
+      - name: Build and check, for Intel and AMD
+        run: |
+          docker buildx build --platform linux/amd64 --load -t propagon:amd64 -f docker/Dockerfile release
+          docker/check.sh propagon:amd64 "$VERSION" --platform linux/amd64
+        env: { VERSION: "${{ steps.release.outputs.version }}" }
+      - name: Build and check, for ARM (Macs with Apple chips)
+        run: |
+          docker buildx build --platform linux/arm64 --load -t propagon:arm64 -f docker/Dockerfile release
+          docker/check.sh propagon:arm64 "$VERSION" --platform linux/arm64
+        env: { VERSION: "${{ steps.release.outputs.version }}" }
+      - name: Publish
+        if: github.event_name != 'pull_request'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          LATEST: ${{ steps.release.outputs.latest }}
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          tags=(-t "$IMAGE:$VERSION")
+          if [ "$LATEST" = true ]; then tags+=(-t "$IMAGE:latest"); fi
+          docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --push "${tags[@]}" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --annotation "index:org.opencontainers.image.source=https://github.com/propagon/propagon" \
+            --annotation "index:org.opencontainers.image.description=Propagon, the open-source 6G channel simulator in Python, with everything installed. Powered by JuliaSpace LLC." \
+            --annotation "index:org.opencontainers.image.licenses=Apache-2.0" \
+            -f docker/Dockerfile release
