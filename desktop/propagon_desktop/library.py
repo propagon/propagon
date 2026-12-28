@@ -2,7 +2,7 @@
 
 The files are those of ``propagon.atlas`` (GitHub release ``atlas-1``, also on
 Zenodo, DOI 10.5281/zenodo.25509358) in the folder that the Python package uses
-too, so ``atlas.load("chicago-loop")`` finds what the app downloaded.
+too, so ``atlas.load("atlas-1/chicago-loop")`` finds what the app downloaded.
 """
 from __future__ import annotations
 
@@ -21,9 +21,9 @@ ARRAYS = {"1x1": (1, 1), "1x2": (1, 2), "2x2": (2, 2), "4x4": (4, 4), "4x8": (4,
 
 
 def _index() -> dict:
-    """The 100 cities of library 1. The index of the package also has the 508 places of library 2 (35 GB), which this app does not offer."""
+    """The 100 cities of library 1. The index of the package also has the other libraries, which this app does not offer."""
     from propagon import atlas
-    return {n: e for n, e in atlas.library_index()["scenarios"].items() if e["library"] == "atlas-1"}
+    return dict(atlas.library_index()["by_library"]["atlas-1"])
 
 
 def _file(entry) -> Path:

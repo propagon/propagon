@@ -304,6 +304,29 @@ def test_bundled_library_2_index():
     assert rural and all(h["environment"] == "rural" for h in rural)
 
 
+def test_bundled_library_3_index():
+    """Library 3: all 608 places made again with 9.3.0, under their names; the earlier files stay reachable."""
+    from propagon.atlas import library
+    idx = library.library_index()
+    lib3 = {d["library"]: d for d in idx["libraries"]}["atlas-3"]
+    assert lib3["doi"] == "10.5281/zenodo.25701175" and lib3["license"] == "ODbL-1.0"
+    assert lib3["built_with"] == "propagon 9.3.0" and lib3["base_url"].endswith("/releases/download/atlas-3")
+    hits = atlas.search(library="atlas-3")
+    assert len(hits) == lib3["n_scenarios"] == 608 and sum(h["bytes"] for h in hits) == lib3["total_bytes"]
+    assert len({h["country"] for h in hits}) == 145
+    old = {**idx["by_library"]["atlas-1"], **idx["by_library"]["atlas-2"]}
+    assert {h["name"] for h in hits} == set(old)
+    for h in hits:
+        e = old[h["name"]]
+        assert (h["city"], h["country"], h["lat"], h["lon"]) == (e["city"], e["country"], e["lat"], e["lon"])
+        assert h["sha256"] != e["sha256"] and sum(h["height_sources"].values()) == pytest.approx(1.0, abs=0.01)
+        assert h["carriers_ghz"] == [3.5, 7.0, 15.0, 28.0, 60.0, 140.0]
+    assert idx["scenarios"]["havana"]["library"] == "atlas-3"           # a bare name is the remade place
+    assert library.scenario_url("havana").endswith("/atlas-3/havana.pgs")
+    assert library.scenario_url("atlas-2/havana").endswith("/atlas-2/havana.pgs")
+    assert len(atlas.search(library="atlas-2")) == 508 and len(atlas.search(library="atlas-1")) == 100
+
+
 def test_city_scene_from_openstreetmap_tiles(tmp_path, monkeypatch):
     """--source osm: buildings come from the cached tiles and stand on the cleaned terrain."""
     from propagon import scene as S
