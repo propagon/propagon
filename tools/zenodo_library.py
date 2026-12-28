@@ -33,10 +33,12 @@ fields on an existing draft, and show prints what Zenodo holds about it.
 Nothing is published: that is a click on the draft's page.
 
 upload sends the files of --dir that the draft does not hold yet, --jobs at a
-time (Zenodo limits the speed of each connection), the small ones first, into
-the draft's bucket. A file already there with the same size and MD5 is skipped,
-and a different one is sent again under its name, so the command resumes.
-status compares the draft with --dir.
+time (Zenodo limits the speed of each connection), the index and the list of
+zips first and then the largest zips, into the draft's bucket. A file already
+there with the same size and MD5 is skipped, and a different one is sent again
+under its name, so the command resumes. It says first how much the draft may
+hold (Manage storage on the draft's page sets that). status compares the draft
+with --dir.
 
 The token is read from $ZENODO_TOKEN or --token-file (default ~/.zenodo_token)
 and is never printed. --api sets another server, such as
@@ -258,6 +260,16 @@ class Zenodo:
         got = self.request("POST", f"{q}/{k}/commit")
         return (got.get("checksum") or "").split(":")[-1], reader.md5.hexdigest()
 
+    def quota(self, bucket: str | None) -> tuple:
+        """(bytes the draft may hold, bytes it holds) from its bucket, or (None, None)."""
+        if not bucket:
+            return None, None
+        try:
+            b = self.request("GET", bucket)
+        except RuntimeError:
+            return None, None
+        return b.get("quota_size"), b.get("size")
+
     def put(self, bucket: str, key: str, path: str, progress=None) -> tuple:
         """Send one file into the bucket (a file of that name is replaced): (MD5 on Zenodo, MD5 sent)."""
         size = os.path.getsize(path)
@@ -349,9 +361,12 @@ def show(z: Zenodo, draft) -> None:
     say(f"records API: keys {sorted(doc)}; status {doc.get('status')!r}; pids {json.dumps(doc.get('pids'))}; "
         f"files {json.dumps({k: v for k, v in (doc.get('files') or {}).items() if k != 'entries'})}")
     md = dep.get("metadata") or {}
+    room, held = z.quota((dep.get("links") or {}).get("bucket"))
     say(f"deposit API: state {dep.get('state')!r}; submitted {dep.get('submitted')!r}; bucket "
         f"{'yes' if (dep.get('links') or {}).get('bucket') else 'no'}; prereserve_doi "
         f"{json.dumps(md.get('prereserve_doi'))}; metadata keys {sorted(md)}")
+    if room:
+        say(f"storage: the draft may hold {room / 1e9:.1f} GB and holds {(held or 0) / 1e9:.1f} GB")
     say(describe(z, draft))
 
 
@@ -398,6 +413,14 @@ def upload(z: Zenodo, draft, folder: str, jobs: int = 4, tries: int = 4, wait: f
         return 0
     bucket = z.bucket(draft)
     say("sending into the draft's bucket" if bucket else "no bucket: sending each file in three steps")
+    room, held = z.quota(bucket)
+    if room:
+        need = sum(os.path.getsize(p) for k, p in local.items() if state[k] != "ok")
+        say(f"the draft may hold {room / 1e9:.1f} GB and holds {(held or 0) / 1e9:.1f} GB; "
+            f"{need / 1e9:.1f} GB to send")
+        if (held or 0) + need > room:
+            say("not everything fits: give the draft more storage on its page (Manage storage), "
+                "then run the same command again")
 
     def one(key: str) -> str:
         path, size = local[key], os.path.getsize(local[key])

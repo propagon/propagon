@@ -139,6 +139,8 @@ class _Fake(BaseHTTPRequestHandler):
             return self._send(403)
         if p == "/api/records/900/draft":
             return self._send(200, s["doc"])
+        if p == "/api/files/bkt":
+            return self._send(200, {"quota_size": s["quota"], "size": sum(len(v) for v in s["files"].values())})
         if p == "/api/records/900/draft/files":
             return self._send(200, {"entries": [dict(key=k, size=len(v), status="completed",
                                                      checksum="md5:" + hashlib.md5(v).hexdigest())
@@ -254,6 +256,7 @@ def test_upload_without_a_bucket_and_when_the_draft_is_full(server, tmp_path):
     z = zl.Zenodo(TOKEN, api)
     state["quota"] = 2500
     assert zl.upload(z, "900", str(d), jobs=1, wait=0.01) == 1                  # a.zip fits, b.zip does not
+    assert z.quota(z.bucket("900")) == (2500, 2000)
     assert sorted(state["files"]) == ["a.zip"] and state["puts"].count("b.zip") == 1   # not tried again
     state["bucket"] = False                                                     # the three steps instead
     (d / "a.zip").write_bytes(b"4" * 2000)
