@@ -29,6 +29,10 @@
   `.clip(..., junctions=True)` cuts out a part of a network without changing the shape of its junctions.
 - Fixed: a long truck between two close junctions waited there for ever and blocked the street.
 - Fixed: `StreetNetwork.clip` kept streets outside the box that run exactly parallel to one of its sides.
+- New: city library 3 (`atlas-3`), all 608 places of libraries 1 and 2 made again with 9.3.0 as one library: 74.5 GB,
+  1,280 million paths, DOI 10.5281/zenodo.25701175. The corners of 8.0.0 and the scattering of 9.1.0 are corrected in
+  it, and building heights come from open data where there are any: 15 % of the 150,497 buildings keep an assumed
+  10 m, against 86 % before. `atlas.load(name)` opens its files.
 - A newer city library takes the place of an older one that holds a place of the same name: `atlas.load(name)`,
   `atlas.search()` and `propagon atlas download` take the newest. The earlier files stay where they were:
   `atlas.load("atlas-2/havana")`, `atlas.search(library="atlas-2")` (every place of that library),
@@ -50,7 +54,8 @@
   receiver with the walls of its group, and files say how many receivers were traced together
   (`meta["rx_chunk"]`). It also checks files of every version since 9.3.0, whose ray tracer gives the same paths.
   The ray tracer itself still tries a wall with the ground only for the walls that reflect towards a receiver of
-  the same call, so a receiver traced alone can miss such a path that it would get in a group.
+  the same call, so a receiver traced alone can miss such a path that it would get in a group. In groups of 500,
+  1,800 links of three places of library 3, traced again with every wall, gave the same paths.
 
 ## 9.3.0 - Real building heights, and the tools to make the city libraries again
 Buildings that the map gives no height get one from open data, and the ray tracer draws the scattering tiles for each
