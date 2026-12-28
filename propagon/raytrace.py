@@ -2403,7 +2403,29 @@ class RayTracer:
             p.doppler = p.doppler + p.sway
         return p
 
-    def _trace_one(self, tx, rx, fc: float, launch=None) -> Paths:
+    def _single_reflections(self) -> np.ndarray:
+        """The faces a path can reflect off first, and the ground: ``(K, 1)`` sequences of one face."""
+        first = list(range(len(self.faces.normal))) if self._hills is None else np.nonzero(~self._ground_face)[0].tolist()
+        if self.use_ground:
+            first.append(GROUND)
+        return np.array(first, dtype=int).reshape(-1, 1)
+
+    def _reflecting_faces(self, tx, rx, fc: float) -> list:
+        """(9.3.1) The faces (and the ground) that reflect once from ``tx`` towards any receiver of ``rx``.
+
+        A trace also tries each wall among them together with the ground, so the paths of one
+        receiver depend on the receivers traced with it. Passed to :meth:`_trace_one` as
+        ``first_faces``, those of a group give a few of its receivers the paths of the whole group
+        (the check of a scenario file traces some receivers again as :func:`~propagon.atlas.trace_scenario`
+        traced them, in groups)."""
+        self.update()
+        rx = np.atleast_2d(np.asarray(rx, float))
+        if not self.use_reflection or not len(rx):
+            return []
+        r = self._trace_sequences(np.asarray(tx, float).reshape(3), rx, self._single_reflections(), fc)
+        return [] if r is None else [int(f) for f in np.unique(r["faces"][:, 0])]
+
+    def _trace_one(self, tx, rx, fc: float, launch=None, first_faces=None) -> Paths:
         self.update()
         tx = np.asarray(tx, float).reshape(3)
         rx = np.atleast_2d(np.asarray(rx, float))
@@ -2421,14 +2443,14 @@ class RayTracer:
                 recs.append(rec)
         n_seq = 0
         if self.use_reflection:
-            first = list(range(len(self.faces.normal))) if self._hills is None else np.nonzero(~self._ground_face)[0].tolist()
-            if self.use_ground:
-                first.append(GROUND)
-            r = self._trace_sequences(tx, rx, np.array(first, dtype=int).reshape(-1, 1), fc)
+            first = self._single_reflections()
+            r = self._trace_sequences(tx, rx, first, fc)
             valid_first = []
             if r is not None:
                 recs.append(r)
                 valid_first = [int(f) for f in np.unique(r["faces"][:, 0])]
+            if first_faces is not None:                     # those of the receivers traced with rx (9.3.1)
+                valid_first = sorted(set(valid_first).union(int(f) for f in first_faces))
             n_seq += len(first)
             if self.max_depth >= 2:
                 seqs = self._reflection_sequences(tx) if launch is None else set(launch)

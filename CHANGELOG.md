@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 9.3.1 - One city library of all 608 places, and live twin traffic on the streets
+City library 3 holds the 608 places of libraries 1 and 2, made again with 9.3.0: building heights from open data
+where there are any, and the corrections of 8.0.0 and 9.1.0. A bare name now opens its files, and the earlier
+files stay where they were. In the live twin, vehicles keep to the streets and people to the pavements.
 - Fixed: vehicles of the live twin drove through buildings. The practice network knew no streets, the twin moved a vehicle
   straight on between two tracks, and the page drew it ahead of its tracks and too large. Practice vehicles now drive on the
   streets of the site with the traffic model of `propagon.multimodal`, and keep a metre away from every wall where the street
@@ -29,6 +32,33 @@
   `.clip(..., junctions=True)` cuts out a part of a network without changing the shape of its junctions.
 - Fixed: a long truck between two close junctions waited there for ever and blocked the street.
 - Fixed: `StreetNetwork.clip` kept streets outside the box that run exactly parallel to one of its sides.
+- New: city library 3 (`atlas-3`), all 608 places of libraries 1 and 2 made again with 9.3.0 as one library: 74.5 GB,
+  1,280 million paths, DOI 10.5281/zenodo.25701175. The corners of 8.0.0 and the scattering of 9.1.0 are corrected in
+  it, and building heights come from open data where there are any: 15 % of the 150,497 buildings keep an assumed
+  10 m, against 86 % before. `atlas.load(name)` opens its files.
+- A newer city library takes the place of an older one that holds a place of the same name: `atlas.load(name)`,
+  `atlas.search()` and `propagon atlas download` take the newest. The earlier files stay where they were:
+  `atlas.load("atlas-2/havana")`, `atlas.search(library="atlas-2")` (every place of that library),
+  `atlas.download(name, library="atlas-1")` and `propagon atlas download NAME --library atlas-1`.
+  `library_index()["by_library"]` keeps each library whole. A newer library's files go in a folder of their own in
+  the cache, as they keep the names of the earlier ones.
+- `tools/zenodo_library.py` puts a city library on Zenodo: `join` makes one library index of the indexes that
+  `tools/retrace_library.py` writes, with the credits of the height data sets the places use; `pack` makes zips of
+  up to 2.5 GB per continent; `new-version` makes the next version of a record and sets its fields; `upload`
+  sends the zips several at a time and resumes, and `status` compares the draft with the folder. Nothing is
+  published: that stays a click on Zenodo.
+- `tools/remake_summary.py` sums up a library remake from its output folders: size and paths before and after,
+  where the building heights come from, the places that keep guessed heights, and where the users without any
+  path changed most.
+- Fixed: `propagon atlas check` and the check of community uploads could call a right file wrong (since 9.1.0). A
+  file is traced in groups of 500 receivers, and a wall that reflects towards one receiver of a group is also tried
+  together with the ground for the others. The check traced the picked receivers alone and missed such paths: in
+  Recife, one of 50 links of the remade library came out 3.3 dB weaker than the file. The check now traces each
+  receiver with the walls of its group, and files say how many receivers were traced together
+  (`meta["rx_chunk"]`). It also checks files of every version since 9.3.0, whose ray tracer gives the same paths.
+  The ray tracer itself still tries a wall with the ground only for the walls that reflect towards a receiver of
+  the same call, so a receiver traced alone can miss such a path that it would get in a group. In groups of 500,
+  1,800 links of three places of library 3, traced again with every wall, gave the same paths.
 
 ## 9.3.0 - Real building heights, and the tools to make the city libraries again
 Buildings that the map gives no height get one from open data, and the ray tracer draws the scattering tiles for each

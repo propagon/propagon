@@ -903,8 +903,10 @@ class Scenario:
 def load(path, verify: bool = True) -> Scenario:
     """Open a scenario file (arrays are read when first used), a library
     scenario by name (2.14: downloaded once into the cache, see
-    :func:`propagon.atlas.search`), or a community place, ``community/<name>``
-    (from its uploader's Zenodo record, see :mod:`propagon.atlas.community`)."""
+    :func:`propagon.atlas.search`; a place that several libraries hold opens
+    from the newest, ``"atlas-2/havana"`` from the one named), or a community
+    place, ``community/<name>`` (from its uploader's Zenodo record, see
+    :mod:`propagon.atlas.community`)."""
     from . import community, library
     if community.is_community_name(path):
         path = community.download(str(path))
@@ -928,11 +930,15 @@ def trace_scenario(name: str, scene, transmitters: dict, receivers: dict, carrie
     (see :func:`prune_paths`; recorded in the manifest). With tiles drawn for each
     receiver (``tiles_per_user``), pruning keeps the scattered power. Receivers are traced
     ``rx_chunk`` at a time to bound memory, each group for all ``carriers`` at once: the
-    geometry is the same at every carrier, so its answers are kept between them.
+    geometry is the same at every carrier, so its answers are kept between them. A wall that
+    reflects towards one receiver of a group is also tried together with the ground for the
+    others, so the paths of a receiver can depend on its group: ``rx_chunk`` is recorded in the
+    manifest (``meta["rx_chunk"]``, 9.3.1), and the file check traces receivers again in theirs.
     ``progress(i, n, text)`` is called after each trace."""
     from ..raytrace import RayTracer
     sc = Scenario(name, meta)
     rt = tracer or RayTracer(scene, **tracer_kw)
+    sc.meta["rx_chunk"] = int(rx_chunk)             # the groups: the check of the file traces them so (9.3.1)
     if max_paths is not None or threshold_db is not None:
         sc.meta["pruning"] = dict(max_paths=max_paths, threshold_db=threshold_db)
         if getattr(rt, "tiles_per_user", None):

@@ -209,6 +209,36 @@ def test_library_search_and_download(tmp_path, monkeypatch):
     httpd.shutdown()
 
 
+def test_newer_library_takes_a_place_and_the_older_stays_reachable(tmp_path, monkeypatch):
+    from propagon.atlas import library
+
+    def doc(lib, names, base):
+        return dict(library=lib, base_url=base, scenarios={n: dict(file=f"{n}.pgs", bytes=1, sha256="0" * 64,
+                                                                   city="C", country="X", continent="Europe",
+                                                                   environment="urban", lat=1.0, lon=2.0)
+                                                           for n in names})
+    old, new, newest = doc("t-2", ["x", "y"], "http://old"), doc("t-3", ["x"], "http://new"), doc("t-10", ["z"], "http://z")
+    monkeypatch.setenv(library.ENV_CACHE, str(tmp_path / "cache"))
+    monkeypatch.setattr(library, "_bundled_indexes", lambda: [old, new, newest])
+    monkeypatch.setattr(library, "_INDEX", None)
+    (tmp_path / "cache").mkdir()
+    (tmp_path / "cache" / "index.json").write_text(json.dumps(old))     # an index fetched earlier: still older
+    idx = library.library_index()
+    assert idx["scenarios"]["x"]["library"] == "t-3" and idx["scenarios"]["y"]["library"] == "t-2"
+    assert sorted(idx["by_library"]) == ["t-10", "t-2", "t-3"]
+    assert library.scenario_url("x") == "http://new/x.pgs"                 # the newest library that holds it
+    assert library.scenario_url("x", library="t-2") == library.scenario_url("t-2/x") == "http://old/x.pgs"
+    assert sorted(r["name"] for r in atlas.search(library="t-2")) == ["x", "y"]   # an older library stays whole
+    assert sorted((r["name"], r["library"]) for r in atlas.search()) == [("x", "t-3"), ("y", "t-2"), ("z", "t-10")]
+    assert library.is_library_name("t-2/x") and library.is_library_name("x")
+    assert not library.is_library_name("nowhere/x") and not library.is_library_name("t-2/x.pgs")
+    with pytest.raises(KeyError):
+        library.scenario_url("y", library="t-3")
+    with pytest.raises(KeyError):
+        library.scenario_url("x", library="t-9")
+    assert library._order("atlas-10") > library._order("atlas-2")
+
+
 def test_special_scenes_and_variants():
     off = atlas.office_scene()
     assert off.n_buildings > 50 and off.n_triangles > off.n_buildings
@@ -243,7 +273,8 @@ def test_bundled_library_1_index():
     for h in hits:
         assert len(h["sha256"]) == 64 and h["bytes"] > 0
         assert h["carriers_ghz"] == [3.5, 7.0, 15.0, 28.0, 60.0, 140.0]
-    assert library.scenario_url("chicago-loop").endswith("/atlas-1/chicago-loop.pgs")
+    url = library.scenario_url("chicago-loop", library="atlas-1")
+    assert url.endswith("/atlas-1/chicago-loop.pgs") and library.scenario_url("atlas-1/chicago-loop") == url
     assert len(atlas.search(city="Chicago", carrier=28e9, library="atlas-1")) == 2
 
 
@@ -267,10 +298,33 @@ def test_bundled_library_2_index():
         assert h["carriers_ghz"] == [3.5, 7.0, 15.0, 28.0, 60.0, 140.0]
         assert h["n_buildings"] >= 10 and h["los_share"]["28GHz"] < 0.95, h["name"]   # no place on empty ground
     assert len(atlas.search(library="atlas-1")) == 100            # nothing of library 1 was replaced
-    assert library.scenario_url("macau").endswith("/atlas-2/macau.pgs")
-    assert {h["library"] for h in atlas.search(city="Chicago")} == {"atlas-1", "atlas-2"}
+    assert library.scenario_url("macau", library="atlas-2").endswith("/atlas-2/macau.pgs")
+    assert {h["library"] for h in atlas.search(city="Chicago", library=["atlas-1", "atlas-2"])} == {"atlas-1", "atlas-2"}
     rural = atlas.search(library="atlas-2", environment="rural", continent="South America")
     assert rural and all(h["environment"] == "rural" for h in rural)
+
+
+def test_bundled_library_3_index():
+    """Library 3: all 608 places made again with 9.3.0, under their names; the earlier files stay reachable."""
+    from propagon.atlas import library
+    idx = library.library_index()
+    lib3 = {d["library"]: d for d in idx["libraries"]}["atlas-3"]
+    assert lib3["doi"] == "10.5281/zenodo.25701175" and lib3["license"] == "ODbL-1.0"
+    assert lib3["built_with"] == "propagon 9.3.0" and lib3["base_url"].endswith("/releases/download/atlas-3")
+    hits = atlas.search(library="atlas-3")
+    assert len(hits) == lib3["n_scenarios"] == 608 and sum(h["bytes"] for h in hits) == lib3["total_bytes"]
+    assert len({h["country"] for h in hits}) == 145
+    old = {**idx["by_library"]["atlas-1"], **idx["by_library"]["atlas-2"]}
+    assert {h["name"] for h in hits} == set(old)
+    for h in hits:
+        e = old[h["name"]]
+        assert (h["city"], h["country"], h["lat"], h["lon"]) == (e["city"], e["country"], e["lat"], e["lon"])
+        assert h["sha256"] != e["sha256"] and sum(h["height_sources"].values()) == pytest.approx(1.0, abs=0.01)
+        assert h["carriers_ghz"] == [3.5, 7.0, 15.0, 28.0, 60.0, 140.0]
+    assert idx["scenarios"]["havana"]["library"] == "atlas-3"           # a bare name is the remade place
+    assert library.scenario_url("havana").endswith("/atlas-3/havana.pgs")
+    assert library.scenario_url("atlas-2/havana").endswith("/atlas-2/havana.pgs")
+    assert len(atlas.search(library="atlas-2")) == 508 and len(atlas.search(library="atlas-1")) == 100
 
 
 def test_city_scene_from_openstreetmap_tiles(tmp_path, monkeypatch):
