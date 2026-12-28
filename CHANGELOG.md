@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+- Fixed: vehicles of the live twin drove through buildings. The practice network knew no streets, the twin moved a vehicle
+  straight on between two tracks, and the page drew it ahead of its tracks and too large. Practice vehicles now drive on the
+  streets of the site with the traffic model of `propagon.multimodal`, and keep a metre away from every wall where the street
+  is wide enough. The twin stops a vehicle in front of a wall when its next track is late. The page draws vehicles on the way
+  they have really taken, two to three seconds late. In 40 minutes of traffic in a piece of Chicago, no vehicle touched a
+  building.
+- Fixed: the people of the practice network walked on the road, and vehicles drove through them. They now walk on the
+  pavements and over open ground, and cross a street only at its junctions, on the crosswalks. Vehicles and people wait for
+  each other there. On that piece of Chicago, 18 % of the phones' reports came from the road before. Now nobody is on it
+  beside a crosswalk, and on eleven maps no vehicle touched anybody. The page draws the crosswalks, and shows people and
+  vehicles at the same moment.
+- Fixed: when a computer could not work out the live twin as fast as asked for, such as 5 × in a browser, everybody on the
+  page stood still for seconds and then jumped ahead. The twin now goes on in small pieces, as fast as the computer can. The
+  page moves everybody evenly at that speed and shows it.
+- Faster: a step of the live twin with the practice network takes 40 % less time, because both traced the same paths.
+  `LiveTracer.ask` takes them from the other tracer.
+- Fixed: the pedestrians of `multimodal.simulate_traffic` were touched by vehicles that cut a corner where streets do not
+  meet at right angles. Buses and trucks now leave the corners to people, and other vehicles wait. Recordings with
+  pedestrians on such streets come out differently for the same seed.
+- Fixed: a vehicle that came around the block to a junction it had just passed could wait there for ever.
+- Fixed: the live twin stopped with an `IndexError` when a vehicle left a small map, of up to about 60 buildings (since 8.0.0).
+- New: a site can hold streets (`site.add("street", ...)`), and maps from OpenStreetMap bring theirs. For other maps,
+  `multimodal.find_streets` looks for streets between the buildings.
+- New: `multimodal.Traffic` runs the traffic step by step. With `scene=`, vehicles stay clear of the buildings, as people did
+  before, and `signals=False` leaves out the signals. `StreetNetwork.kerbs` and `.crosswalks` give the lines to draw, and
+  `.clip(..., junctions=True)` cuts out a part of a network without changing the shape of its junctions.
+- Fixed: a long truck between two close junctions waited there for ever and blocked the street.
+- Fixed: `StreetNetwork.clip` kept streets outside the box that run exactly parallel to one of its sides.
+
 ## 9.3.0 - Real building heights, and the tools to make the city libraries again
 Buildings that the map gives no height get one from open data, and the ray tracer draws the scattering tiles for each
 receiver instead of keeping the 400 strongest of a transmitter. `atlas.remake_scenario` and
