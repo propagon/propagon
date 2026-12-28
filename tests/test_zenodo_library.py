@@ -266,3 +266,30 @@ def test_upload_without_a_bucket_and_when_the_draft_is_full(server, tmp_path):
     assert zl.upload(z, "900", str(d), jobs=1, wait=0.01) == 0
     assert state["files"]["a.zip"] == b"4" * 2000 and state["deleted"] == ["a.zip"]
     assert zl.status(z, "900", str(d)) == 0
+
+
+def test_split_cuts_the_zips_that_the_draft_lacks(server, tmp_path, monkeypatch):
+    state, api = server
+    monkeypatch.setenv("ZENODO_TOKEN", TOKEN)
+    files, scen = _library(tmp_path)
+    idx = tmp_path / "library_atlas-9.json"
+    idx.write_text(json.dumps(dict(library="atlas-9", scenarios=scen)))
+    out, aside = tmp_path / "zen", tmp_path / "big"
+    parts = zl.pack(str(idx), [str(tmp_path / "w")], str(out), "atlas-9", part_gb=1300e-9)
+    assert parts == {"atlas-9-europe-part1.zip": ["alpha", "bravo", "charlie"], "atlas-9-north-america-part1.zip": ["delta"]}
+    cut = ["split", "--api", api, "--draft", "900", "--dir", str(out), "--aside", str(aside), "--part-gb", "800e-9"]
+    europe = (out / "atlas-9-europe-part1.zip").read_bytes()
+    state["files"]["atlas-9-europe-part1.zip"] = europe                       # complete on the draft: kept
+    assert zl.main(cut) == 0 and json.loads((out / "zenodo_parts.json").read_text()) == parts
+    state["files"]["atlas-9-europe-part1.zip"] = europe[:-1]                  # broken off: cut, unless skipped
+    assert zl.main(cut + ["--skip", "atlas-9-europe-part1.zip"]) == 0 and not aside.exists()
+    assert zl.main(cut) == 0
+    new = json.loads((out / "zenodo_parts.json").read_text())
+    assert new == {"atlas-9-europe-part1a.zip": ["alpha", "bravo"], "atlas-9-europe-part1b.zip": ["charlie"],
+                   "atlas-9-north-america-part1.zip": ["delta"]}
+    for zname, names in new.items():
+        with zipfile.ZipFile(out / zname) as z:
+            assert z.testzip() is None and {n: z.read(f"{n}.pgs") for n in names} == {n: files[n] for n in names}
+    assert sorted(p.name for p in out.iterdir()) == sorted(list(new) + ["library_atlas-9.json", "zenodo_parts.json"])
+    assert [p.name for p in aside.iterdir()] == ["atlas-9-europe-part1.zip"]
+    assert zl.main(cut) == 0 and json.loads((out / "zenodo_parts.json").read_text()) == new       # nothing more to cut

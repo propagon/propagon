@@ -10,6 +10,7 @@ the next version of a record, upload the zips, and see what the draft holds.
     python tools/zenodo_library.py new-version --record 25550774 --metadata tools/zenodo/atlas-3.json
     python tools/zenodo_library.py upload --draft 26000001 --dir ~/atlas-3-zenodo --jobs 6
     python tools/zenodo_library.py status --draft 26000001 --dir ~/atlas-3-zenodo
+    python tools/zenodo_library.py split --draft 26000001 --dir ~/atlas-3-zenodo --aside ~/atlas-3-zenodo-big
 
 join makes one library index of the index.json files that
 tools/retrace_library.py writes: the fields of --template (licence,
@@ -39,6 +40,13 @@ there with the same size and MD5 is skipped, and a different one is sent again
 under its name, so the command resumes. It says first how much the draft may
 hold (Manage storage on the draft's page sets that). status compares the draft
 with --dir.
+
+split cuts the zips of --dir that the draft does not hold complete yet into zips
+of at most --part-gb (1 GB), <zip>a.zip, <zip>b.zip, ..., with the places in the
+same order. Zenodo's connections are slow and can break, and a broken upload
+starts again from the beginning, so smaller zips lose less. The zips that were
+cut go to --aside, zenodo_parts.json is written again, and --skip leaves the
+named zips as they are (those being sent). Run upload again afterwards.
 
 The token is read from $ZENODO_TOKEN or --token-file (default ~/.zenodo_token)
 and is never printed. --api sets another server, such as
@@ -408,6 +416,78 @@ def compare(remote: dict, local: dict, md5: bool = True) -> dict:
     return out
 
 
+def _groups(names: list, scenarios: dict, part_bytes: int) -> list:
+    """The places in order, a new group when the next file would make it larger than part_bytes."""
+    groups, size = [[]], 0
+    for name in names:
+        b = int(scenarios[name]["bytes"])
+        if groups[-1] and size + b > part_bytes:
+            groups.append([])
+            size = 0
+        groups[-1].append(name)
+        size += b
+    return groups
+
+
+def _copy_members(src: str, dst: str, files: list) -> None:
+    """A stored zip ``dst`` with the members ``files`` of the zip ``src``, under a temporary name until it is
+    complete. Reading checks each member's CRC."""
+    tmp = dst + ".part"
+    with zipfile.ZipFile(src) as zi, zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as zo:
+        for fn in files:
+            info = zi.getinfo(fn)
+            out = zipfile.ZipInfo(fn, date_time=info.date_time)
+            out.compress_type, out.external_attr = zipfile.ZIP_STORED, info.external_attr
+            with zi.open(info) as r, zo.open(out, "w", force_zip64=info.file_size > 0x7FFFFFFF) as w:
+                for b in iter(lambda: r.read(1 << 22), b""):
+                    w.write(b)
+    os.replace(tmp, dst)
+
+
+def split(z: Zenodo, draft, folder: str, aside: str, part_gb: float = 1.0, skip=()) -> dict:
+    """Cut the zips of ``folder`` that the draft does not hold complete into zips of at most ``part_gb``;
+    returns the new {zip name: [place names]}, which is also written to zenodo_parts.json."""
+    folder, aside = os.path.expanduser(folder), os.path.expanduser(aside)
+    with open(os.path.join(folder, "zenodo_parts.json"), encoding="utf-8") as f:
+        parts = json.load(f)
+    index = [fn for fn in os.listdir(folder) if fn.startswith("library_") and fn.endswith(".json")]
+    if len(index) != 1:
+        raise SystemExit(f"{folder} should hold one library index (library_*.json), not {len(index)}")
+    with open(os.path.join(folder, index[0]), encoding="utf-8") as f:
+        scen = json.load(f)["scenarios"]
+    keep = {k for k, s in compare(z.files(draft), local_files(folder)).items() if s == "ok"} | set(skip)
+    new, cut = {}, []
+    for zname, names in parts.items():
+        groups = _groups(names, scen, int(part_gb * 1e9))
+        if zname in keep or len(groups) == 1:
+            new[zname] = names
+            continue
+        if len(groups) > 26:
+            raise SystemExit(f"{zname} would need {len(groups)} zips: give a larger --part-gb")
+        src = os.path.join(folder, zname)
+        src = src if os.path.exists(src) else os.path.join(aside, zname)          # cut before, and moved
+        for i, g in enumerate(groups):
+            sub = f"{zname[:-4]}{chr(ord('a') + i)}.zip"
+            files = [(scen[n]["file"], int(scen[n]["bytes"])) for n in g]
+            dst = os.path.join(folder, sub)
+            if not _zip_complete(dst, files):
+                _copy_members(src, dst, [f for f, _ in files])
+                if not _zip_complete(dst, files):
+                    raise SystemExit(f"{sub} came out wrong")
+            new[sub] = g
+            say(f"[zip] {sub}: {len(g)} places, {os.path.getsize(dst) / 1e9:.2f} GB")
+        if os.path.dirname(src) == folder:
+            os.makedirs(aside, exist_ok=True)
+            os.replace(src, os.path.join(aside, zname))
+        cut.append(zname)
+    with open(os.path.join(folder, "zenodo_parts.json"), "w", encoding="utf-8") as f:
+        json.dump(new, f, indent=1)
+        f.write("\n")
+    say(f"cut {len(cut)} zips into smaller ones (moved to {aside})" if cut else "no zip to cut")
+    say(f"{len(new)} zips and 2 lists in {folder}: {len(new) + 2} files")
+    return new
+
+
 def upload(z: Zenodo, draft, folder: str, jobs: int = 4, tries: int = 4, wait: float = 30.0) -> int:
     local = local_files(folder)
     state = compare(z.files(draft), local)
@@ -500,7 +580,7 @@ def main(argv=None) -> int:
     p.add_argument("--prefix", required=True)
     p.add_argument("--part-gb", type=float, default=2.5)
     p.add_argument("--no-check", action="store_true", help="check sizes only, not SHA-256")
-    for name in ("new-version", "set-metadata", "show", "upload", "status"):
+    for name in ("new-version", "set-metadata", "show", "upload", "status", "split"):
         q = sub.add_parser(name)
         q.add_argument("--api", default=API)
         q.add_argument("--token-file")
@@ -510,8 +590,12 @@ def main(argv=None) -> int:
             q.add_argument("--draft", required=True)
         if name in ("new-version", "set-metadata"):
             q.add_argument("--metadata", required=name == "set-metadata", help="JSON with the fields to set")
-        if name in ("upload", "status"):
+        if name in ("upload", "status", "split"):
             q.add_argument("--dir", required=True)
+        if name == "split":
+            q.add_argument("--aside", required=True, help="where the zips that were cut go")
+            q.add_argument("--part-gb", type=float, default=1.0)
+            q.add_argument("--skip", nargs="*", default=[], help="zips to leave as they are")
         if name == "upload":
             q.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args(argv)
@@ -538,6 +622,9 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "upload":
         return upload(z, a.draft, a.dir, a.jobs)
+    if a.cmd == "split":
+        split(z, a.draft, a.dir, a.aside, a.part_gb, a.skip)
+        return 0
     return status(z, a.draft, a.dir)
 
 
