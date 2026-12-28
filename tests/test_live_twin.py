@@ -119,6 +119,28 @@ def test_live_tracer_from_street_to_roof_and_from_copy_to_copy():
     assert not LiveTracer(changed.scene).take_over(lt) and not LiveTracer(s, max_depth=1).take_over(lt)
 
 
+def test_live_tracer_asks_another_one_first():
+    m = small_site()
+    a, b = LiveTracer(m.scene), LiveTracer(m.copy().scene)
+    m.scene.add_object(ob.bus("bus", position=[10, 40, 0]))                       # things that move may differ
+    tx, P = [0, 2, 40.0], np.array([[0, 40, 1.5], [40, 0, 1.5], [-62, 2, 1.5], [5, 38, 1.5], [70, 0, 1.5]])
+    alone = pg.RayTracer(b.scene, max_depth=2)
+    b.ask(a)
+    a.trace(tx, P[:3], FC, group="phones"), a.trace(tx, P[2:4], FC, group="phones")
+    for rx, left in ((P[[3, 0, 0]], 0), (P[[3, 1, 4]], 1), (P[[4, 2]], 1)):          # in another order, twice the same, one that is new
+        p, want = b.trace(tx, rx, FC, group="phones"), alone.trace(tx, rx, FC)
+        assert b.stats["retraced"] == left
+        assert [set(x) for x in by_route(p)] == [set(x) for x in by_route(want)]
+        np.testing.assert_allclose(p.path_gain().sum(1), want.path_gain().sum(1), rtol=1e-9)
+    b.trace(tx, P[:1], FC, group="map")                                           # what others are asked for has the same group
+    assert b.stats["retraced"] == 1
+    a.scene.set_material(a.scene.buildings[0].name, "itu-wood")                   # now it is another city
+    a.trace(tx, P[:1] + [0, 0.5, 0], FC, group="phones"), b.trace(tx, P[:1] + [0, 0.5, 0], FC, group="phones")
+    assert b.stats["retraced"] == 1
+    b.ask(None)
+    assert b.trace(tx, P[:2], FC, group="phones").n_rx == 2
+
+
 def test_live_tracer_on_the_backend_of_gpus():
     pytest.importorskip("torch")
     s = pg.city_grid(4, 4)

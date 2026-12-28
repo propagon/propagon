@@ -12,6 +12,11 @@
   each other there. On that piece of Chicago, 18 % of the phones' reports came from the road before. Now nobody is on it
   beside a crosswalk, and on eleven maps no vehicle touched anybody. The page draws the crosswalks, and shows people and
   vehicles at the same moment.
+- Fixed: when a computer could not work out the live twin as fast as asked for, such as 5 × in a browser, everybody on the
+  page stood still for seconds and then jumped ahead. The twin now goes on in small pieces, as fast as the computer can. The
+  page moves everybody evenly at that speed and shows it.
+- Faster: a step of the live twin with the practice network takes 40 % less time, because both traced the same paths.
+  `LiveTracer.ask` takes them from the other tracer.
 - Fixed: the pedestrians of `multimodal.simulate_traffic` were touched by vehicles that cut a corner where streets do not
   meet at right angles. Buses and trucks now leave the corners to people, and other vehicles wait. Recordings with
   pedestrians on such streets come out differently for the same seed.

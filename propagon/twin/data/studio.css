@@ -30,6 +30,7 @@
 .ps-clock{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ps-dot{width:8px;height:8px;border-radius:50%;background:#5d6670;flex:none}
 .ps-dot.on{background:var(--good)}
+.ps-pace{color:var(--warn);font-size:13px}
 .ps-bar select{width:auto}
 
 .ps-view{position:relative;overflow:hidden;min-height:0;background:var(--bg)}
