@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 9.3.1 - One city library of all 608 places, and live twin traffic on the streets
+City library 3 holds the 608 places of libraries 1 and 2, made again with 9.3.0: building heights from open data
+where there are any, and the corrections of 8.0.0 and 9.1.0. A bare name now opens its files, and the earlier
+files stay where they were. In the live twin, vehicles keep to the streets and people to the pavements.
 - Fixed: vehicles of the live twin drove through buildings. The practice network knew no streets, the twin moved a vehicle
   straight on between two tracks, and the page drew it ahead of its tracks and too large. Practice vehicles now drive on the
   streets of the site with the traffic model of `propagon.multimodal`, and keep a metre away from every wall where the street
