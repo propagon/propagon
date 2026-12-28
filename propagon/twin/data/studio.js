@@ -162,7 +162,7 @@
       $.file = h("input", { type: "file", hidden: true, accept: ".json,.osm,.xml,.geojson,.glb,.gltf,.obj,.ply,.stl", onchange: () => this.openFile($.file) });
       $.speed = h("select", { title: "Speed", "aria-label": "Speed", onchange: () => this.call("run", { on: this.now.running, speed: +$.speed.value }) },
         [1, 2, 5, 10, 30].map(x => h("option", { value: x }, `${x} ×`)));
-      $.clock = h("div.ps-clock", { hidden: true }, $.dot = h("i.ps-dot"), $.time = h("span"), $.play = this._button("Pause", "pause", () => this.call("run", { on: !this.now.running }), ".ps-icon"), $.speed,
+      $.clock = h("div.ps-clock", { hidden: true }, $.dot = h("i.ps-dot"), $.time = h("span.ps-time"), $.play = this._button("Pause", "pause", () => this.call("run", { on: !this.now.running }), ".ps-icon"), $.speed,
         $.pace = h("span.ps-pace", { hidden: true, title: "This computer cannot work out the network any faster. With fewer phones and vehicles it can." }));
       const bar = h("div.ps-bar", {},
         $.name = h("span.ps-name"),
@@ -1229,7 +1229,8 @@
       const t = s.now, two = x => String(Math.floor(x)).padStart(2, "0");
       $.time.textContent = (s.running ? "Live " : "Paused ") + (t == null ? "" : t > 1e9 ? new Date(t * 1000).toLocaleTimeString() : `${two(t / 3600)}:${two(t / 60 % 60)}:${two(t % 60)}`);
       $.speed.hidden = s.wall;
-      $.pace.hidden = !s.running || s.wall || !(this.pace < 0.85 * s.speed);                    // slower than asked
+      $.pace.hidden = !s.running || s.wall || !(this.pace < ($.pace.hidden ? 0.85 : 1) * s.speed);          // slower than asked
+      $.clock.classList.toggle("slow", !$.pace.hidden);
       if (!$.pace.hidden) $.pace.textContent = `runs at ${this.pace < 2 ? Math.max(this.pace, 0.1).toFixed(1) : Math.round(this.pace)} ×`;
       if (document.activeElement !== $.speed) { if (![...$.speed.options].some(o => +o.value === s.speed)) $.speed.append(h("option", { value: s.speed }, `${s.speed} ×`)); $.speed.value = s.speed; }
     }
