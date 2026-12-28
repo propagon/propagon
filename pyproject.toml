@@ -50,6 +50,7 @@ Documentation = "https://propagon.github.io/docs/"
 Demos = "https://propagon.github.io/demos/"
 Source = "https://github.com/propagon/propagon"
 Issues = "https://github.com/propagon/propagon/issues"
+"Known issues" = "https://propagon.github.io/docs/known-issues/"
 Changelog = "https://github.com/propagon/propagon/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
