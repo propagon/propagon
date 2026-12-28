@@ -459,7 +459,8 @@
       this.away = false;
       const B = this.beats, now = wall / 1000, speed = s.wall ? 1 : s.speed;
       B.push([now, s.now]);
-      while (B.length > 3 && B[1][0] < now - 20) B.shift();
+      while (B.length > 3 && B[1][0] < now - (this.short ? 5 : 20)) B.shift();                 // it became slower: only the last ones count
+      this.short = false;
       const past = now - B[0][0], far = t => {                                                 // how far the network was at a time
         const i = Math.max(1, B.findIndex(b => b[0] >= t)), [[a, m], [b, n]] = [B[i - 1], B[i]];
         return m + (n - m) * (t - a) / (b - a);
@@ -504,6 +505,7 @@
           last = t;
           const off = Math.min(s().now, this.line + this.pace * (performance.now() / 1000 - 1.05 * this.gap - 0.1) - this.every) - this.time;
           const go = still || off > this.pace * (3 * this.gap + 3) ? off : dt * Math.max(0.5, Math.min(1.5, 1 + off / (2 * this.pace)));
+          this.short = this.short || this.time + go > until + dt;
           this.time = Math.max(this.time, Math.min(until, this.time + go));
           for (const q of this.tracks.values()) q.late = Math.max(0, q.late - 0.5 * dt);
           this._catchUp();
