@@ -18,6 +18,11 @@ import statistics
 import sys
 
 
+# Files made before 9.1.1 do not say where a height comes from: the remake marks the buildings
+# exactly 10 m high as assumed, and the others got theirs from the map (height or levels).
+SOURCE_NAMES = {"unknown": "map", "height": "map", "levels": "map"}
+
+
 def load(folder: str) -> tuple[dict, dict]:
     folder = os.path.expanduser(folder)
     idx = json.load(open(os.path.join(folder, "index.json"), encoding="utf-8"))["scenarios"]
@@ -55,6 +60,7 @@ def summary(places: dict, fc: str = "28GHz", rise: float = 0.05, keep: float = 0
     share: dict = {}
     for p in places.values():
         for k, v in p["sources"].items():
+            k = SOURCE_NAMES.get(k, k)
             share[k] = share.get(k, 0.0) + v * p["buildings"]
     lines.append("height of all buildings from: " + ", ".join(
         f"{k} {100 * v / max(nb, 1):.1f} %" for k, v in sorted(share.items(), key=lambda kv: -kv[1])))

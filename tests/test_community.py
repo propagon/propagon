@@ -92,6 +92,31 @@ def test_links_edited_by_hand_fail_the_second_trace(upload, tmp_path):
     old = _rewrite(upload, tmp_path / "old.pgs", manifest=lambda m: m.update(created_by="propagon 8.0.0"))
     rep = community.check_upload(old, links=5)
     assert "pip install propagon==8.0.0" in _failed(rep)["Traced again"]
+    # versions whose ray tracer gives the same paths check each other's files
+    same = _rewrite(upload, tmp_path / "same.pgs", manifest=lambda m: m.update(created_by=f"propagon {community.SAME_PATHS}"))
+    assert community.check_upload(same, links=5, seed=3)["ok"]
+
+
+def test_the_second_trace_tries_the_walls_of_the_whole_group(tmp_path):
+    # Receiver A sees the low wall only by way of the ground. B sees it directly, and as both are
+    # traced together, the wall is also tried with the ground for A. Alone, A would miss that path.
+    s = pg.Scene()
+    s.add_building([[10, -3], [12, -3], [12, 3], [10, 3]], height=3.0)
+    for i in range(70):                     # far away, but too many faces to try every pair of them
+        x, y = 300 + 12 * (i % 10), 300 + 12 * (i // 10)
+        s.add_building([[x, y], [x + 6, y], [x + 6, y + 6], [x, y + 6]], height=5.0)
+    tx, rx = np.array([[0.0, 0.0, 10.0]]), np.array([[7.0, 0.0, 1.5], [8.5, 0.0, 1.5]])
+    sc = atlas.trace_scenario("low-wall", s, {"bs": atlas.DeviceSet("bs", tx, "bs")},
+                              {"grid": atlas.DeviceSet("grid", rx, "ue")}, [28e9], max_depth=2, n_rays=0,
+                              diffraction=False, scattering=False,
+                              meta=dict(city="Testville", country="Nowhere", continent="Europe", environment="urban"))
+    path = sc.save(tmp_path / "low-wall")
+    assert atlas.load(path).meta["rx_chunk"] == 500
+    alone = sc.make_tracer().trace(tx[0], rx[:1], 28e9)
+    assert int(np.sum(alone.valid[0])) == 2 and np.diff(sc.link_arrays("bs", "grid", 28e9)["offsets"])[0] == 3
+    rep = community.check_upload(path, links=1, seed=1)               # seed 1 picks A alone
+    assert rep["ok"], _failed(rep)
+    assert rep["retrace"]["links"] == 1 and rep["retrace"]["worst_db"] == pytest.approx(0.0, abs=1e-6)
 
 
 @pytest.mark.parametrize("how, words", [

@@ -43,6 +43,14 @@
 - `tools/remake_summary.py` sums up a library remake from its output folders: size and paths before and after,
   where the building heights come from, the places that keep guessed heights, and where the users without any
   path changed most.
+- Fixed: `propagon atlas check` and the check of community uploads could call a right file wrong (since 9.1.0). A
+  file is traced in groups of 500 receivers, and a wall that reflects towards one receiver of a group is also tried
+  together with the ground for the others. The check traced the picked receivers alone and missed such paths: in
+  Recife, one of 50 links of the remade library came out 3.3 dB weaker than the file. The check now traces each
+  receiver with the walls of its group, and files say how many receivers were traced together
+  (`meta["rx_chunk"]`). It also checks files of every version since 9.3.0, whose ray tracer gives the same paths.
+  The ray tracer itself still tries a wall with the ground only for the walls that reflect towards a receiver of
+  the same call, so a receiver traced alone can miss such a path that it would get in a group.
 
 ## 9.3.0 - Real building heights, and the tools to make the city libraries again
 Buildings that the map gives no height get one from open data, and the ray tracer draws the scattering tiles for each
