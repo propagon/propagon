@@ -148,3 +148,23 @@ def test_library_files_record_the_draw_and_trace_again_the_same(town, tmp_path):
                                max_depth=1, scattering=True, max_paths=16)
     assert "tiles_per_user" not in old.tracer and "keep_scattered_power" not in old.meta["pruning"]
     assert old.make_tracer().tiles_per_user is None
+
+
+def test_covered_tiles_are_those_of_every_tile_against_every_face():
+    """Overlapping, touching and turned buildings: the pairs of coplanar faces miss no tile that lies on a lower face."""
+    rng = np.random.default_rng(4)
+    scene = pg.Scene()
+    for _ in range(25):
+        a, (x, y), (w, d) = rng.choice([0.0, 0.3]), rng.integers(-6, 6, 2) * 5.0, rng.integers(1, 4, 2) * 5.0
+        c, s = np.cos(a), np.sin(a)
+        corners = np.array([[x, y], [x + w, y], [x + w, y + d], [x, y + d]])
+        scene.add_building(corners @ np.array([[c, s], [-s, c]]), height=float(rng.choice([6.0, 9.0])))
+    rt = R.RayTracer(scene, tile_size=2.0)
+    c, _, nrm, _ = rt._tiles()
+    own, F = rt.faces.tri_face[rt._tile_tri], rt.faces
+    want = np.zeros(len(c), bool)
+    for f in range(len(F.normal)):
+        on = np.flatnonzero((f < own) & (np.abs(c @ F.normal[f] - F.offset[f]) < 2e-3) & (np.abs(nrm @ F.normal[f]) > 1 - 1e-6))
+        want[on[rt._inside_face(np.full(len(on), f), c[on])]] = True
+    assert 0 < want.sum() < len(want)
+    assert np.array_equal(rt._tiles_covered(np.arange(len(c))), want)
