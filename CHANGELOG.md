@@ -4,6 +4,7 @@
 - Faster: scattering in large scenes. The ray tracer finds surfaces that lie on top of each other from pairs of coplanar
   faces, instead of comparing every tile with every face. In 1.2 km of Vienna with terrain (74,000 triangles, 1.8 million
   tiles) this step takes about 6 seconds for the first transmitter instead of about 5 minutes. The results are the same.
+  It works through the tiles in parts, so a 2.2 km piece of London (5.7 million tiles) fits in the memory of a normal computer.
 
 ## 9.3.1 - One city library of all 608 places, and live twin traffic on the streets
 City library 3 holds the 608 places of libraries 1 and 2, made again with 9.3.0: building heights from open data

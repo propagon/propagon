@@ -167,4 +167,5 @@ def test_covered_tiles_are_those_of_every_tile_against_every_face():
         on = np.flatnonzero((f < own) & (np.abs(c @ F.normal[f] - F.offset[f]) < 2e-3) & (np.abs(nrm @ F.normal[f]) > 1 - 1e-6))
         want[on[rt._inside_face(np.full(len(on), f), c[on])]] = True
     assert 0 < want.sum() < len(want)
-    assert np.array_equal(rt._tiles_covered(np.arange(len(c))), want)
+    for most in (500_000, 7):                                    # all at once, and in small parts
+        assert np.array_equal(rt._tiles_covered(np.arange(len(c)), max_checks=most), want)
