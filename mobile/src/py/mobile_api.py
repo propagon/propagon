@@ -37,6 +37,7 @@ BUILTIN = {
                     tx=[12, -20], rx=[[40, 60], [60, 40], [40, -60]], credit="overture"),
 }
 MAX_PATHS_DRAWN = 40
+MAX_PATHS_WALK = 12                    # for each of the many points along a walk
 
 
 def _r(x, nd=2):
@@ -51,6 +52,62 @@ def _num(x, nd=1):
 
 def info() -> dict:
     return dict(version=pg.__version__, numpy=np.__version__)
+
+
+# --------------------------------------------------------------------------- #
+# data rate
+# --------------------------------------------------------------------------- #
+_PRB, _SCS = 273, 30e3                 # the 100 MHz carrier that the rate table is made for
+_RATE = None
+
+
+def rate_table() -> dict:
+    """Data rate (Mbit/s) of one 5G user against SINR: 273 resource blocks at 30 kHz, one layer and
+    the MCS that suits the SINR, from the block error curves of Propagon Link."""
+    from propagon.link.abstraction import system_abstraction
+    ab = system_abstraction(table=2)
+    x = np.arange(-12.0, 40.5, 0.5)
+    y = np.zeros(len(x))
+    for m in ab.mcs:
+        tb = ab.tbs(m.index, _PRB)
+        if tb:
+            ok = 1 - np.asarray(ab.bler(10 ** (x / 10), m.index, tb, ab.n_re(_PRB)), float)
+            y = np.maximum(y, np.where(ok >= 0.5, ok, 0) * tb / 0.5e-3)
+    return dict(sinr=_r(x, 1), mbps=_r(y / 1e6, 3))
+
+
+def _mbps(sinr_db, bandwidth: float) -> np.ndarray:
+    """Data rate with the whole carrier for one user; the build ships the table with the app."""
+    global _RATE
+    if _RATE is None:
+        fn = os.path.join(DATA, "rate.json")
+        if os.path.exists(fn):
+            with open(fn, encoding="utf-8") as f:
+                _RATE = json.load(f)
+        else:
+            _RATE = rate_table()
+    s = np.asarray(sinr_db, float)
+    n = max(1, int(bandwidth * 0.9 // (12 * _SCS)))
+    return np.interp(np.where(np.isfinite(s), s, -99.0), _RATE["sinr"], _RATE["mbps"], left=0.0) * n / _PRB
+
+
+def _users(links: list, cfg: dict) -> list:
+    """What each receiver gets: its strongest antenna, with all the others sending at the same time."""
+    from propagon.coverage import noise_dbm
+    bw = float(cfg["simulation"]["bandwidth"])
+    power = [float(t.get("power_dbm", 30.0)) for t in cfg["transmitters"]]
+    level = np.full((len(power), 1 + max(q["rx"] for q in links)), -np.inf)
+    for q in links:
+        if q["gain_db"] is not None:
+            level[q["tx"], q["rx"]] = q["gain_db"] + power[q["tx"]]
+    lin = 10 ** (level / 10)
+    best = np.argmax(level, axis=0)
+    top = lin.max(0)
+    with np.errstate(divide="ignore"):
+        sinr = 10 * np.log10(top / (lin.sum(0) - top + 10 ** (noise_dbm(bw) / 10)))
+    rate = _mbps(sinr, bw)
+    return [dict(tx=int(best[i]), dbm=_num(level[best[i], i]), sinr_db=_num(sinr[i]), mbps=_num(rate[i]))
+            for i in range(level.shape[1])]
 
 
 # --------------------------------------------------------------------------- #
@@ -156,9 +213,10 @@ def open_file(name: str, data: str) -> dict:
     return dict(setup=cfg, osm=osm)
 
 
-def run(setup: dict, osm_text: str | None = None) -> dict:
+def run(setup: dict, osm_text: str | None = None, live: bool = False) -> dict:
     """Run a setup. Returns the links with their paths for the map, or the
-    coverage map, plus the result files as a zip (base64)."""
+    coverage map, plus the result files as a zip (base64). ``live`` leaves the files
+    out: it follows a finger that drags a marker."""
     warnings.simplefilter("ignore")
     t0 = time.perf_counter()
     cfg = pc.load_config(json.loads(json.dumps(setup)))
@@ -167,6 +225,8 @@ def run(setup: dict, osm_text: str | None = None) -> dict:
     os.makedirs(WORK, exist_ok=True)
     folder = cfg["output"]["dir"]
     cfg["output"]["dir"] = out
+    if live:
+        cfg["output"]["formats"] = []
     base = _base_for(cfg.get("scene", {}), osm_text)
     res = pc.run_config(cfg, base_dir=base)
     ms = round(1e3 * (time.perf_counter() - t0))
@@ -175,7 +235,7 @@ def run(setup: dict, osm_text: str | None = None) -> dict:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("setup.toml", toml)
-        for f in res["files"]:
+        for f in [] if live else res["files"]:
             rel = os.path.relpath(f, out).replace(os.sep, "/")
             if rel != "setup.toml":
                 z.write(f, "results/" + rel)
@@ -197,7 +257,7 @@ def run(setup: dict, osm_text: str | None = None) -> dict:
                                                       np.nan_to_num(p.points[i, j]).round(2).ravel().tolist())), int)
             first = p.delay[i, idx].min() if len(idx) else 0.0
             rays = []
-            for j in idx[:MAX_PATHS_DRAWN]:
+            for j in idx[:MAX_PATHS_WALK if p.n_rx > 20 else MAX_PATHS_DRAWN]:
                 pts = [p.tx.tolist()] + [q.tolist() for q in p.points[i, j] if np.all(np.isfinite(q))] + [p.rx[i].tolist()]
                 kind = int(p.kind[i, j])
                 rays.append(dict(kind=KIND_NAMES.get(kind, "cluster"),
@@ -221,16 +281,64 @@ def run(setup: dict, osm_text: str | None = None) -> dict:
                                first_ns=round(first * 1e9, 1),
                                rays=[dict(kind="cluster", pts=[], ns=round(float(d[j] - first) * 1e9, 2),
                                           db=round(float(10 * np.log10(pw[j])), 2)) for j in idx[:MAX_PATHS_DRAWN]]))
+    if r["links"]:
+        r["users"] = _users(r["links"], cfg)
     cov = res.get("coverage")
     if cov is not None:
+        rate = np.where(cov.indoor, np.nan, _mbps(cov.sinr_db, cov.bandwidth))
         z = cov.best_rx_dbm
         s = res["summary"]["coverage"]
         ok = np.isfinite(z)
         r["coverage"] = dict(x=_r(cov.x, 1), y=_r(cov.y, 1), z=[_r(row, 1) for row in z],
                              indoor=[[bool(v) for v in row] for row in cov.indoor],
+                             mbps=[_r(row, 1) for row in rate], server=cov.best_server.tolist(),
+                             median_mbps=_num(np.nanmedian(rate)) if (~cov.indoor).any() else None,
+                             share=[_num(100 * np.sum(cov.best_server == k) / max(np.sum(~cov.indoor), 1), 0)
+                                    for k in range(cov.n_sites)],
                              median_dbm=_num(np.median(z[ok])) if ok.any() else None,
                              noise_dbm=_num(cov.noise_dbm), above_100=_num(100 * s["coverage_rx"], 0))
     return r
+
+
+def best_spot(setup: dict, move: int = 0, osm_text: str | None = None) -> dict:
+    """The place for antenna ``move`` that gives the streets the highest mean data rate while the other
+    antennas stay where they are: above every roof of 10 m or more, or on a mast in the street."""
+    from propagon import coverage as pv
+    warnings.simplefilter("ignore")
+    cfg = pc.load_config(json.loads(json.dumps(setup)))
+    sc = pc._scene(cfg, _base_for(cfg["scene"], osm_text))
+    sim, tx = cfg["simulation"], cfg["transmitters"]
+    lo, hi = sc.bounds()
+    side = float(max(hi[0] - lo[0], hi[1] - lo[1]))
+    x, y = (np.linspace(lo[k] - 10, hi[k] + 10, max(8, round(18 * float(hi[k] - lo[k]) / side))) for k in (0, 1))
+    power = float(tx[move].get("power_dbm", 30.0))
+    street = float(min(tx[move]["position"][2], 10.0))
+    spots = np.vstack([pv.roof_candidates(sc, max_sites=16),
+                       pv.grid_candidates(x[1:-1], y[1:-1], street, scene=sc, spacing=max(side / 7, 15.0))[:36]])
+    others = [pv.Site(np.asarray(t["position"], float), power_dbm=float(t.get("power_dbm", 30.0)))
+              for i, t in enumerate(tx) if i != move]
+    now = pv.Site(np.asarray(tx[move]["position"], float), power_dbm=power)
+    sites = others + [now] + [pv.Site(p, power_dbm=power) for p in spots]
+    n, ray, args = len(others), dict(cfg.get("raytrace", {})), dict(fc=sim["fc"], scene=sc, bandwidth=sim["bandwidth"], seed=int(sim["seed"]))
+
+    def scores(which, x, y, **kw):
+        cm = pv.coverage_map(others + [sites[i] for i in which], x, y, **args, **kw)
+        ok = ~cm.indoor
+        return np.array([np.mean(_mbps(cm.subset([*range(n), n + j]).sinr_db[ok], sim["bandwidth"])) for j in range(len(which))])
+    # all places by the direct path, the better ones with single reflections, the best as the map will be computed
+    pool = np.arange(n + 1, len(sites))
+    for keep, kw in ((12, dict(max_depth=0, diffraction=False)), (3, dict(max_depth=1, diffraction=False))):
+        if len(pool) > keep:
+            pool = pool[np.argsort(-np.round(scores(pool, x, y, **{**ray, **kw}), 6), kind="stable")[:keep]]
+    last = [n, *pool.tolist()]
+    score = scores(last, x, y, **ray)
+    k = int(np.argmax(np.round(score, 6)))
+    if score[k] < 1.02 * score[0]:              # not worth moving for
+        k = 0
+    p = sites[last[k]].position
+    b = int(sc.inside(np.array([[p[0], p[1], 1.0]]))[0])
+    return dict(position=_r(p, 1), roof=sc.buildings[b].name or "" if b >= 0 else None, stay=k == 0,
+                tried=len(spots), mbps=_num(score[k]), before=_num(score[0]))
 
 
 # --------------------------------------------------------------------------- #
@@ -423,3 +531,41 @@ def lab_mimo(rows=4, cols=4, ue=2, scenario="UMa", fc_ghz=3.5, seed=1) -> dict:
                              series=[dict(name="MIMO", x=_r(snr), y=_r(mimo)), dict(name="One antenna", x=_r(snr), y=_r(siso))]),
                         dict(type="bars", title="Strength of the parallel streams", x_label="Stream", y_label="Power (dB)",
                              x=[str(j + 1) for j in range(len(sm))], y=_r(np.maximum(sm, -60), 1))])
+
+
+def lab_apps(mbps=20, downloads=3, priority="on", seconds=4.0) -> dict:
+    """A game, a video and a web page on three phones, next to phones that
+    download, in one 5G cell with every protocol from the radio to TCP."""
+    from propagon.stack import Download, Game, ProtocolBench, Video, WebPage
+    first = priority == "on"
+    apps = [Game(user=0, qos=7 if first else 9, rate=10e6), Video(user=1), WebPage(user=2, start=0.5)]
+    apps += [Download(user=3 + i) for i in range(int(downloads))]
+    bits = float(mbps) * 1e6 * 0.5e-3 / 17 / (53 / 70) * 1.11      # 17 groups, 53 of 70 symbols, a tenth is sent twice
+    r = ProtocolBench(apps=apps, n_users=len(apps), duration=seconds, dl_bits=bits, ul_bits=bits / 2,
+                      scheduler="qos" if first else "pf").run().apps
+    game, video, web = r["game"], r["video"], r["web"]
+    q = game.quality()
+    wait = 1e3 * (q["up"] + q["down"])
+    ok = q["shown"] >= 5 and math.isfinite(wait)
+    load = web.load_time
+    t = np.array([f[0] for f in game.frames if f[0] < seconds - 0.5])
+    d = np.array([1e3 * (f[2] - f[0]) if f[3] else np.nan for f in game.frames if f[0] < seconds - 0.5])
+    edges = np.arange(0.0, seconds - 0.45, 0.1)
+    x, y = [], []
+    for a, b in zip(edges[:-1], edges[1:]):                        # ten points a second are enough for a phone
+        k = (t >= a) & (t < b) & np.isfinite(d)
+        if k.any():
+            x.append(round(float(a + 0.05), 2))
+            y.append(round(float(d[k].mean()), 1))
+    kpis = [[f"{wait:,.0f} ms" if ok else "none", "delay of the game over the network" if ok else "playable pictures of the game arrive"],
+            [f"{q['shown']:.0f}", "game pictures a second"],
+            [f"{load:.1f} s" if load == load else f"over {seconds - 0.5:.0f} s", "to open a web page"],
+            [f"{video.startup:.1f} s" if video.startup is not None else f"over {seconds:.0f} s", "until the video starts"]]
+    charts = [dict(type="line", title="How late each game picture arrives", x_label="Time (s)", y_label="Delay (ms)",
+                   y_range=[0, max(50.0, 1.05 * max(y, default=0.0))], series=[dict(name="Delay", x=x, y=y)])]
+    loads = [a for k, a in r.items() if k.startswith("download")]
+    if loads:
+        rates = [a.rate(0.25) for a in loads]
+        charts.append(dict(type="line", title="What all downloads get together", x_label="Time (s)", y_label="Speed (Mbit/s)",
+                           series=[dict(name="Downloads", x=_r(rates[0][0], 3), y=_r(sum(q[1] for q in rates) / 1e6, 2))]))
+    return dict(kpis=kpis, charts=charts)

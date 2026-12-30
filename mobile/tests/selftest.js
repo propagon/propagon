@@ -3,6 +3,7 @@
 import * as engine from './engine.js';
 import * as host from './host.js';
 import { download } from './overpass.js';
+import { search } from './search.js';
 import { far } from './far.js';
 
 const say = (...a) => console.log(['SELFTEST', ...a].join(' ')), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -33,5 +34,6 @@ localStorage.setItem('propagon-seen', '1');         // no run by itself at the f
     const r = await download(query);
     const m = await engine.call('load_osm', { text: r.text, lat: 41.8685, lon: -87.6244 }); say('note live map download works,', m.buildings.length, 'buildings from', r.server, JSON.stringify(r.tried));
   } catch (e) { say('note live map download:', e.message, JSON.stringify(e.tried || '')); }
+  try { const q = await search('Willis Tower, Chicago'); say('note place search works,', q.length, 'places, first', JSON.stringify(q[0])); } catch (e) { say('note place search:', e.message); }
   say('done', bad);
 })();

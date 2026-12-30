@@ -13,7 +13,7 @@ os.environ["PROPAGON_MOBILE_DATA"] = os.path.join(repo, "tests", "data")
 sys.path[:0] = [repo, os.path.join(repo, "mobile", "src", "py")]
 import mobile_api as api  # noqa: E402
 
-LABS = ["pathloss", "drive", "beam", "ris", "satellites", "air", "sensing", "mimo"]
+LABS = ["pathloss", "drive", "beam", "ris", "satellites", "apps", "air", "sensing", "mimo"]
 
 
 def unit(v, lo, hi, log=False):
