@@ -50,7 +50,7 @@ TRACER_KEYS = ("max_depth", "los", "reflection", "diffraction", "penetration", "
                "roughness", "max_edge_distance", "scattering", "scattering_coefficient", "tile_size",
                "max_tiles", "seed", "wall_model", "engine", "refraction", "max_transmissions", "mixed",
                "diffraction_lit_region", "scattering_pattern", "scattering_xpd", "mixed_rays", "mixed_band",
-               "tiles_per_user")
+               "tiles_per_user", "volume_rays", "volume_walks", "body_rays", "terrain_waves")
 
 _TRACER_ATTR = {"los": "use_los", "reflection": "use_reflection", "diffraction": "use_diffraction",
                 "penetration": "use_penetration", "ground": "use_ground", "scattering": "use_scattering",
@@ -293,7 +293,8 @@ def scene_arrays(scene) -> tuple[dict, dict]:
                building_ids=[b.osm_id for b in B] if any(b.osm_id for b in B) else None,
                terrain=None if terrain is None else dict(
                    material=mi(terrain.material), origin=list(terrain.origin) if terrain.origin else None,
-                   elevation_at_origin=terrain.elevation_at_origin, source=terrain.source))
+                   elevation_at_origin=terrain.elevation_at_origin, source=terrain.source, radius=terrain.radius, curve=terrain.curve,
+                   mesh=bool(getattr(scene, "terrain_mesh", True))))
     man["materials"] = [material_record(m) for m in mats]
     return arr, man
 
@@ -324,8 +325,9 @@ def scene_from_arrays(get, man):
         tm = mats[t["material"]]
         ter = Terrain(get("scene/terrain_x"), get("scene/terrain_y"), get("scene/terrain_z").astype(float),
                       origin=tuple(t["origin"]) if t.get("origin") else None, material=tm.name if MATERIALS.get(tm.name) == tm else tm,
-                      elevation_at_origin=t.get("elevation_at_origin", 0.0), source=t.get("source", ""))
-        ter.add_to(sc)
+                      elevation_at_origin=t.get("elevation_at_origin", 0.0), source=t.get("source", ""),
+                      radius=t.get("radius"), curve=t.get("curve"))              # these and "mesh": not in files before 9.3.2
+        ter.add_to(sc, mesh=t.get("mesh", True))
         sc.ground_z = man.get("ground_z", sc.ground_z)
     if man.get("_has_mesh"):
         T, M = get("scene/mesh_triangles"), get("scene/mesh_material")
