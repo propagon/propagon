@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- Faster: scattering in large scenes. The ray tracer finds surfaces that lie on top of each other from pairs of coplanar
+  faces, instead of comparing every tile with every face. In 1.2 km of Vienna with terrain (74,000 triangles, 1.8 million
+  tiles) this step takes about 6 seconds for the first transmitter instead of about 5 minutes. The results are the same.
+
 ## 9.3.1 - One city library of all 608 places, and live twin traffic on the streets
 City library 3 holds the 608 places of libraries 1 and 2, made again with 9.3.0: building heights from open data
 where there are any, and the corrections of 8.0.0 and 9.1.0. A bare name now opens its files, and the earlier

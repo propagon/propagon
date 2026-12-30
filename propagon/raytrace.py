@@ -1074,6 +1074,7 @@ class RayTracer:
             raise ValueError("this scene has a terrain without triangles: use RayTracer(scene, terrain_waves=True)")
         self._edge_fan_cache = None
         self._tile_cache = None
+        self._coplanar = None                                  # pairs of faces that can lie on top of each other
         self._lit_cache = {}                                   # all lit tiles of the last transmitters (tiles_per_user)
         self._sides = {}
         self._scene_version = scene.version
@@ -2086,21 +2087,46 @@ class RayTracer:
                 if cs else (np.zeros((0, 3)), np.zeros(0), np.zeros((0, 3)), np.zeros(0, int))
         return self._tile_cache
 
-    def _tiles_covered(self, t, tol: float = 2e-3, max_pairs: int = 10_000_000):
+    def _coplanar_faces(self, max_pairs: int = 4_000_000):
+        """Pairs ``(face, lower face)`` that point the same way, or the opposite way, and that have
+        touching bounding boxes, sorted: only these can lie on top of each other. Kept until the scene changes."""
+        if self._coplanar is None:
+            F, pairs, gap = self.faces, [np.zeros((0, 2), int)], 0.01
+            order = np.argsort(F.normal[:, 0], kind="stable")
+            nx, reach = F.normal[order, 0], 1.5e-3                       # |n x n'| of normals with |n . n'| > 1 - 1e-6
+            for sign in (1.0, -1.0):
+                a = np.searchsorted(nx, sign * F.normal[:, 0] - reach)
+                count = np.searchsorted(nx, sign * F.normal[:, 0] + reach, side="right") - a
+                total, i = np.cumsum(count), 0
+                while i < len(count):
+                    k = max(i + 1, int(np.searchsorted(total, (total[i - 1] if i else 0) + max_pairs, side="right")))
+                    c = count[i:k]
+                    f = np.repeat(np.arange(i, k), c)
+                    g = order[np.repeat(a[i:k] - np.r_[0, np.cumsum(c)[:-1]], c) + np.arange(len(f))]
+                    w = g < f
+                    f, g = f[w], g[w]
+                    w = np.all((F.lo[f] <= F.hi[g] + gap) & (F.hi[f] >= F.lo[g] - gap), 1)
+                    f, g = f[w], g[w]
+                    w = np.abs(np.sum(F.normal[f] * F.normal[g], 1)) > 1 - 1e-6
+                    pairs.append(np.c_[f[w], g[w]])
+                    i = k
+            self._coplanar = np.unique(np.concatenate(pairs), axis=0)
+        return self._coplanar
+
+    def _tiles_covered(self, t, tol: float = 2e-3):
         """True for the tiles ``t`` whose centre also lies on a coplanar face with a
         lower id, as where the walls of two buildings overlap: such a surface scatters once."""
-        c, _, nrm, _ = self._tiles()
+        c = self._tiles()[0]
         own = self.faces.tri_face[self._tile_tri[t]]
         out = np.zeros(len(t), bool)
-        F = len(self.faces.normal)
-        step = max(1, max_pairs // max(F, 1))
-        for i in range(0, len(t), step):
-            q = t[i:i + step]
-            near = np.abs(c[q] @ self.faces.normal.T - self.faces.offset) < tol
-            a, f = np.nonzero(near & (np.arange(F) < own[i:i + step, None]))
-            w = np.abs(np.sum(nrm[q[a]] * self.faces.normal[f], 1)) > 1 - 1e-6
-            a, f = a[w], f[w]
-            out[i + a[self._inside_face(f, c[q[a]])]] = True
+        pairs = self._coplanar_faces()
+        first = np.searchsorted(pairs[:, 0], own)
+        count = np.searchsorted(pairs[:, 0], own, side="right") - first
+        a = np.repeat(np.arange(len(t)), count)
+        f = pairs[np.repeat(first - np.cumsum(count) + count, count) + np.arange(len(a)), 1]
+        w = np.abs(np.sum(c[t[a]] * self.faces.normal[f], 1) - self.faces.offset[f]) < tol
+        a, f = a[w], f[w]
+        out[a[self._inside_face(f, c[t[a]])]] = True
         return out
 
     def _scatter_tiles(self, tx):
