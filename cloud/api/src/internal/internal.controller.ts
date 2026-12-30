@@ -6,17 +6,16 @@ import type { Request, Response } from 'express';
 import { timingSafeEqual } from 'node:crypto';
 import { Public } from '../auth/auth.guard.js';
 import { AuthService, digest } from '../auth/auth.service.js';
-import { config } from '../config.js';
+import { OWN, config } from '../config.js';
 import { Db, type Query as Q, type Row } from '../db.js';
+import { endLost } from '../experiments/lost.js';
 import { type FileRow, Files } from '../storage.js';
 
 const LEASE = "now() + interval '45 seconds'";
-const ATTEMPTS = 2;
 
 /** `owner`: this worker is a computer of a user, and works only for that user. */
 type WorkerRequest = Request & { owner?: string };
 const Owner = createParamDecorator((_: unknown, ctx: ExecutionContext) => ctx.switchToHttp().getRequest<WorkerRequest>().owner);
-const OWN = config.machines.filter((m) => m.own).map((m) => m.key);
 
 @Injectable()
 export class WorkerGuard implements CanActivate {
@@ -85,18 +84,17 @@ export class InternalController {
 
   @Post('claim') @HttpCode(200)
   async claim(@Owner() owner: string | undefined, @Body() { worker, machine }: ClaimDto) {
-    if (owner) return (await this.db.tx(async (q) => (await this.claimMap(q, worker, owner)) || (await this.claimRun(q, worker, OWN, owner)))) ?? {};
+    if (owner) {
+      await endLost(this.db, owner, true);
+      return (await this.db.tx(async (q) => (await this.claimMap(q, worker, owner)) || (await this.claimRun(q, worker, OWN, owner)))) ?? {};
+    }
     if (OWN.includes(machine)) throw new BadRequestException(`"${machine}" is a computer of the users`);
     if (Date.now() - (this.seen.get(machine) ?? 0) > 20_000) {
       if (!config.machines.some((m) => m.key === machine)) throw new BadRequestException(`machines.json has no machine "${machine}"`);
       this.seen.set(machine, Date.now());
       await this.db.run('INSERT INTO machines (key) VALUES ($1) ON CONFLICT (key) DO UPDATE SET seen_at = now()', machine);
     }
-    const lost = 'The simulation ended twice without a result, most likely because it needs more memory than one run may use. Try a smaller one.';
-    for (const t of ['runs', 'maps']) {
-      await this.db.run(`UPDATE ${t} SET status = 'failed', error = $1${t === 'runs' ? ', finished_at = now()' : ''} WHERE status = 'running' AND lease_until < now() AND attempts >= $2`, lost, ATTEMPTS);
-    }
-    await this.db.run("UPDATE runs SET status = 'cancelled', finished_at = now() WHERE status = 'running' AND lease_until < now() AND cancel");
+    await endLost(this.db, undefined, true);
     // maps take seconds, so the free machine prepares them for everybody
     const job = await this.db.tx(async (q) => (machine === config.machines[0].key && (await this.claimMap(q, worker))) || (await this.claimRun(q, worker, [machine])));
     return job ?? {};
