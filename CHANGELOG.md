@@ -4,6 +4,21 @@
 - Faster: scattering in large scenes. The ray tracer finds surfaces that lie on top of each other from pairs of coplanar
   faces, instead of comparing every tile with every face. In 1.2 km of Vienna with terrain (74,000 triangles, 1.8 million
   tiles) this step takes about 6 seconds for the first transmitter instead of about 5 minutes. The results are the same.
+- Fixed: walls of the generated offices and factory halls (`atlas.office_scene`, `factory_scene`, `indoor_scenario` and the
+  catalog's indoor entries) weakened a wave twice, because each was a box of two surfaces and the ray tracer counts the wall's
+  whole thickness at every surface. One wall also used up two of the wall crossings that a path may have. At 3.5 GHz a concrete wall
+  took 38 dB instead of 19, a glass one 6.3 instead of 3.2. They are single surfaces now. Make such scenarios again.
+- Fixed: heights from PLATEAU and EUBUCCO could come from a small building inside a large footprint, such as a shed, instead of
+  the one that covers most of it.
+- Fixed: `from_osm` made several wrong buildings, or none, from an outline that the map cuts into several ways, and left out a
+  house whose middle lies in the bounding box of a part of another building.
+- Fixed: `from_geojson` left out raised building parts of unknown height; they get the default height, as in `from_osm`.
+- Fixed: scenario files forgot that a scene has no ground plane (`scene.ground_plane = False`), and an own terrain material that
+  has the name of a built-in one. New tracers on the scene of such a file added reflections off a ground that is not there.
+- Fixed: `Scenario.retrace` with other settings left the old settings in the scenario, thus a check of the file could fail. It
+  also traces receivers in the groups of the file now.
+- Fixed: `place_base_stations` could put a roof mast inside a taller building that overlaps the roof.
+- Fixed: `SiteModel.from_scene` left out objects that are not boxes, and moved boxes whose position is not their middle.
 
 ## 9.3.1 - One city library of all 608 places, and live twin traffic on the streets
 City library 3 holds the 608 places of libraries 1 and 2, made again with 9.3.0: building heights from open data

@@ -8,6 +8,7 @@ import pytest
 
 import propagon as pg
 from propagon import atlas
+from propagon.raytrace import RayTracer
 
 warnings.filterwarnings("ignore", message=".*extrapolated.*")
 
@@ -241,9 +242,9 @@ def test_newer_library_takes_a_place_and_the_older_stays_reachable(tmp_path, mon
 
 def test_special_scenes_and_variants():
     off = atlas.office_scene()
-    assert off.n_buildings > 50 and off.n_triangles > off.n_buildings
+    assert off.n_buildings == 0 and off.n_triangles > 200       # walls are single sheets, not houses
     aps = atlas.special.ceiling_grid(120, 50, 3, xs=np.arange(-55, 60, 20.0), ys=[-13.5, 0, 13.5], scene=off)
-    assert np.all(off.inside(aps.positions) < 0)
+    assert not np.any(atlas.special._occupied(off, aps.positions))
     fac = atlas.factory_scene(clutter_density=0.3)
     assert fac.n_buildings > 40
     sat = atlas.satellites(41.0, elevations=(90.0, 30.0), altitude_km=600)
@@ -664,3 +665,73 @@ def test_retrace_library_tool(scen, tmp_path):
     assert doc["scenarios"]["unit"]["sha256"] == new["sha256"] and doc["built_with"] == f"propagon {pg.__version__}"
     assert rl.main(args) == 0                                  # resumes: nothing left to trace
     assert "0 to trace again, 1 done" in (out / "retrace.log").read_text()
+
+
+def test_scene_without_ground_and_own_terrain_material_come_back(tmp_path):
+    from dataclasses import replace
+
+    from propagon.materials import get_material
+    from propagon.terrain import Terrain
+    s = pg.Scene()
+    s.ground_plane = False
+    s.add_building([[20, -10], [30, -10], [30, 10], [20, 10]], height=12)
+    kw = dict(max_depth=1, diffraction=False)
+    sc = atlas.trace_scenario("x", s, {"bs": [[0, 0, 10.0]]}, {"ue": [[10, 5, 1.5]]}, [3.5e9], **kw)
+    back = atlas.load(sc.save(tmp_path / "x.pgs")).scene()
+    n = [RayTracer(q, **kw).trace([0, 0, 10.0], [[10, 5, 1.5]], 3.5e9).n_paths[0] for q in (s, back)]
+    assert back.ground_plane is False and n[0] == n[1] == 2           # not a third one off a ground that is not there
+    own = replace(get_material("medium-dry-ground"), a=30.0)
+    s = pg.Scene()
+    Terrain(np.arange(3) * 50.0, np.arange(3) * 50.0, np.zeros((3, 3)), material=own).add_to(s)
+    sc = atlas.Scenario("t")
+    sc.set_scene(s)
+    assert get_material(atlas.load(sc.save(tmp_path / "t.pgs")).scene().terrain.material).a == 30.0
+
+
+def test_retrace_keeps_the_groups_and_tells_the_settings(monkeypatch):
+    from propagon.atlas import format as F
+    s = pg.city_grid(2, 2)
+    sc = atlas.trace_scenario("x", s, {"bs": [[0, 0, 25.0]]}, {"ue": [[3.0 * k, 0, 1.5] for k in range(5)]}, [3.5e9, 28e9],
+                              max_depth=2, scattering=False, rx_chunk=2)
+    seen, trace = [], RayTracer.trace
+
+    def spy(self, tx, rx, *a, **k):
+        seen.append(len(rx))
+        return trace(self, tx, rx, *a, **k)
+    monkeypatch.setattr(RayTracer, "trace", spy)
+    sc.retrace(3.5e9)
+    assert seen == [2, 2, 1]
+    with pytest.warns(UserWarning, match="1 links keep"):
+        sc.retrace(3.5e9, max_depth=1)
+    assert sc.tracer["max_depth"] == 2
+    sc.retrace([3.5e9, 28e9], max_depth=1)
+    assert sc.tracer == F.tracer_settings(RayTracer(s, max_depth=1, scattering=False))
+
+
+def test_no_base_station_inside_a_taller_building():
+    s = pg.Scene()
+    s.add_building([[-10, -10], [10, -10], [10, 10], [-10, 10]], height=30)      # the best roof by its height
+    s.add_building([[-14, -14], [14, -14], [14, 14], [-14, 14]], height=60)      # but this one stands around it
+    s.add_building([[60, 60], [70, 60], [70, 70], [60, 70]], height=20)
+    s.add_building([[-90, -90], [-70, -90], [-70, -70], [-90, -70]], height=20)
+    p = atlas.place_base_stations(s, 2)
+    assert np.all(s.inside(p) < 0) and len(p) == 2
+
+
+@pytest.mark.parametrize("material", ["itu-plasterboard", "itu-glass", "itu-concrete"])
+def test_indoor_wall_counts_once(material):
+    from propagon.atlas.special import _slab
+    from propagon.materials import get_material
+    s = pg.Scene()
+    _slab(s, 0, -20, 0, 20, 0, 3, material)
+    kw = dict(max_depth=0, diffraction=False, ground=False, refraction=True)
+    g = [RayTracer(q, **kw).trace([-5, 0, 1.5], [[5, 0, 1.5]], 3.5e9).gain_db()[0] for q in (pg.Scene(), s)]
+    assert g[0] - g[1] == pytest.approx(get_material(material).transmission_loss_db(3.5e9), abs=0.01)
+
+
+def test_indoor_devices_keep_off_the_walls():
+    s = atlas.office_scene()
+    p = atlas.special.floor_grid(s, 120, 50, spacing=1.0, margin=1.0).positions      # rows and columns on walls
+    assert not np.any(np.isclose(p[:, 0] % 10, 0) & (np.abs(p[:, 1]) > 2.1))        # walls between rooms every 10 m
+    ap = atlas.special.ceiling_grid(120, 50, 3, xs=[-50.0], ys=[13.5], scene=s).positions
+    assert ap[0, 0] == -48.5
