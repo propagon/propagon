@@ -110,6 +110,8 @@ element (like RSRP, which is defined per receiver branch).
 | `FTPModel2(file_bytes=0.5e6, reading_s=5)` | TR 36.814 Table A.2.1.3.1-2 | fixed users, exponential reading time, next file after each download (`next_arrival`) |
 | `FTPModel3(rate, file_bytes=0.5e6)` | TR 36.872 / TR 36.889 | Poisson file arrivals per user |
 | `XRTraffic("VR" | "AR" | "CG", rate_mbps, fps, pdb_ms)` | TR 38.838 V17.0.0 Clause 5.1.1, Tables 5.3.1-1, 5.4.1-1 | one packet per video frame: truncated-Gaussian size (mean R/F/8 bytes, 10.5 %, 50-150 %) and jitter (2 ms in [-4, 4] ms), per-user offset, dual-eye option, PDB 10 / 15 ms |
+| `XRTraffic("gaming", rate_mbps, fps, pdb_ms)` | draft TR 38.760-1 V1.0.0 Tables A.1-14, A.1-15 (not settled) | immersive games: 100, 300 or 500 Mbit/s, 90 or 120 frames/s, frames of 25 to 300 % of the mean (25 % standard deviation), PDB 15 ms, or 10 or 30 ms |
+| `XRTraffic("UL-video", rate_mbps, fps, pdb_ms)` | draft TR 38.760-1 V1.0.0 Table A.1-16 (not settled) | video sent by the users: 20, 60 or 100 Mbit/s, 15 or 30 frames/s, PDB 10 or 15 ms, two candidates for the frame size (`size_model`) |
 | `PeriodicTraffic.pose_ul()`, `.audio(rate)` | Tables 5.2-1, 5.1.2.2-1 | XR UL pose/control (100 bytes every 4 ms) and audio/data streams |
 | `VoIPTraffic()` | R1-070674, used by TR 38.840 | speech with the AMR codec at 12.2 kbit/s: 40 bytes every 20 ms in a talk spurt, 15 bytes every 160 ms in a pause, 2 s of each on average, delay budget 100 ms |
 
@@ -1182,8 +1184,8 @@ Nomor; no feeder-link impairments other than the delay (as Table 6.1.1.1-7 NOTE 
 ### Changes in the channel model
 
 * `propagon.isac`: UAV targets now get the TRP-UAV links of TR 38.901 Table 7.9.3-2, i.e. the
-  TR 36.777 aerial links (before: `NotImplementedError`); UE-UAV and UAV-UAV links are not
-  modelled.
+  TR 36.777 aerial links (before: `NotImplementedError`), and since the 6G radio study below also
+  the UE-UAV links. UAV-UAV links are not modelled.
 * `propagon.scenarios.tr36777`: UMa-AV, UMi-AV and RMa-AV (TR 36.777 Annex B: LOS probability,
   path loss and shadow fading for aerial UEs from 1.5 to 300 m, K-factor 15 dB above the aerial
   height) and `aerial_scenario`.
@@ -1830,3 +1832,51 @@ the nodes. The sidelink covers Mode 2 broadcast on the highway (no urban grid, n
 feedback, no Mode 1). MEC servers are FCFS with one queue per site.
 
 Tests: `tests/test_system_ran.py`.
+
+## 6G radio study (draft)
+
+3GPP sent the first full draft of its study on the 6G radio, TR 38.760-1 V1.0.0, out for information in
+December 2026. The study ends in 2027, and there is no 6G radio specification yet. Propagon has the parts of the draft that
+are complete enough to compute with. Every number comes from the document through `tools/extract_38760.py`
+(`data/study_38760.json`) or from its formulas, and **may still change**.
+
+```python
+import dataclasses
+from propagon.system import PowerModel, XRTraffic, bs_array_38760, sensing
+
+array = bs_array_38760("7GHz", 1)                       # 768 elements, one port for each of the 128 transceivers
+power = PowerModel(ref_set=4)                           # around 7 GHz, 400 MHz, 256 transceivers, 56 dBm
+power.partial_sleep("micro_sleep", "deep_sleep", 0.25)  # a quarter of the transceivers awake: 35 instead of 85
+game = XRTraffic("gaming", rate_mbps=300, fps=120)
+cfg = dataclasses.replace(sensing.BASELINE_1, scenario="SMa", isd=1299, h_bs=35, max_range_m=1200, period_symbols=7)
+sensing.SensingSimulation(cfg).run(30).summary()        # drones over a suburb
+```
+
+* **Drones over suburbs** (Clause A.9, `propagon.scenarios.tr36777.SMaAV`): up to 10 m the suburban model SMa of
+  TR 38.901, above it the formulas of RMa-AV. `SensingConfig(scenario="SMa")` runs the drone detection of TR 38.765 there.
+* **Base station antennas** (Tables A.1-1 to A.1-6, `bs_antennas_38760`, `bs_array_38760`): 32 arrays from 700 MHz to
+  30 GHz with up to 4096 elements. Arrays of several panels are listed but not built, because the draft gives no distance
+  between the panels. The element is that of TR 38.901, indoors that of Report ITU-R M.2412.
+* **Base station power** (Clause A.6.1): reference configuration Set 4, BS Category 2.1 (Category 2 with faster sleep:
+  100 ms and 2 s instead of 640 ms and 10 s) and Option 2, where some of the transceivers sleep deeper than the others.
+  `energy()` always lets the whole base station sleep; `partial_sleep` gives the power of one state.
+* **Traffic** (Tables A.1-14 to A.1-16): immersive games and video sent by the users. These stand in square brackets
+  in the draft, which means that the companies have not agreed on them.
+
+Left out, because the draft leaves them open or only confirms 5G: the UE power model, haptic traffic, the new LDPC base graph and
+the uplink 1024QAM table. Waveform, numerology and channel codes are otherwise those of NR.
+
+**Check: drones over a suburb.** 30 drops of 15 small drones between 25 and 300 m, one TRP for each target, 52 dBm in 100 MHz at
+4 GHz (the setup of TR 38.765, not a result of the 6G study: the draft has no company results to compare with):
+
+| Network | Sensing symbols per slot | Drones missed | False objects | Position error, 90 % | Radial speed error, 90 % |
+|---|---|---|---|---|---|
+| UMa, 500 m between sites | 1 | 13 % | 20 % | 2.0 m | 0.12 m/s |
+| SMa, 1299 m | 1 | 9 % | 15 % | 2.8 m | 0.33 m/s |
+| SMa, 1299 m | 2 | 7 % | 13 % | 2.2 m | 0.10 m/s |
+| SMa, 1732 m | 2 | 7 % | 17 % | 2.9 m | 0.08 m/s |
+
+One symbol per slot measures radial speeds up to 37 m/s without doubt. In a wide cell drones often fly straight towards the
+mast at up to 50 m/s, so some speeds come out 75 m/s wrong: about a tenth of them in the first 4 drops.
+
+Example: `examples/89_sixg_study.py`. Tests: `tests/test_study6g.py`.

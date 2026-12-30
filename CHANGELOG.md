@@ -1,6 +1,21 @@
 # Changelog
 
 ## Unreleased
+- New: parts of the first full draft of 3GPP's 6G radio study, TR 38.760-1 V1.0.0 (December 2026). The draft may still
+  change, and there is no 6G radio specification yet.
+  - The channel between a mast and a drone over a suburb (`scenarios.tr36777.SMaAV`), and drone detection there:
+    `ISACSimulation("SMa")`, `SensingConfig(scenario="SMa")`.
+  - `system.bs_array_38760`: the base station antennas from 700 MHz to 30 GHz (arrays of one panel).
+  - `PowerModel(ref_set=4)` and `category=2.1`: the power of a base station around 7 GHz, and `partial_sleep` for one
+    whose transceivers sleep in part.
+  - `XRTraffic("gaming")` and `XRTraffic("UL-video")`: immersive games and video sent by the users.
+  - Example `examples/89_sixg_study.py`.
+- New: phones can sense drones. `ISACSimulation` has the links between a UE on the ground and a UAV of TR 38.901 Clause 7.9;
+  they raised `NotImplementedError` before.
+- New: `ISACSimulation(background_drop="height")`, the rule of TR 38.901 V19.6.0 for the steep rays of the background. The
+  default stays the older rule, and earlier results stay the same.
+- Checked against the newest documents, with no change to the results: TR 38.901 V19.6.0 (same tables), Recommendations
+  ITU-R P.676-13 and P.835-7, and the tables Propagon uses from TS 38.211, 38.212 and 38.214 V20.0.0.
 - Faster: scattering in large scenes. The ray tracer finds surfaces that lie on top of each other from pairs of coplanar
   faces, instead of comparing every tile with every face. In 1.2 km of Vienna with terrain (74,000 triangles, 1.8 million
   tiles) this step takes about 6 seconds for the first transmitter instead of about 5 minutes. The results are the same.
