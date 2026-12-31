@@ -1,0 +1,827 @@
+{
+ "links": {
+  "rows": [
+   {
+    "link": "MarCO, CubeSat at Mars, November 2018, 34 m",
+    "what": "received",
+    "unit": "dBm",
+    "jpl": -145.5,
+    "propagon": -145.5,
+    "difference_db": -0.0,
+    "source": "https://descanso.jpl.nasa.gov/DPSummary/DESCANSO18_MarCO.pdf"
+   },
+   {
+    "link": "MarCO, CubeSat at Mars, November 2018, 34 m",
+    "what": "over noise",
+    "unit": "dB-Hz",
+    "jpl": 38.2,
+    "propagon": 38.22,
+    "difference_db": 0.02,
+    "source": "https://descanso.jpl.nasa.gov/DPSummary/DESCANSO18_MarCO.pdf"
+   },
+   {
+    "link": "MarCO, CubeSat at Mars, November 2018, 70 m",
+    "what": "received",
+    "unit": "dBm",
+    "jpl": -139.5,
+    "propagon": -139.5,
+    "difference_db": -0.0,
+    "source": "https://descanso.jpl.nasa.gov/DPSummary/DESCANSO18_MarCO.pdf"
+   },
+   {
+    "link": "MarCO, CubeSat at Mars, November 2018, 70 m",
+    "what": "over noise",
+    "unit": "dB-Hz",
+    "jpl": 45.2,
+    "propagon": 45.22,
+    "difference_db": 0.02,
+    "source": "https://descanso.jpl.nasa.gov/DPSummary/DESCANSO18_MarCO.pdf"
+   },
+   {
+    "link": "MarCO, commands from a 34 m station",
+    "what": "received",
+    "unit": "dBm",
+    "jpl": -129.0,
+    "propagon": -128.7,
+    "difference_db": 0.3,
+    "source": "https://descanso.jpl.nasa.gov/DPSummary/DESCANSO18_MarCO.pdf"
+   },
+   {
+    "link": "MarCO, commands from a 34 m station",
+    "what": "over noise",
+    "unit": "dB-Hz",
+    "jpl": 42.8,
+    "propagon": 43.08,
+    "difference_db": 0.28,
+    "source": "https://descanso.jpl.nasa.gov/DPSummary/DESCANSO18_MarCO.pdf"
+   },
+   {
+    "link": "Mars Global Surveyor on its way, 1997, 34 m",
+    "what": "received",
+    "unit": "dBm",
+    "jpl": -151.1,
+    "propagon": -151.13,
+    "difference_db": -0.03,
+    "source": "https://descanso.jpl.nasa.gov/DPSummary/MGS_07Aug01.pdf"
+   },
+   {
+    "link": "Mars Global Surveyor on its way, 1997, 34 m",
+    "what": "over noise",
+    "unit": "dB-Hz",
+    "jpl": 31.11,
+    "propagon": 30.89,
+    "difference_db": -0.22,
+    "source": "https://descanso.jpl.nasa.gov/DPSummary/MGS_07Aug01.pdf"
+   },
+   {
+    "link": "Mars Odyssey just after launch, 2001, 34 m",
+    "what": "received",
+    "unit": "dBm",
+    "jpl": -108.43,
+    "propagon": -108.4,
+    "difference_db": 0.03,
+    "source": "https://descanso.jpl.nasa.gov/DPSummary/odyssey_telecom.pdf"
+   },
+   {
+    "link": "Mars Odyssey just after launch, 2001, 34 m",
+    "what": "over noise",
+    "unit": "dB-Hz",
+    "jpl": 72.71,
+    "propagon": 72.85,
+    "difference_db": 0.14,
+    "source": "https://descanso.jpl.nasa.gov/DPSummary/odyssey_telecom.pdf"
+   },
+   {
+    "link": "LRO at the Moon, 26 GHz, 10 degrees high",
+    "what": "best - worst case",
+    "unit": "dB",
+    "jpl": 4.15,
+    "propagon": 4.16,
+    "difference_db": 0.01,
+    "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-222/42-222B.pdf"
+   },
+   {
+    "link": "LRO at the Moon, 26 GHz, 20 degrees high",
+    "what": "best - worst case",
+    "unit": "dB",
+    "jpl": 3.25,
+    "propagon": 3.36,
+    "difference_db": 0.11,
+    "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-222/42-222B.pdf"
+   },
+   {
+    "link": "LRO at the Moon, 26 GHz, 30 degrees high",
+    "what": "best - worst case",
+    "unit": "dB",
+    "jpl": 2.95,
+    "propagon": 3.11,
+    "difference_db": 0.16,
+    "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-222/42-222B.pdf"
+   },
+   {
+    "link": "LRO at the Moon, 26 GHz, 80 degrees high",
+    "what": "best - worst case",
+    "unit": "dB",
+    "jpl": 2.55,
+    "propagon": 2.86,
+    "difference_db": 0.31,
+    "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-222/42-222B.pdf"
+   }
+  ],
+  "rms_db": 0.15,
+  "largest_db": 0.3
+ },
+ "noise": {
+  "moon": [
+   {
+    "body": "Moon",
+    "ghz": 2.295,
+    "measured_k": 135.9,
+    "propagon_k": 145.4,
+    "measured_limb_over_middle": 0.445,
+    "propagon_limb_over_middle": 0.436,
+    "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-166/166C.pdf"
+   },
+   {
+    "body": "Moon",
+    "ghz": 8.42,
+    "measured_k": 189.1,
+    "propagon_k": 188.2,
+    "measured_limb_over_middle": 0.395,
+    "propagon_limb_over_middle": 0.407,
+    "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-166/166C.pdf"
+   },
+   {
+    "body": "Moon",
+    "ghz": 32.0,
+    "measured_k": 165.7,
+    "propagon_k": 165.9,
+    "measured_limb_over_middle": 0.394,
+    "propagon_limb_over_middle": 0.344,
+    "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-166/166C.pdf"
+   }
+  ],
+  "sun": {
+   "8.42 GHz": {
+    "rms_db": 1.43,
+    "largest_db": 2.82
+   },
+   "32 GHz": {
+    "rms_db": 0.97,
+    "largest_db": 1.96
+   },
+   "source": "DSN handbook 810-005, module 105, eqs. 10 and 11"
+  }
+ },
+ "heat": {
+  "moon": [
+   {
+    "ghz": 100,
+    "measured_k": 210,
+    "propagon_k": 204.3,
+    "source": "Krotikov and Pelyushenko 1987, in Table 2 of arXiv:1312.5956"
+   },
+   {
+    "ghz": 75,
+    "measured_k": 211,
+    "propagon_k": 206.4,
+    "source": "Krotikov and Pelyushenko 1987, in Table 2 of arXiv:1312.5956"
+   },
+   {
+    "ghz": 37,
+    "measured_k": 214,
+    "propagon_k": 210.7,
+    "source": "Krotikov and Pelyushenko 1987, in Table 2 of arXiv:1312.5956"
+   },
+   {
+    "ghz": 19,
+    "measured_k": 215,
+    "propagon_k": 213.2,
+    "source": "Krotikov and Pelyushenko 1987, in Table 2 of arXiv:1312.5956"
+   },
+   {
+    "ghz": 9.4,
+    "measured_k": 217,
+    "propagon_k": 215.0,
+    "source": "Krotikov and Pelyushenko 1987, in Table 2 of arXiv:1312.5956"
+   },
+   {
+    "ghz": 3.1,
+    "measured_k": 221,
+    "propagon_k": 217.6,
+    "source": "Krotikov and Pelyushenko 1987, in Table 2 of arXiv:1312.5956"
+   },
+   {
+    "ghz": 1.5,
+    "measured_k": 224,
+    "propagon_k": 219.8,
+    "source": "Krotikov and Pelyushenko 1987, in Table 2 of arXiv:1312.5956"
+   },
+   {
+    "ghz": 1.4,
+    "measured_k": 233,
+    "propagon_k": 220.1,
+    "source": "Zhang et al. 2012, in arXiv:1312.5956"
+   },
+   {
+    "ghz": 1.0,
+    "measured_k": 226,
+    "propagon_k": 221.2,
+    "source": "Krotikov and Pelyushenko 1987, in Table 2 of arXiv:1312.5956"
+   }
+  ],
+  "largest_percent": 5.5
+ },
+ "weather": {
+  "rows": [
+   {
+    "site": "goldstone",
+    "ghz": 8.4,
+    "elevation": 90,
+    "measured_db": [
+     0.04,
+     0.047,
+     0.05,
+     0.069
+    ],
+    "propagon_db": [
+     0.038,
+     0.044,
+     0.047,
+     0.066
+    ]
+   },
+   {
+    "site": "madrid",
+    "ghz": 8.4,
+    "elevation": 90,
+    "measured_db": [
+     0.045,
+     0.055,
+     0.074,
+     0.146
+    ],
+    "propagon_db": [
+     0.041,
+     0.051,
+     0.07,
+     0.141
+    ]
+   },
+   {
+    "site": "canberra",
+    "ghz": 8.4,
+    "elevation": 90,
+    "measured_db": [
+     0.046,
+     0.058,
+     0.069,
+     0.134
+    ],
+    "propagon_db": [
+     0.043,
+     0.055,
+     0.065,
+     0.13
+    ]
+   },
+   {
+    "site": "goldstone",
+    "ghz": 26,
+    "elevation": 20,
+    "measured_db": [
+     0.439,
+     0.716,
+     0.83,
+     1.822
+    ],
+    "propagon_db": [
+     0.518,
+     0.79,
+     0.919,
+     1.743
+    ]
+   },
+   {
+    "site": "goldstone",
+    "ghz": 32,
+    "elevation": 90,
+    "measured_db": [
+     0.167,
+     0.26,
+     0.304,
+     0.586
+    ],
+    "propagon_db": [
+     0.169,
+     0.262,
+     0.306,
+     0.588
+    ]
+   },
+   {
+    "site": "madrid",
+    "ghz": 32,
+    "elevation": 90,
+    "measured_db": [
+     0.217,
+     0.361,
+     0.636,
+     1.67
+    ],
+    "propagon_db": [
+     0.21,
+     0.354,
+     0.629,
+     1.663
+    ]
+   },
+   {
+    "site": "canberra",
+    "ghz": 32,
+    "elevation": 90,
+    "measured_db": [
+     0.229,
+     0.403,
+     0.558,
+     1.502
+    ],
+    "propagon_db": [
+     0.229,
+     0.403,
+     0.558,
+     1.502
+    ]
+   }
+  ],
+  "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-199/199D.pdf"
+ },
+ "relays": {
+  "phoenix": {
+   "actual_mbit_per_pass": 58.9,
+   "propagon_mbit_per_pass": 54.4,
+   "source": "https://descanso.jpl.nasa.gov/DPSummary/PhxArticle_--RC101013DocX_COMPRESSED_AcronFixBU.pdf",
+   "note": "actual: 6.84 Mbit or 13.13 % above the prediction for a mask of 15 degrees; the passes were chosen, at most two a day"
+  },
+  "curiosity": {
+   "expected_mbit_per_pass": [
+    30,
+    600
+   ],
+   "propagon_mbit_per_pass": [
+    210,
+    371
+   ],
+   "expected_mbit_per_day": [
+    100,
+    1150
+   ],
+   "propagon_mbit_per_day": 463,
+   "source": "https://descanso.jpl.nasa.gov/DPSummary/Descanso14_MSL_Telecom.pdf",
+   "note": "Propagon: mean and best pass, antennas of 3 and 0 dBi"
+  }
+ },
+ "clocks": {
+  "rows": [
+   {
+    "clock": "GPS satellite against the ground of the Earth",
+    "published_us_per_day": 38.575,
+    "propagon_us_per_day": 38.575,
+    "source": "4.4647e-10, built into the clocks of all GPS satellites"
+   },
+   {
+    "clock": "Moon against the Earth, mean",
+    "published_us_per_day": 56.05,
+    "propagon_us_per_day": 56.027,
+    "source": "Ashby and Patla, arXiv:2507.21388"
+   },
+   {
+    "clock": "Mars against the Earth, mean, round orbits",
+    "published_us_per_day": 488.08,
+    "propagon_us_per_day": 487.823,
+    "source": "Ashby and Patla, arXiv:2507.21388, eq. 12"
+   },
+   {
+    "clock": "Mars against the Earth, mean, round orbits",
+    "published_us_per_day": 487.9,
+    "propagon_us_per_day": 487.823,
+    "source": "Turyshev, arXiv:2606.13726, eq. 46"
+   },
+   {
+    "clock": "Mars against the Earth, middle of highest and lowest",
+    "published_us_per_day": 477.6,
+    "propagon_us_per_day": 478.399,
+    "source": "Ashby and Patla, arXiv:2507.21388, printed as the mean"
+   },
+   {
+    "clock": "300 km over Mars against its ground",
+    "published_us_per_day": -4.56,
+    "propagon_us_per_day": -4.545,
+    "source": "Turyshev, arXiv:2606.13726"
+   },
+   {
+    "clock": "300 to 17,000 km over Mars against its ground",
+    "published_us_per_day": 7.02,
+    "propagon_us_per_day": 7.037,
+    "source": "Turyshev, arXiv:2606.13726"
+   },
+   {
+    "clock": "stationary over Mars against its ground",
+    "published_us_per_day": 9.13,
+    "propagon_us_per_day": 9.14,
+    "source": "Turyshev, arXiv:2606.13726"
+   }
+  ]
+ },
+ "rock": {
+  "sites": [
+   {
+    "site": "InSight",
+    "model_in_paper_nt": 300,
+    "propagon_nt": 311.5,
+    "measured_nt": "about 2000",
+    "source": "Du et al., Nature Astronomy 7, 2023, doi 10.1038/s41550-023-02008-7"
+   },
+   {
+    "site": "Zhurong",
+    "model_in_paper_nt": 81,
+    "propagon_nt": 79.1,
+    "measured_nt": "10 to 30",
+    "source": "Du et al., Nature Astronomy 7, 2023, doi 10.1038/s41550-023-02008-7"
+   }
+  ],
+  "largest_nt_at_150_km": 1255,
+  "note": "the map shows nothing smaller than about 160 km: at the ground it can be far off"
+ },
+ "flicker": {
+  "rows": [
+   {
+    "mhz": 400,
+    "spread": 0.25,
+    "slope": 2.0,
+    "simulated": 0.062,
+    "propagon": 0.062
+   },
+   {
+    "mhz": 150,
+    "spread": 0.25,
+    "slope": 2.0,
+    "simulated": 0.271,
+    "propagon": 0.269
+   },
+   {
+    "mhz": 100,
+    "spread": 0.1,
+    "slope": 1.5,
+    "simulated": 0.283,
+    "propagon": 0.286
+   },
+   {
+    "mhz": 100,
+    "spread": 0.25,
+    "slope": 3.0,
+    "simulated": 0.193,
+    "propagon": 0.19
+   },
+   {
+    "mhz": 50,
+    "spread": 0.1,
+    "slope": 2.0,
+    "simulated": 0.561,
+    "propagon": 0.555
+   },
+   {
+    "mhz": 50,
+    "spread": 0.3,
+    "slope": 2.0,
+    "simulated": 1.299,
+    "propagon": 1.0
+   }
+  ],
+  "note": "a layer 30 km thick with 1.5e11 electrons per m3, clouds up to 20 km, 88 km from the receiver; above 0.5 the theory is only a guide"
+ },
+ "navigation": {
+  "beams": [
+   {
+    "signal": "L1",
+    "angles_deg": [
+     14.5,
+     20.5
+    ],
+    "level_db": 1.94,
+    "shape_rms_db": 0.34
+   },
+   {
+    "signal": "L5",
+    "angles_deg": [
+     14.5,
+     28.5
+    ],
+    "level_db": 0.42,
+    "shape_rms_db": 0.61
+   },
+   {
+    "signal": "E1",
+    "angles_deg": [
+     13.5,
+     19.5
+    ],
+    "level_db": 1.61,
+    "shape_rms_db": 0.58
+   },
+   {
+    "signal": "E5a",
+    "angles_deg": [
+     13.5,
+     23.5
+    ],
+    "level_db": 1.66,
+    "shape_rms_db": 0.61
+   }
+  ],
+  "runs": [
+   {
+    "start": "2025-03-14T13:51",
+    "end": "2025-03-15T12:44",
+    "followed": 1.645,
+    "propagon": 1.5
+   },
+   {
+    "start": "2025-03-15T13:22",
+    "end": "2025-03-16T15:04",
+    "followed": 1.535,
+    "propagon": 1.9
+   },
+   {
+    "start": "2025-03-16T15:18",
+    "end": "2025-03-16T17:58",
+    "followed": 2.1,
+    "propagon": 2.29
+   },
+   {
+    "start": "2025-03-16T20:22",
+    "end": "2025-03-16T21:58",
+    "followed": 2.619,
+    "propagon": 2.5
+   },
+   {
+    "start": "2025-03-16T22:17",
+    "end": "2025-03-16T22:50",
+    "followed": 2.924,
+    "propagon": 3.61
+   }
+  ],
+  "all": {
+   "followed": [
+    1.657,
+    0.877,
+    0.526,
+    0.21,
+    0.043
+   ],
+   "propagon": [
+    1.784,
+    0.927,
+    0.594,
+    0.219,
+    0.044
+   ]
+  },
+  "dilution": {
+   "receiver": 8529,
+   "propagon": 8447
+  },
+  "source": "own evaluation of the LuGRE data, doi 10.5281/zenodo.16411687 (CC BY 4.0)",
+  "note": "mean number of satellites, then the share of the time with at least 1, 2, 3 and 4; beams and losses fitted to 3 and 4 March 2025, tested on 14 to 16 March"
+ },
+ "conjunction": {
+  "rows": [
+   {
+    "angle_deg": 3.4,
+    "bit_per_s": 1104.0,
+    "margin_db": 6.0,
+    "received": 1.0,
+    "index": 0.09,
+    "level_allows": 0.999,
+    "proven": true
+   },
+   {
+    "angle_deg": 3.0,
+    "bit_per_s": 1104.0,
+    "margin_db": 6.0,
+    "received": 1.0,
+    "index": 0.13,
+    "level_allows": 0.999,
+    "proven": true
+   },
+   {
+    "angle_deg": 2.3,
+    "bit_per_s": 1104.0,
+    "margin_db": 6.0,
+    "received": 0.997,
+    "index": 0.26,
+    "level_allows": 0.999,
+    "proven": true
+   },
+   {
+    "angle_deg": 1.3,
+    "bit_per_s": 39.4,
+    "margin_db": 19.0,
+    "received": 0.54,
+    "index": 1.0,
+    "level_allows": 0.999,
+    "proven": false
+   },
+   {
+    "angle_deg": 1.1,
+    "bit_per_s": 1104.0,
+    "margin_db": 6.0,
+    "received": 0.03,
+    "index": 1.0,
+    "level_allows": 0.999,
+    "proven": false
+   },
+   {
+    "angle_deg": 1.1,
+    "bit_per_s": 39.4,
+    "margin_db": 19.0,
+    "received": 0.0,
+    "index": 1.0,
+    "level_allows": 0.999,
+    "proven": false
+   }
+  ],
+  "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-147/147C.pdf",
+  "note": "below an index of 0.3 the level decides. Above it the receiver of 1997 lost the phase of the carrier, whatever the level, and our rates are an upper limit"
+ },
+ "landing": {
+  "rows": [
+   {
+    "lander": "Pathfinder",
+    "ghz": 8.43,
+    "measured_s": [
+     49,
+     80
+    ],
+    "lasted_s": 31,
+    "signal": "lost",
+    "back_s": null,
+    "side_s": [
+     46,
+     78
+    ],
+    "critical_ghz": {
+     "back": 5.4,
+     "side": 18.3
+    },
+    "braking_g": 14.5,
+    "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-150/150C.pdf"
+   },
+   {
+    "lander": "Opportunity",
+    "ghz": 8.43,
+    "measured_s": null,
+    "lasted_s": 0,
+    "signal": "nothing lost",
+    "back_s": null,
+    "side_s": null,
+    "critical_ghz": {
+     "back": 1.1,
+     "side": 3.5
+    },
+    "braking_g": 6.9,
+    "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-233/42-233B.pdf"
+   },
+   {
+    "lander": "Phoenix",
+    "ghz": 0.4,
+    "measured_s": [
+     60,
+     110
+    ],
+    "lasted_s": 50,
+    "signal": "10 to 22 dB weaker, never lost",
+    "back_s": [
+     56,
+     109
+    ],
+    "side_s": [
+     39,
+     117
+    ],
+    "critical_ghz": {
+     "back": 1.3,
+     "side": 4.0
+    },
+    "braking_g": 9.2,
+    "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-179/179A.pdf"
+   },
+   {
+    "lander": "Curiosity",
+    "ghz": 0.4,
+    "measured_s": [
+     30,
+     95
+    ],
+    "lasted_s": 65,
+    "signal": "lost from 40 to 80 s",
+    "back_s": [
+     40,
+     95
+    ],
+    "side_s": [
+     28,
+     102
+    ],
+    "critical_ghz": {
+     "back": 2.6,
+     "side": 7.9
+    },
+    "braking_g": 10.4,
+    "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-197/197A.pdf"
+   },
+   {
+    "lander": "Curiosity",
+    "ghz": 8.43,
+    "measured_s": null,
+    "lasted_s": 0,
+    "signal": "nothing lost",
+    "back_s": null,
+    "side_s": null,
+    "critical_ghz": {
+     "back": 2.6,
+     "side": 7.9
+    },
+    "braking_g": 10.4,
+    "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-197/197A.pdf"
+   },
+   {
+    "lander": "Schiaparelli",
+    "ghz": 0.4,
+    "measured_s": null,
+    "lasted_s": 57,
+    "signal": "lost",
+    "back_s": [
+     52,
+     111
+    ],
+    "side_s": [
+     35,
+     118
+    ],
+    "critical_ghz": {
+     "back": 1.6,
+     "side": 5.0
+    },
+    "braking_g": 9.3,
+    "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-233/42-233B.pdf"
+   },
+   {
+    "lander": "InSight",
+    "ghz": 0.4,
+    "measured_s": null,
+    "lasted_s": 52,
+    "signal": "weaker, then lost",
+    "back_s": [
+     65,
+     123
+    ],
+    "side_s": [
+     44,
+     133
+    ],
+    "critical_ghz": {
+     "back": 1.1,
+     "side": 3.4
+    },
+    "braking_g": 7.3,
+    "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-233/42-233B.pdf"
+   },
+   {
+    "lander": "Perseverance",
+    "ghz": 0.4,
+    "measured_s": [
+     48,
+     110
+    ],
+    "lasted_s": 62,
+    "signal": "lost from about 60 to 90 s",
+    "back_s": [
+     48,
+     96
+    ],
+    "side_s": [
+     35,
+     103
+    ],
+    "critical_ghz": {
+     "back": 1.7,
+     "side": 5.1
+    },
+    "braking_g": 9.4,
+    "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-233/42-233B.pdf"
+   }
+  ],
+  "note": "entry data from NASA's Planetary Mission Entry Vehicles Quick Reference Guide 4.1; the formula for the electrons is JPL's, and nothing was fitted to these landings"
+ }
+}
