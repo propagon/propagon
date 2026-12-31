@@ -8,7 +8,6 @@
   `atlas.Sky.open("moon-apollo17").fly(lunar_relays(), 2.25e9, ...)`; `atlas.world_scenario` computes a place of your own.
 - New: `RayTracer(scene, terrain_waves=dict(echoes=12))` adds what the slopes of the hills throw back as paths of their own (`propagon.fullwave.slopes`), with
   the strength of `surface.echoes`, known to about 6 dB. Needs Numba.
-- Fixed: with a satellite low above a hill that rises up to the edge of the map, the wave passed below the open end of the hill, and the loss behind it came out up to 30 dB too low.
 - New: communication under water (`propagon.ocean`) for submarines, ships, underwater vehicles, divers and sensors.
   - Sound: every path between two places over a real seabed (`Sea.paths`), maps of the loss, a wave solver for low frequencies
     (`LowFrequency`), waves that move, ships that move, noise, data rate (`SoundLink`), and a modem that sends text (`HoppingModem`).
