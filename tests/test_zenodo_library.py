@@ -111,6 +111,11 @@ class _Fake(BaseHTTPRequestHandler):
         if p == "/api/records/100/versions":
             s["drafts"] += 1
             return self._send(201, {"id": "900"})
+        if p == "/api/deposit/depositions":
+            assert json.loads(self._body_raw) == {}
+            s["drafts"] += 1
+            s["dep"] = dict(access_right="open", prereserve_doi={"doi": "10.5281/zenodo.900", "recid": 900})
+            return self._send(201, dict(id=900, state="unsubmitted", submitted=False, metadata=s["dep"]))
         if p == "/api/records/900/draft/files":
             for e in json.loads(self._body_raw):
                 s["pending"].add(e["key"])
@@ -266,6 +271,28 @@ def test_upload_without_a_bucket_and_when_the_draft_is_full(server, tmp_path):
     assert zl.upload(z, "900", str(d), jobs=1, wait=0.01) == 0
     assert state["files"]["a.zip"] == b"4" * 2000 and state["deleted"] == ["a.zip"]
     assert zl.status(z, "900", str(d)) == 0
+
+
+def test_new_record_and_its_doi_in_the_index(server, tmp_path, capsys):
+    state, api = server
+    tok = tmp_path / "tok"
+    tok.write_text(TOKEN)
+    text = Path(zl.__file__).parent / "zenodo" / "sat-1.json"
+    assert zl.main(["new-record", "--api", api, "--token-file", str(tok), "--metadata", str(text)]) == 0
+    want, md = json.loads(text.read_text(encoding="utf-8")), state["dep"]
+    assert state["drafts"] == 1 and "prereserve_doi" not in md
+    assert {k: md[k] for k in zl.FIELDS} == {k: want[k] for k in zl.FIELDS} and md["license"] == "odc-odbl"
+    assert md["related_identifiers"] == want["related"] and set(want) == {*zl.FIELDS, "related"}
+    out = capsys.readouterr().out
+    assert "draft 900 made as a new record" in out and "DOI 10.5281/zenodo.900" in out and TOKEN not in out
+    _, scen = _library(tmp_path)
+    idx = tmp_path / "library_sky-9.json"
+    idx.write_text(json.dumps(dict(library="sky-9", doi=None, scenarios=scen), indent=1) + "\n")
+    find = [str(tmp_path / "w")]
+    zl.pack(str(idx), find, str(tmp_path / "a"), "sky-9")
+    assert (tmp_path / "a" / idx.name).read_bytes() == idx.read_bytes()
+    zl.pack(str(idx), find, str(tmp_path / "b"), "sky-9", doi="10.5281/zenodo.900")
+    assert (tmp_path / "b" / idx.name).read_text() == idx.read_text().replace("null", '"10.5281/zenodo.900"')
 
 
 def test_split_cuts_the_zips_that_the_draft_lacks(server, tmp_path, monkeypatch):
