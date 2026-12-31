@@ -144,7 +144,7 @@ def test_refresh_asks_for_the_index_of_the_cities(monkeypatch, tmp_path):
 
 def test_bundled_satellite_library_index():
     lib = {d["library"]: d for d in library.library_index()["libraries"]}["sat-1"]
-    assert lib["license"] == "ODbL-1.0" and lib["base_url"].endswith("/releases/download/sat-1") and lib["attribution"]
+    assert lib["license"] == "ODbL-1.0" and lib["doi"] == "10.5281/zenodo.25839807" and lib["base_url"].endswith("/releases/download/sat-1") and lib["attribution"]
     hits = atlas.search(satellite=True)
     assert len(hits) == lib["n_scenarios"] > 90 and sum(h["bytes"] for h in hits) == lib["total_bytes"]
     for h in hits:
