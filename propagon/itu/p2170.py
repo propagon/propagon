@@ -11,7 +11,9 @@ The model is that of Longley and Rice for the Earth (:mod:`propagon.longley_rice
 the rest or the model that it comes from, and are choices here:
 
 * the constant A of the distance over a round world is printed as 63.798. The function G(x) of the same text and the model for the Earth both
-  need 8.686 / 0.05751 = 151.03, which is the default; ``constant=63.798`` follows the print.
+  need 8.686 / 0.05751 = 151.03, which is the default; ``constant=63.798`` follows the print. Our reading, not confirmed by the ITU: the
+  constant holds a fixed reference radius, that of the Earth, and somebody put in the radius of the Moon. (4 R / 3)^(2/3) 47.713^(1/3) / 1000
+  is 151.0 for the Earth and 63.5 for the Moon.
 * ``location``: the text adds sigma times the inverse of the complementary normal distribution, which gives *less* loss for a larger share of
   the places. Here the loss that is not exceeded grows with the share, as the words say.
 * Part B leaves out how to get the roughness from the line, and its step 4 gives a length of zero behind a single ridge. The ten steps of
