@@ -1,6 +1,19 @@
 # Changelog
 
 ## Unreleased
+- New: communication under water (`propagon.ocean`) for submarines, ships, underwater vehicles, divers and sensors.
+  - Sound: every path between two places over a real seabed (`Sea.paths`), maps of the loss, a wave solver for low frequencies
+    (`LowFrequency`), waves that move, ships that move, noise, data rate (`SoundLink`), and a modem that sends text (`HoppingModem`).
+    `paths.play` sends your own signal through the moving sea.
+  - Light: beams through clear, coastal and harbour water, photon by photon (`LightLink`), and up through the waves into the air.
+  - Radio: coils and electrodes in sea, seabed and air (`RadioSea`), very low frequencies from land (`long_wave`), 40 to 300 Hz for
+    submarines deeper than 100 m (`deep_wave`), and how deep they are heard against the noise of thunderstorms (`listen_below`).
+- New: radio over the sea (`ocean.SeaRadio`): round Earth, rough water, the damp air that carries signals past the horizon, and
+  antennas on a rolling ship.
+- New: 28 places at sea (`ocean.places`), from the Mariana Trench to the port of Rotterdam, with depths of GEBCO and water of the
+  World Ocean Database. `place.ways` compares sound, light, coils and radio at each.
+- Not modelled at sea: ice, sound that bends sideways, turbulence in light, ships and cranes in the way. `tools/check_ocean.py` repeats
+  the checks against theory, other programs and published measurements, and `tools/release_checks.py` runs it before every release.
 - New: ready-made studies (`propagon.studies`, command `propagon study`). A study answers one common question with a
   complete simulation, from a setup file in which every setting is explained to a report with the answer, the charts, what
   it assumes and what it does not tell you. There are eight: where to put base stations (`sites`), which band to use
