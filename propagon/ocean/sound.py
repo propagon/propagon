@@ -101,6 +101,14 @@ def surface_loss_db(fc, grazing, wind: float):
     return a * w ** 1.57 if w >= 6 else a * 6 ** 1.57 * np.exp(1.2 * (w - 6))
 
 
+def _part(rays, which):
+    return {k: v[..., which] if k == "y" else v[which] for k, v in rays.items() if isinstance(v, np.ndarray)}
+
+
+def _join(sets):
+    return {k: np.concatenate([v[k] for v in sets], -1 if k == "y" else 0) for k in sets[0]}
+
+
 class SoundPaths:
     """Paths between a source and a receiver, sorted by delay. Arrays with one value per path: ``delay`` in s, ``spreading`` (pressure over
     that at 1 m, without absorption and reflections), ``turns`` (caustics passed), ``launch`` and ``arrival`` angles in degrees below the
@@ -425,9 +433,86 @@ class Sea:
         """Launch angles, denser near the horizon, where a small step changes the way over a long distance. Steeper than some limit, a ray would
         touch the ground more often than allowed."""
         top = min(steepest, math.atan(3 * (reflections + 3) * self.max_depth / distance) + 0.1)
-        n, flat = float(np.clip(6 * distance / self.max_depth + 400, 600, 6000)), min(0.35, top)
+        n, flat = float(np.clip(18 * distance / self.max_depth + 1200, 1800, 6000)), min(0.35, top)
         near = np.linspace(-flat, flat, int(n * max(flat / 0.35, 0.25)))
         return near if top <= 0.35 else np.unique(np.concatenate([near, np.linspace(-top, top, int(n * top / 1.55))]))
+
+    def _arrivals(self, source, receiver, distance, most, steepest, reflections, weakest):
+        """The rays that arrive within 1e-5 of the depth from the receiver, as :meth:`_trace` returns them, with their launch angles."""
+        keep = dict(most=reflections, limit=1e3, faint=10 ** (-(weakest + 20) / 20))
+        fan = self._angles(source, distance, math.radians(steepest), reflections)
+        near, floor = self._trace(source, fan, distance, **keep) | dict(launch=fan), float(self.depth(distance))
+
+        def seen(t, tops, bottoms):
+            """How deep below the receiver the rays ``t`` arrive, and how this changes with the launch angle, for a search among the rays with so many
+            reflections. A ray with one more or one less is mirrored at the wall, thus the depth goes on smoothly where rays begin to touch it."""
+            more, change = np.abs(t["tops"] - tops) + np.abs(t["bottoms"] - bottoms), t["y"][5] / np.cos(np.arctan2(t["y"][3], t["y"][2]))
+            wall = np.where(t["bottoms"] != bottoms, 2 * floor, 0.0)
+            sign = np.where(t["done"] & (more < 2), 1.0 - 2.0 * more, np.nan)
+            return np.where(more == 1, wall, 0.0) + sign * t["y"][1] - receiver, sign * change
+
+        def pairs(lower, upper, last):
+            """Neighbours with the receiver between them, among rays of the first one's kind and, if it differs, of the second one's: angles, misses and
+            slopes of both, reflections and strength. And which pairs need a ray between them, at what part of the way: where the depth jumps, as at a
+            corner of the ground, or turns back, as at a caustic, so that rays between them may reach the receiver."""
+            rows, cut, wide = [], np.full(len(lower["launch"]), np.nan), upper["launch"] - lower["launch"]
+            for own in (lower, upper):
+                (za, sa), (zb, sb) = (seen(t, own["tops"], own["bottoms"]) for t in (lower, upper))
+                fresh = own is lower or (lower["tops"] != upper["tops"]) | (lower["bottoms"] != upper["bottoms"])
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    even = np.abs(zb - za - (sa + sb) / 2 * wide) < 0.5 * np.maximum(np.abs(sa), np.abs(sb)) * wide
+                    cross, one, two, turn = za * zb <= 0, -za / (sa * wide), zb / (sb * wide), sa / (sa - sb)
+                    back = even & ~cross & (sa * sb < 0) & (1 + sa * wide * turn / 2 / za < 0.1)
+                far = lower["done"] & upper["done"] & np.isnan(za + zb)
+                rough = ~even & (cross | ((one > 0) & (one < 1.2)) | ((two > 0) & (two < 1.2)) | far)
+                i = np.nonzero(fresh & ((cross & (even | last)) | back | rough))[0]
+                r = np.abs(bottom_reflection(np.nan_to_num(own["bottom_angles"][i], nan=1.0), self.bottom, 1e3, self.water_speed_at_bottom))
+                r = np.prod(np.where(np.isfinite(own["bottom_angles"][i]), r, 1.0), 1)
+                guess = np.cos(own["launch"][i]) / np.maximum(np.abs(own["y"][5][i]), 1e-9) * r ** 2
+                clean = cross[i] & (even[i] | last)
+                rows.append(np.array([lower["launch"][i], za[i], sa[i], upper["launch"][i], zb[i], sb[i], own["tops"][i], own["bottoms"][i], guess])[:, clean])
+                strong = i[guess > 10 ** (-(weakest + 15) / 10) * guess.max(initial=0)]
+                cut[strong] = np.where(back[strong], turn[strong], np.where(rough[strong], 0.5, cut[strong]))
+            return np.concatenate(rows, 1), cut
+
+        lower, upper, side = _part(near, slice(None, -1)), _part(near, slice(1, None)), []
+        for turn in range(4):
+            rows, cut = pairs(lower, upper, turn == 3)
+            side.append(rows)
+            j = np.nonzero(np.isfinite(cut))[0]
+            if turn == 3 or not len(j):
+                break
+            lower, upper, cut = _part(lower, j), _part(upper, j), np.stack([cut[j] / 2, cut[j], (1 + cut[j]) / 2])
+            fan = (lower["launch"] + cut * (upper["launch"] - lower["launch"])).ravel()
+            got = self._trace(source, fan, distance, **keep) | dict(launch=fan)
+            got = [_part(got, slice(i * len(j), (i + 1) * len(j))) for i in range(3)]
+            lower, upper = _join([lower, *got]), _join([*got, upper])
+        side = np.concatenate(side, 1)
+        side = side[:, np.argsort(-side[8])[:2 * most]]                                 # leave out the many weak ones before the exact search
+        side = side[:, side[8] > side[8].max(initial=0) * 10 ** (-(weakest + 15) / 10)]
+        up, down, side, found, left = side[6].astype(int), side[7].astype(int), side[:6].reshape(2, 3, -1).copy(), [], np.arange(side.shape[1])
+        for turn in range(16):
+            if not len(left):
+                break
+            (a, za, sa), (b, zb, sb) = side[0][:, left], side[1][:, left]
+            with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+                t, wide = za / (za - zb), b - a
+                ma, mb = (zb - za) / sa, (zb - za) / sb                                 # a smooth curve of the angle over the depth, from both slopes
+                new = a + wide * t * t * (3 - 2 * t) + t * (1 - t) * ((1 - t) * ma - t * mb)
+                smooth = (ma * wide > 0) & (mb * wide > 0) & (np.maximum(np.abs(ma), np.abs(mb)) < 3 * np.abs(wide)) & np.isfinite(new)
+            new = np.where(smooth, new, a + wide * np.clip(t, 0.1, 0.9)) if turn % 3 < 2 else a + wide / 2
+            got = self._trace(source, new, distance, **keep) | dict(launch=new)
+            zn, sn = seen(got, up[left], down[left])
+            hit = got["done"] & (got["tops"] == up[left]) & (got["bottoms"] == down[left]) & (np.abs(zn) < 1e-5 * self.max_depth)
+            if hit.any():
+                found.append(_part(got, hit))
+            row = np.array([new, np.where(np.isfinite(zn), zn, zb), np.where(np.isfinite(zn), sn, sb)])
+            first = row[1] * za > 0                                                     # the receiver lies in the upper part of the pair
+            side[0][:, left], side[1][:, left] = np.where(first, row, side[0][:, left]), np.where(first, side[1][:, left], row)
+            # what is left after some rounds is mostly a jump between two rays, left and right of a corner, without a path
+            steep = np.maximum(np.abs(side[0][2]), np.abs(side[1][2])) * np.abs(side[1][0] - side[0][0])
+            left = left[~hit & ((turn < 3) | (np.abs(side[1][1] - side[0][1]) < 8 * steep)[left])]
+        return _join(found) if found else _part(near, slice(0))
 
     def paths(self, source: float, receiver: float, distance: float, most: int = 60, steepest: float = 89.0, reflections: int = 30,
               weakest: float = 60.0) -> SoundPaths:
@@ -441,47 +526,7 @@ class Sea:
         for z, r, who in ((source, 0.0, "source"), (receiver, distance, "receiver")):
             if not 0 < z < self.depth(r):
                 raise ValueError(f"the {who} at {z:g} m is not in the water, which is {float(self.depth(r)):g} m deep there")
-        keep = dict(most=reflections, limit=1e3, faint=10 ** (-(weakest + 20) / 20))
-        fan = self._angles(source, distance, math.radians(steepest), reflections)
-        near = self._trace(source, fan, distance, **keep)
-
-        def tilt(y):                                                                    # change of the depth of arrival with the launch angle
-            return y[5] / np.cos(np.arctan2(y[3], y[2]))
-        dz = near["y"][1] - receiver
-        same = near["done"][1:] & near["done"][:-1] & (near["tops"][1:] == near["tops"][:-1]) & (near["bottoms"][1:] == near["bottoms"][:-1])
-        i = np.where(same & (dz[1:] * dz[:-1] <= 0) & (dz[1:] != dz[:-1]))[0]
-        if len(i):                                                                      # leave out the many weak ones before the exact search
-            r = np.abs(bottom_reflection(np.nan_to_num(near["bottom_angles"][i], nan=1.0), self.bottom, 1e3, self.water_speed_at_bottom))
-            guess = np.cos(fan[i]) / np.maximum(np.abs(near["y"][5][i]), 1e-9) * np.prod(np.where(np.isfinite(near["bottom_angles"][i]), r, 1.0), 1) ** 2
-            i = np.sort(i[np.argsort(-guess)[:2 * most]][np.sort(guess)[::-1][:2 * most] > guess.max() * 10 ** (-(weakest + 15) / 10)])
-        # every pair of rays around the receiver: angles, misses and slopes of the lower and of the upper one
-        side = np.array([[fan[k], dz[k], tilt(near["y"][:, k])] for k in (i, i + 1)]) if len(i) else np.zeros((2, 3, 0))
-        up, down, found, left = near["tops"][i], near["bottoms"][i], [], np.arange(len(i))
-        for turn in range(9):
-            if not len(left):
-                break
-            (a, za, sa), (b, zb, sb) = side[0][:, left], side[1][:, left]
-            with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
-                t, wide = za / (za - zb), b - a
-                ma, mb = (zb - za) / sa, (zb - za) / sb                                 # a smooth curve of the angle over the depth, from both slopes
-                new = a + wide * t * t * (3 - 2 * t) + t * (1 - t) * ((1 - t) * ma - t * mb)
-                smooth = (ma * wide > 0) & (mb * wide > 0) & (np.maximum(np.abs(ma), np.abs(mb)) < 3 * np.abs(wide)) & np.isfinite(new)
-            new = np.where(smooth, new, a + wide * np.clip(t, 0.1, 0.9)) if turn % 3 < 2 else a + wide / 2
-            got = self._trace(source, new, distance, **keep)
-            zn = got["y"][1] - receiver
-            ok = got["done"] & (got["tops"] == up[left]) & (got["bottoms"] == down[left])
-            hit = ok & (np.abs(zn) < 1e-5 * self.max_depth)
-            if hit.any():
-                found.append({k: v[..., hit] if k == "y" else v[hit] for k, v in got.items() if isinstance(v, np.ndarray)} | dict(launch=new[hit]))
-            z_new = np.where(ok, zn, zb)
-            first = z_new * za > 0                                                      # the receiver lies in the upper part of the pair
-            row = np.array([new, z_new, np.where(ok, tilt(got["y"]), sb)])
-            side[0][:, left], side[1][:, left] = np.where(first, row, side[0][:, left]), np.where(first, side[1][:, left], row)
-            left = left[~hit]
-        if found:
-            t = {k: np.concatenate([v[k] for v in found], -1 if k == "y" else 0) for k in found[0]}
-        else:
-            t = {k: v[:, :0] if k == "y" else v[:0] for k, v in near.items() if isinstance(v, np.ndarray)} | dict(launch=np.zeros(0))
+        t = self._arrivals(source, receiver, distance, most, steepest, reflections, weakest)
         best, good = t["launch"], np.ones(len(t["launch"]), bool)
         y = t["y"]
         c = self._sound(y[0], y[1])[0] if len(best) else np.zeros(0)

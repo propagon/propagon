@@ -52,6 +52,15 @@ def test_paths_are_the_mirror_images_where_the_speed_is_constant():
     assert abs(p.response(1e3)) == pytest.approx(10 ** (-p.loss_db(1e3, coherent=True, waves=True) / 20))
 
 
+@pytest.mark.parametrize("depth, source, receiver, distance", [(3000, 100, 5, 3000), (3000, 100, 5, 8000), (3000, 100, 2995, 5000), (1000, 900, 1, 3000)])
+def test_no_path_is_missed_close_to_the_surface_and_to_the_ground(depth, source, receiver, distance):
+    p = ocean.Sea(1500.0, depth, "rock").paths(source, receiver, distance, most=100, weakest=100)
+    want = [i for i in _images(source, receiver, depth, distance, 1500, 3) if i[3] <= 2]
+    assert len(want) == 10
+    for delay, _, tops, bottoms in want:
+        assert ((np.abs(p.delay - delay) < 1e-7) & (p.tops == tops) & (p.bottoms == bottoms)).sum() == 1
+
+
 @pytest.mark.parametrize("place, source, receiver, distance", [("gotland", 60, 90, 4000.0), ("cartagena", 40, 30, 3000.0)])
 def test_strength_of_a_path_is_the_spreading_of_its_neighbours_over_a_real_seabed(place, source, receiver, distance):
     sea = ocean.place(place).sound()
@@ -148,6 +157,16 @@ def test_moving_surface_weakens_the_reflection_by_the_known_law():
     seen = np.mean([motion._factors(p, np.array([2000.0]), np.arange(0, 60, 1.0), motion._waves(sea, seed), 0)[:, one, 0].mean() for seed in range(3)])
     assert abs(seen) == pytest.approx(law, abs=0.05)
     assert abs(p.gains(2000.0)[0, one]) == pytest.approx(abs(p.gains(2000.0, waves=False)[0, one]) * law, rel=1e-3)
+
+
+def test_moving_surface_between_few_moments_and_far_away():
+    p = ocean.place("gibraltar").sound(wind=5).paths(100, 5, 3000, most=16)
+    waves, f, t = motion._waves(p.sea, 1), np.array([11520.0]), np.arange(0, 1, 1 / 100)
+    many, few = motion._factors(p, f, t, waves, 0.0), motion._factors(p, f, t[::20], waves, 0.0)      # with many moments, the waves are found between fewer
+    assert np.abs(many[::20] - few).max() < 0.05 and np.abs(many).max() > 1
+    first, weight = motion._sinc(np.linspace(8, 12, 33))
+    got = (weight * np.exp(0.5j * np.pi * (first[:, None] + np.arange(weight.shape[1])))).sum(1)
+    assert np.abs(got - np.exp(0.5j * np.pi * np.linspace(8, 12, 33))).max() < 1e-3
 
 
 def test_waves_have_the_height_of_the_wind():
