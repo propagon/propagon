@@ -1,6 +1,6 @@
 """Links behind many buildings: trees, several bounces and waves over the roofs, one after the other.
 
-Runs in some ten seconds. python examples/97_whole_town.py
+Runs in some ten seconds. python examples/99_whole_town.py
 """
 import numpy as np
 

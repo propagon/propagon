@@ -56,9 +56,62 @@ def test_hills_and_heights():
     assert same[0] == pytest.approx(same[1])
 
 
+def test_heights_over_the_terrain_as_in_the_model_for_the_earth():
+    x = np.arange(0, 6001, 10.0)
+    for z in (60 * ((x - 3000) / 3000) ** 2, 80 * np.exp(-((x - 3000) / 300) ** 2) + 0.004 * x):       # in view, and behind a ridge
+        th, dl, he, dh = earth._profile_geometry(z, 10.0, 1 / MOON, (10.0, 2.0))
+        r = p2170(x, z, 450e6, 10, 2, heights="terrain")
+        assert r.horizons == pytest.approx(dl) and r.roughness == pytest.approx(dh)
+    # foot of the mast 30 m over the plain in front of it, the other end behind a ridge: the mast counts as higher
+    z = 30 * np.exp(-(x / 200) ** 2) + 80 * np.exp(-((x - 4500) / 200) ** 2)
+    assert p2170(x, z, 450e6, 10, 2, heights="terrain").attenuation < p2170(x, z, 450e6, 10, 2).attenuation - 2
+
+
+def test_sign_of_the_horizon_over_rough_ground():
+    ground = importlib.import_module("propagon.itu.p2170")
+    for dh in (30.0, 500.0, 3000.0):
+        he = (10.0, 2.0)
+        dl = [earth._smooth_horizon(h, dh, MOON) for h in he]
+        assert ground._angles(he, dl, dh) == pytest.approx([earth._smooth_angle(h, v, dh, MOON) for h, v in zip(he, dl)])
+        assert sum(ground._angles(he, dl, dh, printed=True)) < -sum(dl) / MOON < sum(ground._angles(he, dl, dh))      # as printed, eq. (A-16) always takes its other term
+    rough, printed = (p2170_area(2e3, 2.4e9, 10, 1.5, roughness=500, permittivity=3, printed=q).attenuation for q in (False, True))
+    assert rough > 50 and printed < 15
+    assert p2170_area(2e3, 2.4e9, 10, 1.5, roughness=1e-9) == p2170_area(2e3, 2.4e9, 10, 1.5, roughness=1e-9, printed=True)
+
+
 @pytest.mark.parametrize("change, words", [(dict(fc=1e6), "20 MHz"), (dict(h_tx=0.1), "0.5 m"), (dict(location=1), "share"), (dict(pol="up"), "vertical")])
 def test_limits(change, words):
     with pytest.raises(ValueError, match=words):
         p2170(*flat(2e3), **{**dict(fc=1e9, h_tx=10, h_rx=2), **change})
     with pytest.raises(ValueError, match="evenly"):
         p2170([0, 1, 5, 9, 12], np.zeros(5), 1e9, 10, 2)
+
+
+# ---- Part C: the ground ----------------------------------------------------------------
+def test_soil_of_part_c():
+    ground = importlib.import_module("propagon.itu.p2170")
+    assert ground.regolith_depth(-1200) == 9.5 and ground.regolith_depth([-9000, 9000]) == pytest.approx([1.0, 18.0], abs=0.01)
+    e = ground.regolith_permittivity(1.5e9, ground.regolith_density([0, 0.2, 2.0]), 4 + 15)
+    assert e.real == pytest.approx([2.05, 3.22, 3.40], abs=0.02)                               # read off figures 6 and 7 of the text
+    assert -e.imag / e.real * 1e3 == pytest.approx([6.7, 11.5, 12.3], abs=0.15)
+
+
+def test_rock_of_part_c():
+    ground = importlib.import_module("propagon.itu.p2170")
+    e = ground.rock_permittivity(1e9, np.array([2.0, 3.3]))
+    assert e.real == pytest.approx([3.6826, 8.5931], abs=1e-4)                                  # the limits that the text gives
+    assert -(e.imag / e.real)[0] == pytest.approx(10 ** (0.1919 * 2 + 0.418 - 3.26), rel=1e-6)
+    assert ground.rock_permittivity(10.0, 3.0, 400.0).imag / ground.rock_permittivity(10.0, 3.0, 0.0).imag > 10     # warm rock conducts at 10 Hz
+    assert ground.rock_permittivity(1e6, 3.0, 400.0) == pytest.approx(ground.rock_permittivity(1e6, 3.0, 0.0), rel=1e-6)
+
+
+def test_mixture_of_soil_and_rock():
+    ground = importlib.import_module("propagon.itu.p2170")
+    soil, rock = 3 - 0.03j, 8 - 0.05j
+    share = np.linspace(0, 1, 11)
+    e = ground.mixed_permittivity(soil, rock, share)
+    assert e[0] == pytest.approx(soil) and e[-1] == pytest.approx(rock) and np.all(np.diff(e.real) > 0)
+    # spheres in a medium that is the mixture itself: what one kind scatters the other cancels (Bruggeman)
+    assert np.abs((1 - share) * (soil - e) / (soil + 2 * e) + share * (rock - e) / (rock + 2 * e)).max() < 1e-12
+    printed = ground.mixed_permittivity(soil, rock, share, printed=True)
+    assert printed[0] == pytest.approx(soil) and abs(printed[-1] - rock) > 1                    # eq. (C-16) as printed does not end at the rock
