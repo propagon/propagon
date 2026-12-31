@@ -213,11 +213,10 @@ def _vector_heights(scene, todo, rings, heights, labels, overlap=0.5):
             continue
         best, j_best = 0.0, None
         for j in tree.query(g):
-            a = g.intersection(polys[j]).area
-            u = a / max(min(g.area, polys[j].area), 1e-9)
-            if u > best:
-                best, j_best = u, j
-        if j_best is not None and best >= overlap and np.isfinite(heights[j_best]) and heights[j_best] >= MIN_HEIGHT:
+            a = g.intersection(polys[j]).area                # the most common area: a shed inside a block has all of its own
+            if a > best and a >= overlap * max(min(g.area, polys[j].area), 1e-9):
+                best, j_best = a, j
+        if j_best is not None and np.isfinite(heights[j_best]) and heights[j_best] >= MIN_HEIGHT:
             out[i] = (float(heights[j_best]), labels[j_best])
     return out
 

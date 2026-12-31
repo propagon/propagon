@@ -5,6 +5,53 @@
   faces, instead of comparing every tile with every face. In 1.2 km of Vienna with terrain (74,000 triangles, 1.8 million
   tiles) this step takes about 6 seconds for the first transmitter instead of about 5 minutes. The results are the same.
   It works through the tiles in parts, so a 2.2 km piece of London (5.7 million tiles) fits in the memory of a normal computer.
+- Faster: ray tracing of whole cities, with the same paths: bit for bit in the parts of six library cities compared. With numba
+  (`pip install "propagon[fast]"`) on 4 CPU cores, tracing and saving the file, six carriers and all users: Havana 31 s before
+  and 9 s now, the City of London 116 s and 21 s, Goulburn 111 s and 45 s. In 1.7 km of dense blocks (4,592 buildings, 2,000
+  users, one transmitter) 53 s and 6 s. Drawing the scattering tiles, finding the edges and faces that reach a receiver
+  and testing points on faces with many triangles are compiled. The points of reflections and edges are worked out once
+  for all carriers of a file, and what depends on the transmitter alone once for all users. No GPU was used or timed.
+- Faster: with PyTorch on the CPU in double precision, the compiled ray queries are used when numba is installed. The rays
+  went through PyTorch before, which took several times longer. Without numba, rays now go through the CPU in smaller groups,
+  about 1.4 times faster.
+- Faster: `Scenario.save` compresses the arrays on several cores, 1.6 to 1.8 times faster on 4. The arrays in the file are the same.
+- `tools/retrace_library.py` says at the start when numba is missing.
+- New: links from Mars and the Moon to the Earth (`propagon.deepspace`). Where the planets and the Moon stand, light time, Doppler,
+  solar conjunctions, the Earth and the Sun in the sky of a place behind its hills, link budgets to the large ground stations,
+  relays around Mars and on the orbit of the Earth, what helps on a bad day (`remedies`), and 24 places with their skylines.
+- New: what the Sun does to a link (`propagon.spaceweather`). Noise of the quiet Sun and of bursts, scintillation and fading near the
+  Sun, and the ionosphere of Mars by day, at night and in a storm of energetic particles: delay, absorption, short waves
+  that hop over the horizon.
+- New: relays and masts on other worlds. `deepspace.contact` gives the minutes per day and the longest gap of relay satellites
+  behind real hills, `stationary_view` the satellites that stand still over Mars, `RelayLink` the data rate between ground and orbit.
+  `propagon.surface` solves many lines of real terrain and gives the path loss exponent, the spread and the share of places
+  that a radio reaches. `planets.dust_cloud` and `mars_zenith_loss_db` compare dust margins and the whole air of Mars.
+- New: links on the ground of the Moon after Recommendation ITU-R P.2170-0 of September 2025 (`itu.p2170`, `itu.p2170_area`). One constant
+  of the printed text does not fit its own formulas, probably because the radius of the Moon was put in place of a fixed
+  reference radius. The default is the value that fits (our reading, not confirmed by the ITU); the printed one can be chosen.
+- Fixed: walls of the generated offices and factory halls (`atlas.office_scene`, `factory_scene`, `indoor_scenario` and the
+  catalog's indoor entries) weakened a wave twice, because each was a box of two surfaces and the ray tracer counts the wall's
+  whole thickness at every surface. One wall also used up two of the wall crossings that a path may have. At 3.5 GHz a concrete wall
+  took 38 dB instead of 19, a glass one 6.3 instead of 3.2. They are single surfaces now. Make such scenarios again.
+- Fixed: heights from PLATEAU and EUBUCCO could come from a small building inside a large footprint, such as a shed, instead of
+  the one that covers most of it.
+- Fixed: `from_osm` made several wrong buildings, or none, from an outline that the map cuts into several ways, and left out a
+  house whose middle lies in the bounding box of a part of another building.
+- Fixed: `from_geojson` left out raised building parts of unknown height; they get the default height, as in `from_osm`.
+- Fixed: scenario files forgot that a scene has no ground plane (`scene.ground_plane = False`), and an own terrain material that
+  has the name of a built-in one. New tracers on the scene of such a file added reflections off a ground that is not there.
+- Fixed: scenario files forgot the radius of the world under a terrain (`Terrain.radius`, `curve`) and that a terrain has no
+  triangles, thus new traces of hills on the Moon or over long ways on Earth were made on flat ground. They also forgot the
+  settings `terrain_waves`, `volume_rays`, `volume_walks` and `body_rays` of the ray tracer.
+- Fixed: `Scenario.retrace` with other settings left the old settings in the scenario, thus a check of the file could fail. It
+  also traces receivers in the groups of the file now.
+- Fixed: `place_base_stations` could put a roof mast inside a taller building that overlaps the roof.
+- Fixed: `SiteModel.from_scene` left out objects that are not boxes, and moved boxes whose position is not their middle.
+- Fixed: `RayTracer(scene, terrain_waves=True)` stopped with an IndexError when the terrain was added with `mesh=False` and a
+  wave went around a corner of a building, as in the example of `propagon.fullwave.landscape`.
+- Fixed: the 3D viewer and the scene files left out a terrain that was added with `mesh=False` and showed flat ground. The
+  viewer stopped with `max_paths=0`.
+- Fixed: `StreetNetwork.to_sumo` did not say that a network with traffic on the left needs netconvert's option `--lefthand`.
 
 ## 9.3.1 - One city library of all 608 places, and live twin traffic on the streets
 City library 3 holds the 608 places of libraries 1 and 2, made again with 9.3.0: building heights from open data

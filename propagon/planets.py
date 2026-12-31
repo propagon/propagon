@@ -31,7 +31,7 @@ import numpy as np
 from .terrain import MapProjection, Terrain, coarser_copy, geotiff_info, sample_map
 
 __all__ = ["World", "EARTH", "MOON", "MARS", "HeightMap", "HEIGHT_MAPS", "fetch_heights", "fetch_profile", "skyline", "travel", "lunar_soil", "martian_soil",
-           "regolith", "mars_air", "mars_dust", "lunar_temperature", "ground_temperature", "sky_temperature", "antenna_temperature"]
+           "regolith", "mars_air", "mars_dust", "dust_cloud", "mars_zenith_loss_db", "lunar_temperature", "ground_temperature", "sky_temperature", "antenna_temperature"]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -363,6 +363,24 @@ def mars_dust(optical_depth: float = 0.5, radius_um: float = 1.5, permittivity: 
     share = 4 * r * optical_depth / scale_height / (3 * 2.7)                                   # 2.7: shadow of a grain over its size
     e = complex(_basalt(3.0, 19.0)) if permittivity is None else complex(permittivity)
     return Medium(f"dust, optical depth {optical_depth:g}", _Equal(2 * r, share / (4 / 3 * math.pi * r ** 3), e))
+
+
+def dust_cloud(mass_g_m3: float, permittivity: complex | None = None, density: float = 3.0, radius_um: float = 1.5):
+    """Dust of a given mass in the air as a :class:`~propagon.volumes.Medium`: ``mass_g_m3`` grams per cubic metre of grains of
+    ``density`` g/cm3. For margins from older handbooks, which start from a mass: JPL Publication 02-5 takes 0.4 g/m3 over 10 km with
+    1.55 - 6.3j. The whole storm of 2018 held about 50 g over every square metre, some 0.005 g/m3 near the ground."""
+    from .volumes import Medium, _Equal
+    r = radius_um * 1e-6
+    e = complex(_basalt(3.0, 19.0)) if permittivity is None else complex(permittivity)
+    return Medium(f"dust, {mass_g_m3:g} g/m3", _Equal(2 * r, mass_g_m3 * 1e-6 / density / (4 / 3 * math.pi * r ** 3), e))
+
+
+def mars_zenith_loss_db(fc: float, elevation_deg: float = 90.0, optical_depth: float = 0.5, radius_um: float = 1.5, permittivity: complex | None = None,
+                        scale_height: float = 11100.0) -> dict:
+    """What the whole air of Mars takes from a wave to space at ``elevation_deg`` above 10 degrees: ``gas`` and ``dust`` in dB.
+    Both thin out over ``scale_height`` m. The gas is a little less in truth, because its absorption falls with the square of the pressure."""
+    way = scale_height / math.sin(math.radians(elevation_deg))
+    return dict(gas=float(mars_air().loss_db(fc)) * way, dust=float(mars_dust(optical_depth, radius_um, permittivity, scale_height).loss_db(fc)) * way)
 
 
 # ---- temperatures and noise ------------------------------------------------------------
