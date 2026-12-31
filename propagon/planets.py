@@ -32,8 +32,9 @@ import numpy as np
 
 from .terrain import MapProjection, Terrain, coarser_copy, geotiff_info, goes_around, sample_map
 
+_C = 299792458.0
 __all__ = ["World", "EARTH", "MOON", "MARS", "HeightMap", "HEIGHT_MAPS", "fetch_heights", "fetch_profile", "skyline", "travel", "lunar_soil", "martian_soil", "rock",
-           "regolith", "mars_air", "mars_dust", "dust_cloud", "mars_zenith_loss_db", "lunar_temperature", "ground_temperature", "moon_brightness", "DISCS", "disc_temperature", "sky_temperature", "antenna_temperature"]
+           "regolith", "mars_air", "mars_pressure", "mars_dust", "dust_cloud", "mars_zenith_loss_db", "lunar_temperature", "ground_temperature", "moon_brightness", "DISCS", "disc_temperature", "sky_temperature", "antenna_temperature"]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -376,16 +377,36 @@ def regolith(world):
 
 
 # ---- the air of Mars -------------------------------------------------------------------
+def _carbon_monoxide(f, P, T, ppm):
+    """Loss in dB/km by the lines of carbon monoxide at 115.27 GHz and its multiples, up to 1.38 THz. Their strength follows from the dipole moment of 0.1098 D and
+    the constants 57,635.97 and 0.1835 MHz of the molecule (within 1 % of JPL's catalogue). Their width in carbon dioxide, 2.9 MHz/hPa at 296 K, is our
+    estimate, good to about 15 %: 1.3 times that in the air of the Earth."""
+    h, k, B, D = 6.62607015e-34, 1.380649e-23, 57635.968e6, 0.1835e6
+    J = np.arange(60)
+    E = h * (B * J * (J + 1) - D * (J * (J + 1)) ** 2) / (k * T)
+    j = J[:12]
+    nu = 2 * B * (j + 1) - 4 * D * (j + 1) ** 3
+    strength = 2 * math.pi ** 2 * nu / (3 * h * _C * 8.8541878128e-12) * (j + 1) * (0.1098 * 3.33564e-30) ** 2 * np.exp(-E[j]) * (1 - np.exp(-h * nu / (k * T)))
+    strength = strength / ((2 * J + 1) * np.exp(-E)).sum()                             # m2 Hz for each molecule
+    wide = 2.9e6 * P * (296 / T) ** 0.75
+    doppler = nu / _C * math.sqrt(2 * math.log(2) * k * T / (28.01 * 1.66054e-27))
+    wide = 0.535 * wide + np.sqrt(0.217 * wide ** 2 + doppler ** 2)                    # half width of both together
+    v = f * 1e9
+    shape = (v / nu) ** 2 * (wide / ((v - nu) ** 2 + wide ** 2) + wide / ((v + nu) ** 2 + wide ** 2)) / math.pi
+    return float(4342.94 * 100 * P * ppm * 1e-6 / (k * T) * (strength * shape).sum())
+
+
 class _ThinAir:
     """Gases of Mars. Carbon dioxide absorbs by collisions: 1.15e8 f^2 P^2 / T^5 dB/km
     (f in GHz, P in atm; Ho, Kaufman and Thaddeus, J. Chem. Phys. 45, 1966). Oxygen and water vapour:
-    the lines of ITU-R P.676, with their share of the gas in place of that on Earth."""
+    the lines of ITU-R P.676, with their share of the gas in place of that on Earth; lines of water are 1.6 times wider in
+    carbon dioxide than in air (Regalia et al. 2019, quoted in arXiv:2411.11111). Carbon monoxide: its own lines."""
 
-    def __init__(self, pressure_hpa, temperature_k, water_ppm, oxygen_ppm):
-        self.pressure_hpa, self.temperature_k, self.water_ppm, self.oxygen_ppm = pressure_hpa, temperature_k, water_ppm, oxygen_ppm
+    def __init__(self, pressure_hpa, temperature_k, water_ppm, oxygen_ppm, monoxide_ppm=580.0):
+        self.pressure_hpa, self.temperature_k, self.water_ppm, self.oxygen_ppm, self.monoxide_ppm = pressure_hpa, temperature_k, water_ppm, oxygen_ppm, monoxide_ppm
 
     def parts(self, fc):
-        """Loss in dB/km by carbon dioxide, oxygen and water vapour."""
+        """Loss in dB/km by carbon dioxide, oxygen, water vapour and carbon monoxide."""
         from .absorption import _line_shape, _lines
         f, P, T = float(fc) / 1e9, self.pressure_hpa, self.temperature_k
         theta, (ox, wv) = 300.0 / T, _lines()
@@ -396,10 +417,11 @@ class _ThinAir:
         fw, b1, b2, b3, b4, b5, b6 = wv.T
         e = P * self.water_ppm * 1e-6
         S = b1 * 1e-1 * e * theta ** 3.5 * np.exp(b2 * (1 - theta))
-        df = b3 * 1e-4 * (P * theta ** b4 + b5 * e * theta ** b6)
+        df = b3 * 1e-4 * (1.6 * P * theta ** b4 + b5 * e * theta ** b6)
         df = 0.535 * df + np.sqrt(0.217 * df ** 2 + 2.1316e-12 * fw ** 2 / theta)
         water = float((S * _line_shape(np.array([f]), fw, df, 0.0)).sum())
-        return dict(carbon_dioxide=1.15e8 * f ** 2 * (P / 1013.25) ** 2 / T ** 5, oxygen=0.1820 * f * max(oxygen, 0.0), water=0.1820 * f * max(water, 0.0))
+        return dict(carbon_dioxide=1.15e8 * f ** 2 * (P / 1013.25) ** 2 / T ** 5, oxygen=0.1820 * f * max(oxygen, 0.0), water=0.1820 * f * max(water, 0.0),
+                    carbon_monoxide=_carbon_monoxide(f, P, T, self.monoxide_ppm))
 
     def optics(self, fc):
         from .particles import SCATTER_ANGLES, Optics
@@ -407,12 +429,31 @@ class _ThinAir:
         return Optics.of(fc, sum(self.parts(fc).values()) * np.log(10) / 1e4, 0.0, z, z, z, z)
 
 
-def mars_air(pressure_hpa: float = 6.1, temperature_k: float = 210.0, water_ppm: float = 150.0, oxygen_ppm: float = 1610.0):
+def mars_pressure(height: float = 0.0, season: float | None = None) -> float:
+    """Pressure in hPa on Mars at ``height`` m of its maps (Gale crater -4500, Jezero crater -2570). ``season``: L_s in degrees
+    (:func:`propagon.deepspace.mars_season`); without it, the mean over a year. In winter a part of the air freezes onto the poles: the pressure swings
+    by 25 % and is lowest near 150, highest near 255 degrees.
+
+    From the yearly curves of the two Viking landers (Tillman et al. 1993), as put together in arXiv:0903.3687, eq. 1 and Table II."""
+    p = 5.477 * math.exp(-height / 10770.0)
+    if season is None:
+        return p
+
+    def when(ls):                                                                      # share of the year since the closest point to the Sun
+        half, e = math.radians((ls - 251.0 + 180) % 360 - 180) / 2, 0.0934
+        E = 2 * math.atan2(math.sqrt(1 - e) * math.sin(half), math.sqrt(1 + e) * math.cos(half))
+        return (E - e * math.sin(E)) / (2 * math.pi)
+    f = when(season) - when(330.2)
+    return p * (1 + sum(a * math.sin(2 * math.pi * (k + 1) * f + math.radians(q)) for k, (a, q) in
+                        enumerate(((0.704, 92.31), (0.582, -130.80), (0.108, -69.76), (0.062, -10.0), (0.015, 49.55)))) / 8.18)
+
+
+def mars_air(pressure_hpa: float = 6.1, temperature_k: float = 210.0, water_ppm: float = 150.0, oxygen_ppm: float = 1610.0, monoxide_ppm: float = 580.0):
     """The air of Mars as a :class:`~propagon.volumes.Medium`. ``.loss_db(fc)`` gives dB per
-    metre; ``.parts[0].parts(fc)`` the share of each gas in dB/km. Oxygen: 0.161 %
-    (Trainer et al., JGR Planets 124, 2019)."""
+    metre; ``.parts[0].parts(fc)`` the share of each gas in dB/km. Oxygen 0.161 % and carbon monoxide 0.058 %
+    (Trainer et al., JGR Planets 124, 2019). For a place and a season take :func:`mars_pressure`."""
     from .volumes import Medium
-    return Medium("air of Mars", _ThinAir(pressure_hpa, temperature_k, water_ppm, oxygen_ppm))
+    return Medium("air of Mars", _ThinAir(pressure_hpa, temperature_k, water_ppm, oxygen_ppm, monoxide_ppm))
 
 
 def mars_dust(optical_depth: float = 0.5, radius_um: float = 1.5, permittivity: complex | None = None, scale_height: float = 11100.0):
@@ -439,11 +480,18 @@ def dust_cloud(mass_g_m3: float, permittivity: complex | None = None, density: f
 
 
 def mars_zenith_loss_db(fc: float, elevation_deg: float = 90.0, optical_depth: float = 0.5, radius_um: float = 1.5, permittivity: complex | None = None,
-                        scale_height: float = 11100.0) -> dict:
-    """What the whole air of Mars takes from a wave to space at ``elevation_deg`` above 10 degrees: ``gas`` and ``dust`` in dB.
-    Both thin out over ``scale_height`` m. The gas is a little less in truth, because its absorption falls with the square of the pressure."""
-    way = scale_height / math.sin(math.radians(elevation_deg))
-    return dict(gas=float(mars_air().loss_db(fc)) * way, dust=float(mars_dust(optical_depth, radius_um, permittivity, scale_height).loss_db(fc)) * way)
+                        scale_height: float = 11100.0, height: float = -1200.0, season: float | None = None, water_ppm: float = 150.0) -> dict:
+    """What the whole air of Mars takes from a wave between a place at ``height`` m and space, at ``elevation_deg`` above 10 degrees: ``gas`` and ``dust``
+    in dB. The dust thins out over ``scale_height`` m. The gas is summed over layers of 1 km up to 90 km, 214 K at the bottom and 2 K colder with each km down
+    to 140 K. ``height`` and ``season`` as in :func:`mars_pressure`; the default is a place with 6.1 hPa."""
+    way = 1 / math.sin(math.radians(elevation_deg))
+    p, gas = mars_pressure(height, season), 0.0
+    for km in range(90):
+        t = max(214.0 - 2.0 * (km + 0.5), 140.0)
+        fall = 3.71 * 1000 / (191.8 * t)                                               # weight of the layer over its pressure
+        gas += sum(_ThinAir(p * math.exp(-fall / 2), t, water_ppm, 1610.0).parts(fc).values())
+        p *= math.exp(-fall)
+    return dict(gas=gas * way, dust=float(mars_dust(optical_depth, radius_um, permittivity, scale_height).loss_db(fc)) * scale_height * way)
 
 
 # ---- temperatures and noise ------------------------------------------------------------

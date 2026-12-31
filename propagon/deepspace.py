@@ -33,7 +33,7 @@ import numpy as np
 from .orbit import Constellation, _utc, ecef_to_enu, gmst, julian_date
 from .planets import MARS, MOON, _world
 
-__all__ = ["AU", "SUN_RADIUS", "STATIONS", "MARS_ORBITERS", "BANDS", "CODES", "View", "Link", "Uplink", "RelayLink", "position", "view", "conjunctions", "sky",
+__all__ = ["AU", "SUN_RADIUS", "STATIONS", "MARS_ORBITERS", "BANDS", "CODES", "ELECTRA", "View", "Link", "Uplink", "RelayLink", "position", "view", "conjunctions", "sky",
            "station_sky", "sun_height", "local_time", "mars_season", "mars_orbiters", "relay_view", "contact", "stationary_view", "dish_gain", "noise_free_delay",
            "allowed", "weather_loss_db", "remedies", "places"]
 
@@ -388,6 +388,29 @@ def relay_view(times, lead: float = 60.0, body="mars") -> tuple:
     return _look(earth, s, speed[0], single), _look(s, far, speed[1], single)
 
 
+def _overhead(satellites, lat, lon, skyline, min_elevation, days, step, start):
+    """Follows satellites over a place: yields, for 20,000 steps at a time, elevation in degrees, distance in m and whether each is in view, (satellites, steps)."""
+    world = _world(satellites.body or "earth")
+    n = int(round(days * world.day / step))
+    t0 = satellites.epoch if start is None else _utc(start)
+    if skyline is not None:
+        a, h = (np.asarray(q, float) for q in skyline)
+        order = np.argsort(a % 360)
+        a, h = (a % 360)[order], h[order]
+    for i in range(0, n, 20000):
+        sec = (t0 - satellites.epoch).total_seconds() + step * np.arange(i, min(i + 20000, n))
+        p = ecef_to_enu(satellites.ecef(sec), lat, lon, 0.0, world.radius)
+        if p.shape[0] == len(sec) and p.ndim == 3 and p.shape[1] != len(sec):
+            p = np.swapaxes(p, 0, 1)
+        p = p.reshape(-1, len(sec), 3)
+        flat = np.hypot(p[..., 0], p[..., 1])
+        el = np.degrees(np.arctan2(p[..., 2], flat))
+        up = el > min_elevation
+        if skyline is not None:
+            up &= el > np.interp(np.degrees(np.arctan2(p[..., 0], p[..., 1])) % 360, a, h, period=360)
+        yield el, np.hypot(flat, p[..., 2]), up
+
+
 def contact(satellites: Constellation, lat: float, lon: float, skyline=None, min_elevation: float = 0.0, days: float = 30.0, step: float = 30.0,
             start=None) -> dict:
     """How long relay satellites are in view of a place on their world: ``minutes`` per local day in which at least one is seen,
@@ -397,21 +420,8 @@ def contact(satellites: Constellation, lat: float, lon: float, skyline=None, min
     ground is smooth. ``min_elevation`` in degrees holds as well (use -90 with a skyline from a mountain top, where the horizon lies below 0).
     ``days``: local days to follow, ``step`` in s."""
     world = _world(satellites.body or "earth")
-    n = int(round(days * world.day / step))
-    t0 = satellites.epoch if start is None else _utc(start)
-    seen = np.zeros(n, bool)
-    if skyline is not None:
-        a, h = (np.asarray(q, float) for q in skyline)
-        order = np.argsort(a % 360)
-        a, h = (a % 360)[order], h[order]
-    for i in range(0, n, 20000):
-        sec = (t0 - satellites.epoch).total_seconds() + step * np.arange(i, min(i + 20000, n))
-        p = ecef_to_enu(satellites.ecef(sec), lat, lon, 0.0, world.radius)
-        el = np.degrees(np.arctan2(p[..., 2], np.hypot(p[..., 0], p[..., 1])))
-        up = el > min_elevation
-        if skyline is not None:
-            up &= el > np.interp(np.degrees(np.arctan2(p[..., 0], p[..., 1])) % 360, a, h, period=360)
-        seen[i:i + len(sec)] = up.any(0) if up.shape[-1] == len(sec) else up.any(-1)
+    seen = np.concatenate([up.any(0) for _, _, up in _overhead(satellites, lat, lon, skyline, min_elevation, days, step, start)])
+    n = len(seen)
     edge = np.flatnonzero(np.diff(np.r_[False, seen, False].astype(int)))
     rise, fall = edge[::2], edge[1::2]
     gaps = np.diff(np.r_[0, np.c_[rise, fall].ravel(), n])[::2]
@@ -434,12 +444,19 @@ def stationary_view(world, lat: float, lon: float, skyline=None) -> dict:
     return dict(height=a - w.radius, best_elevation=float(el.max()), longitudes=float(np.mean(el > floor) * 360))
 
 
+# The relay radio Electra of the Mars Reconnaissance Orbiter and of the rovers since 2012 (Proximity-1, 390 to 450 MHz): bit/s and the power in dBm at the antenna
+# that each needs, with a convolutional code up to 1024 kbit/s and without one at 2048 (DESCANSO article 12, 2006, Table 2-4; between its two values on a line).
+ELECTRA = {1000 * 2 ** k: (-130.8 + 31.2 * k / 10 if k < 11 else -91.1) for k in range(12)}
+
+
 @dataclasses.dataclass
 class RelayLink:
     """A link between the ground of a world and a satellite over it, in free space.
 
     ``height`` of the satellite in m or ``"stationary"``; ``noise_k``: of the receiver and what its antenna sees; ``bandwidth`` in Hz;
-    ``losses_db``: pointing, polarization, circuits; ``gap_db``: how far the code stays from Shannon's limit."""
+    ``losses_db``: pointing, polarization, circuits; ``gap_db``: how far the code stays from Shannon's limit.
+    ``radio``: a table of bit/s and the power in dBm that each needs, such as :data:`ELECTRA` of the Mars relays; then the link runs at the fastest rate that
+    fits, ``margin_db`` below its power, and ``noise_k``, ``bandwidth`` and ``gap_db`` are not used."""
 
     world: object = "mars"
     height: object = 400e3
@@ -451,19 +468,40 @@ class RelayLink:
     bandwidth: float = 2e6
     losses_db: float = 0.0
     gap_db: float = 3.0
+    radio: dict | None = None
+    margin_db: float = 3.0
+
+    def _rate(self, r):
+        """Received dBm, and bit/s, over ``r`` metres."""
+        level = 10 * math.log10(self.power_w) + 30 + self.tx_gain_dbi + self.rx_gain_dbi - self.losses_db - 20 * np.log10(4 * math.pi * r * self.fc / C)
+        if self.radio is None:
+            snr = level - 30 - _BOLTZMANN_DB - 10 * math.log10(self.noise_k * self.bandwidth)
+            return level, self.bandwidth * np.log2(1 + 10 ** ((snr - self.gap_db) / 10))
+        steps, need = (np.array(q, float) for q in zip(*sorted(self.radio.items(), key=lambda q: q[1])))
+        return level, np.r_[0.0, np.maximum.accumulate(steps)][np.searchsorted(need, level - self.margin_db, side="right")]
 
     def budget(self, elevation_deg=30.0) -> dict:
-        """``distance`` m, ``delay`` s one way, ``free_space_db``, ``snr_db``, ``data_rate`` bit/s, and ``doppler``: Hz at most, when
+        """``distance`` m, ``delay`` s one way, ``free_space_db``, ``received_dbm``, ``snr_db``, ``data_rate`` bit/s, and ``doppler``: Hz at most, when
         the satellite passes the horizon on a round orbit, without the turning of the world."""
         w, e = _world(self.world), np.radians(np.asarray(elevation_deg, float))
         still = self.height == "stationary"
         h = stationary_view(w, 0, 0)["height"] if still else float(self.height)
         r = np.sqrt((w.radius * np.sin(e)) ** 2 + 2 * w.radius * h + h * h) - w.radius * np.sin(e)
-        free = 20 * np.log10(4 * math.pi * r * self.fc / C)
-        snr = 10 * math.log10(self.power_w) + self.tx_gain_dbi + self.rx_gain_dbi - self.losses_db - free - _BOLTZMANN_DB - 10 * math.log10(self.noise_k * self.bandwidth)
-        rate = self.bandwidth * np.log2(1 + 10 ** ((snr - self.gap_db) / 10))
+        level, rate = self._rate(r)
         doppler = 0.0 if still else math.sqrt(w.gm / (w.radius + h)) * w.radius / (w.radius + h) * self.fc / C
-        return dict(distance=r, delay=r / C, free_space_db=free, snr_db=snr, data_rate=rate, doppler=doppler)
+        return dict(distance=r, delay=r / C, free_space_db=20 * np.log10(4 * math.pi * r * self.fc / C), received_dbm=level,
+                    snr_db=level - 30 - _BOLTZMANN_DB - 10 * math.log10(self.noise_k * self.bandwidth), data_rate=rate, doppler=doppler)
+
+    def per_day(self, satellites: Constellation, lat: float, lon: float, skyline=None, min_elevation: float = 10.0, days: float = 20.0, step: float = 10.0,
+                start=None) -> dict:
+        """Data that a place gets through relay satellites that pass over it, with the link following the distance: ``volume`` in bits per local day,
+        ``per_pass`` (mean) and ``best_pass`` in bits, ``passes`` per local day, ``minutes`` of contact per local day. With several satellites in view the
+        link takes the fastest. The arguments are those of :func:`contact`; ``height`` of this link is not used."""
+        rate = np.concatenate([np.where(up, self._rate(r)[1], 0.0).max(0) for _, r, up in _overhead(satellites, lat, lon, skyline, min_elevation, days, step, start)])
+        edge = np.flatnonzero(np.diff(np.r_[False, rate > 0, False].astype(int)))
+        each = np.array([rate[i:j].sum() * step for i, j in zip(edge[::2], edge[1::2])])
+        return dict(volume=float(rate.sum() * step / days), per_pass=float(each.mean()) if len(each) else 0.0, best_pass=float(each.max(initial=0.0)),
+                    passes=len(each) / days, minutes=float((rate > 0).sum() * step / 60 / days))
 
 
 # ---- link budget -----------------------------------------------------------------------

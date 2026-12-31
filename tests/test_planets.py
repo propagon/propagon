@@ -422,3 +422,27 @@ def test_dust_by_mass_and_the_whole_air():
     storm = pp.mars_zenith_loss_db(32e9, optical_depth=8.5, radius_um=4.1)
     assert 1e-5 < storm["gas"] < 1e-3 and 5e-4 < storm["dust"] < 2e-3
     assert pp.mars_zenith_loss_db(32e9, 30)["gas"] == pytest.approx(2 * pp.mars_zenith_loss_db(32e9)["gas"])
+
+
+def test_carbon_monoxide_on_mars():
+    # peak of the line at 115.27 GHz from the rate at which the molecule radiates: A = 7.203e-8 per s (Leiden database), g = 3 and 1
+    h, k, T, nu = 6.62607015e-34, 1.380649e-23, 210.0, 115.2712e9
+    share = 1 / sum((2 * J + 1) * math.exp(-h * 57.636e9 * J * (J + 1) / (k * T)) for J in range(50))
+    strength = (C / nu) ** 2 / (8 * math.pi) * 3 * 7.203e-8 * share * (1 - math.exp(-h * nu / (k * T)))
+    wide = 2.9e6 * 6.1 * (296 / T) ** 0.75
+    peak = 4342.9 * 610 * 580e-6 / (k * T) * strength / (math.pi * wide)
+    at = pp.mars_air().parts[0].parts
+    assert at(nu)["carbon_monoxide"] == pytest.approx(peak, rel=0.02)
+    assert at(230.538e9)["carbon_monoxide"] > 1 > 1e3 * at(240e9)["carbon_monoxide"] and at(32e9)["carbon_monoxide"] < 1e-8
+    assert 1.9 < pp.mars_zenith_loss_db(150e9, height=-4500)["gas"] / pp.mars_zenith_loss_db(150e9, height=-600)["gas"] < 2.2     # carbon dioxide: the square of the pressure
+
+
+def test_pressure_on_mars():
+    # Curiosity in Gale crater measured about 7.3 to 9.3 hPa over the year, InSight about 6.3 to 8 hPa
+    year = [pp.mars_pressure(-4500, s) for s in range(0, 360, 5)]
+    assert min(year) == pytest.approx(7.3, abs=0.3) and max(year) == pytest.approx(9.3, abs=0.3)
+    assert abs(5 * int(np.argmin(year)) - 150) <= 10 and abs(5 * int(np.argmax(year)) - 255) <= 10
+    assert pp.mars_pressure(-1200) == pytest.approx(6.1, abs=0.05) and pp.mars_pressure(0) == pytest.approx(5.477)
+    # the mean over the year, in equal times, is the mean
+    d = [pp.mars_pressure(0, s) for s in np.linspace(0, 360, 721)[:-1]]
+    assert abs(np.mean(d) / 5.477 - 1) < 0.03

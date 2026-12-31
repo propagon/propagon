@@ -239,3 +239,29 @@ def test_codes_and_receivers_in_space():
     assert plain == coded and ds.CODES["Reed-Solomon"] > ds.CODES["turbo 1/2"]
     b = ds.Link(station=(40.0, 300.0, 5.0), elevation=None).budget("2027-02-19")
     assert b["air_db"] == 0 and math.isnan(b["elevation"]) and b["noise_k"] < 303.5
+
+
+def test_relay_radio_of_the_mars_orbiters():
+    link = ds.RelayLink(power_w=8.5, tx_gain_dbi=3.0, losses_db=0.5, radio=ds.ELECTRA)
+    b = link.budget(np.array([10.0, 30.0, 90.0]))
+    assert (np.diff(b["data_rate"]) >= 0).all() and set(b["data_rate"]) <= set(ds.ELECTRA) and b["data_rate"][-1] == 1024e3
+    assert b["received_dbm"][2] == pytest.approx(39.29 + 3 - 0.5 - (32.45 + 20 * math.log10(400 * 401.6)), abs=0.02)
+    assert ds.RelayLink(power_w=1e-6, radio=ds.ELECTRA).budget(30)["data_rate"] == 0
+    levels = [ds.ELECTRA[q] for q in sorted(ds.ELECTRA)]
+    assert all(np.diff(levels) > 0) and levels[0] == -130.8 and levels[-2] == pytest.approx(-99.6)
+    # Curiosity and MRO: JPL expected 100 to 1150 Mbit in the two passes of a day, 30 to 600 Mbit each (DESCANSO article 14, 4.2.1.2)
+    gale = ds.places("mars")["gale"]
+    day = link.per_day(ds.mars_orbiters("Mars Reconnaissance Orbiter"), gale["lat"], gale["lon"], skyline=gale["skyline"], days=17)
+    assert 1.7 < day["passes"] < 2.5 and 1e8 < day["volume"] < 1.15e9 and 3e7 < day["per_pass"] < day["best_pass"] < 6e8
+
+
+def test_data_of_a_day_by_hand():
+    # a stationary satellite is in view all day: the rate at that distance times the length of the day
+    from propagon.planets import MARS
+    still = ds.mars_orbiters("stationary", longitudes=(77.45,))
+    link = ds.RelayLink(height="stationary", rx_gain_dbi=25)
+    day = link.per_day(still, 0, 77.45, days=2, step=60)
+    assert day["volume"] == pytest.approx(link.budget(90)["data_rate"] * MARS.day, rel=2e-3) and day["passes"] == 0.5
+    two = link.per_day(ds.mars_orbiters("stationary", longitudes=(77.45, 90.0)), 0, 77.45, days=2, step=60)
+    assert two["volume"] == pytest.approx(day["volume"], rel=1e-9)                                    # one link at a time, the better one
+
