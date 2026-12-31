@@ -190,7 +190,7 @@ def test_measured_errors_name_their_source():
     d = json.loads((un.Path(pg.__file__).parents[1] / "docs/fullwave-landcover-benchmark.json").read_text())
     ref = d["denmark"]["with trees and houses"]                                   # stored as a loss: opposite sign
     assert e["farm-land-denmark-970MHz"].mean_db == -ref["mean_db"] and e["farm-land-denmark-970MHz"].sd_db == ref["spread_db"]
-    d = json.loads((un.Path(pg.__file__).parents[1] / "docs/city-measurements.json").read_text())["raised road"]
+    d = json.loads((un.Path(pg.__file__).parents[1] / "docs/city-measurements.json").read_text())["station deck"]
     for name, scene in (("library-map", "city library"), ("laser-survey", "London of 2015")):
         for more, r in (("", d[scene]), ("-town-tracer", d[scene]["with trees, several bounces and waves over the roofs"])):
             m, ref = e[f"city-london-449-5850MHz-{name}{more}"], r["error_bars_in_view_and_not"]

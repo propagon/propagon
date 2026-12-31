@@ -12,24 +12,24 @@
    "note": "from one place: other places can differ by more; the receiver height is not published, 10 m is assumed; n counts medians over ranges of distance, thus the spread from point to point is larger"
   },
   "city-london-449-5850MHz-library-map": {
-   "mean_db": [17.7, 0.6], "sd_db": [10.2, 13.4], "corr_distance_m": [160, 170], "n": 11992, "places": 1,
+   "mean_db": [17.7, 1.5], "sd_db": [9.8, 12.6], "corr_distance_m": [140, 130], "n": 12436, "places": 1,
    "source": "RayTracer with the settings, the map and the building heights of the city libraries against a drive of Ofcom through central London in 2017 at 449, 916, 1802, 2695, 3602 and 5850 MHz, antennas 25 and 1.5 m high, 30 to 1,000 m apart",
-   "note": "from one transmitter in one place: other places can differ by more; the map is newer than the measurement and lacks blocks torn down since; no trees; the transmitter is put on the raised road where the signals were strongest, 65 m from its published position; 7 % of the values are left out because the tracer has no path there"
+   "note": "from one transmitter in one place: other places can differ by more; the map is newer than the measurement and lacks blocks torn down since; no trees; the transmitter is put on the deck of the station, 86 m from its published position, where the measured losses fit the roofs of the town best; 5 % of the values are left out because the tracer has no path there"
   },
   "city-london-449-5850MHz-laser-survey": {
-   "mean_db": [13.7, 1.1], "sd_db": [7.6, 11.1], "corr_distance_m": [50, 120], "n": 11684, "places": 1,
+   "mean_db": [13.2, -0.4], "sd_db": [7.8, 9.7], "corr_distance_m": [50, 70], "n": 11989, "places": 1,
    "source": "the same drive with the town as a laser survey saw it in 2015: buildings that stood then, with their measured heights",
-   "note": "from one transmitter in one place: other places can differ by more; no trees; the transmitter as in the entry with the library map; 10 % of the values are left out because the tracer has no path there"
+   "note": "from one transmitter in one place: other places can differ by more; no trees; the transmitter as in the entry with the library map; 9 % of the values are left out because the tracer has no path there"
   },
   "city-london-449-5850MHz-library-map-town-tracer": {
-   "mean_db": [15.0, -2.0], "sd_db": [9.8, 11.9], "corr_distance_m": [110, 150], "n": 12840, "places": 1,
+   "mean_db": [15.0, -0.7], "sd_db": [9.9, 11.2], "corr_distance_m": [140, 50], "n": 13153, "places": 1,
    "source": "the drive and the map of city-london-449-5850MHz-library-map, traced with atlas.TOWN_TRACER (up to three bounces, waves over the roofs) and the open map of tree heights",
-   "note": "from one transmitter in one place: other places can differ by more; the map is newer than the measurement and lacks blocks torn down since; the 7 % of the values that have no path without these settings are 17 dB too weak on average"
+   "note": "from one transmitter in one place: other places can differ by more; the map is newer than the measurement and lacks blocks torn down since; the 5 % of the values that have no path without these settings are 15 dB too weak on average"
   },
   "city-london-449-5850MHz-laser-survey-town-tracer": {
-   "mean_db": [11.5, -1.8], "sd_db": [7.4, 10.6], "corr_distance_m": [40, 60], "n": 12927, "places": 1,
+   "mean_db": [10.4, -2.6], "sd_db": [7.5, 10.0], "corr_distance_m": [50, 20], "n": 13180, "places": 1,
    "source": "the drive and the town of city-london-449-5850MHz-laser-survey, traced with atlas.TOWN_TRACER (up to three bounces, waves over the roofs) and the open map of tree heights",
-   "note": "from one transmitter in one place: other places can differ by more; the 10 % of the values that have no path without these settings are 16 dB too weak on average"
+   "note": "from one transmitter in one place: other places can differ by more; the 9 % of the values that have no path without these settings are 18 dB too weak on average"
   }
  }
 }

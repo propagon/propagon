@@ -392,43 +392,44 @@ propagon dataset beam -n 1000 --out beams.npz      # csi, csi-prediction, beam, 
 ## Ray tracing against a measured city
 
 Ofcom measured the signal of one transmitter, 25 m high, on the streets of central London in spring 2017, at six frequencies from
-449 MHz to 5.85 GHz. Traced with the settings of the city libraries, and with nothing adjusted to the measured levels, the errors 30 to
+449 MHz to 5.85 GHz. Traced with the settings of the city libraries, and with nothing in the ray tracer adjusted to the measurements, the errors 30 to
 1,000 m from the transmitter are (rms, some 12,000 values at 5,000 places):
 
 | town | transmitter | ray tracer | TR 38.901 UMa formula |
 |---|---|---|---|
-| city library: the map of today, heights from open data | as published | 15.4 dB | 12.0 dB |
-| the same | on the raised road | 15.0 dB | 12.0 dB |
-| London of 2015, from a laser survey | as published | 13.1 dB | 12.0 dB |
-| the same | on the raised road | 11.9 dB | 11.2 dB |
-| of these, places behind buildings (87 %) | | 11.2 dB, mean +1.1 dB | 10.8 dB, mean -8.2 dB |
+| city library: the map of today, heights from open data | as published | 15.4 dB | 11.9 dB |
+| the same | on the station's deck | 14.0 dB | 11.2 dB |
+| London of 2015, from a laser survey | as published | 13.0 dB | 11.8 dB |
+| the same | on the station's deck | 10.2 dB, mean +0.6 dB | 10.5 dB, mean -6.4 dB |
 
 A positive mean is a signal predicted too strong. Two things in the lower rows differ from today's map and from the data file. Neither was
 chosen by the error of the ray tracer:
 
 - The town. Whole blocks next to the transmitter were torn down after the measurements to make room for a new railway station. The map of
   today lacks them, and a laser survey of February 2015 still has them.
-- The transmitter. The published position is a building 24 m high, while the van with the mast stood "on a raised structure". There is
-  one 65 m away, a raised road at Euston station, and all six frequencies were strongest on it. The spot on that road comes from the measured
-  levels alone. Five spots along the road gave 11.5 to 12.3 dB at the same 600 places, and the one used here is not the best (12.1 dB).
+- The transmitter. The published position is a building 24 m high, while the van with the mast stood "on a raised structure". By the heights
+  in the document this structure is 8 m high, as is the deck of Euston station. `tools/find_city_transmitter.py` finds the spot on the deck without
+  tracing rays: from there, the loss over the roofs of the survey explains best how the measured loss changes over the town. It is 86 m from the
+  published point, give or take 10 m, and a search of the whole neighbourhood leads to the same place. The search leaves out the yard of the deck
+  and a bridge 360 m away. In open view there, the measured loss is that of empty space within 2 dB (median). The spot is thus an estimate from
+  the measurements, but not from the error of the ray tracer. At the same 600 places the eight next best spots gave 9.9 to 12.2 dB, and the one
+  used here 10.5 dB.
 
 What to expect from this:
 
-- On average the ray tracer is not better than the formula, and with the London of 2015 the difference is small enough to be chance.
-  Behind buildings its mean is close to the measurement, while the formula is 8 dB too weak there, but its single places scatter more
-  (11.2 against 7.0 dB). Up to 300 m the scatter is 8 dB, beyond 700 m it is 13 dB.
-- The map matters most: with the town as it stood, the error falls by 2 to 3 dB. This scene has no trees. Nearly one value in ten comes from
-  a place that sees the transmitter in the scene, while the survey has something in the way, in 39 % of the cases a tree. There the
-  signal comes out 14 dB too strong.
-- For 10 % of the values the tracer finds no path at all, nearly always behind two or more roof edges: with these settings it follows waves
-  around one edge only. These values are not in the table. A third reflection did not change the result.
-- Even close to the mast and in open view (30 to 100 m) the measured levels are 6 dB below those of free space, by 4 to 8 dB at every one of the
-  six frequencies. Neither model explains that, and Ofcom checked its equipment daily in line of sight. If all measured levels are too low
-  by as much, the ray tracer is too weak behind buildings, not too strong.
+- With the right town and spot, the ray tracer is as good as the formula. Its mean is right, while the formula is 6 dB too weak, but its single
+  places scatter more (10.2 against 8.4 dB). Behind buildings it is better up to 300 m (7.6 against 13.1 dB) and worse beyond 700 m
+  (10.8 against 7.8 dB).
+- The map and the position matter most: together they take the error from 15.4 to 10.2 dB. The scene has no trees. For 7 % of the
+  values it shows the transmitter in open view, while the survey has something in the way, in half of the cases a tree. There the signal
+  comes out 14 dB too strong.
+- For 9 % of the values the tracer finds no path at all, nearly always behind two or more roof edges: with these settings it follows waves
+  around one edge only. These values are not in the table.
 - The formula is made for 0.5 to 100 GHz, thus 449 MHz lies just below its range. It uses the view of the transmitter in the same scene.
 - This is one transmitter in one town.
 
-Numbers per frequency and distance: `docs/city-measurements.json`. Check: `tools/check_city.py`, with the two open data sets it names.
+Numbers per frequency and distance: `docs/city-measurements.json`. Checks: `tools/check_city.py` and
+`tools/find_city_transmitter.py`, with the two open data sets they name.
 
 ### Trees, several bounces and waves over the roofs
 
@@ -439,7 +440,7 @@ Institute, scattered paths with up to three contacts, and waves that bend over s
 import propagon as pg
 from propagon import atlas
 scene, sources = atlas.city_scene(51.5305, -0.134, 1100, trees=True)          # sources: whom to name for the data
-mast, phone = [-63, -14, scene.floor(-63, -14) + 25], [120, 80, scene.floor(120, 80) + 1.5]
+mast, phone = [-20, -84, scene.floor(-20, -84) + 25], [120, 80, scene.floor(120, 80) + 1.5]
 paths = pg.RayTracer(scene, **atlas.TOWN_TRACER).trace(mast, [phone], 2.6e9)
 ```
 
@@ -447,23 +448,27 @@ Errors (rms) at places that had a path before, so that all columns cover the sam
 
 | town | transmitter | ray tracer before | with the three | TR 38.901 UMa formula |
 |---|---|---|---|---|
-| city library | as published | 15.4 dB | 11.8 dB | 12.0 dB |
-| the same | on the raised road | 15.0 dB | 12.6 dB | 12.0 dB |
-| London of 2015 | as published | 13.1 dB | 10.3 dB | 12.0 dB |
-| the same | on the raised road | 11.9 dB | 9.9 dB | 11.2 dB |
-| of these, places without a part in the choice of the methods | | 11.9 dB | 9.9 dB | 11.2 dB |
+| city library | as published | 15.4 dB | 11.9 dB | 11.9 dB |
+| the same | on the station's deck | 14.0 dB | 11.8 dB | 11.2 dB |
+| London of 2015 | as published | 13.0 dB | 10.2 dB | 11.8 dB |
+| the same | on the station's deck | 10.2 dB | 8.5 dB | 10.5 dB |
+| of these, places without a part in the choice of the methods | | 10.4 dB | 8.5 dB | 10.5 dB |
 | Vienna, 163 stations, levels fitted | | 11.1 dB | 9.8 dB | 10.5 dB |
 
 - No value in the methods was taken from the measurements. But which parts to add was decided after the first comparison, with 1,200 places
-  of London. The other 3,854 places have a row of their own.
-- With the London of 2015 on the raised road, the gain is 2.0 dB (95 % interval 1.1 to 2.8 dB) over the ray tracer before, and 1.3 dB (-0.3 to
-  2.6 dB) over the formula. Most of it comes from the bounces, then from the trees, and 0.1 dB from the waves over the roofs.
-- The tenth of the values that had no path before now has one, but it is 16 dB too weak on average (rms 18.9 dB, formula 6.9 dB). Over all values
-  together the ray tracer gets 11.1 dB and the formula 10.8 dB. Places in open view stay 12 dB too strong.
-- Vienna is an open drive test of the networks there ([Wiedner, TU Wien](https://doi.org/10.5281/zenodo.18322065), CC BY 4.0). The positions of its stations are
-  estimates, and nobody says how much power they sent. Thus level, direction and tilt were fitted for each cell, in the same way for every column. This row
-  shows that the additions help in another town (by 1.3 dB, 95 % interval 1.1 to 1.4 dB), not how well a level is met. The loss of free space alone
-  does best there (9.2 dB).
+  of London. The other 4,042 places have a row of their own.
+- With the London of 2015 and the transmitter on the deck, the gain is 1.8 dB (95 % interval 1.2 to 2.4 dB) over the ray tracer before, and
+  2.0 dB (0.6 to 3.4 dB) over the formula. At 600 places it is 0.9 to 1.8 dB over the ray tracer before for each of the nine likely spots of the
+  transmitter, and the lead over the formula holds for eight of them. Most of the gain comes from the bounces, and 0.1 dB from the waves over the
+  roofs. The trees alone lower the scatter, but leave the mean 3 dB too weak until the bounces are added.
+- The 9 % of the values that had no path before now have one, but it is 18 dB too weak on average (rms 22.5 dB, formula 6.3 dB). Over all values
+  together the ray tracer gets 10.5 dB and the formula 10.2 dB. These dark places are far away: behind buildings the error is 6.5 dB up to
+  300 m (formula 13.1), 7.3 dB up to 700 m (11.1), and 13.3 dB beyond (7.5).
+- Where the scene shows open view and the survey has something in the way, the signal is still 11 dB too strong (formula: 10 dB).
+- Vienna is an open drive test of the networks there ([Wiedner, TU Wien](https://doi.org/10.5281/zenodo.18322065), CC BY 4.0). The
+  positions of its stations are estimates, and nobody says how much power they sent. Thus level, direction and tilt were fitted for each
+  cell, in the same way for every column. This row shows that the additions help in another town (by 1.3 dB, 95 % interval 1.1 to
+  1.4 dB), not how well a level is met. The loss of free space alone does best there (9.2 dB).
 - A trace takes about twice as long as with the settings of the city libraries.
 
 How it works, and what it leaves out: "Whole towns" in `docs/model.md`. Example: `examples/99_whole_town.py`. Checks: `tools/check_city.py --town`,
