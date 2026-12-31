@@ -963,6 +963,28 @@ crustal magnetic field, damage to electronics. Checks: `tools/check_deepspace.py
 On the ground: `ds.contact` counts the minutes per day in which a relay stands above the hills, `ds.RelayLink` gives the rate between ground
 and orbit, `propagon.surface.ground_lines` the loss over many lines of real terrain, and `propagon.itu.p2170` the ITU model for the Moon.
 
+Under the ground. `propagon.underground` covers tunnels, mines and lava tubes of any shape, and radio through soil and rock:
+
+```python
+from propagon import underground as ug
+bored = ug.circle(5.6, floor=0.9)                                        # a metro tunnel with a track bed
+line = ug.Line([ug.Piece(300, bored), ug.Piece(200, bored, radius=250),  # a bend, then a train
+                ug.Piece(120, bored, boxes=[ug.Box(0, 2.8, 3.6)]), ug.Piece(400, bored)])
+f = line.solve(900e6, tx=(1.9, 3.0))
+f.loss(700, 0.5, 1.5); f.delay_spread(700, 0.5, 1.5)                     # dB between antennas without gain; seconds
+ug.place("mars-lava-tube").line()                                        # one of 19 ready-made places
+field = ug.Earth([(ug.soil(0.2, "loam"), None)])                         # a sensor 40 cm deep in moist soil
+field.loss(868e6, (0, 0, -0.4), [(30, 0, 3)])
+rock = ug.Earth([(ug.ohmic(10, 0.001), None)])                           # permittivity, conductivity in S/m
+ug.call(rock, ug.Loop((0, 0, 0), 20, 5), (0, 0, -700), power=100).best   # Hz, for a call through 700 m of it
+```
+
+Along 2.5 km of a road tunnel in France at 900 MHz, the loss per kilometre is 9.4 dB computed and 9.5 dB measured, and the four deepest
+fades are 1 to 14 m from the measured ones. Delay spreads in an iron mine in Sweden and in a mine in Slovenia fit the measured ones. In a
+tunnel full of metal pipes and doors, which the model does not have, the measured ones are longer. Not covered: waves that come
+back from bends and trains, what uneven walls scatter, metal walls, crossings of tunnels with round roofs.
+Checks: `tools/check_underground.py`, table in `docs/model.md`. Example: `examples/97_underground.py`.
+
 Farm land (v9.2). Height maps show no trees, hedges and houses. `LandWave` takes them along, from your own list or from an
 open map of tree heights:
 

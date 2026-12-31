@@ -72,6 +72,17 @@
   2.3 GB. Against new traces of satellites in random directions, line of sight differs in at most 0.4 % of links. The gain differs
   by 0.3 to 0.4 dB (median) for users who see the satellite and by about 2 dB for blocked ones, but by 3.5 dB between the towers of
   the Chicago Loop, where one link in ten is off by more than 17 dB. Not compared with satellite measurements.
+- New: tunnels, mines and lava tubes of any shape (`propagon.underground`). Round, arched and rectangular cross-sections, bends,
+  side streets, trains that stand in the tunnel, and uneven walls. The loss has an absolute level at every point, with the delay
+  spread and the response of a wideband signal. 2.5 km of a road tunnel in France at 900 MHz: the loss per kilometre is 9.4 dB
+  computed and 9.5 dB measured, and the four deepest fades are 1 to 14 m from the measured ones. Not covered: waves that come
+  back from bends and trains, and what uneven walls scatter.
+- New: radio through soil and rock (`underground.Earth`): buried sensors, layers, coils and wires at any depth, from audio to
+  microwave frequencies, exact for flat layers. Soil after Recommendation ITU-R P.527-6, natural noise after P.372-15, calls
+  through hundreds of metres of rock (`underground.call`), and cables that leak along a tunnel (`underground.Cable`).
+- New: 19 ready-made places under the ground (`underground.places`): metro, rail, road and accelerator tunnels, mines, caves, a
+  field, a street, a glacier, three rescue calls, and lava tubes and settlements on the Moon and Mars. Each one says which
+  of its sizes are published and which are assumed.
 - Fixed: reflections between two walls were missed when the transmitter is far outside the scene, as a satellite is. The
   tracer sent its rays in all directions, and none met the scene. It now sends them at the scene when the transmitter is more
   than three scene radii away. Channels of the `"satellite"` variant of `atlas.city_scenario` change.
