@@ -61,11 +61,18 @@ class Loop:
 
     @property
     def area(self):
+        """Area of all turns together (m2)."""
         return math.pi * self.radius ** 2 * self.turns
+
+    @property
+    def henry(self):
+        """Inductance of a round bundle of all turns."""
+        bundle = self.wire / 2 * max(1.0, math.sqrt(self.turns / 0.7))
+        return MU0 * self.turns ** 2 * self.radius * (math.log(8 * self.radius / bundle) - 2 + 0.25 / self.turns)
 
     def ohms(self, fc):
         """Resistance of the wire at ``fc``: direct current, or the skin of the wire when it is thinner. Turns are taken
-        as far enough apart not to disturb each other."""
+        as far enough apart not to disturb each other. For what the ground adds see :meth:`Earth.ohms`."""
         if self.resistance is not None:
             return float(self.resistance)
         s = 5.8e7                                                      # copper, S/m
@@ -168,10 +175,19 @@ class Earth:
             out.append(res)
         return out
 
-    def _way(self, k0, eps, far, s):
-        """Nodes and weights through the plane of horizontal wavenumbers: just above all waves that graze a border."""
+    def _way(self, k0, eps, far, s, way=()):
+        """Nodes and weights through the plane of horizontal wavenumbers: just above all waves that graze a border.
+        ``way``: layer and thickness of all that the wave passes; the integral stops where they have damped it."""
         kmax = float(np.max(np.abs(np.sqrt(eps)))) * k0
-        end = math.hypot(kmax, 42.0 / s) + 3 / max(far, s)
+        end = math.hypot(kmax, 42.0 / s)
+        if way:
+            low, high = 0.0, end
+            for _ in range(40):
+                mid = (low + high) / 2
+                gone = sum(-float(_root(k0 * k0 * eps[i] - mid * mid).imag) * t for i, t in way)
+                low, high = (mid, high) if gone < 42 and mid < end else (low, mid)
+            end = max(high, 1.05 * k0)
+        end += 3 / max(far, s)
         lift = min(1.5 / max(far, 1e-9), 0.3 * end)
         step = min(1.6 * math.pi / (far + s), end / 24)
         n = int(np.ceil(end / step))
@@ -234,8 +250,12 @@ class Earth:
 
     def _integrate(self, w, k0, eps, zs, zo, rho, c, sn, p, M, gap, loop):
         from ..fullwave.ground import bessel_j012
-        kap, W = self._way(k0, eps, float(rho.max()), gap)
         s, o = self.layer(zs), self.layer(zo)
+        way = []
+        if s != o:
+            top, bot = np.r_[np.inf, -self.depths], np.r_[-self.depths, -np.inf]
+            way = [(i, min(top[i], max(zs, zo)) - max(bot[i], min(zs, zo))) for i in range(min(s, o), max(s, o) + 1)]
+        kap, W = self._way(k0, eps, float(rho.max()), gap, way)
         (Vie, Iie, Vve, Ive), (Vih, Iih, Vvh, Ivh) = self._lines(kap, w, eps, zs, zo)
         W = W * kap / (2 * np.pi)
         ko, ks, km = kap / (w * EPS0 * eps[o]), kap / (w * EPS0 * eps[s]), kap / (w * MU0)
@@ -299,6 +319,29 @@ class Earth:
         """Path loss (dB) between antennas without gain, see :meth:`gain`."""
         return -20 * np.log10(np.abs(self.gain(fc, tx, rx, tx_axis, rx_axis)))
 
+    def ohms(self, fc: float, coil: Loop) -> float:
+        """Resistance of a coil in or over the ground: its wire, and the currents that it drives through soil and rock.
+        For a coil much smaller than the skin depth, inside the ground, the second part is ``2/3 (w mu0 N)^2 s a^3``. The
+        surface and other layers count for a level coil; for an upright one the ground is taken as endless."""
+        from ..fullwave.ground import bessel_j012
+        w, eps, z, a = 2 * math.pi * fc, self.permittivity(fc), float(coil.position[2]), coil.radius
+        k0, s = w / _C, self.layer(z)
+        x, wx = np.polynomial.legendre.leggauss(12)
+        ks = complex(k0 * _root(eps[s]))
+        edge = np.r_[0.0, np.geomspace(1e-3 * min(abs(ks), 1 / a), 300 / a, 90)]
+        d = np.diff(edge)[:, None]
+        kap, W = (edge[:-1, None] + d * (x + 1) / 2).ravel(), (d * wx / 2).ravel()
+        J = bessel_j012(kap * a)[1].real ** 2
+        total = 0.0
+        if ks.imag:                                                    # in dry air nothing is lost on the spot
+            u = 1j * _root(ks * ks - kap ** 2)
+            total = 1j * w * MU0 * math.pi * a * a * np.sum(W * J * (kap / u - 1))
+        axis = np.asarray(coil.axis, float) / np.linalg.norm(coil.axis)
+        if abs(axis[2]) > 0.999:
+            Vih = self._lines(kap, w, eps, z, z)[1][0]                 # comes back from the borders
+            total = total + 2 * math.pi * a * a * np.sum(W * J * kap * Vih)
+        return coil.ohms(fc) + coil.turns ** 2 * float(np.real(total))
+
     def coupling(self, fc: float, tx: Loop, rx: Loop) -> complex:
         """Voltage in the coil ``rx`` per ampere in the coil ``tx`` (ohm). A receiving coil is taken as small."""
         axis = np.asarray(tx.axis, float) / np.linalg.norm(tx.axis)
@@ -308,7 +351,7 @@ class Earth:
         return complex(-1j * 2 * math.pi * fc * MU0 * rx.area * (H[0] @ n))
 
     def coil_loss(self, fc: float, tx: Loop, rx: Loop) -> float:
-        """Loss (dB) from the power fed into the coil ``tx`` to the most that the coil ``rx`` can hand on. Both are tuned to
-        ``fc``; their resistances are those of the wires, and the ground takes nothing extra from the sending coil."""
-        x2 = abs(self.coupling(fc, tx, rx)) ** 2 / (tx.ohms(fc) * rx.ohms(fc))
-        return -10 * math.log10(x2 / (1 + math.sqrt(1 + x2)) ** 2)
+        """Loss (dB) from the power fed into the coil ``tx`` to the most that the coil ``rx`` can hand on, both tuned to
+        ``fc``. See :func:`~propagon.underground.chain_loss` for more than two coils."""
+        from .links import chain_loss
+        return chain_loss(self, fc, [tx, rx])

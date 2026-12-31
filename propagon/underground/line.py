@@ -23,6 +23,7 @@ three wavelengths wide. ``exp(+j w t)``, losses are a negative imaginary part.
 """
 from __future__ import annotations
 
+import copy
 import dataclasses
 import functools
 import math
@@ -146,7 +147,7 @@ class _Rail:
     and in a curve their mixture. ``walls``: ``(permittivity, across)`` of each wall, None for a perfect mirror."""
 
     def __init__(self, k, size, walls, count, rough=None, radius=math.inf):
-        self.size = size
+        self.size, self.key = size, object()                           # the key stays when the frequency moves a little
         m = np.arange(1, count + 1)
         q = m * np.pi / size + 0j
         shift = np.zeros((2, count), complex)
@@ -484,19 +485,49 @@ class Field:
     def __init__(self, line, fc, x0, k):
         self.line, self.fc, self.x0, self.k = line, fc, x0, k
         self.parts, self._cache = [], {}
+        self._base, self._ops, self._from, self._first = None, {}, None, None
 
     # ---- solving ----------------------------------------------------------------
-    def _op(self, basis, piece, pol=None):
-        key = (id(basis), piece.radius, piece.climb, str(piece.walls), str(piece.floor), piece.rough, pol)
+    def _keep(self, key, make):
         if key not in self._cache:
-            self._cache[key] = basis.operator(self.k, piece, self.line, self.fc, pol) if pol else basis.operator(self.k, piece, self.line, self.fc)
+            self._cache[key] = make()
         return self._cache[key]
 
+    def _op(self, basis, piece, pol=None):
+        key = (id(basis), piece.radius, piece.climb, str(piece.walls), str(piece.floor), piece.rough, pol)
+        more = [pol] if pol else []
+        if self._base is None:
+            return self._keep(key, lambda: basis.operator(self.k, piece, self.line, self.fc, *more))
+        if key not in self._ops:                                       # a frequency close by: the same modes with another speed
+            old, k, h = self._base._op(basis, piece, pol), self._base.k, 1e-4
+
+            def slope(a, b):
+                if a.W is None:
+                    return (b.lam - a.lam) / (k * h)
+                return (b.lam[np.argmax(np.abs(a.W @ b.V), 1)] - a.lam) / (k * h)
+
+            def slopes():
+                new = basis.operator(k * (1 + h), piece, self.line, self._base.fc * (1 + h), *more)
+                if pol:
+                    return tuple(slope(a, b) for a, b in zip(old, new))
+                return (new[0][np.argmax(np.abs(old[2] @ new[1]), 1)] - old[0]) / (k * h)
+            move, step = self._keep(("slope", key), slopes), self.k - k
+            if pol:
+                now = tuple(copy.copy(r) for r in old)
+                for r, m in zip(now, move):
+                    r.lam = r.lam + m * step
+            else:
+                now = (old[0] + move * step, old[1], old[2])
+            self._ops[key] = now
+        return self._ops[key]
+
     def _run(self, i, x, state, near):
-        line, k = self.line, self.k
+        line = self.line
+        if self._base is None:
+            self._first = (i, x, state, near)
         while True:
             piece = line.pieces[i]
-            b = line._basis(piece, self.fc, near)
+            b = line._basis(piece, self.fc, near) if self._base is None else self._base.parts[len(self.parts)].basis
             wide = isinstance(b, _Wide)
             ops = {q: self._op(b, piece, q) for q in state} if wide else self._op(b, piece)
             end = float(line.starts[i + 1])
@@ -513,9 +544,24 @@ class Field:
                 i += 1
                 if coef is None or i >= len(line.pieces):
                     return
-            new = line._basis(line.pieces[i], self.fc, max(near, 0.7 * (end - self.x0)))
             near = max(near, 0.7 * (end - self.x0))
+            new = line._basis(line.pieces[i], self.fc, near) if self._base is None else self._base.parts[len(self.parts)].basis
             x, state = end, self._match(b, coef, new, line.pieces[i], rails)
+
+    def _shifted(self, df):
+        """This field at the frequency ``fc + df``, close to ``fc``."""
+        if not df:
+            return self
+        f = copy.copy(self)
+        f.fc, f.k = self.fc + df, self.k * (1 + df / self.fc)
+        f.parts, f._base, f._ops = [], self, {}
+        if self._from is None:
+            i, x, state, near = self._first
+            c = (self.k / f.k) ** 2                                    # a receiving antenna without gain shrinks with the wave
+            f._run(i, x, {q: v * c for q, v in state.items()} if isinstance(state, dict) else state * c, near)
+        else:
+            f._enter(self._from[0]._shifted(df), *self._from[1:])
+        return f
 
     def _coefficients(self, part, x):
         k = self.k
@@ -544,8 +590,8 @@ class Field:
                     ops = self._op(new, piece, q)
                     y, z, w, U = old.nodes(q)
                     E = U @ coef[j * old.n:(j + 1) * old.n]
-                    A, B = ops[0].values(y + new.a / 2) if ops[0].V is None else ops[0]._bare(y + new.a / 2) @ ops[0].W.T, \
-                        ops[1].values(z) if ops[1].V is None else ops[1]._bare(z) @ ops[1].W.T
+                    A, B = self._keep(("in", id(old), ops[0].key, ops[1].key), lambda: tuple(
+                        r._bare(t) if r.V is None else r._bare(t) @ r.W.T for r, t in zip(ops, (y + new.a / 2, z))))
                     state[q] = (A * (w * E)[:, None]).T @ B
             return state
         if old is new:
@@ -557,11 +603,12 @@ class Field:
                 if isinstance(old, _Wide):
                     if q not in coef:
                         continue
-                    A, B = rails[q]
-                    E = np.einsum("pn,pn->p", A.values(y + old.a / 2) @ coef[q], B.values(z))
+                    A, B = self._keep(("out", rails[q][0].key, rails[q][1].key, id(new)), lambda: (rails[q][0].values(y + old.a / 2), rails[q][1].values(z)))
+                    c[j * new.n:(j + 1) * new.n] = U.T @ (w * np.einsum("pn,pn->p", A @ coef[q], B))
                 else:
-                    E = (old.v if q == "v" else old.h).values(y, z)[:, :old.n] @ coef[j * old.n:(j + 1) * old.n]
-                c[j * new.n:(j + 1) * new.n] = U.T @ (w * E)
+                    O = self._keep(("over", id(old), id(new), q), lambda: U.T @ (
+                        w[:, None] * (old.v if q == "v" else old.h).values(y, z)[:, :old.n]))
+                    c[j * new.n:(j + 1) * new.n] = O @ coef[j * old.n:(j + 1) * old.n]
         return self._op(new, piece)[2] @ c
 
     def _cross(self, part, crossing, coef, x):
@@ -593,22 +640,27 @@ class Field:
         found = [p for p in self.parts if isinstance(p.piece, Crossing)]
         if crossing >= len(found) or side not in ("left", "right") or not getattr(found[crossing].piece, side):
             raise ValueError("there is no such side tunnel")
-        p = found[crossing]
-        c, h = p.piece.width, p.basis.b
+        c, h = found[crossing].piece.width, found[crossing].basis.b
         line = line or Line([Piece(math.inf, rectangle(c, h))], self.line.walls, self.line.floor, self.line.rough, self.line.modes)
         first = line.pieces[0].section
         if first.kind != "rectangle" or first.boxes or abs(first.width - c) > 1e-6 or abs(first.height - h) > 1e-6:
             raise ValueError("the side tunnel must start with a plain rectangle of the size of the opening")
         f = Field(line, self.fc, 0.0, self.k)
-        b = line._basis(line.pieces[0], self.fc, near)
+        f._from = (self, crossing, side, near)
+        f._enter(*f._from)
+        return f
+
+    def _enter(self, main, crossing, side, near):
+        p = [p for p in main.parts if isinstance(p.piece, Crossing)][crossing]
+        c, line = p.piece.width, self.line
+        b = line._basis(line.pieces[0], self.fc, near) if self._base is None else self._base.parts[0].basis
         coef, rails = {}, {}
         for q, (res, Z) in p.inside.items():
             n = np.arange(1, len(res[side]) + 1)
             # the sines are counted along the main tunnel, which is to the right of someone who enters on the left
             coef[q] = res[side] * ((-1.0) ** (n + 1) if side == "left" else 1.0 + 0 * n)[:, None] * math.sqrt(c / p.basis.a)
             rails[q] = (_Rail(self.k, c, None, len(n)), Z)
-        f._run(0, 0.0, f._match(b, coef, b, line.pieces[0], rails), near)
-        return f
+        self._run(0, 0.0, self._match(b, coef, b, line.pieces[0], rails), near)
 
     # ---- reading --------------------------------------------------------------------
     def at(self, x, y=0.0, z=1.5) -> np.ndarray:
@@ -698,6 +750,32 @@ class Field:
         """Path loss (dB) at points, with the interference of all waves."""
         with np.errstate(divide="ignore"):
             return -20 * np.log10(np.abs(self.gain(x, y, z, pol)))
+
+    def response(self, offsets, x, y=0.0, z=1.5, pol="v"):
+        """Complex gain ``(..., F)`` at points for the frequencies ``fc + offsets`` (Hz), as a wideband signal sees the tunnel.
+        The modes keep their pictures over the band and only their speeds and losses change: good for bands of a few percent
+        of the carrier. The part of the walls in this is taken from their values around the carrier."""
+        return np.stack([self._shifted(float(d)).gain(x, y, z, pol) for d in np.atleast_1d(offsets)], -1)
+
+    def delays(self, x, y=0.0, z=1.5, pol="v", bandwidth: float = 100e6, longest: float = 1e-6):
+        """How the power of a pulse of this ``bandwidth`` (Hz) spreads over the delay: ``(delay in s, power (..., D))``. Zero
+        is the straight way from the antenna; ``longest``: delays beyond this one fold back."""
+        n = int(np.ceil(bandwidth * longest / 2)) * 2
+        f = (np.arange(n) - n // 2) * bandwidth / n
+        H = self.response(f, x, y, z, pol)
+        t0 = (np.asarray(x, float) - (self.x0 if self._from is None else 0.0)) / _C
+        H = H * np.exp(2j * np.pi * f * np.asarray(t0)[..., None]) * np.hanning(n + 1)[:n]
+        lead = n // 8                                                  # what the window smears to before zero
+        h = np.roll(np.fft.ifft(np.fft.ifftshift(H, -1), axis=-1), lead, -1)
+        return (np.arange(n) - lead) / bandwidth, np.abs(h) ** 2
+
+    def delay_spread(self, x, y=0.0, z=1.5, pol="v", bandwidth: float = 100e6, longest: float = 1e-6, floor: float = 30.0):
+        """RMS delay spread (s) of what lies less than ``floor`` dB under the strongest delay."""
+        t, p = self.delays(x, y, z, pol, bandwidth, longest)
+        p = np.where(p >= p.max(-1, keepdims=True) * 10 ** (-floor / 10), p, 0.0)
+        p = p / p.sum(-1, keepdims=True)
+        m = (p * t).sum(-1, keepdims=True)
+        return np.sqrt((p * (t - m) ** 2).sum(-1))
 
     def mean_loss(self, x, y=0.0, z=1.5, pol="v", window: float = 10.0, points: int = 41):
         """Path loss (dB) of the mean power over ``window`` metres along the tunnel."""
