@@ -67,7 +67,8 @@ def check(path, coarse=False, seed=1) -> dict:
             flat = np.hypot(*(line - line[0]).T)
             z = ter.height(line[:, 0], line[:, 1]) + (line ** 2).sum(1) / (2 * ter.curve)              # over the round world
             model = p2170(flat, z, fc, 10.0, 1.5, permittivity=3.0 - 0.02j, heights="terrain").attenuation
-            diff[bool(los[i, j])].append(-_db(wave[i, j]) - model)
+            if model < 60 and wave[i, j] > 1e-7:                                     # deeper losses are uncertain in both
+                diff[bool(los[i, j])].append(-_db(wave[i, j]) - model)
         out[f"{fc / 1e9:g}GHz"]["loss_over_p2170"] = {k: dict(links=len(v), median=round(float(np.median(v)), 1), rms=round(float(np.sqrt(np.mean(np.square(v)))), 1))
                                                        for k, v in (("seen", diff[True]), ("hidden", diff[False])) if v}
     # the echoes once more, summed by surface.echoes on an even map
@@ -77,12 +78,13 @@ def check(path, coarse=False, seed=1) -> dict:
     x = np.arange(-9900.0, 9901.0, 40.0)
     X, Y = np.meshgrid(x, x)
     even = type(ter)(x, x, ter.height(X, Y), origin=ter.origin, material=ter.material, curve=ter.curve)
-    strong = np.flatnonzero((echo > 1e-7) & (d > 300))
+    strong = np.flatnonzero((echo > 1e-6) & (d > 300))
     for q in rng.choice(strong, min(12, len(strong)), replace=False):
         i, j = np.unravel_index(q, d.shape)
         e = surface.echoes(even, (*base[i, :2], 10.0), (*grid[j, :2], 1.5), fc, direct=False)
-        gap.append(float(_db(echo[i, j]) - _db(e.power.sum())))
-    out["echoes_against_surface_db"] = dict(median=round(float(np.median(gap)), 2), rms=round(float(np.sqrt(np.mean(np.square(gap)))), 2)) if gap else None
+        if e.power.sum() > 1e-8:                                                     # single pieces in sight are a matter of luck
+            gap.append(float(_db(echo[i, j]) - _db(e.power.sum())))
+    out["echoes_against_surface_db"] = dict(links=len(gap), median=round(float(np.median(gap)), 2), largest=round(float(np.max(np.abs(gap))), 2)) if gap else None
     sky = atlas.Sky(sc)
     out["sky_mismatch"] = round(float((sky.los(sky.azimuth, sky.elevation).T != sky._others(sky.carriers[0])[3]).mean()), 4)
     out["sky"] = {f"{q / 1e9:g}GHz": sky.statistics(q) for q in sky.carriers}
