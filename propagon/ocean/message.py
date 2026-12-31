@@ -112,13 +112,15 @@ def _decode(soft):
 
 
 class HoppingModem:
-    """Sends bytes as tones: every coded bit is one of two tones, and the pair hops through the band, thus echoes of one bit have died away before its
-    pair is used again.
+    """Sends bytes as tones: every coded bit is one of two tones, and the pair hops through the band by a plan that both sides know. Early echoes of one
+    bit have died away before its pair is used again, and late ones seldom meet it. Every echo follows the plan with its own delay: the receiver finds
+    those delays and adds the echoes up.
 
-    ``fc``: middle and ``bandwidth`` of the band in Hz, ``symbol``: length of a tone in s, ``rate``: samples per second."""
+    ``fc``: middle and ``bandwidth`` of the band in Hz, ``symbol``: length of a tone in s, ``rate``: samples per second, ``late`` in s: echoes that come
+    more than this before or after the strongest one are not added up."""
 
-    def __init__(self, fc: float = 11520.0, bandwidth: float = 4160.0, symbol: float = 0.00625, rate: float = 48000.0):
-        self.fc, self.bandwidth, self.symbol, self.rate = fc, bandwidth, symbol, rate
+    def __init__(self, fc: float = 11520.0, bandwidth: float = 4160.0, symbol: float = 0.00625, rate: float = 48000.0, late: float = 0.5):
+        self.fc, self.bandwidth, self.symbol, self.rate, self.late = fc, bandwidth, symbol, rate, late
         self.samples = int(round(symbol * rate))
         self.pairs = int(bandwidth * symbol / 2)
         if self.pairs < 1 or fc + bandwidth / 2 >= rate / 2:
@@ -130,11 +132,14 @@ class HoppingModem:
 
     def _plan(self, n):
         rng = np.random.default_rng(n)
-        step = next(s for s in range(max(int(0.4 * self.pairs), 1), 2 * self.pairs + 2) if math.gcd(s, self.pairs) == 1)
-        return rng.permutation(n), np.arange(n) * step % self.pairs, rng.integers(0, 2, n)
+        rest, hops = [int(h) for h in rng.permutation(self.pairs)], []
+        for one in rng.integers(0, (self.pairs + 1) // 2, n):                             # one of the half that rested longest
+            hops.append(rest.pop(one))
+            rest.append(hops[-1])
+        return rng.permutation(n), np.array(hops), rng.integers(0, 2, n)
 
-    def _tones(self, hop, bit):
-        return self.fc - self.bandwidth / 2 + (2 * hop + bit + 0.5) / self.samples * self.rate
+    def _tones(self, number):
+        return self.fc - self.bandwidth / 2 + (number + 0.5) / self.samples * self.rate
 
     def send(self, data: bytes):
         """Samples with a peak of 1: a sweep to find the start, a pause, and the tones."""
@@ -142,34 +147,39 @@ class HoppingModem:
         order, hops, flip = self._plan(len(coded))
         t = np.arange(self.samples) / self.rate
         ramp = np.minimum(1, np.minimum(np.arange(self.samples), np.arange(self.samples)[::-1]) / (0.05 * self.samples))
-        tones = np.sin(2 * np.pi * self._tones(hops, coded[order] ^ flip)[:, None] * t) * ramp
+        tones = np.sin(2 * np.pi * self._tones(2 * hops + (coded[order] ^ flip))[:, None] * t) * ramp
         return np.concatenate([self._head, np.zeros(int(0.1 * self.rate)), tones.ravel(), np.zeros(int(0.05 * self.rate))])
 
     def receive(self, samples, count: int, stretch: float = 0.0) -> bytes:
         """The ``count`` bytes in a recording. ``stretch``: the relative shift of the frequency, where the ends move."""
         x, n = np.asarray(samples, float), 3 * (8 * count + 8)
+        # the strongest place of the sweep
         size = 2 ** int(math.ceil(math.log2(len(x) + len(self._head))))
         t = np.arange(len(self._head)) / self.rate * (1 + stretch)
         low = self.fc - self.bandwidth / 2
         sweep = np.sin(2 * np.pi * (low * t + self.bandwidth / 0.1 * t ** 2))
         match = np.fft.ifft(np.fft.fft(x, size) * np.conj(np.fft.fft(sweep, size)) * (np.fft.fftfreq(size) > 0))[:len(x)]
         last = max(len(x) - int((n * self.samples + 0.1 * self.rate) / (1 + stretch)), 1)  # the message must still fit behind it
-        start, part = int(np.argmax(np.abs(match[:last]))), self.samples // 2
-        # the sweep also shows the echoes: every half tone with enough of them counts, as long as its pair is not in use again
-        sums = np.concatenate([[0.0], np.cumsum(np.abs(match) ** 2)])
-        late = np.arange(-int(0.9 * self.pairs), int(0.9 * self.pairs) + 1) * part
-        strength = np.diff(sums[np.clip(start + late[:, None] + [-part // 2, part - part // 2], 0, len(x))], axis=1)[:, 0]
-        strength = np.maximum(strength - 2 * np.median(strength[strength > 0]) * (strength < strength.max()), 0)
+        first = int(np.argmax(np.abs(match[:last]))) + (len(self._head) + int(0.1 * self.rate)) / (1 + stretch)
+        # the power of every tone in steps of half a tone
+        most = int(2 * self.late / self.symbol)
+        begin = np.round(first + np.arange(-most, 2 * n + most) * self.samples / 2 / (1 + stretch)).astype(int)
+        turn = np.exp(-2j * np.pi * np.arange(self.samples)[:, None] / self.rate * (1 + stretch) * self._tones(np.arange(2 * self.pairs)))
+        x, power = np.concatenate([x, np.zeros(self.samples)]), []
+        for part in np.array_split(begin, len(begin) // 4000 + 1):
+            at = part[:, None] + np.arange(self.samples)
+            power.append(np.abs(np.where((at >= 0) & (at < len(x)), x[np.clip(at, 0, len(x) - 1)], 0.0) @ turn) ** 2)
+        power = np.concatenate(power)
+        # delays at which the tones follow the plan
         order, hops, flip = self._plan(n)
-        first = start + (len(self._head) + int(0.1 * self.rate)) / (1 + stretch)
-        t, power = np.arange(self.samples) / self.rate * (1 + stretch), np.zeros((2, n))
-        turn = [np.exp(-2j * np.pi * self._tones(hops, b)[:, None] * t) for b in (0, 1)]
-        for k in np.nonzero(strength > 0.05 * strength.max())[0]:
-            at = np.round(first + late[k] + np.arange(n) * self.samples / (1 + stretch)).astype(int)[:, None] + np.arange(self.samples)
-            s = np.where((at >= 0) & (at < len(x)), x[np.clip(at, 0, len(x) - 1)], 0.0)
-            power += strength[k] * np.stack([np.abs((s * v).sum(1)) ** 2 for v in turn])
+        step, two = np.arange(0, 2 * n, 2)[:, None], 2 * hops[:, None] + [0, 1]
+        strength = np.array([power[step + k, two].sum() for k in range(2 * most + 1)])
+        usual = np.median(strength)
+        strength = np.where(strength > (1 + 4 / math.sqrt(2 * n)) * usual, strength - usual, 0.0)
+        strength[most] = max(strength[most], 1e-300)
+        both = sum(strength[k] * power[step + k, two] for k in np.nonzero(strength > 0.05 * strength.max())[0])
         # tones in a fade or in a loud place count for less
-        noise = np.bincount(hops, np.minimum(power[0], power[1]), self.pairs) / np.maximum(np.bincount(hops, minlength=self.pairs), 1)
+        noise = np.bincount(hops, both.min(1), self.pairs) / np.maximum(np.bincount(hops, minlength=self.pairs), 1)
         soft = np.empty(n)
-        soft[order] = (power[1] - power[0]) / (power[0] + power[1] + 2 * noise[hops] + 1e-300) * (1 - 2 * flip)
+        soft[order] = (both[:, 1] - both[:, 0]) / (both.sum(1) + 2 * noise[hops] + 1e-300) * (1 - 2 * flip)
         return np.packbits(_decode(soft)).tobytes()

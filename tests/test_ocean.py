@@ -223,6 +223,20 @@ def test_a_message_arrives_through_a_moving_sea_and_the_noise():
     assert ocean.SoundLink(p, 1e-2).snr_db(11520, 4160) > 15
 
 
+def test_late_echoes_help_the_message():
+    text = b"All well."
+    x = ocean.HoppingModem().send(text)
+    y = np.zeros(len(x) + 25000)
+    for late, a in ((0, 1.0), (3900, -0.9), (19500, 1.1), (24100, 0.8)):                      # up to half a second later, and as strong as the first
+        y[late:late + len(x)] += a * x
+    right = {0.5: 0, 0.0: 0}
+    for seed in range(6):
+        heard = y + np.random.default_rng(seed).normal(0, 7, len(y))
+        for late in right:
+            right[late] += ocean.HoppingModem(late=late).receive(heard, len(text)) == text
+    assert right[0.5] == 6 and right[0.0] <= 2                                                # the strongest alone is too weak
+
+
 # light -----------------------------------------------------------------------------------------------------------------------------
 
 def test_scattering_adds_up_and_light_without_it_follows_beer():
