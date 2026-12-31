@@ -122,6 +122,15 @@
 - New: the ray tracer against a measured city (`docs/city-measurements.json`, `tools/check_city.py`). In central London, at six frequencies from
   449 MHz to 5.85 GHz and with nothing adjusted, the error is 15.4 dB (rms) with the city library and 11.9 dB with the town as it stood
   and the transmitter where it most likely was. The 3GPP urban macro formula gets 12.0 and 11.2 dB. The README says where the errors come from.
+- New: links behind many buildings, in three options that are off by default.
+  - `RayTracer(scattering_depth=3)`: scattered paths with two and three contacts, reflections and scatterings in any order. They
+    are drawn at random, each with the weight that keeps the expected power (`scattering_rays`, `scattering_paths`).
+  - `RayTracer(roof_waves=True)`: the wave that bends over two or more roofs. Its strength is the field behind a row of edges (Vogler 1982).
+  - `Scene.fetch_tree_map()`: the trees of a town from an open map of their heights, or `Scene.set_tree_map(heights, x, y)` from
+    your own. Each path loses power in the leaves that it crosses. `atlas.city_scene(..., trees=True)` adds them to a city.
+  - `atlas.TOWN_TRACER` has the settings for a town. At the places in central London that had no part in the choice of these methods the
+    error falls from 11.9 to 9.9 dB (3GPP formula: 11.2). The README says what is still wrong, and `docs/model.md` how it works.
+  - Example: `examples/97_whole_town.py`. Checks: `tools/check_city.py --town`, `tools/check_vienna.py` and `tools/check_roofs.py`.
 
 ## 9.3.1 - One city library of all 608 places, and live twin traffic on the streets
 City library 3 holds the 608 places of libraries 1 and 2, made again with 9.3.0: building heights from open data

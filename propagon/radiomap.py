@@ -614,7 +614,8 @@ def _radio_map_sbr(sites, surface, fc, tracer, precs, rx_antenna, coherent, band
     sc = tracer.scene
     left = [n for n, have in (("trees and weather", sc.volumes), ("round pillars", sc.pillars), ("people", sc.bodies),
                               ("the inside of patterned walls", any(m.surface is not None for m in sc.materials)),
-                              ("waves over the terrain", tracer.terrain_waves is not None)) if have]
+                              ("waves over the terrain", tracer.terrain_waves is not None), ("the map of trees", sc.tree_map is not None),
+                              ("waves over several roofs", tracer.roof_waves)) if have]
     if left:
         import warnings
         warnings.warn(f"method='sbr' leaves out {', '.join(left)}: use method='paths'", stacklevel=3)

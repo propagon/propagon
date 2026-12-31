@@ -20,6 +20,16 @@
    "mean_db": [13.7, 1.1], "sd_db": [7.6, 11.1], "corr_distance_m": [50, 120], "n": 11684, "places": 1,
    "source": "the same drive with the town as a laser survey saw it in 2015: buildings that stood then, with their measured heights",
    "note": "from one transmitter in one place: other places can differ by more; no trees; the transmitter as in the entry with the library map; 10 % of the values are left out because the tracer has no path there"
+  },
+  "city-london-449-5850MHz-library-map-town-tracer": {
+   "mean_db": [15.0, -2.0], "sd_db": [9.8, 11.9], "corr_distance_m": [110, 150], "n": 12840, "places": 1,
+   "source": "the drive and the map of city-london-449-5850MHz-library-map, traced with atlas.TOWN_TRACER (up to three bounces, waves over the roofs) and the open map of tree heights",
+   "note": "from one transmitter in one place: other places can differ by more; the map is newer than the measurement and lacks blocks torn down since; the 7 % of the values that have no path without these settings are 17 dB too weak on average"
+  },
+  "city-london-449-5850MHz-laser-survey-town-tracer": {
+   "mean_db": [11.5, -1.8], "sd_db": [7.4, 10.6], "corr_distance_m": [40, 60], "n": 12927, "places": 1,
+   "source": "the drive and the town of city-london-449-5850MHz-laser-survey, traced with atlas.TOWN_TRACER (up to three bounces, waves over the roofs) and the open map of tree heights",
+   "note": "from one transmitter in one place: other places can differ by more; the 10 % of the values that have no path without these settings are 16 dB too weak on average"
   }
  }
 }

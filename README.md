@@ -327,8 +327,8 @@ paths.gain_interval(err)                                         # and for singl
 
 The ray tracer has no built-in accuracy: without a `ModelError` its maps refuse to give error bars.
 `un.measured_errors()` lists the errors that Propagon's own comparisons with measurements found, each with its source. So
-far these are two drives over farm land, and one transmitter in central London: once with the map of the city libraries, and
-once with the town from a laser survey ("Ray tracing against a measured city" below). An error from one place says nothing
+far these are two drives over farm land, and one transmitter in central London: with the map of the city libraries and with the
+town from a laser survey, each with the settings of the libraries and with `atlas.TOWN_TRACER` ("Ray tracing against a measured city" below). An error from one place says nothing
 about how much places differ, so give `place=` when you have measured several. In a setup file, `[coverage]` takes `error_bars = true` (3GPP
 path loss) or `error_sd_db`, `error_mean_db` and `error_corr_distance_m`.
 
@@ -417,15 +417,51 @@ What to expect from this:
 - On average the ray tracer is not better than the formula, and with the London of 2015 the difference is small enough to be chance.
   Behind buildings its mean is close to the measurement, while the formula is 8 dB too weak there, but its single places scatter more
   (11.2 against 7.0 dB). Up to 300 m the scatter is 8 dB, beyond 700 m it is 13 dB.
-- The map matters most: with the town as it stood, the error falls by 2 to 3 dB. The scene has no trees. Nearly one value in ten comes from
+- The map matters most: with the town as it stood, the error falls by 2 to 3 dB. This scene has no trees. Nearly one value in ten comes from
   a place that sees the transmitter in the scene, while the survey has something in the way, in 39 % of the cases a tree. There the
   signal comes out 14 dB too strong.
-- For 10 % of the values the tracer finds no path at all, nearly always behind two or more roof edges: it follows waves around one edge
-  only. These values are not in the table. A third reflection did not change the result.
+- For 10 % of the values the tracer finds no path at all, nearly always behind two or more roof edges: with these settings it follows waves
+  around one edge only. These values are not in the table. A third reflection did not change the result.
+- Even close to the mast and in open view (30 to 100 m) the measured levels are 6 dB below those of free space, by 4 to 8 dB at every one of the
+  six frequencies. Neither model explains that, and Ofcom checked its equipment daily in line of sight. If all measured levels are too low
+  by as much, the ray tracer is too weak behind buildings, not too strong.
 - The formula is made for 0.5 to 100 GHz, thus 449 MHz lies just below its range. It uses the view of the transmitter in the same scene.
 - This is one transmitter in one town.
 
 Numbers per frequency and distance: `docs/city-measurements.json`. Check: `tools/check_city.py`, with the two open data sets it names.
+
+### Trees, several bounces and waves over the roofs
+
+Three additions, off by default, close part of these gaps: trees from the open map of their heights by Meta and the World Resources
+Institute, scattered paths with up to three contacts, and waves that bend over several roofs.
+
+```python
+import propagon as pg
+from propagon import atlas
+scene, sources = atlas.city_scene(51.5305, -0.134, 1100, trees=True)          # sources: whom to name for the data
+mast, phone = [-63, -14, scene.floor(-63, -14) + 25], [120, 80, scene.floor(120, 80) + 1.5]
+paths = pg.RayTracer(scene, **atlas.TOWN_TRACER).trace(mast, [phone], 2.6e9)
+```
+
+Errors (rms) at places that had a path before, so that all columns cover the same ones:
+
+| town | transmitter | ray tracer before | with the three | TR 38.901 UMa formula |
+|---|---|---|---|---|
+| city library | as published | 15.4 dB | 11.8 dB | 12.0 dB |
+| the same | on the raised road | 15.0 dB | 12.6 dB | 12.0 dB |
+| London of 2015 | as published | 13.1 dB | 10.3 dB | 12.0 dB |
+| the same | on the raised road | 11.9 dB | 9.9 dB | 11.2 dB |
+| of these, places without a part in the choice of the methods | | 11.9 dB | 9.9 dB | 11.2 dB |
+
+- No value in the methods was taken from the measurements. But which parts to add was decided after the first comparison, with 1,200 places
+  of London. The other 3,854 places have a row of their own.
+- With the London of 2015 on the raised road, the gain is 2.0 dB (95 % interval 1.1 to 2.8 dB) over the ray tracer before, and 1.3 dB (-0.3 to
+  2.6 dB) over the formula. Most of it comes from the bounces, then from the trees, and 0.1 dB from the waves over the roofs.
+- The tenth of the values that had no path before now has one, but it is 16 dB too weak on average (rms 18.9 dB, formula 6.9 dB). Over all values
+  together the ray tracer gets 11.1 dB and the formula 10.8 dB. Places in open view stay 12 dB too strong.
+
+How it works, and what it leaves out: "Whole towns" in `docs/model.md`. Example: `examples/97_whole_town.py`. Checks: `tools/check_city.py --town`,
+`tools/check_vienna.py`, and `tools/check_roofs.py` for the waves over the roofs, against full solutions of Maxwell's equations.
 
 ## Absorbers, fast radio maps, compiled ray queries and images (2.13.1)
 

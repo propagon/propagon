@@ -2,6 +2,7 @@
 
     python tools/check_city.py OFCOM_DIR LIDAR_DIR --json docs/city-measurements.json
     python tools/check_city.py OFCOM_DIR LIDAR_DIR --position "raised road" --json docs/city-measurements.json    # adds to the file
+    python tools/check_city.py OFCOM_DIR LIDAR_DIR --town --json docs/city-measurements.json       # each trace also with trees, several bounces and roof waves
 
 ``OFCOM_DIR`` holds ``london449.csv``, ``915``, ``1802``, ``2695``, ``3602`` and ``5850`` of "UK radiowave propagation
 measurement data for frequencies below 6 GHz" (Ofcom). ``LIDAR_DIR`` holds the GeoTIFFs ``DSM_*.tif`` (surface) and ``DTM_*.tif``
@@ -26,6 +27,12 @@ lies 60 m further west, and the strongest signals of all six frequencies were me
 mean of the three strongest places of each frequency, moved to the nearest spot at that height. Nothing else is taken from the
 measurements, and neither the town nor the spot was chosen by the error of the ray tracer: five spots along that road gave 11.5 to
 12.3 dB at the same 600 places, the one used here 12.1 dB.
+
+``--town`` traces everything a second time with ``atlas.TOWN_TRACER`` and the open map of tree heights: trees, paths that scatter
+after other bounces, and waves over several roofs. This takes some 40 minutes more. These three were built after the first comparison
+had shown what was missing. Which of the candidates to build was decided with 1,200 of the places, drawn at random. Nothing in them has a
+value taken from the measurements. The errors of the places that had no part in this are given apart ("not used for the choice", for
+the raised road and the town of 2015).
 """
 from __future__ import annotations
 
@@ -212,9 +219,9 @@ def places_on_the_road(scene, xy):
     return np.c_[xy, z], ok, up
 
 
-def predicted(scene, tx, rx, ok, log=print):
+def predicted(scene, tx, rx, ok, settings=city.LIBRARY_TRACER, log=print):
     """Path loss (dB, NaN without a path, a column per frequency) and view of the transmitter for each place."""
-    rt = RayTracer(scene, **city.LIBRARY_TRACER)
+    rt = RayTracer(scene, **settings)
     rt._lit_tiles(tx)
     loss, view = np.full((len(rx), len(EIRP)), np.nan), np.zeros(len(rx), bool)
     todo = np.flatnonzero(ok)
@@ -243,7 +250,7 @@ def each_value(g, places, loss, view, ok, edges, seen, tree):
     """The error of every measured value: of the ray tracer, and of the urban macro path loss of TR 38.901 with the view of the same map."""
     i = pd.MultiIndex.from_frame(places[["lat", "lon"]]).get_indexer(pd.MultiIndex.from_frame(g[["lat", "lon"]]))
     j = g.f.map({f: k for k, f in enumerate(EIRP)}).to_numpy()
-    g = g.assign(ray=loss[i, j], view=view[i], seen=seen[i], tree=tree[i], edges=edges[i])[ok[i]]
+    g = g.assign(ray=loss[i, j], view=view[i], seen=seen[i], tree=tree[i], edges=edges[i], place=i)[ok[i]]
     d3, uma = np.hypot(g.far, HEIGHT - 1.5).to_numpy(), np.zeros(len(g))
     for f, k in g.groupby("f").indices.items():
         size, up = 10 ** (GAIN[f] / 10) / 2, (HEIGHT - 1.5) / d3[k]
@@ -271,12 +278,41 @@ def compare(g):
             "errors": out, "TR 38.901 UMa, also without a path": errors(g.uma)}
 
 
+def with_more(scene, tx, rx, ok, before, value, first=False):
+    """The errors with the open map of tree heights, several bounces and waves over the roofs. ``before``: the errors without them, ``value``:
+    from path losses to errors. ``first``: the case with which the three were chosen, also step by step and at the other places alone."""
+    trees = scene.fetch_tree_map()
+    steps = {"trees": city.LIBRARY_TRACER, "trees and several bounces": dict(city.TOWN_TRACER, roof_waves=False), "all three": city.TOWN_TRACER}
+    path, out = before.ray.notna().to_numpy(), {"share_of_the_ground_under_trees": round(trees.cover, 3)}
+    both = lambda e, w: {"propagon": errors(e.propagon[w]), "TR 38.901 UMa": errors(e.uma[w])}      # noqa: E731
+    rest = np.ones(len(before), bool)
+    if first:                                                                     # drawn like this when it was decided what to build
+        place = before.place.to_numpy()
+        if len(np.unique(place)) > 1200:
+            rest = ~np.isin(place, np.random.default_rng(1).choice(np.unique(place), 1200, replace=False))
+    for name, settings in steps.items() if first else [("all three", city.TOWN_TRACER)]:
+        loss, view = predicted(scene, tx, rx, ok, settings)
+        e = value(loss, view)
+        if first:
+            out.setdefault("step by step, where there was a path before", {"none of the three": both(before, path & rest)})[name] = both(e, path & rest)
+        print(name, json.dumps(both(e, path)), flush=True)
+    scene.set_tree_map(None)
+    got = compare(e)
+    out |= {k: got[k] for k in ("error_bars_in_view_and_not", "without_a_path", "errors") if k in got}
+    out["errors where there was a path before"] = both(e, path)
+    out["errors where there was none"] = both(e, ~path & e.ray.notna().to_numpy())
+    if first:
+        out["errors where there was a path before, places not used for the choice"] = both(e, path & rest)
+    return out, e
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("ofcom"), a.add_argument("lidar"), a.add_argument("--json")
     a.add_argument("--position", help="only this position of the transmitter: stated, 'raised road', or metres east and north of the stated one, as in --position=-47,-33")
     a.add_argument("--places", type=int, help="only this many places, drawn at random")
     a.add_argument("--each", help="folder for tables with the errors of every value, for maps")
+    a.add_argument("--town", action="store_true", help="also with trees, several bounces and waves over the roofs")
     a = a.parse_args()
     values, (surface, ground) = measured(a.ofcom), laser(a.lidar)
     out = {"measurements": "Ofcom, central London, March to May 2017, 449 to 5850 MHz", "survey": "Environment Agency LIDAR tiles of 6 February 2015, 1 m"}
@@ -300,12 +336,17 @@ def main():
             rx, ok, up = places_on_the_road(scene, xy)
             seen, highest = in_view(surface, ground, at, xy, up)
             loss, view = predicted(scene, tx, rx, ok)
-            e = each_value(g, places, loss, view, ok, roof_edges(scene, tx, rx), seen, near_a_tree(highest))
+            around = roof_edges(scene, tx, rx), seen, near_a_tree(highest)
+            e = each_value(g, places, loss, view, ok, *around)
             out[position][name] = compare(e)
             print(json.dumps({k: v for k, v in out[position][name].items() if k != "errors"} | out[position][name]["errors"]["all"]), flush=True)
+            kind = np.select([e["view"] & e.seen, e["view"], e.seen], ["in view", "in view on the map alone", "in view in the survey alone"], "blocked")
+            t = {"x_m": e.x - at[0], "y_m": e.y - at[1], "frequency_mhz": e.f, "view": kind, "propagon_error_db": e.propagon, "uma_error_db": e.uma}
+            if a.town:
+                more = with_more(scene, tx, rx, ok, e, lambda *q: each_value(g, places, *q, ok, *around), position == "raised road" and name == "London of 2015")
+                out[position][name]["with trees, several bounces and waves over the roofs"] = more[0]
+                t["propagon_error_db_with_trees_bounces_and_roof_waves"] = more[1].propagon
             if a.each:
-                kind = np.select([e["view"] & e.seen, e["view"], e.seen], ["in view", "in view on the map alone", "in view in the survey alone"], "blocked")
-                t = {"x_m": e.x - at[0], "y_m": e.y - at[1], "frequency_mhz": e.f, "view": kind, "propagon_error_db": e.propagon, "uma_error_db": e.uma}
                 pd.DataFrame(t).round(1).to_csv(Path(a.each) / f"{position} {name}.csv".replace(" ", "-"), index=False)
     if a.json:
         file = Path(a.json)
