@@ -79,7 +79,16 @@ def test_seabed_reflects_like_theory():
     b = ocean.Seabed(2.0, 1.2, 0.0)
     assert complex(ocean.bottom_reflection(math.pi / 2, b)) == pytest.approx((2 * 1.2 - 1) / (2 * 1.2 + 1), abs=1e-9)
     assert abs(ocean.bottom_reflection(math.acos(1 / 1.2) * 0.9, b)) == pytest.approx(1, abs=1e-9)       # flatter than the critical angle
-    assert abs(ocean.bottom_reflection(0.5, ocean.Seabed(2.0, 3.0, 0.1, shear=1800.0, shear_attenuation=0.2))) < 1
+    # ground with shear waves: the conditions at the boundary solved as a system of equations
+    solid, w = ocean.Seabed(2.5, 3.0, 0.1, shear=1800.0, shear_attenuation=0.2), 2 * np.pi * 1000
+    for g in (0.1, 0.5, 1.3):
+        kx, kz = w / 1500 * np.cos(g), w / 1500 * np.sin(g)
+        kp, ks = w / 4500 * (1 + 0.1j / 54.575), w / 1800 * (1 + 0.2j / 54.575)
+        pz, sz = (q if q.imag >= 0 else -q for q in (np.sqrt(kp ** 2 - kx ** 2), np.sqrt(ks ** 2 - kx ** 2)))
+        mu = 2.5 * w ** 2 / ks ** 2
+        stress = (2.5 * w ** 2 / kp ** 2 - 2 * mu) * kp ** 2 + 2 * mu * pz ** 2
+        a = np.array([[1j * kz, 1j * pz, -1j * kx], [w ** 2, -stress, 2 * mu * kx * sz], [0, 2 * kx * pz, sz ** 2 - kx ** 2]])
+        assert complex(ocean.bottom_reflection(g, solid)) == pytest.approx(np.conj(np.linalg.solve(a, [1j * kz, -w ** 2, 0])[0]), abs=1e-9)
     rough = ocean.Seabed(2.0, 1.2, 0.5, roughness=0.1)
     assert abs(ocean.bottom_reflection(0.3, rough, 10e3)) < abs(ocean.bottom_reflection(0.3, rough, 100.0))
     with pytest.raises(ValueError):
@@ -269,9 +278,14 @@ def test_loops_against_measurements_on_the_seabed():
     mine = np.array([sea.transfer_db(f * 1e3, loop, loop, (0, 0, 3.97), (d, 0, 3.97)) for d, f, _, _ in LOOPS])
     measured, simulated = np.array(LOOPS)[:, 2], np.array(LOOPS)[:, 3]
     assert math.sqrt(np.mean((mine - simulated) ** 2)) < 0.8 and math.sqrt(np.mean((mine - measured) ** 2)) < 3
-    wire = ocean.Electrodes(1.0)
-    near, far = (sea.transfer_db(10e3, wire, wire, (0, 0, 2), (d, 0, 2)) for d in (3, 12))
-    assert near > far + 20
+
+
+def test_electrodes_against_ohms_law():
+    sea, wire = ocean.RadioSea(None, conductivity=4.0, permittivity=80.0, air=False), ocean.Electrodes(1.0, plate=0.05)
+    ohm = 1 / (2 * np.pi * 4.0 * 0.05)                                                       # of two small balls in the water
+    volt = 1.0 / (4 * np.pi * 4.0 * 5.0 ** 3)                                                # 1 A over 1 m, 5 m to the side, received over 1 m
+    assert float(wire.impedance(10.0, 4.0).real) == pytest.approx(ohm)
+    assert sea.transfer_db(10.0, wire, wire, (0, 0, 50), (0, 5, 50)) == pytest.approx(20 * math.log10(2 * volt * 50 / (50 + ohm) ** 2), abs=0.01)
 
 
 def test_very_low_frequencies_reach_a_submarine():

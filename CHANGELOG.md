@@ -1,6 +1,19 @@
 # Changelog
 
 ## Unreleased
+- New: communication under water (`propagon.ocean`) for submarines, ships, underwater vehicles, divers and sensors.
+  - Sound: every path between two places over a real seabed (`Sea.paths`), maps of the loss, a wave solver for low frequencies
+    (`LowFrequency`), waves that move, ships that move, noise, data rate (`SoundLink`), and a modem that sends text (`HoppingModem`).
+    `paths.play` sends your own signal through the moving sea.
+  - Light: beams through clear, coastal and harbour water, photon by photon (`LightLink`), and up through the waves into the air.
+  - Radio: coils and electrodes in sea, seabed and air (`RadioSea`), very low frequencies from land (`long_wave`) and how deep a
+    submarine hears them against the noise of thunderstorms (`listen_below`).
+- New: radio over the sea (`ocean.SeaRadio`): round Earth, rough water, the damp air that carries signals past the horizon, and
+  antennas on a rolling ship.
+- New: 28 places at sea (`ocean.places`), from the Mariana Trench to the port of Rotterdam, with depths of GEBCO and water of the
+  World Ocean Database. `place.ways` compares sound, light, coils and radio at each.
+- Not modelled at sea: ice, sound that bends sideways, turbulence in light, ships and cranes in the way. `tools/check_ocean.py` repeats
+  the checks against theory, other programs and published measurements.
 - New: parts of the first full draft of 3GPP's 6G radio study, TR 38.760-1 V1.0.0 (December 2026). The draft may still
   change, and there is no 6G radio specification yet.
   - The channel between a mast and a drone over a suburb (`scenarios.tr36777.SMaAV`), and drone detection there:

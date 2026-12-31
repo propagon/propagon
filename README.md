@@ -963,6 +963,32 @@ crustal magnetic field, damage to electronics. Checks: `tools/check_deepspace.py
 On the ground: `ds.contact` counts the minutes per day in which a relay stands above the hills, `ds.RelayLink` gives the rate between ground
 and orbit, `propagon.surface.ground_lines` the loss over many lines of real terrain, and `propagon.itu.p2170` the ITU model for the Moon.
 
+Under water and over the sea. `propagon.ocean` links submarines, ships, underwater vehicles, divers, sensors and the coast by sound,
+light, magnetic fields and radio, with measured depths and measured water of 28 places:
+
+```python
+from propagon import ocean
+place = ocean.place("gibraltar"); sea = place.sound(wind=6)               # or ocean.Sea(water, depth, bottom, wind) of your own
+paths = sea.paths(source=60, receiver=20, distance=3000)                 # every path of the sound: delay, strength, echoes
+paths.loss_db(10e3); paths.play(signal, rate, source_velocity=(2, 0))    # your own signal through moving waves, from a moving ship
+ocean.SoundLink(paths, power=1.0, wind=6).capacity((1e3, 200e3))         # bit/s against the noise of waves and ships
+ocean.HoppingModem().send(b"All well.")                                  # a modem that gets text through, and .receive
+ocean.LowFrequency(sea, fc=100, source=30).loss_db(distances, depths)    # whole waves where the water is shallow for rays
+ocean.LightLink("harbour", (3, 6, 10)).loss_db(6)                        # light, photon by photon
+place.radio(depth=10).transfer_db(1e4, coil, coil, a, b)                 # coils and electrodes in sea, seabed and air
+ocean.listen_below(ocean.long_wave(20e3, 4e6, 3e5), 20e3, depths)        # a station on land heard by a submarine
+ocean.SeaRadio(10e9, height=15, wind=8, air=12.0).loss_db(60e3, 10)      # radio past the horizon, .on_ship(...) that rolls
+place.ways(source=60, receiver=20, distance=[10, 1000])                  # bit/s of every way side by side
+```
+
+Checked against theory (exact modes, image sources, closed forms), other programs (KRAKEN, RAM, LWPC, two published simulations) and
+measurements: coils on the seabed off Gran Canaria within 2.1 dB (rms, 2 to 5 m), radio to a ship in the Yellow Sea within 7.7 and 8.5 dB on two
+days with nothing tuned. Of the sound, only the spread of the echoes could be compared with a measurement (off Cartagena: 2.3 against 2.4 ms on
+average). Very low frequencies agree with the US Navy's program within 1 dB by day, but only within 6 dB at night, probably because the magnetic field of the
+Earth is not in it. Data rates of sound and coils are Shannon's limits; real modems stay well below. Not modelled: ice, shear waves in the
+low-frequency solver, sound that bends sideways, turbulence in light, ships and cranes in the way, breaking waves.
+Checks: `tools/check_ocean.py`. Example: `examples/98_under_and_over_the_sea.py`.
+
 Farm land (v9.2). Height maps show no trees, hedges and houses. `LandWave` takes them along, from your own list or from an
 open map of tree heights:
 
