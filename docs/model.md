@@ -1176,8 +1176,52 @@ in the file. 6,000 random links, point-to-point and area mode, agree within 1e-5
 The result equals an exhaustive search on 60 random plans.
 
 **Tunnels and trains (`propagon.tunnel`, `propagon.trains`).** Image rays and waveguide modes use the same wall reflection. The
-fitted decay of the rays (0.00339 dB/m) matches the lowest mode. Straight rectangular tunnels only. Trains:
-the single-tap, single-frequency-network and head-switching profiles of TS 38.101-4 Annex B.3.
+fitted decay of the rays (0.00339 dB/m) matches the lowest mode. Straight rectangular tunnels only; the next paragraphs have
+the others. Trains: the single-tap, single-frequency-network and head-switching profiles of TS 38.101-4 Annex B.3.
+
+**Tunnels of any shape (`propagon.underground`).** Waves in a tunnel many wavelengths wide nearly vanish on its walls. Their
+pictures across the tunnel solve `laplace(psi) + kt^2 psi = 0` with `psi = 0` on the wall, found with elements of high order. The
+walls take power through `Zs/Z0` and `Z0 Ys`, `1/sqrt(e - 1)` for a field along the wall and `e/sqrt(e - 1)` for one that stands
+upright on it, times the square of the slope of `psi` at the wall. On sloping walls the two mix, which turns the polarisation.
+A bend adds `k^2 (2 y/R - (y/R)^2)`, in the coordinates of the bend, and couples the waves. Where a train begins or ends, or a side
+street opens, the fields on both sides are matched over the opening. Bumps of height `h` and length `l` take
+`exp(-2 (k h)^2 sin(a) m)` from a reflection at the grazing angle `a`, with `m` the mean of the sine over all directions into
+which they scatter. The scattered waves themselves are lost.
+
+**Close to the antenna (`propagon.underground.rays`).** Rays across the tunnel run like a ball on a billiard table with the shape
+of the cross-section, whatever their speed along it. All ways between two points over up to 14 reflections are found once, with
+the width of the bundle after each curved wall, and serve at every distance. Modes hand over to rays gradually, by their
+wavenumber across the tunnel: every wave is counted once.
+
+**Soil and rock (`propagon.underground.Earth`).** Electric and magnetic dipoles, coils and wires above, in and below flat
+layers, by Sommerfeld integrals along a path that avoids the poles; no approximation for depth or distance. Moist soil follows
+Mironov, Kosolapova and Fomin (2009): the refractive index of the dry soil plus that of the water bound to its grains and of the
+free water, each with its relaxation and its ions, set by the share of clay. Recommendation ITU-R P.527-6 can be chosen instead.
+Below about 1 GHz its formula goes wrong for some soils: water in sand then amplifies, and dry clay gets a negative
+permittivity. Such cases raise an error. A coil under ground loses power into the rock around it, which `Earth.ohms` adds to its
+resistance. The quality of a call through rock compares the magnetic field with natural noise (P.372-15), weakened on its way
+down, and with the noise of the receiver.
+
+**Checks of the underground model** (`tools/check_underground.py`, results in `docs/underground-benchmark.json`, measured values
+with their sources in `docs/underground-measurements.json`, except those of the coal mine and the coils, whose papers do not allow
+copies):
+
+| Against | Result |
+|---|---|
+| Road tunnel, Massif Central, France, 2.5 km, 900 MHz; one free constant | 9.4 dB/km, measured 9.5; fades at 749, 1205, 1700 and 2179 m, measured 750, 1193, 1693 and 2167 m; means over 100 m differ by 2.2 dB (rms) |
+| The same at 2.1 GHz | means over 100 m differ by 3.9 dB (rms), half of them by less than 1.7 dB, near 1.7 km by up to 13 dB; 3.4 dB/km, measured 0.5 |
+| Iron mine, Kiruna, Sweden, 2.45 GHz, delay spread | 1.9 to 4.6 ns with smooth walls, measured 2.3 to 12 ns: its walls are rough, and what they scatter is not in the model |
+| Mine, Litija, Slovenia, 4.0 GHz, delay spread up to 30 m | 1.2 ns with the scanned bumps (the pulse itself), 1.6 to 3.1 ns with smooth walls, measured 1.1 to 2.2 ns. Late echoes from side galleries are not in the model |
+| Basement tunnel, Linkoping, Sweden, 3.5 GHz, delay spread | 1.0 to 2.5 ns, measured 2.7 to 15.5 ns: its metal pipes and doors are not in the model |
+| Coal mine, India, 2.4 GHz, 1 to 20 m (arXiv:1501.05802) | 4.0 dB (rms), no better than free space (3.7 dB): the readings scatter by 2 to 8 dB |
+| Two coils of 10 cm in dry sand, 8 MHz, 0.4 to 2.2 m (arXiv:1503.02519); one free constant | 2.9 dB (rms) side by side, 3.4 face to face; the paper does not say how they stood |
+| Radios 15 and 30 cm deep in four fields in Tasmania, 433 MHz, 3 to 200 m (doi:10.3390/s19194232) | fall with distance within 2.1 dB (rms, one free constant per field and depth); 15 cm more soil cost 12 to 18 dB, computed 2 to 8 dB; levels of the fields and depths within 9.4 dB (rms, one free constant for all) |
+| Permittivity of 20 soils in laboratories, 0.3 to 19 GHz, 759 values (doi:10.5281/zenodo.25375861) | real part within 11 to 17 % (rms); loss factor 0.8 to 1.1 times the measured one (median of a band), two thirds of the values within a factor of 2.1 at 0.3 GHz, 1.5 at 1.4 GHz and 1.3 from 5 GHz |
+| 100 of these values, from 10 soils that the model was not made from, 0.3 to 5.8 GHz | real part within 12 to 19 % (rms); loss factor 1.0 to 1.4 times the measured one, two thirds within a factor of 1.3 to 1.8 |
+| Rays against modes in a round tunnel, 45 to 150 m | mean levels within 0.5 dB, the turned field within 0.9 dB |
+| Train, finite differences on a grid of 5 cm | levels within 0.05 dB; field 6 to 23 % apart, less than half of that on a grid of 2.5 cm |
+
+Not compared with measurements yet: corners in mines and calls through rock.
 
 **Measurement-based model.** `TCSLModel` also covers:
 

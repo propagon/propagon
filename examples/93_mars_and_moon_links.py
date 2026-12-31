@@ -36,11 +36,11 @@ flux, fc = sw.BURSTS["2006-12-06"]
 print(f"antenna of 3 dBi at {fc / 1e9:.1f} GHz on the Moon: {sw.sun_noise(fc, 3, flux=flux):.0f} K more noise in the burst of 6 December 2006")
 
 # 6. The Earth and relays in the sky of a place ----------------------------------
-times = np.datetime64("2027-01-01") + np.arange(0, 60 * 24, 6).astype("timedelta64[h]")
+times = np.datetime64("2027-01-01") + np.arange(0, 365 * 24, 6).astype("timedelta64[h]")
 for key in ("apollo17", "malapert", "southridge", "change4"):
     p = ds.places("moon")[key]
     s = ds.sky("moon", p["lat"], p["lon"], list(times), skyline=p["skyline"])
-    print(f"   {p['name']:26s} sees the Earth {100 * s['visible'].mean():3.0f} % of the time")
+    print(f"   {p['name']:26s} sees the Earth {100 * s['visible'].mean():3.0f} % of the year")
 
 # 7. Relays around Mars, behind the hills of Gale crater --------------------------
 from propagon.orbit import Constellation  # noqa: E402
@@ -53,3 +53,20 @@ for name, hills in (("smooth ground", None), ("real skyline", gale["skyline"])):
 for name, link in (("rover radio to a low relay", ds.RelayLink()), ("same radio to a stationary relay, 25 dBi", ds.RelayLink(height="stationary", rx_gain_dbi=25))):
     b = link.budget(30)
     print(f"   {name}: {b['distance'] / 1e3:.0f} km, {b['data_rate'] / 1e6:.1f} Mbit/s")
+rover = ds.RelayLink(power_w=8.5, tx_gain_dbi=3, losses_db=0.5, radio=ds.ELECTRA)
+d = rover.per_day(ds.mars_orbiters("Mars Reconnaissance Orbiter"), gale["lat"], gale["lon"], skyline=gale["skyline"])
+print(f"   with the radio that flies there: {d['passes']:.1f} passes and {d['volume'] / 1e6:.0f} Mbit a day through one relay")
+
+# 8. One day of a lander at the south pole of the Moon ------------------------------
+day = np.datetime64("2027-01-15T00") + np.arange(24).astype("timedelta64[h]")
+for site in ("goldstone", "any"):
+    b = ds.Link("moon", power_w=5, tx_gain_dbi=30, site=site, weather=0.95, place=(-89.45, -137.3)).budget(day)
+    ok = b["data_rate"] > 0
+    print(f"   {site}: contact {ok.sum()} hours, {b['data_rate'][ok].mean() / 1e6:.0f} Mbit/s, the Moon adds {b['body_noise_k'][ok].mean():.0f} K")
+u = ds.Uplink("mars", rx_gain_dbi=20.2).budget("2027-08-01")
+print(f"   commands to a rover on Mars, {u['distance'] / 1e9:.0f} million km away: {u['data_rate'] / 1e3:.1f} kbit/s")
+
+# 9. Eleven years of the Sun ---------------------------------------------------------
+for f107 in (69, 200):
+    print(f"   F10.7 = {f107}: {sw.solar_flux(2.2e9, activity=f107):.0f} units of radio noise at 2.2 GHz, "
+          f"{sw.mars_ionosphere(30, activity=f107).delay(400e6) * 1e9:.0f} ns delay through the ionosphere of Mars at 400 MHz")

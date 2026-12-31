@@ -69,16 +69,67 @@
 - New: links from Mars and the Moon to the Earth (`propagon.deepspace`). Where the planets and the Moon stand, light time, Doppler,
   solar conjunctions, the Earth and the Sun in the sky of a place behind its hills, link budgets to the large ground stations,
   relays around Mars and on the orbit of the Earth, what helps on a bad day (`remedies`), and 24 places with their skylines.
+  `mars_orbiters()` gives the two relays at work at the end of 2026; Mars Odyssey, whose mission ended in December, is there by name.
 - New: what the Sun does to a link (`propagon.spaceweather`). Noise of the quiet Sun and of bursts, scintillation and fading near the
   Sun, and the ionosphere of Mars by day, at night and in a storm of energetic particles: delay, absorption, short waves
-  that hop over the horizon.
+  that hop over the horizon. The storm of September 2017 takes 10 dB from a wave of 20 MHz straight up, as the radar SHARAD measured, and 0.3 dB at 400 MHz (1.5 dB
+  at 10 degrees); how deep its particles reach is not known, and with it the loss at 400 MHz lies between 0.03 and 1.6 dB.
+- Near the Sun `deepspace.Link` keeps a reserve for the fades that depends on how long a block of the code lasts (`block_bits`, `spaceweather.fade_margin(span=)`): on 9 January 2026
+  the 34 m station still gets 57 kbit/s at 8.4 GHz, against 7.6 if every fade lasted longer than a block. This is an upper limit for a receiver that never loses the
+  phase. Real ones lost it: of the frames of the spacecraft NEAR 99.7 % arrived at 2.3 degrees from the Sun, 54 % at 1.3 and 3 % at 1.1 degrees. `proven` in the
+  result tells on which days experience supports the rate. No link passes through the Sun itself (November 2038).
 - New: relays and masts on other worlds. `deepspace.contact` gives the minutes per day and the longest gap of relay satellites
   behind real hills, `stationary_view` the satellites that stand still over Mars, `RelayLink` the data rate between ground and orbit.
   `propagon.surface` solves many lines of real terrain and gives the path loss exponent, the spread and the share of places
   that a radio reaches. `planets.dust_cloud` and `mars_zenith_loss_db` compare dust margins and the whole air of Mars.
+- New: echoes of the hills (`surface.echoes`). Every piece of ground in sight of both antennas throws a little back. In view of a mast this hardly counts. Behind a hill at the
+  south pole of the Moon the echoes are stronger than the wave over the hill at 46 % of the places (2.4 GHz, 10 m mast), and arrive over 9 microseconds, longer than the guard
+  interval of 4G. Level, delay spread and a tapped delay line for link simulations. The strength of rough ground, from radar and laser echoes of the Moon, is known
+  within about 6 dB.
 - New: links on the ground of the Moon after Recommendation ITU-R P.2170-0 of September 2025 (`itu.p2170`, `itu.p2170_area`). One constant
   of the printed text does not fit its own formulas, probably because the radius of the Moon was put in place of a fixed
-  reference radius. The default is the value that fits (our reading, not confirmed by the ITU); the printed one can be chosen.
+  reference radius, and one sign makes hills lower the horizon. The defaults are the values that fit (our reading, not confirmed by the ITU); the printed ones can be chosen.
+- New: links to the Earth follow the station. `deepspace.Link(site="goldstone")` (eleven stations, or `"any"` of NASA's three) turns with
+  the Earth, `weather=0.9` takes the clouds and rain that hold for that share of the time, and `place` says where on the
+  Moon the far end stands. The weather at NASA's stations was measured there; at the seven stations of other agencies it is computed from
+  the ITU's world maps of vapour, clouds and rain (`tools/make_station_weather.py`). `deepspace.Uplink` is the way from the Earth. `deepspace.BANDS` and `allowed` list the bands for Mars and for the
+  Moon, whose links use 8.475 and 26.25 GHz. The received levels of three missions agree within 0.3 dB with JPL's own link tables
+  (`tools/check_missions.py`, `docs/mars-moon-missions.json`).
+- New: `RelayLink(radio=deepspace.ELECTRA)` runs at the rates and levels of the relay radio in orbit around Mars, and `per_day` counts the
+  data that a place gets through passing satellites, behind its hills. For the lander Phoenix it gives 54 Mbit per pass; 59 were sent.
+- New: the Moon and the planets as radio sources. `planets.moon_brightness` follows latitude and time of day, `spaceweather.moon_noise` gives the noise in a
+  dish: for a 34 m antenna 188 K at 8.4 GHz when it looks at the middle of the Moon and about 57 K at the pole. JPL measured 189 K; the side lobes
+  of the dish were set with the same measurements.
+  `planets.disc_temperature` knows Mars, Venus, Jupiter, Saturn and the Earth. Between 1 and 100 GHz the Moon is within 3 % of eight measurements and 6 % of a ninth.
+- Fixed: `planets.lunar_temperature` stopped after 6 lunar days, and the ground below 10 cm still remembered its start value: away from the equator it was too warm,
+  by up to 20 K at 60 degrees of latitude and 32 K at 85 degrees. It now agrees with 700 lunar days in a row within 0.05 K. Closer than 2 degrees to a pole
+  it takes the yearly motion of the Sun into account. The noise from the ground at the poles is lower.
+- New: `planets.mars_clouds`, the loss in clouds of water ice, falling dry ice and dry ice that lies on an antenna. Clouds and snow take less than a
+  thousandth of a dB below 40 GHz.
+- New: air of Mars with carbon monoxide (lines at 115, 231 and 346 GHz) and `planets.mars_pressure` by height and season. In `planets.mars_air` the lines of
+  water are now 1.6 times wider, as in carbon dioxide.
+- New: rock of the Moon and Mars (`planets.rock`), soil after Part C of Recommendation ITU-R P.2170-0 (`lunar_soil(model="itu")`,
+  `itu.p2170.regolith_permittivity`), and soil with the loss that the radiometer of Chang'E-2 found from 3 to 37 GHz (`model="radiometer"`), 2 to 3 times
+  that of the Apollo samples. Temperatures of the lunar ground use it above 2 GHz. `planets.rock_roughness` turns the share of ground covered by
+  rocks into a roughness.
+- New: clocks on the Moon and Mars. `deepspace.clock_rate` and `clock_gain` give how much a clock there, or in orbit, gains on one on the Earth: 56 and
+  on average 488 microseconds a day. They agree with the clocks of GPS and with JPL's ephemeris DE440.
+- New: the magnetic rock of Mars. `planets.mars_field` is the published map of Langlais et al. (2019), and `spaceweather.mars_rotation` the turn of a linear
+  wave under it: below 0.25 degrees at 400 MHz, up to 48 degrees at 20 MHz (straight up).
+- New: `Ionosphere.flicker`, the scintillation of a satellite link in the ionosphere of Mars, from the clouds of electrons that MAVEN found. In a strong
+  case an index of 0.07 at 400 MHz straight up and 0.23 at 10 degrees, or 0.09 and 0.30 with many sunspots. Nobody has measured it there yet.
+- New: GPS and Galileo on the Moon. `deepspace.navigation` tells which satellites a receiver there hears past the edge of the Earth, how strong, and how
+  badly they fix the distance. The beams follow what NASA's receiver LuGRE measured on the Moon in March 2025. On its last three days, which had
+  no part in the fit, it followed 1.7 satellites on average and the function expects 1.8; four or more at a time in 4 % of the time, as expected.
+- New: the way down to Mars (`deepspace.landing`). The hot gas around a spacecraft that enters the air at 5 to 7 km/s stops the relay radio for about a minute.
+  `landing("Perseverance").silence(401.6e6)` gives the seconds after the entry for a receiver behind the spacecraft and to its side, for seven real landers
+  or your own numbers. Compared with JPL's measurements, the times at which the signals of Pathfinder, Phoenix, Curiosity and Perseverance went and came back are met within 7 seconds, and how long
+  Schiaparelli and InSight were silent within 6 seconds. The formula for the electrons is JPL's, good to a factor of ten; nothing was fitted. It does not tell how deep a signal falls.
+- New: `activity` (F10.7) of the Sun in `solar_flux`, `mars_ionosphere` and the links. Scintillation below 8.4 GHz follows observations at 327 MHz.
+- Fixed: `planets.skyline` left out all ground beyond the map of the polar region (87 degrees south). From a ridge near the south pole of the Moon the Earth is in view for 51 % of the
+  year and not 59 % (10 m mast).
+- Fixed: height maps that end at 180 degrees or at a pole gave holes in skylines and terrain near there. The hills around Von Karman crater
+  (`deepspace.places("moon")["change4"]`) now come from as far as those of the other places, up to 2 degrees higher in the east.
 - New: satellites over real cities (`propagon.atlas.sky`). `atlas.city_sky` traces a place once from directions all over the
   sky, and `atlas.Sky.fly` flies any satellite, constellation or high-altitude platform through it without tracing again: gain,
   line of sight, delay, Doppler shift, delay spread and the full paths of every user over time. Line of sight is exact for
@@ -91,6 +142,20 @@
   compared with satellite measurements.
 - `tools/zenodo_library.py new-record` makes the draft of a new Zenodo record from a file of fields (`tools/zenodo/sat-1.json` for the
   satellite library), and `pack --doi` writes the DOI of the draft into the packed index.
+- New: tunnels, mines and lava tubes of any shape (`propagon.underground`). Round, arched and rectangular cross-sections, bends,
+  side streets, trains that stand in the tunnel, and uneven walls. The loss has an absolute level at every point, with the delay
+  spread and the response of a wideband signal. 2.5 km of a road tunnel in France at 900 MHz: the loss per kilometre is 9.4 dB
+  computed and 9.5 dB measured, and the four deepest fades are 1 to 12 m from the measured ones. Not covered: waves that come
+  back from bends and trains, and what uneven walls scatter. Corners are not compared with measurements yet.
+- New: radio through soil and rock (`underground.Earth`): buried sensors, layers, coils and wires at any depth, from audio to
+  microwave frequencies, exact for flat layers. Soil after Mironov et al. (2009), checked against 759 laboratory values from 0.3 to
+  19 GHz, or after Recommendation ITU-R P.527-6, whose formula fails for sand, loose soil and dry clay below about 1 GHz. Natural
+  noise after P.372-15, calls through hundreds of metres of rock (`underground.call`), and cables that leak along a tunnel
+  (`underground.Cable`). Radios in four fields in Tasmania: the fall with distance fits within 2 dB; 15 cm more soil cost 12 to
+  18 dB, computed 2 to 8. Calls through rock are not compared with measurements yet.
+- New: 19 ready-made places under the ground (`underground.places`): metro, rail, road and accelerator tunnels, mines, caves, a
+  field, a street, a glacier, three rescue calls, and lava tubes and settlements on the Moon and Mars. Each one says which
+  of its sizes are published and which are assumed.
 - Fixed: reflections between two walls were missed when the transmitter is far outside the scene, as a satellite is. The
   tracer sent its rays in all directions, and none met the scene. It now sends them at the scene when the transmitter is more
   than three scene radii away. Channels of the `"satellite"` variant of `atlas.city_scenario` change.
