@@ -27,12 +27,17 @@ thousands of receivers opens instantly.
 """
 from __future__ import annotations
 
+import collections
 import datetime as _dt
 import hashlib
 import io
 import json
 import os
+import sys
+import time
 import zipfile
+import zlib
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -851,12 +856,9 @@ class Scenario:
         checks = {}
         tmp = path + ".part"
         with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as z:
-            for n, a in arrays.items():
-                buf = io.BytesIO()
-                np.lib.format.write_array(buf, np.ascontiguousarray(a), allow_pickle=False)
-                data = buf.getvalue()
-                checks[n] = hashlib.sha256(data).hexdigest()
-                z.writestr(n + ".npy", data)
+            for n, info, check, data in _packed(arrays):
+                checks[n] = check
+                _add_packed(z, info, data)
             man = self.manifest()
             man["checksums"] = checks
             z.writestr("manifest.json", json.dumps(man, indent=1, default=_json_default))
@@ -916,6 +918,50 @@ class Scenario:
         if self._zip is not None:
             self._zip.close()
             self._zip = None
+
+
+def _pack_array(item):
+    """One array as a compressed member of a ZIP file: name, its record, SHA-256 and the compressed bytes."""
+    n, a = item
+    buf = io.BytesIO()
+    np.lib.format.write_array(buf, np.ascontiguousarray(a), allow_pickle=False)
+    data = buf.getbuffer()
+    info = zipfile.ZipInfo(n + ".npy", date_time=time.localtime(time.time())[:6])
+    info.compress_type, info.external_attr = zipfile.ZIP_DEFLATED, 0o600 << 16
+    c = zlib.compressobj(6, zlib.DEFLATED, -15)
+    packed = c.compress(data) + c.flush()
+    info.CRC, info.file_size, info.compress_size = zlib.crc32(data), len(data), len(packed)
+    return n, info, hashlib.sha256(data).hexdigest(), packed
+
+
+def _packed(arrays: dict):
+    """:func:`_pack_array` of every array in order, on several cores: compressing the paths of a
+    city takes longer than tracing them. A few arrays at a time bound the memory; in the browser,
+    which has no threads, one after the other."""
+    items, n = list(arrays.items()), min(8, os.cpu_count() or 1)
+    if n > 1 and sys.platform != "emscripten" and sum(np.asarray(a).nbytes for a in arrays.values()) > 1_000_000:
+        with ThreadPoolExecutor(n) as pool:
+            waiting = collections.deque()
+            for it in items:
+                waiting.append(pool.submit(_pack_array, it))
+                if len(waiting) >= 2 * n:
+                    yield waiting.popleft().result()
+            while waiting:
+                yield waiting.popleft().result()
+    else:
+        yield from map(_pack_array, items)
+
+
+def _add_packed(z: zipfile.ZipFile, info: zipfile.ZipInfo, data: bytes):
+    """Append an already compressed member to an open ZIP file (``zipfile`` only takes uncompressed ones)."""
+    z.fp.seek(z.start_dir)
+    info.header_offset = z.fp.tell()
+    z.fp.write(info.FileHeader())
+    z.fp.write(data)
+    z.start_dir = z.fp.tell()
+    z.filelist.append(info)
+    z.NameToInfo[info.filename] = info
+    z._didModify = True
 
 
 def load(path, verify: bool = True) -> Scenario:
@@ -998,12 +1044,14 @@ def _trace_pair(sc, rt, ts, rs, fcs, prune=None, rx_chunk=500, step=None):
     flats = {fc: [] for fc in fcs}
     before = rt._memo
     for j in range(len(tx)):
+        memo = _Memo()                                   # what depends on the transmitter alone is kept for all groups
         for lo in range(0, max(len(rx), 1), rx_chunk):
             sel = np.arange(lo, min(lo + rx_chunk, len(rx)))
             me = sel[sel == j] if ts == rs else sel[:0]
             others = sel[sel != j] if ts == rs else sel
-            if len(fcs) > 1 and before is None:
-                rt._memo = _Memo()
+            if before is None and (len(fcs) > 1 or len(rx) > rx_chunk):
+                memo.next_receivers()
+                rt._memo = memo
             try:
                 for fc in fcs:
                     # BS-BS: no self link (it would be a zero-length path)
