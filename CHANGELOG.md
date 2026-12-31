@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Fixed: `RayTracer(scene, terrain_waves=True)` with a satellite low above a hill that still rises at the edge of the height map. The wave passed below the open
+  end of the hill, and the loss behind it came out up to 30 dB too low. Level ground now follows beyond the edge.
 - New: communication under water (`propagon.ocean`) for submarines, ships, underwater vehicles, divers and sensors.
   - Sound: every path between two places over a real seabed (`Sea.paths`), maps of the loss, a wave solver for low frequencies
     (`LowFrequency`), waves that move, ships that move, noise, data rate (`SoundLink`), and a modem that sends text (`HoppingModem`).
