@@ -78,3 +78,4 @@ def test_short_waves_over_the_horizon():
 
 def test_moon_has_almost_none():
     assert sw.moon_ionosphere().critical_frequency < 0.2e6 and sw.moon_ionosphere().loss_db(400e6) == 0
+    assert abs(sw.moon_ionosphere(6e8).critical_frequency - 220e3) < 5e3                       # the most, ITU-R P.2170-0
