@@ -4,7 +4,7 @@ import pytest
 
 import propagon as pg
 import propagon.fullwave as fw
-from propagon import planets
+from propagon import atlas, planets
 from propagon.fullwave import landscape
 from propagon.raytrace import KIND_DIFFRACTION, KIND_LOS, KIND_REFLECTION, RayTracer
 from propagon.terrain import Terrain
@@ -92,6 +92,39 @@ def test_buildings_block_and_reflect():
     assert KIND_REFLECTION in b.kind[1, b.valid[1]]                                              # off the wall
     v = np.isin(b.kind[1], (KIND_LOS, TERRAIN)) & b.valid[1]
     assert np.allclose(b.a[1, v], a.a[1, a.valid[1]], atol=0)                                         # the rest is as before
+
+
+def test_buildings_on_terrain_without_triangles():
+    """More edges than faces: a path around a corner must not be looked up among the faces."""
+    ter = hills(rms=1.0)
+    tx, rx = on(ter, [-120, 0, 8.0])[0], on(ter, [60, 0, 1.5], [-50, -10, 1.5], [70, 100, 1.5])
+    got = []
+    for mesh in (False, True):
+        s = pg.Scene()
+        ter.add_to(s, mesh=mesh)
+        s.add_building([(-5, -15), (5, -15), (5, 15), (-5, 15)], height=9, base=float(ter.height(0, 0)) - 2)
+        got.append(RayTracer(s, terrain_waves=True).trace(tx, rx, 2.4e9))
+    a, b = got
+    assert KIND_DIFFRACTION in a.kind[0, a.valid[0]] and a.los().tolist() == b.los().tolist() == [False, True, True]
+    assert np.allclose(a.gain_db(), b.gain_db(), atol=0.5)
+
+
+def test_a_scenario_file_keeps_the_curve_of_the_world(tmp_path):
+    """On the Moon the ground hides a mast 5 km away; the traces of a loaded file must say so, too."""
+    x = np.arange(-20, 6021, 20.0)
+    ter = Terrain(x, x[:3], np.zeros((3, len(x))), radius=1737400.0)
+    s = pg.Scene()
+    ter.add_to(s, mesh=False)
+    tx, rx = [[0, 0, 2.0]], [[1000, 0, 2.0], [5800, 0, 2.0]]
+    scen = atlas.trace_scenario("moon", s, {"mast": np.array(tx)}, {"users": np.array(rx)}, [4e8], terrain_waves=True)
+    file = atlas.load(scen.save(tmp_path / "moon.pgs"))
+    back = file.scene()
+    assert file.tracer["terrain_waves"] == {}
+    assert (back.terrain.radius, back.terrain.curve, back.terrain_mesh) == (1737400.0, None, False)
+    before = scen.paths("mast", "users", 4e8, 0)
+    assert np.allclose(file.retrace(4e8).paths("mast", "users", 4e8, 0).gain_db(), before.gain_db(), atol=0.01)
+    a, b = (RayTracer(q, terrain_waves=True).trace(tx[0], rx, 4e8) for q in (s, back))
+    assert a.los().tolist() == b.los().tolist() == [True, False] and np.allclose(a.gain_db(), b.gain_db(), atol=0.01)
 
 
 def test_maps_share_slices():
