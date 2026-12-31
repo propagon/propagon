@@ -38,7 +38,7 @@ from importlib import resources
 
 import numpy as np
 
-from .format import DeviceSet, Scenario, trace_scenario
+from .format import DeviceSet, Scenario, flatten_paths, merge_flat, prune_paths, trace_scenario, unflatten_paths
 from .sky import SKYLINE, sky_directions, sky_satellites
 
 __all__ = ["GROUND_CARRIERS", "RELAY_CARRIERS", "world_places", "site_terrain", "site_devices", "site_skyline", "world_scenario"]
@@ -51,7 +51,7 @@ RELAY_ELEVATIONS = (2.0, 4.0, 7.0, 10.0, 15.0, 20.0, 30.0, 45.0, 60.0, 75.0)
 FINE_HALF, FAR_HALF, FINE_STEP, FAR_STEP = 2200.0, 10_000.0, 5.0, 100.0
 MAST, HAND = 10.0, 1.5
 ECHOES = 12
-DEEPEST = 30.0          # dB: waves from a satellite that lose more than this at a single sharp edge are left out; echoes are 15 dB or more above them
+DEEPEST = 30.0          # dB: waves from a satellite that lose more than this at a single sharp edge on the terrain are left out; echoes are 15 dB or more above them
 
 
 def world_places() -> dict:
@@ -228,7 +228,7 @@ def site_skyline(world, t, eyes, n_azimuth: int = 360, reach: float | None = Non
 
 def _past_far_hills(flat, line, edge_of, sats, fc):
     """Flat path arrays of the sky with the loss of the ground beyond the terrain: where the skyline hides the satellite, the direct waves lose what a single sharp
-    edge there takes (ITU-R P.526), are left out beyond :data:`DEEPEST`, and none of them counts as line of sight. The echoes stay."""
+    edge there takes (ITU-R P.526), and none of them counts as line of sight. The echoes keep their power."""
     from ..fullwave.landscape import KIND_TERRAIN
     from ..geometry import SPEED_OF_LIGHT
     from ..raytrace import KIND_LOS, KIND_SCATTERING
@@ -239,13 +239,16 @@ def _past_far_hills(flat, line, edge_of, sats, fc):
     n = np.diff(flat["offsets"])
     link = np.repeat(np.arange(len(n)), n)
     wave = hidden[link] & (flat["kind"] != KIND_SCATTERING)
-    out = {k: q.copy() for k, q in flat.items() if k != "offsets"}
+    out = {k: q.copy() for k, q in flat.items()}
     out["a"] *= np.where(wave, 10 ** (-loss[link] / 20), 1.0)[:, None, None].astype(np.float32)
     out["kind"][wave & (flat["kind"] == KIND_LOS)] = KIND_TERRAIN
-    keep = ~(wave & (loss[link] > DEEPEST))
-    out = {k: q[keep] for k, q in out.items()}
-    out["offsets"] = np.r_[0, np.cumsum(np.bincount(link[keep], minlength=len(n)))].astype(flat["offsets"].dtype)
     return out
+
+
+def _strongest(flat, sats, users, fc, max_paths, threshold_db):
+    """Flat path arrays with the paths of each link that :func:`~propagon.atlas.format.prune_paths` keeps; the echoes left out give their power to those that stay."""
+    return merge_flat([flatten_paths([prune_paths(unflatten_paths(flat, sats.positions[t], users.positions, fc, t), max_paths, threshold_db, keep_scattered_power=True)])
+                       for t in range(len(sats))])
 
 
 def world_scenario(name: str, world=None, lat: float | None = None, lon: float | None = None, source: str | None = None, *, map_spacing_m: float | None = None, ground_carriers=GROUND_CARRIERS, relay_carriers=None,
@@ -287,12 +290,13 @@ def world_scenario(name: str, world=None, lat: float | None = None, lon: float |
         warnings.filterwarnings("ignore", message=".*extrapolated.*")
         sc = trace_scenario(name, scene, {"base": sets["base"]}, dict(ground, base=sets["base"]), ground_carriers, tracer=rt, meta=m, **kw)
         sats = sky_satellites(*sky_directions(elevations, n_azimuth))
-        sky = trace_scenario(name, scene, {"sky": sats}, {"street": sets["street"]}, relay_carriers, tracer=rt, **kw)
+        sky = trace_scenario(name, scene, {"sky": sats}, {"street": sets["street"]}, relay_carriers, tracer=rt, progress=progress)
     sc.add_transmitters("sky", sats)
     sc.add_receivers("street", sets["street"])
     line, edge_of = site_skyline(w, t, sets["street"].positions, cache_dir=cache_dir, towards=(sats.info["azimuth"], sats.info["elevation"]))
     for l in sky.links:
-        sc.add_flat(l["tx_set"], l["rx_set"], l["fc"], _past_far_hills(sky.link_arrays(l["tx_set"], l["rx_set"], l["fc"]), line, edge_of, sats, l["fc"]))
+        flat = _past_far_hills(sky.link_arrays(l["tx_set"], l["rx_set"], l["fc"]), line, edge_of, sats, l["fc"])                  # first the far hills, then
+        sc.add_flat(l["tx_set"], l["rx_set"], l["fc"], _strongest(flat, sats, sets["street"], l["fc"], max_paths, threshold_db))   # the strongest paths of what is left
     sc._arrays[SKYLINE] = line
     sc.meta["trace_seconds"] = round(time.time() - t0, 1)
     if out:

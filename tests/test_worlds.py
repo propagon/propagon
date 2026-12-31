@@ -162,9 +162,24 @@ def test_far_hills_take_from_the_direct_waves_only(place):
     assert np.allclose(np.abs(grazing["a"][direct]), np.abs(f["a"][direct]) * 10 ** (-6.03 / 20), rtol=1e-3, atol=1e-15)       # 6 dB at the edge of the shadow
     assert np.array_equal(grazing["a"][~direct], f["a"][~direct])
     deep = worlds._past_far_hills(f, np.full_like(line, 20.0), np.full((6, len(sats)), 30.0 * root), sats, fc)
-    low = np.repeat(np.asarray(sats.info["elevation"]) <= 20, 6)
-    link = np.repeat(np.arange(len(low)), np.diff(deep["offsets"]))
-    assert np.all(deep["kind"][low[link]] == KIND_SCATTERING) and np.array_equal(np.diff(deep["offsets"])[~low], n[~low])
+    link = np.repeat(np.arange(len(n)), n)
+    low = np.repeat(np.asarray(sats.info["elevation"]) <= 20, 6)[link] & direct
+    v = 30.0 - 0.1
+    assert np.allclose(np.abs(deep["a"][low]), np.abs(f["a"][low]) * 10 ** (-(6.9 + 20 * np.log10(np.hypot(v, 1) + v)) / 20), rtol=1e-3, atol=1e-15)
+    assert np.array_equal(deep["a"][~low], f["a"][~low]) and np.array_equal(deep["offsets"], f["offsets"])
+
+
+def test_echoes_stay_where_far_hills_take_the_direct_wave(place):
+    # they are weak next to the direct wave, but all there is once a far hill has taken it: no link of the file may lose them
+    sky, fc = atlas.Sky(place[1]), 2.25e9
+    count = np.zeros(2, int)
+    for t in range(8):
+        p = sky.scenario.make_tracer().trace(sky.sky.positions[t], sky.street.positions, fc)
+        d = np.linalg.norm(sky.sky.positions[t] - sky.street.positions, axis=1)
+        echo = np.sum(np.where((p.valid & (p.kind == KIND_SCATTERING))[..., None, None], np.abs(p.a) ** 2, 0), (1, 2, 3)) / 2 * (4 * np.pi * d * fc / SPEED_OF_LIGHT) ** 2
+        lost = (sky._others(fc)[0][t] == 0) & ~sky._others(fc)[3][t]
+        count += np.sum(lost & (echo > 0)), np.sum(echo > 0)
+    assert count[0] == 0 and count[1] > 10
 
 
 def test_satellites_between_the_traced_directions(place):
