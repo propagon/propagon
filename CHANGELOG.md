@@ -40,8 +40,9 @@
   of the printed text does not fit its own formulas, probably because the radius of the Moon was put in place of a fixed
   reference radius, and one sign makes hills lower the horizon. The defaults are the values that fit (our reading, not confirmed by the ITU); the printed ones can be chosen.
 - New: links to the Earth follow the station. `deepspace.Link(site="goldstone")` (eleven stations, or `"any"` of NASA's three) turns with
-  the Earth, `weather=0.9` takes the clouds and rain that hold for that share of the time as measured there, and `place` says where on the
-  Moon the far end stands. `deepspace.Uplink` is the way from the Earth. `deepspace.BANDS` and `allowed` list the bands for Mars and for the
+  the Earth, `weather=0.9` takes the clouds and rain that hold for that share of the time, and `place` says where on the
+  Moon the far end stands. The weather at NASA's stations was measured there; at the seven stations of other agencies it is computed from
+  the ITU's world maps of vapour, clouds and rain (`tools/make_station_weather.py`). `deepspace.Uplink` is the way from the Earth. `deepspace.BANDS` and `allowed` list the bands for Mars and for the
   Moon, whose links use 8.475 and 26.25 GHz. The received levels of three missions agree within 0.3 dB with JPL's own link tables
   (`tools/check_missions.py`, `docs/mars-moon-missions.json`).
 - New: `RelayLink(radio=deepspace.ELECTRA)` runs at the rates and levels of the relay radio in orbit around Mars, and `per_day` counts the

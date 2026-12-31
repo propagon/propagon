@@ -235,14 +235,31 @@ def test_stations_that_turn_with_the_earth():
 
 def test_weather_as_measured_at_the_stations():
     # IPN Progress Report 42-199D: total loss straight up, median and 99 %; at 26 GHz 20 degrees high
-    for site, ghz, median, bad in (("goldstone", 8.4, 0.040, 0.069), ("madrid", 8.4, 0.045, 0.146), ("canberra", 32, 0.229, 1.502), ("goldstone", 26, 0.150, 0.623)):
-        clear = float(ds._clear_air_db(ghz * 1e9, 90, site))
-        assert clear == pytest.approx(median, abs=0.025) and clear + ds.weather_loss_db(ghz * 1e9, 0.99, site) == pytest.approx(bad, abs=0.06)
+    for site, ghz, median, bad in (("goldstone", 8.4, 0.040, 0.069), ("madrid", 8.4, 0.045, 0.146), ("canberra", 8.4, 0.046, 0.134), ("goldstone", 32, 0.167, 0.586),
+                                   ("madrid", 32, 0.217, 1.670), ("canberra", 32, 0.229, 1.502), ("goldstone", 26, 0.150, 0.623)):
+        clear, close = float(ds._clear_air_db(ghz * 1e9, 90, site)), 0.03 if ghz == 26 else 0.01             # 26 GHz was not measured but derived from 31.4 GHz
+        assert clear == pytest.approx(median, abs=close) and clear + ds.weather_loss_db(ghz * 1e9, 0.99, site) == pytest.approx(bad, abs=0.03)
     assert ds.weather_loss_db(32e9, 0.5) == 0 and ds.weather_loss_db(2.3e9, 0.99) < 0.01
     fair, bad = (ds.Link(fc=32e9, weather=w, site="madrid").budget("2027-02-19T22:00") for w in (0.5, 0.99))
     assert fair["pr_n0_db"] - bad["pr_n0_db"] > 3
     with pytest.raises(ValueError, match="share"):
         ds.weather_loss_db(32e9, 0.999)
+
+
+def test_weather_at_the_other_stations():
+    from propagon.absorption import slant_path_loss_db
+    assert set(ds._WEATHER) == set(ds._VAPOUR) == set(ds.STATIONS)
+    rows = {q: [ds.weather_loss_db(32e9, p, q) for p in (0.5, 0.9, 0.95, 0.99)] for q in ds.STATIONS}
+    assert all(np.all(np.diff(r) > 0) for r in rows.values())
+    assert rows["cebreros"] == rows["madrid"]                                                   # 10 km apart
+    assert rows["usuda"][3] > 4 * rows["malargue"][3] and rows["kashi"][3] < 0.4 < rows["goldstone"][3]      # rain in Japan, deserts elsewhere
+    assert ds.weather_loss_db(32e9, 0.9, "any") == ds.weather_loss_db(32e9, 0.9, (0, 0, 0)) == pytest.approx(np.mean([rows[q][1] for q in ds._NASA]))
+    # the vapour belongs to the ground of the station: one with the usual air of the Earth, 1 km high, and one with more vapour than another at the same height
+    assert float(ds._clear_air_db(32e9, 90, (0, 0, 1000))) == pytest.approx(1.05 * slant_path_loss_db(32, 90, 7.5, 1.0))
+    assert float(ds._clear_air_db(32e9, 90, "byalalu")) > float(ds._clear_air_db(32e9, 90, "madrid")) + 0.08
+    column = 2.0 * ds._VAPOUR["goldstone"]                                                      # kg/m2 over the station with a scale height of 2 km
+    dry = slant_path_loss_db(26, 90, 0.0, 0.97)
+    assert float(ds._clear_air_db(26e9, 90, "goldstone")) / 1.05 - dry == pytest.approx(0.0122 * column, rel=0.1)
 
 
 def test_the_moon_in_the_beam_follows_its_day():

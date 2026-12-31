@@ -93,10 +93,15 @@ BANDS = {
     "mars": {"to the earth": ((2290, 2300), (8400, 8450), (31800, 32300)), "from the earth": ((2110, 2120), (7145, 7190), (34200, 34700)),
              "ground to orbit": ((390, 405),), "orbit to ground": ((435, 450),)}}
 
-# Loss of clouds, rain and vapour straight up at 32 GHz above that of an average day, in dB, which is not passed in 90, 95 and 99 % of the time: measured with
-# radiometers at the stations from 1990 to 2009 (DSN handbook 810-005, module 105 rev. D, in IPN Progress Report 42-199D, Tables 13 to 17).
-_VAPOUR = {"goldstone": 4.13, "madrid": 6.45, "canberra": 7.38, "white sands": 3.38}          # g/m3 on an average day at the ground, same report, Tables 2 and 3
-_WEATHER = {"goldstone": (0.093, 0.137, 0.419), "madrid": (0.144, 0.419, 1.453), "canberra": (0.174, 0.329, 1.273)}
+# Vapour in g/m3 on an average day at the ground, and loss of vapour, clouds and rain straight up at 32 GHz, above that of an average day, in dB, which is not
+# passed in 90, 95 and 99 % of the time. Goldstone, Madrid and Canberra: measured with radiometers from 1990 to 2009 (DSN handbook 810-005, module 105 rev. D, in
+# IPN Progress Report 42-199D, Tables 2, 3 and 13 to 17); Cebreros lies 10 km from Madrid's station. The others: computed with tools/make_station_weather.py from
+# the world maps of ITU-R P.836-6, P.840-9 and P.837-8, except the vapour at White Sands, which was measured.
+_VAPOUR = {"goldstone": 4.13, "madrid": 6.45, "canberra": 7.38, "cebreros": 6.45, "new norcia": 8.99, "malargue": 4.52, "usuda": 4.71, "jiamusi": 4.20,
+           "kashi": 4.97, "byalalu": 14.57, "white sands": 3.38}
+_WEATHER = {"goldstone": (0.093, 0.137, 0.419), "madrid": (0.144, 0.419, 1.453), "canberra": (0.174, 0.329, 1.273), "cebreros": (0.144, 0.419, 1.453),
+            "new norcia": (0.184, 0.265, 1.430), "malargue": (0.109, 0.198, 0.596), "usuda": (0.303, 0.549, 2.525), "jiamusi": (0.290, 0.403, 1.564),
+            "kashi": (0.112, 0.161, 0.316), "byalalu": (0.181, 0.237, 2.263), "white sands": (0.151, 0.207, 0.338)}
 
 # Eb/N0 in dB that the receivers needed for one wrong bit in a million, their own losses included: the Mars Reconnaissance Orbiter (DESCANSO article 12, 2006)
 CODES = {"turbo 1/6": 0.9, "turbo 1/3": 1.2, "turbo 1/2": 1.9, "convolutional and Reed-Solomon": 3.2, "Reed-Solomon": 6.8}
@@ -682,13 +687,14 @@ def allowed(fc: float, body="mars", way: str = "to the earth") -> bool:
 
 def weather_loss_db(fc, share: float = 0.9, site=None) -> float:
     """Loss in dB straight up through clouds, rain and vapour, on top of an average day, that a ground station does not see passed in the ``share`` of the time
-    (0.5 to 0.99). ``site``: ``"goldstone"``, ``"madrid"`` or ``"canberra"``, where it was measured for many years; else the mean of the three.
+    (0.5 to 0.99). ``site``: a name of ``STATIONS``; any other place gets the mean of NASA's three.
 
-    Measured at 31.4 GHz. At 26 GHz it is the same, and below it falls to 0.07 of that at 8.4 GHz, as the loss of clouds does."""
+    NASA measured it for 9 to 16 years at Goldstone, Madrid and Canberra (31.4 GHz). For the other stations it is computed from the ITU's world maps of vapour,
+    clouds and rain. At NASA's three the same calculation comes within 0.04 dB in 90 % of the time, within 0.2 dB in 95 % and within a factor of 1.6 in 99 %.
+    At 26 GHz the loss is taken as at 32 GHz, and below it falls to 0.07 of that at 8.4 GHz, as the loss of clouds does."""
     if not 0.5 <= share <= 0.99:
         raise ValueError("the share of the time must lie between 0.5 and 0.99")
-    key = {"cebreros": "madrid"}.get(str(site).lower(), str(site).lower())
-    rows = _WEATHER.get(key) or tuple(np.mean(list(_WEATHER.values()), 0))
+    rows = _WEATHER.get(str(site).lower()) or tuple(np.mean([_WEATHER[q] for q in _NASA], 0))
     at_32 = np.interp(-math.log10(1 - share), [-math.log10(0.5), 1.0, -math.log10(0.05), 2.0], [0.0, *rows])
     f = fc / 1e9
     scale = (f / 32) ** 2 if f < 8.42 or f > 32 else math.exp(np.interp(math.log(f), np.log([8.42, 26, 32]), [2 * math.log(8.42 / 32), 0, 0]))
@@ -697,8 +703,8 @@ def weather_loss_db(fc, share: float = 0.9, site=None) -> float:
 
 def _clear_air_db(fc, elevation, site=None):
     """Loss through the air of the Earth on an average day; none for an elevation of nan (an antenna in space). Without a ``site``: at sea level with 7.5 g/m3 of
-    vapour. With one: at its height, with the vapour measured there, times 1.17 for thin clouds. That gives the median loss which radiometers measured at NASA's
-    three stations within 0.02 dB straight up (IPN Progress Report 42-199D)."""
+    vapour. With one: at its height, with the vapour at its ground, times 1.05 for thin clouds. That gives the median loss which radiometers measured at NASA's
+    three stations within 0.01 dB straight up at 8.4 and 32 GHz, and within 0.03 dB at 26 GHz (IPN Progress Report 42-199D)."""
     from .absorption import slant_path_loss_db
     e = np.asarray(elevation, float)
     at, up = np.isnan(e), np.where(np.isnan(e), 90.0, e)
@@ -708,8 +714,8 @@ def _clear_air_db(fc, elevation, site=None):
     each = []
     for q in names:
         h = (STATIONS[q.lower()] if isinstance(q, str) else q)[2] / 1e3
-        vapour = _VAPOUR.get(q.lower() if isinstance(q, str) else "", 7.5 * math.exp(-h / 2))
-        each.append(1.17 * slant_path_loss_db(fc / 1e9, up, vapour, h))
+        at_sea = _VAPOUR[q.lower()] * math.exp(h / 2) if isinstance(q, str) else 7.5         # the gas model counts vapour from sea level up, halved every 1.4 km
+        each.append(1.05 * slant_path_loss_db(fc / 1e9, up, at_sea, h))
     return np.where(at, 0.0, np.mean(each, 0))
 
 
@@ -744,8 +750,8 @@ class Link:
     than needed (JPL's report IPN 42-147C). ``proven`` in the result of :meth:`budget` tells the two cases apart. Space agencies send no commands to Mars on such days.
 
     ``site``: one of :data:`STATIONS`, ``(latitude, longitude, height)`` or ``"any"`` of NASA's three. Then the elevation follows the turning of the Earth, the
-    air is that over the station, and the link rests while the body stands lower than ``min_elevation``. ``weather``: the share of the time for which the link must hold (0.5 to 0.99), with the
-    weather that was measured at the stations (:func:`weather_loss_db`). ``place``: latitude and longitude on the Moon of the far end: at the poles the
+    air is that over the station, and the link rests while the body stands lower than ``min_elevation``. ``weather``: the share of the time for which the link must
+    hold (0.5 to 0.99), with the clouds and the rain of the station (:func:`weather_loss_db`). ``place``: latitude and longitude on the Moon of the far end: at the poles the
     station hears much less of the warm Moon than in the middle of the near side, which is the default."""
 
     body: object = "mars"

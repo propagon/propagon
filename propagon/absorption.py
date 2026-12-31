@@ -159,11 +159,15 @@ def _zenith(f_ghz, rho0, h_station_km):
 def zenith_attenuation_db(f_ghz, humidity_gm3=7.5, station_height_km=0.0):
     """Gaseous attenuation in dB for a vertical path through the whole
     atmosphere (ITU-R P.676-12 Annex 1 Sec. 2.2 with the P.835-6 reference
-    atmosphere). TR 38.811 Sec. 6.6.4 uses sea level and 7.5 g/m^3."""
+    atmosphere). TR 38.811 Sec. 6.6.4 uses sea level and 7.5 g/m^3.
+    ``humidity_gm3`` is the water vapour at sea level, also for a station
+    above it: with the density measured at a station ``h`` km high, pass
+    that density times ``exp(h / 2)``."""
     return _zenith(round(float(f_ghz), 9), float(humidity_gm3), float(station_height_km))
 
 
 def slant_path_loss_db(f_ghz, elevation_deg, humidity_gm3=7.5, station_height_km=0.0):
-    """TR 38.811 eq. (6.6-8): zenith attenuation / sin(elevation)."""
+    """TR 38.811 eq. (6.6-8): zenith attenuation / sin(elevation).
+    ``humidity_gm3`` as in :func:`zenith_attenuation_db`: at sea level."""
     el = np.deg2rad(np.asarray(elevation_deg, dtype=float))
     return zenith_attenuation_db(f_ghz, humidity_gm3, station_height_km) / np.sin(el)

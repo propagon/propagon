@@ -137,7 +137,7 @@
     "body": "Moon",
     "ghz": 2.295,
     "measured_k": 135.9,
-    "propagon_k": 145.2,
+    "propagon_k": 145.4,
     "measured_limb_over_middle": 0.445,
     "propagon_limb_over_middle": 0.436,
     "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-166/166C.pdf"
@@ -146,7 +146,7 @@
     "body": "Moon",
     "ghz": 8.42,
     "measured_k": 189.1,
-    "propagon_k": 188.1,
+    "propagon_k": 188.2,
     "measured_limb_over_middle": 0.395,
     "propagon_limb_over_middle": 0.407,
     "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-166/166C.pdf"
@@ -155,7 +155,7 @@
     "body": "Moon",
     "ghz": 32.0,
     "measured_k": 165.7,
-    "propagon_k": 166.3,
+    "propagon_k": 165.9,
     "measured_limb_over_middle": 0.394,
     "propagon_limb_over_middle": 0.344,
     "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-166/166C.pdf"
@@ -245,10 +245,10 @@
      0.069
     ],
     "propagon_db": [
-     0.04,
+     0.038,
+     0.044,
      0.047,
-     0.05,
-     0.069
+     0.066
     ]
    },
    {
@@ -262,10 +262,10 @@
      0.146
     ],
     "propagon_db": [
-     0.043,
-     0.053,
-     0.072,
-     0.143
+     0.041,
+     0.051,
+     0.07,
+     0.141
     ]
    },
    {
@@ -279,10 +279,10 @@
      0.134
     ],
     "propagon_db": [
-     0.045,
-     0.057,
-     0.068,
-     0.133
+     0.043,
+     0.055,
+     0.065,
+     0.13
     ]
    },
    {
@@ -296,10 +296,10 @@
      1.822
     ],
     "propagon_db": [
-     0.443,
-     0.715,
-     0.843,
-     1.668
+     0.518,
+     0.79,
+     0.919,
+     1.743
     ]
    },
    {
@@ -313,10 +313,10 @@
      0.586
     ],
     "propagon_db": [
-     0.161,
-     0.254,
-     0.298,
-     0.58
+     0.169,
+     0.262,
+     0.306,
+     0.588
     ]
    },
    {
@@ -330,10 +330,10 @@
      1.67
     ],
     "propagon_db": [
-     0.194,
-     0.338,
-     0.613,
-     1.647
+     0.21,
+     0.354,
+     0.629,
+     1.663
     ]
    },
    {
@@ -347,10 +347,10 @@
      1.502
     ],
     "propagon_db": [
-     0.216,
-     0.39,
-     0.545,
-     1.489
+     0.229,
+     0.403,
+     0.558,
+     1.502
     ]
    }
   ],
