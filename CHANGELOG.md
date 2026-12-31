@@ -10,6 +10,10 @@
 - New: what the Sun does to a link (`propagon.spaceweather`). Noise of the quiet Sun and of bursts, scintillation and fading near the
   Sun, and the ionosphere of Mars by day, at night and in a storm of energetic particles: delay, absorption, short waves
   that hop over the horizon.
+- New: relays and masts on other worlds. `deepspace.contact` gives the minutes per day and the longest gap of relay satellites
+  behind real hills, `stationary_view` the satellites that stand still over Mars, `RelayLink` the data rate between ground and orbit.
+  `propagon.surface` solves many lines of real terrain and gives the path loss exponent, the spread and the share of places
+  that a radio reaches. `planets.dust_cloud` and `mars_zenith_loss_db` compare dust margins and the whole air of Mars.
 
 ## 9.3.1 - One city library of all 608 places, and live twin traffic on the streets
 City library 3 holds the 608 places of libraries 1 and 2, made again with 9.3.0: building heights from open data

@@ -79,3 +79,11 @@ def test_short_waves_over_the_horizon():
 def test_moon_has_almost_none():
     assert sw.moon_ionosphere().critical_frequency < 0.2e6 and sw.moon_ionosphere().loss_db(400e6) == 0
     assert abs(sw.moon_ionosphere(6e8).critical_frequency - 220e3) < 5e3                       # the most, ITU-R P.2170-0
+
+
+def test_noise_beside_the_sun_against_a_measured_dish():
+    # upper envelope measured at the 34 m dish DSS-13 with a quiet Sun: DSN handbook 810-005, module 105, eqs. 10 and 11
+    for fc, gain, near, far in ((8.42e9, 68.3, (5000, 6.6), (100, 1.4)), (32e9, 79.0, (1400, 5.1), (86, 1.4))):
+        for a in (0.35, 0.5, 0.75, 1, 1.5, 2, 3):
+            q, s = near if a <= 0.75 else far
+            assert 0.35 < sw.sun_noise(fc, gain, a, diameter=34) / (q * np.exp(-s * a)) < 2.6

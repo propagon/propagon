@@ -108,3 +108,43 @@ def test_places_and_their_hills():
     t = days("2027-01-01", 120, 0.5)
     seen = {k: ds.sky("moon", p["lat"], p["lon"], t, skyline=p["skyline"])["visible"].mean() for k, p in moon.items()}
     assert seen["apollo11"] == 1 and seen["change4"] == 0 and seen["malapert"] > seen["southridge"] > 0.2
+
+
+def test_noise_of_the_ground_stations():
+    # DSN handbook 810-005, module 104 rev. Q Table 9 and module 101 rev. I Table 4: straight up, average clear weather
+    for station, fc, low, high in (("34 m", 8.42e9, 17.9, 23.6), ("34 m", 32e9, 26.9, 38.9), ("70 m", 8.42e9, 16.6, 17.5)):
+        assert low < ds.Link(station=station, fc=fc, elevation=90).antenna()[1] < high
+        assert ds.Link(station=station, fc=fc, elevation=10).antenna()[1] > high
+
+
+def test_contact_with_relays():
+    from propagon.orbit import Constellation
+    from propagon.planets import MARS
+    c = Constellation.custom(altitude_m=400e3, inclination=93.0, body="mars")
+    free = ds.contact(c, 18.44, 77.45, days=60)
+    overhead = 2 * math.acos(3389.5 / 3789.5) / (2 * math.pi) * float(np.ravel(c.orbit_period())[0]) / 60    # from horizon to horizon through the zenith
+    assert 45 < free["minutes"] < 65 and 3 < free["passes"] < 5 and free["longest_gap"] > 300
+    assert overhead - 1 < free["longest_pass"] < overhead + 1
+    hidden = ds.contact(c, 18.44, 77.45, skyline=([0, 90, 180, 270], [20.0] * 4), days=60)
+    assert hidden["minutes"] == pytest.approx(ds.contact(c, 18.44, 77.45, min_elevation=20, days=60)["minutes"]) and hidden["minutes"] < free["minutes"] / 2
+    still = ds.contact(ds.mars_orbiters("stationary", longitudes=(77.45,)), 0, 77.45, days=2)
+    assert still["minutes"] == pytest.approx(MARS.day / 60, rel=1e-3) and still["longest_gap"] == 0
+
+
+def test_stationary_satellites():
+    v = ds.stationary_view("mars", 0, 30)
+    assert v["best_elevation"] == pytest.approx(90) and v["height"] + 3389.5e3 == pytest.approx(20428e3, rel=1e-4)
+    assert v["longitudes"] == pytest.approx(2 * math.degrees(math.acos(3389.5e3 / (v["height"] + 3389.5e3))), abs=0.5)
+    assert ds.stationary_view("mars", 85, 30)["longitudes"] == 0
+    assert ds.stationary_view("mars", 0, 30, ([0, 180], [45, 45]))["longitudes"] < 100
+    with pytest.raises(ValueError, match="Moon"):
+        ds.stationary_view("moon", 0, 0)
+
+
+def test_relay_link_by_hand():
+    b = ds.RelayLink(height=400e3, fc=400e6, power_w=10, noise_k=500, bandwidth=1e6, gap_db=0).budget(90)
+    free = 32.4478 + 20 * math.log10(400) + 20 * math.log10(400)
+    snr = 10 - free + 228.599 - 10 * math.log10(500e6)
+    assert b["free_space_db"] == pytest.approx(free, abs=0.01) and b["snr_db"] == pytest.approx(snr, abs=0.02)
+    assert b["data_rate"] == pytest.approx(1e6 * math.log2(1 + 10 ** (snr / 10)), rel=0.01) and b["delay"] == pytest.approx(400e3 / 299792458)
+    assert ds.RelayLink(height="stationary").budget(30)["doppler"] == 0 and 3900 < ds.RelayLink().budget()["doppler"] < 4100

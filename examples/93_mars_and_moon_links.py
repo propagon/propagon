@@ -41,3 +41,15 @@ for key in ("apollo17", "malapert", "southridge", "change4"):
     p = ds.places("moon")[key]
     s = ds.sky("moon", p["lat"], p["lon"], list(times), skyline=p["skyline"])
     print(f"   {p['name']:26s} sees the Earth {100 * s['visible'].mean():3.0f} % of the time")
+
+# 7. Relays around Mars, behind the hills of Gale crater --------------------------
+from propagon.orbit import Constellation  # noqa: E402
+
+gale = ds.places("mars")["gale"]
+low = Constellation.custom(altitude_m=400e3, inclination=93.0, body="mars")
+for name, hills in (("smooth ground", None), ("real skyline", gale["skyline"])):
+    c = ds.contact(low, gale["lat"], gale["lon"], skyline=hills)
+    print(f"   {name}: one relay is in view {c['minutes']:.0f} minutes a day, with gaps of up to {c['longest_gap'] / 60:.0f} hours")
+for name, link in (("rover radio to a low relay", ds.RelayLink()), ("same radio to a stationary relay, 25 dBi", ds.RelayLink(height="stationary", rx_gain_dbi=25))):
+    b = link.budget(30)
+    print(f"   {name}: {b['distance'] / 1e3:.0f} km, {b['data_rate'] / 1e6:.1f} Mbit/s")
