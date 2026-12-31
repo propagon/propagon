@@ -25,18 +25,22 @@ class _Surface:
 
     def __init__(self, waves, direction, distance):
         self.waves = waves
-        self.size = 2 ** int(math.ceil(math.log2(max(2 * distance * waves.k.max() * 10 / (2 * np.pi), 64))))
+        self.size = 2 ** int(math.ceil(math.log2(max(2 * distance * waves.k.max() * 5 / (2 * np.pi), 64))))
         self.step = 2 * distance / self.size
         self.keep = self.size // 2 + 2
         turn = waves.angle - math.radians(direction)
-        self.bin = np.round(waves.k * np.cos(turn) * 2 * distance / (2 * np.pi)).astype(int) % self.size
+        bins = np.round(waves.k * np.cos(turn) * 2 * distance / (2 * np.pi)).astype(int)
+        self.bin, self.back = np.abs(bins), np.where(bins < 0, -1.0, 1.0)                # a wave that comes back is the mirror of one that goes
 
     def __call__(self, times):
-        w, out = self.waves, np.empty((len(times), self.keep), np.float32)
+        w, half = self.waves, self.size // 2 + 1
+        out = np.empty((len(times), self.keep), np.float32)
         for i, t in enumerate(times):
-            a = w.amplitude * np.exp(1j * (w.phase - w.omega * t))
-            spec = np.bincount(self.bin, a.real, self.size) + 1j * np.bincount(self.bin, a.imag, self.size)
-            out[i] = np.fft.ifft(spec).real[:self.keep] * self.size
+            turn = w.phase - w.omega * t
+            re, im = w.amplitude * np.cos(turn), w.amplitude * np.sin(turn) * self.back
+            spec = np.bincount(self.bin, re, half) + 1j * np.bincount(self.bin, im, half)
+            spec[0] *= 2
+            out[i] = np.fft.irfft(spec, self.size)[:self.keep] * (self.size / 2)
         return out
 
 

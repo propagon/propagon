@@ -139,7 +139,8 @@ def under_water():
     km, theirs = np.array(LWPC).T
     mine = 20 * np.log10(ocean.long_wave(18.2e3, km * 1e3, 1000.0) * 1e6)
     level = np.median(theirs - mine)
-    print(f"very low frequency by day over the sea, against the US Navy's LWPC, arXiv:1503.05789, for {10 ** (level / 10):.0f} kW: rms {rms(mine + level - theirs):.1f} dB")
+    print(f"very low frequency by day over the sea, against the US Navy's LWPC, arXiv:1503.05789, for {10 ** (level / 10):.0f} kW: "
+          f"rms {rms(mine + level - theirs):.1f} dB")
     heard = ocean.listen_below(ocean.long_wave(18.2e3, 5e6, 500e3), 18.2e3, np.array([0, 10, 12, 15, 17.0]))
     print("   signal over noise 5,000 km from a station of 500 kW, wire of 100 m, 200 Hz: " +
           ", ".join(f"{v:.0f} dB at {z} m" for v, z in zip(heard, (0, 10, 12, 15, 17))))

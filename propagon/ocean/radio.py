@@ -217,7 +217,8 @@ def _fields(fc, eps, edge, source, receiver, electric, magnetic):
 
 
 def skin_depth(fc, conductivity: float = 4.0, permittivity: float = 80.0):
-    """Way in m over which a wave in the water falls by 8.7 dB."""
+    """Way in m over which a wave in the water falls by 8.7 dB. Good up to about 500 MHz; above, the molecules of the water take up more than its salt,
+    see :func:`~propagon.ocean.permittivity`."""
     w = 2 * np.pi * np.asarray(fc, float)
     return -1 / _root(w * w * MU0 * EPS0 * (permittivity - 1j * conductivity / (w * EPS0))).imag
 

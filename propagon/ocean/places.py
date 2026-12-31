@@ -100,7 +100,8 @@ class SeaPlace:
           to the best frequency from 100 Hz to 500 kHz, heat noise and storms of a middle hour;
         * ``radio``: Shannon's limit for ``radio_power`` in W in 20 MHz at the frequency ``radio`` with antennas of ``radio_gain_db``, noise figure 6 dB.
 
-        Real systems stay below these limits, for sound mostly by a factor of 3 to 10."""
+        Real systems stay below these limits. Sound modems on the market send 62.5 kbit/s over 300 m and 15 kbit/s over 2 to 6 km
+        (arXiv:2403.01009), mostly a fifth to a fiftieth of them."""
         far = np.atleast_1d(np.asarray(distance, float))
         if (far <= 0).any():
             raise ValueError("the distances must be above 0")

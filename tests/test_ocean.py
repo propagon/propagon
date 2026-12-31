@@ -75,6 +75,14 @@ def test_rays_do_not_get_stuck_at_the_corners_of_the_seabed():
     assert count[0] < 60000
 
 
+def test_rays_hop_along_the_ground_when_the_water_bends_them_down():
+    # speed of sound c = c0 - 0.4 z: a ray is a circle, and from one touch of the ground to the next it goes 2 R sin(angle at the ground)
+    sea = ocean.Sea(ocean.WaterColumn([0, 100], [20, 20], speed=[1520.0, 1480.0]), 100.0, "rock")
+    hop = 2 * 1480.04 / 0.4 * np.sqrt(1 - (1480 / 1480.04) ** 2)
+    end = sea._trace(99.9, np.array([0.0]), 5000.0, most=400)
+    assert end["done"][0] and end["bottoms"][0] == int((5000 - hop / 2) // hop) + 1 == 92
+
+
 def test_seabed_reflects_like_theory():
     b = ocean.Seabed(2.0, 1.2, 0.0)
     assert complex(ocean.bottom_reflection(math.pi / 2, b)) == pytest.approx((2 * 1.2 - 1) / (2 * 1.2 + 1), abs=1e-9)

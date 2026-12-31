@@ -328,8 +328,14 @@ class Sea:
             end["length"][w], end["mean_depth"][w], end["damp"][w] = way[0, k], mean, damp[k]
             end["spread_depth"][w] = np.sqrt(np.maximum(way[2, k] / np.maximum(way[0, k], 1e-30) - mean ** 2, 0))
 
-        def share(now, before):
-            return np.where(now > tiny, np.maximum(-before, 0) / np.maximum(now - before, 1e-30), 1.0)
+        def share(now, before, start):
+            """Part of a step up to a wall: the root of a parabola through the distances ``before`` and ``now``, over 0 behind the wall, that changes by
+            ``start`` at first. A ray that leaves the wall and bends back to it within the step starts at a distance of 0."""
+            before = np.minimum(before, 0)
+            a = now - before - start
+            root = np.sqrt(np.maximum(start * start - 4 * a * before, 0))
+            part = np.where(start > 0, -2 * before / np.maximum(start + root, 1e-30), (root - start) / np.maximum(2 * a, 1e-30))
+            return np.where(now > tiny, np.minimum(part, 1), 1.0)
         for _ in range(int(2000 * reach / step) + 100 * most):
             if not len(who):
                 break
@@ -350,7 +356,8 @@ class Sea:
             if len(j):                                                                    # shorten steps that leave the water or pass the end
                 yj, hj, lj, nj, at = y[:, j], h[j], tuple(v[..., j] for v in layer), now[:, j], new[:, j]
                 for _try in range(4):
-                    f = np.minimum(np.minimum(share(-at[1], -yj[1]), share(at[1] - self._floor(at[0])[0], yj[1] - floor[j])), share(at[0] - reach, yj[0] - reach))
+                    f = np.minimum(share(-at[1], -yj[1], -nj[1] * hj), share(at[0] - reach, yj[0] - reach, nj[0] * hj))
+                    f = np.minimum(f, share(at[1] - self._floor(at[0])[0], yj[1] - floor[j], (nj[1] - slope[j] * nj[0]) * hj))
                     if (f >= 1).all():
                         break
                     hj = hj * f
