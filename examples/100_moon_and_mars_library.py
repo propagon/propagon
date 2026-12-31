@@ -1,7 +1,7 @@
 """Ready-made radio channels of a place on the Moon: a mast, a drive, and a relay satellite.
 
 Downloads one file of the Moon and Mars library (some MB) the first time.
-python examples/99_moon_and_mars_library.py [name]
+python examples/100_moon_and_mars_library.py [name]
 """
 import sys
 

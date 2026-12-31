@@ -503,10 +503,77 @@ in a city, once per transmitter. Pruning to the strongest paths should then keep
 power (`prune_paths(..., keep_scattered_power=True)`, which the scenario library does): each drawn
 path stands for a share of it.
 
-Limits of this version: one diffraction per path and no combined reflection-diffraction
-paths, so deep shadows behind tall buildings may have no path; the hybrid module will add
+Limits: a path bends around one edge at most unless `mixed`, `scattering_depth` or `roof_waves` add
+more, so without them deep shadows behind tall buildings may have no path; the hybrid module adds
 the stochastic components of Clause 8 there. Interaction coefficients are evaluated at the
 carrier frequency.
+
+### Whole towns
+
+Three additions for links behind many buildings. They are off by default, and results without them stay the same.
+
+**Several bounces** (`scattering_depth=2` to 6, `propagon.bounces`). Paths that scatter once light only what a wall
+in sight of the transmitter sees. With `scattering_depth=n`, paths with 2 to n contacts join them: mirror
+reflections and scatterings in any order, at least one of them a scattering. Their number is far too large to list,
+so they are drawn:
+
+1. `scattering_rays[0]` rays leave the transmitter evenly in all directions. At each contact a ray goes on as a
+   mirror reflection or, with a share of `max(0.3, S^2)`, in a direction drawn from a cosine law. Its weight keeps
+   the expected power.
+2. `scattering_rays[1]` rays leave each receiver and go over mirrors only. Every point they reach on a scattering
+   surface gathers the light there: that of the transmitter itself, if a mirror lies in between (a single scattering
+   is counted by the tiles), and that of the rays of step 1 that came down in the same cell, `tile_size` wide.
+3. As many straight lines go from the receiver to contacts of step 1. They are chosen by blocks of 32 m, in
+   proportion to the power that a block sends on over the square of its distance. Rays find the walls close by,
+   lines the bright ones far down the street. Each cell shares its power between the two in proportion to how often
+   either finds it (multiple importance sampling, balance heuristic).
+4. Of all pairs, `scattering_paths` are drawn per receiver by systematic sampling, in proportion to an estimate of
+   their power at 3 GHz without polarization. A drawn pair keeps its power divided by its probability.
+
+Each drawn path is then computed like any other: mirror points by the image method, Fresnel or slab coefficients,
+the scattering pattern and the polarization at the carrier. The expected power does not depend on the numbers of
+rays; more rays and paths make it vary less with the `seed`. In central London, with a million rays and 4,000 per
+receiver (`atlas.TOWN_TRACER`), one draw differs from the mean of many by 1.4 dB (rms) at places behind buildings,
+and by 6 dB at the darkest tenth, which has no other path. Checked against sums over all pairs of tiles between
+three metal houses, the power of the sequences S-S, R-S and S-R agrees within 0.2 dB. The draw depends on the two
+positions and the seed only, thus a link gets the same paths at every carrier and whatever else is traced with it.
+Left out: edges between the bounces, and walls that waves pass through.
+
+**Waves over several roofs** (`roof_waves=True`, `propagon.rooftops`). For each receiver a string is pulled tight
+from the transmitter over all roof edges in the upright plane through both ends. If it touches two edges or more, a
+path along it is added. Its strength is the field behind thin black screens at the edges that the string touches,
+and at those that reach into the first Fresnel zone below it: the repeated Kirchhoff integral of Vogler (1982) and
+Whitteker (1990). The integrals run along lines turned by 45 degrees in the complex plane, where the kernels are
+bells, each of them as far and with as many nodes as it takes for 0.01 dB. Marching the same wave from edge to edge
+on a grid of heights with Fourier transforms gives the same strength and phase. For `N` level edges it is `1/(N+1)` of
+the field, as it should. The last edge matters most, because a wave that runs along a roof is short-circuited by its
+surface. It is therefore the wedge of the tracer with its materials, not a screen. A path over a single edge
+stays that of the tracer, weakened by the edges below it.
+
+Against full solutions of Maxwell's equations in two dimensions (`tools/check_roofs.py`, `docs/roof-waves.json`),
+for random rows of one to four concrete houses, the power 4 to 16 m behind the last house is 3, 5 and 8 dB too
+strong at 450, 900 and 1800 MHz where the roofs are flat slabs: only the last roof short-circuits the wave here, in
+truth each of them does. The spread from street to street is 2 to 3 dB. Real roofs have parapets, which catch the
+wave before it runs along the roof. With parapets of 0.4 to 1.4 m the power is 4, 2 and 0 dB too weak. Pitched roofs
+are higher than the box that a map makes of them, and there it is 4, 8 and 12 dB too strong. In the same streets a
+path over one edge alone, without `roof_waves`, is 6 to 9 dB (flat) and 6 to 15 dB (pitched) too strong where there
+is one, which is the case in half of them. Waves that go over some roofs and around others are left out.
+
+**Trees from a map of heights** (`Scene.set_tree_map`, `Scene.fetch_tree_map`, `propagon.treemap`). Every straight
+piece of every path is followed over the map in steps of half a cell. Between `base` (2.5 m) and the height of the
+map there are leaves, and `d` metres in them cost `0.45 f^0.284 d` dB up to 14 m and `1.33 f^0.284 d^0.588` dB
+beyond, with `f` in GHz (Weissberger 1982, trees in leaf). The wave that bends over the highest crown, as over a
+knife edge (ITU-R P.526), is added in power, as in ITU-R P.833, so a tall forest does not cost more than the way
+over it. Not counted: what leaves scatter, trunks, and the seasons. A row of single trees modelled with
+`Scene.add_tree` (v7.5) has all of that, for scenes where each tree is known. The open map of Meta and the World
+Resources Institute has a typical error of 3 m and shows some buildings as trees, which is why cells within 3 m of a
+building count as empty.
+
+Together, in central London (`tools/check_city.py --town`, the transmitter on the deck of the station, the town of
+2015), they lower the rms error from 10.2 to 8.5 dB at the places that had a path before (TR 38.901 UMa: 10.5 dB).
+The 9 % of the values that had none get one, 18 dB too weak on average. In a drive test of Vienna
+(`tools/check_vienna.py`, `docs/vienna-measurements.json`; level, direction and tilt fitted for each cell and model)
+the error falls from 11.1 to 9.8 dB (UMa 10.5, the loss of free space alone 9.2). A trace takes about twice as long.
 
 ## Parameter tables and simulation settings (v1.3)
 
@@ -1207,13 +1274,31 @@ fitted decay of the rays (0.00339 dB/m) matches the lowest mode. Straight rectan
 the others. Trains: the single-tap, single-frequency-network and head-switching profiles of TS 38.101-4 Annex B.3.
 
 **Tunnels of any shape (`propagon.underground`).** Waves in a tunnel many wavelengths wide nearly vanish on its walls. Their
-pictures across the tunnel solve `laplace(psi) + kt^2 psi = 0` with `psi = 0` on the wall, found with elements of high order. The
-walls take power through `Zs/Z0` and `Z0 Ys`, `1/sqrt(e - 1)` for a field along the wall and `e/sqrt(e - 1)` for one that stands
-upright on it, times the square of the slope of `psi` at the wall. On sloping walls the two mix, which turns the polarisation.
-A bend adds `k^2 (2 y/R - (y/R)^2)`, in the coordinates of the bend, and couples the waves. Where a train begins or ends, or a side
-street opens, the fields on both sides are matched over the opening. Bumps of height `h` and length `l` take
+pictures across the tunnel solve `laplace(psi) + kt^2 psi = 0` with `psi = 0` on the wall, found with elements of high order.
+The walls take power through `Zs/Z0` and `Z0 Ys`, `1/sqrt(e - 1)` for a field along the wall and `e/sqrt(e - 1)` for one that
+stands upright on it, times the square of the slope of `psi` at the wall. On sloping walls the two mix, which turns the
+polarisation. A bend adds `k^2 (2 y/R - (y/R)^2)`, in the coordinates of the bend, and couples the waves. The sharper it is and
+the higher the frequency, the more waves it takes; a warning says when `Line(..., modes=...)` is too small. Where a train begins
+or ends, or a side street opens, the fields on both sides are matched over the opening. Bumps of height `h` and length `l` take
 `exp(-2 (k h)^2 sin(a) m)` from a reflection at the grazing angle `a`, with `m` the mean of the sine over all directions into
-which they scatter. The scattered waves themselves are lost.
+which they scatter. The likeness of two places on a wall falls as `exp(-distance / l)`, as in a scanned mine.
+
+**What uneven walls scatter (`propagon.underground.scatter`).** The power that bumps take from the guided waves goes on in other
+directions, turns into side tunnels and arrives late. It is followed by 24,000 rays. Each one draws its own lots, always the
+same ones, so that every computer gets the same result. With other lots the mean level at one place changes by 0.3 to 1.7 dB
+(standard deviation), most of it in side tunnels and far behind crossings, and a delay spread by up to 0.35 ns; `Line(...,
+rays=...)` sends more of them. The antenna gives them the power and the steepness of the waves that fit into the tunnel. At a
+wall a ray is scattered with the share `1 - exp(-4 (k h)^2 sin(a) m)`, else reflected as Fresnel says. A scattered ray changes
+its wavenumber along the wall by one draw from the spectrum of the bumps if they are low, and by many if they are high in
+wavelengths. How much goes from one direction to another is the same there and back. It follows the small-slope approximation
+for a single change. For many changes it lies between this and small mirrors (Kirchhoff's method), one third of the way in
+decibels. This third is the only number that is fitted, to exact solutions between two uneven plates. The field turns as on a
+small mirror that sends the ray this way. Rays drift outwards in bends, bounce off trains and enter side tunnels. None leaves
+the outer wall of a bend flatter than the lowest wave that creeps along it, `1.9 (k R)^(-1/3)`. Few find a way into a side
+tunnel. Thus eight scouts, each with an eighth of the power, go along with every ray that comes near a crossing, and only they
+are counted in the side tunnels. Only mean powers come out, without phases, and only for walls with a length of their bumps.
+`Field.mean_loss`, `delay_spread` and `reach` include them, `Field.loss` and `gain` do not. Left out: what the antenna sends
+backwards, and what comes back out of a side tunnel.
 
 **Close to the antenna (`propagon.underground.rays`).** Rays across the tunnel run like a ball on a billiard table with the shape
 of the cross-section, whatever their speed along it. All ways between two points over up to 14 reflections are found once, with
@@ -1237,18 +1322,25 @@ copies):
 |---|---|
 | Road tunnel, Massif Central, France, 2.5 km, 900 MHz; one free constant | 9.4 dB/km, measured 9.5; fades at 749, 1205, 1700 and 2179 m, measured 750, 1193, 1693 and 2167 m; means over 100 m differ by 2.2 dB (rms) |
 | The same at 2.1 GHz | means over 100 m differ by 3.9 dB (rms), half of them by less than 1.7 dB, near 1.7 km by up to 13 dB; 3.4 dB/km, measured 0.5 |
-| Iron mine, Kiruna, Sweden, 2.45 GHz, delay spread | 1.9 to 4.6 ns with smooth walls, measured 2.3 to 12 ns: its walls are rough, and what they scatter is not in the model |
-| Mine, Litija, Slovenia, 4.0 GHz, delay spread up to 30 m | 1.2 ns with the scanned bumps (the pulse itself), 1.6 to 3.1 ns with smooth walls, measured 1.1 to 2.2 ns. Late echoes from side galleries are not in the model |
+| Iron mine, Kiruna, Sweden, 2.45 GHz, delay spread | 1.9 to 4.6 ns with smooth walls, 2.3 to 4.2 with walls as uneven as in the mine in Slovenia, measured 2.3 to 12 ns |
+| Mine, Litija, Slovenia, 4.0 GHz, delay spread, eight places up to 30 m | with the scanned bumps 1.3 to 1.9 ns beyond 10 m, measured 1.1 to 1.4; closer by 1.8 to 2.1 ns, measured 1.8 to 2.2; with smooth walls 1.6 to 3.1 ns. Late echoes at 35 m (3.6 ns measured, 1.2 computed) are not in the model |
 | Basement tunnel, Linkoping, Sweden, 3.5 GHz, delay spread | 1.0 to 2.5 ns, measured 2.7 to 15.5 ns: its metal pipes and doors are not in the model |
-| Coal mine, India, 2.4 GHz, 1 to 20 m (arXiv:1501.05802) | 4.0 dB (rms), no better than free space (3.7 dB): the readings scatter by 2 to 8 dB |
+| Around a corner in a dam, 455 MHz to 5.8 GHz (doi:10.19150/trans.7324): loss from the main tunnel to one place in the side tunnel, 15 values | 7.9 dB (rms) with 70 m to the corner, 5.2 with 10 m; nothing is fitted |
+| The same in a coal mine, 90 m to the corner, 8 values | 8.7 dB (rms) with smooth walls, 7.6 with the bumps of the mine in Slovenia, 7.5 and 8.0 with lower ones; for an antenna along the side tunnel 6 to 10 dB (4 values). The paper does not say how uneven the walls are |
+| The same in a small mine full of cables, rails and steel, 8 values | 15 dB (rms), and 24 dB for an antenna along the side tunnel (4 values): metal things in tunnels are not in the model |
+| Coal mine, India, 2.4 GHz, 1 to 20 m (arXiv:1501.05802) | 3.5 dB (rms), little better than free space (3.7 dB): the readings scatter by 2 to 8 dB |
 | Two coils of 10 cm in dry sand, 8 MHz, 0.4 to 2.2 m (arXiv:1503.02519); one free constant | 2.9 dB (rms) side by side, 3.4 face to face; the paper does not say how they stood |
 | Radios 15 and 30 cm deep in four fields in Tasmania, 433 MHz, 3 to 200 m (doi:10.3390/s19194232) | fall with distance within 2.1 dB (rms, one free constant per field and depth); 15 cm more soil cost 12 to 18 dB, computed 2 to 8 dB; levels of the fields and depths within 9.4 dB (rms, one free constant for all) |
 | Permittivity of 20 soils in laboratories, 0.3 to 19 GHz, 759 values (doi:10.5281/zenodo.25375861) | real part within 11 to 17 % (rms); loss factor 0.8 to 1.1 times the measured one (median of a band), two thirds of the values within a factor of 2.1 at 0.3 GHz, 1.5 at 1.4 GHz and 1.3 from 5 GHz |
 | 100 of these values, from 10 soils that the model was not made from, 0.3 to 5.8 GHz | real part within 12 to 19 % (rms); loss factor 1.0 to 1.4 times the measured one, two thirds within a factor of 1.3 to 1.8 |
+| Wavenumbers of the modes of a round tunnel against the zeros of the Bessel functions | the first 100 within 3e-10, all 300 within 1e-4 |
+| Level in curves of 80 and 250 m radius of an arched tunnel, 1.5 GHz, waves against rays, up to 115 m into the curve | within 0.8 dB |
 | Rays against modes in a round tunnel, 45 to 150 m | mean levels within 0.5 dB, the turned field within 0.9 dB |
+| Scattered waves against the theory of coupled waves, bumps of 2 cm over 0.25 to 2 m, 900 MHz, 6 to 150 m | levels within 1.2 dB, most within 0.5 dB |
+| The same for high bumps, in two dimensions: 25 cm over 2 m (0.9 and 2.4 GHz) and 5 cm over 0.5 m (0.9 GHz) on two plates 2.4 m apart, against exact solutions after 5 to 40 m | power that goes ahead 1.5 dB (rms), 1.0 dB too high on average, 4 dB at most. Such solutions were also used to set the law |
 | Train, finite differences on a grid of 5 cm | levels within 0.05 dB; field 6 to 23 % apart, less than half of that on a grid of 2.5 cm |
 
-Not compared with measurements yet: corners in mines and calls through rock.
+Not compared with measurements yet: calls through rock.
 
 **Measurement-based model.** `TCSLModel` also covers:
 

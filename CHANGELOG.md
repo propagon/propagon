@@ -5,7 +5,7 @@
   south pole of the Moon, the landing places of Apollo 17, Perseverance and Curiosity, and the floors of craters that the Sun never reaches. Each file holds
   the ground within 10 km (heights every 5 m or finer at 25 places), links of three masts with 1,680 places around them and a drive of 400 m at 0.44, 2.6 and
   5.8 GHz, and links with relay satellites in 169 directions. `atlas.search(world="moon")`, `atlas.load("moon-apollo17")`,
-  `atlas.Sky.open("moon-apollo17").fly(lunar_relays(), 2.25e9, ...)`; `atlas.world_scenario` computes a place of your own.
+  `atlas.Sky.open("moon-apollo17").fly(lunar_relays(), 2.25e9, ...)`; `atlas.world_scenario` computes a place of your own. Example: `examples/100_moon_and_mars_library.py`.
 - New: `RayTracer(scene, terrain_waves=dict(echoes=12))` adds what the slopes of the hills throw back as paths of their own (`propagon.fullwave.slopes`), with
   the strength of `surface.echoes`, known to about 6 dB. Needs Numba.
 - Fixed: `RayTracer(scene, terrain_waves=True)` with a satellite low above a hill that still rises at the edge of the height map. The calculation stopped at the
@@ -167,8 +167,15 @@
 - New: tunnels, mines and lava tubes of any shape (`propagon.underground`). Round, arched and rectangular cross-sections, bends,
   side streets, trains that stand in the tunnel, and uneven walls. The loss has an absolute level at every point, with the delay
   spread and the response of a wideband signal. 2.5 km of a road tunnel in France at 900 MHz: the loss per kilometre is 9.4 dB
-  computed and 9.5 dB measured, and the four deepest fades are 1 to 12 m from the measured ones. Not covered: waves that come
-  back from bends and trains, and what uneven walls scatter. Corners are not compared with measurements yet.
+  computed and 9.5 dB measured, and the four deepest fades are 1 to 12 m from the measured ones. In curves waves and rays agree
+  within 0.8 dB; one that needs more waves than `Line(modes=...)` allows gives a warning. Not covered: waves that come back from
+  bends and trains.
+- New: what uneven walls of a tunnel scatter (`propagon.underground.scatter`), followed as rays with a power. It lights up side
+  tunnels and arrives late: `Field.scattered`, and part of `mean_loss`, `delay_spread` and `reach` for walls whose `Rough` has a
+  `length`. The bumps now have an exponential correlation, as in a scanned mine. As much goes from one direction to another as
+  back, and between two uneven plates the power agrees with exact solutions within 1.5 dB (rms). Every computer gets the same
+  result. Loss around corners in a dam and a coal mine: 5 to 9 dB (rms) from the measured one, with nothing fitted to it; 15 dB in
+  a small mine full of cables and rails.
 - New: radio through soil and rock (`underground.Earth`): buried sensors, layers, coils and wires at any depth, from audio to
   microwave frequencies, exact for flat layers. Soil after Mironov et al. (2009), checked against 759 laboratory values from 0.3 to
   19 GHz, or after Recommendation ITU-R P.527-6, whose formula fails for sand, loose soil and dry clay below about 1 GHz. Natural
@@ -207,11 +214,22 @@
   viewer stopped with `max_paths=0`.
 - Fixed: `StreetNetwork.to_sumo` did not say that a network with traffic on the left needs netconvert's option `--lefthand`.
 - New: the ray tracer against a measured city (`docs/city-measurements.json`, `tools/check_city.py`). In central London, at six frequencies from
-  449 MHz to 5.85 GHz and with nothing adjusted, the error is 15.4 dB (rms) with the city library and 11.9 dB with the town as it stood
-  and the transmitter where it most likely was. The 3GPP urban macro formula gets 12.0 and 11.2 dB. The README says where the errors come from.
+  449 MHz to 5.85 GHz and with nothing in the ray tracer adjusted, the error is 15.4 dB (rms) with the city library and the transmitter as
+  published. It is 10.2 dB with the town as it stood and the transmitter where `tools/find_city_transmitter.py` finds it without
+  tracing rays. The 3GPP urban macro formula gets 11.9 and 10.5 dB. The README says where the errors come from.
 - Corrected: the Zenodo page of the city library (10.5281/zenodo.25701175) named Propagon 2.18.0 as the version that made it. It was
   9.3.0. The page also says now where building heights come from, and that the files of 508 of the 608 places record the
   population. The files are the same. `tools/zenodo_library.py correct` changes the text of a published record like this.
+- New: links behind many buildings, in three options that are off by default.
+  - `RayTracer(scattering_depth=3)`: scattered paths with two and three contacts, reflections and scatterings in any order. They
+    are drawn at random, each with the weight that keeps the expected power (`scattering_rays`, `scattering_paths`).
+  - `RayTracer(roof_waves=True)`: the wave that bends over two or more roofs. Its strength is the field behind a row of edges (Vogler 1982).
+  - `Scene.fetch_tree_map()`: the trees of a town from an open map of their heights, or `Scene.set_tree_map(heights, x, y)` from
+    your own. Each path loses power in the leaves that it crosses. `atlas.city_scene(..., trees=True)` adds them to a city.
+  - `atlas.TOWN_TRACER` has the settings for a town. At the places in central London that had no part in the choice of these methods the
+    error falls from 10.4 to 8.5 dB (3GPP formula: 10.5), and in a drive test of Vienna from 11.1 to 9.8 dB (10.5). The README says what is
+    still wrong, and `docs/model.md` how it works.
+  - Example: `examples/99_whole_town.py`. Checks: `tools/check_city.py --town`, `tools/check_vienna.py` and `tools/check_roofs.py`.
 
 ## 9.3.1 - One city library of all 608 places, and live twin traffic on the streets
 City library 3 holds the 608 places of libraries 1 and 2, made again with 9.3.0: building heights from open data

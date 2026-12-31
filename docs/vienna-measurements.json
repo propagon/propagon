@@ -1,0 +1,253 @@
+{
+ "measurements": "The Vienna 4G/5G Drive-Test Dataset, https://doi.org/10.5281/zenodo.18322065 (CC BY 4.0)",
+ "fitted for each cell and model": "level, direction (within 40 degrees) and tilt (0 to 12 degrees)",
+ "sites": 163,
+ "cells": 1044,
+ "values_left_out_because_the_ray_tracer_had_no_path": 1371,
+ "errors": {
+  "all": {
+   "n": 91583,
+   "ray tracer": {
+    "mean_db": 0.0,
+    "rms_db": 11.1
+   },
+   "ray tracer with trees, bounces and roof waves": {
+    "mean_db": 0.2,
+    "rms_db": 9.8
+   },
+   "TR 38.901 UMa": {
+    "mean_db": 0.2,
+    "rms_db": 10.5
+   },
+   "free space": {
+    "mean_db": -0.2,
+    "rms_db": 9.2
+   }
+  },
+  "in view": {
+   "n": 18988,
+   "ray tracer": {
+    "mean_db": 6.9,
+    "rms_db": 11.6
+   },
+   "ray tracer with trees, bounces and roof waves": {
+    "mean_db": 6.0,
+    "rms_db": 10.6
+   },
+   "TR 38.901 UMa": {
+    "mean_db": 9.8,
+    "rms_db": 13.9
+   },
+   "free space": {
+    "mean_db": -5.1,
+    "rms_db": 9.9
+   }
+  },
+  "blocked": {
+   "n": 72595,
+   "ray tracer": {
+    "mean_db": -1.8,
+    "rms_db": 10.9
+   },
+   "ray tracer with trees, bounces and roof waves": {
+    "mean_db": -1.4,
+    "rms_db": 9.6
+   },
+   "TR 38.901 UMa": {
+    "mean_db": -2.4,
+    "rms_db": 9.4
+   },
+   "free space": {
+    "mean_db": 1.1,
+    "rms_db": 9.0
+   }
+  },
+  "0.8 GHz": {
+   "n": 24897,
+   "ray tracer": {
+    "mean_db": 0.0,
+    "rms_db": 10.4
+   },
+   "ray tracer with trees, bounces and roof waves": {
+    "mean_db": 0.2,
+    "rms_db": 9.2
+   },
+   "TR 38.901 UMa": {
+    "mean_db": 0.1,
+    "rms_db": 9.6
+   },
+   "free space": {
+    "mean_db": -0.2,
+    "rms_db": 8.9
+   }
+  },
+  "0.9 GHz": {
+   "n": 5790,
+   "ray tracer": {
+    "mean_db": -0.1,
+    "rms_db": 12.8
+   },
+   "ray tracer with trees, bounces and roof waves": {
+    "mean_db": 0.0,
+    "rms_db": 11.5
+   },
+   "TR 38.901 UMa": {
+    "mean_db": 0.4,
+    "rms_db": 11.5
+   },
+   "free space": {
+    "mean_db": 0.1,
+    "rms_db": 9.6
+   }
+  },
+  "1.8 GHz": {
+   "n": 7730,
+   "ray tracer": {
+    "mean_db": -0.0,
+    "rms_db": 12.6
+   },
+   "ray tracer with trees, bounces and roof waves": {
+    "mean_db": 0.2,
+    "rms_db": 11.2
+   },
+   "TR 38.901 UMa": {
+    "mean_db": 0.7,
+    "rms_db": 11.8
+   },
+   "free space": {
+    "mean_db": -0.1,
+    "rms_db": 9.2
+   }
+  },
+  "1.9 GHz": {
+   "n": 31497,
+   "ray tracer": {
+    "mean_db": 0.1,
+    "rms_db": 10.2
+   },
+   "ray tracer with trees, bounces and roof waves": {
+    "mean_db": 0.2,
+    "rms_db": 9.0
+   },
+   "TR 38.901 UMa": {
+    "mean_db": 0.0,
+    "rms_db": 10.1
+   },
+   "free space": {
+    "mean_db": -0.2,
+    "rms_db": 9.2
+   }
+  },
+  "2.1 GHz": {
+   "n": 4205,
+   "ray tracer": {
+    "mean_db": -0.4,
+    "rms_db": 13.4
+   },
+   "ray tracer with trees, bounces and roof waves": {
+    "mean_db": -0.1,
+    "rms_db": 11.9
+   },
+   "TR 38.901 UMa": {
+    "mean_db": 0.3,
+    "rms_db": 12.5
+   },
+   "free space": {
+    "mean_db": -0.1,
+    "rms_db": 9.8
+   }
+  },
+  "2.2 GHz": {
+   "n": 2960,
+   "ray tracer": {
+    "mean_db": 0.0,
+    "rms_db": 10.0
+   },
+   "ray tracer with trees, bounces and roof waves": {
+    "mean_db": 0.3,
+    "rms_db": 8.8
+   },
+   "TR 38.901 UMa": {
+    "mean_db": 0.3,
+    "rms_db": 10.0
+   },
+   "free space": {
+    "mean_db": 0.0,
+    "rms_db": 8.3
+   }
+  },
+  "2.6 GHz": {
+   "n": 6823,
+   "ray tracer": {
+    "mean_db": 0.0,
+    "rms_db": 12.6
+   },
+   "ray tracer with trees, bounces and roof waves": {
+    "mean_db": 0.1,
+    "rms_db": 11.0
+   },
+   "TR 38.901 UMa": {
+    "mean_db": 0.5,
+    "rms_db": 11.4
+   },
+   "free space": {
+    "mean_db": -0.1,
+    "rms_db": 9.2
+   }
+  },
+  "2.7 GHz": {
+   "n": 2908,
+   "ray tracer": {
+    "mean_db": -0.1,
+    "rms_db": 10.8
+   },
+   "ray tracer with trees, bounces and roof waves": {
+    "mean_db": 0.2,
+    "rms_db": 9.5
+   },
+   "TR 38.901 UMa": {
+    "mean_db": -0.1,
+    "rms_db": 10.5
+   },
+   "free space": {
+    "mean_db": -0.3,
+    "rms_db": 9.8
+   }
+  },
+  "3.5 GHz": {
+   "n": 4773,
+   "ray tracer": {
+    "mean_db": 0.2,
+    "rms_db": 12.0
+   },
+   "ray tracer with trees, bounces and roof waves": {
+    "mean_db": 0.2,
+    "rms_db": 10.3
+   },
+   "TR 38.901 UMa": {
+    "mean_db": -0.2,
+    "rms_db": 10.6
+   },
+   "free space": {
+    "mean_db": -0.7,
+    "rms_db": 10.1
+   }
+  }
+ },
+ "share_of_sites_where_the_additions_help": 0.96,
+ "share_of_sites_where_they_beat_UMa": 0.67,
+ "gain_in_rms_db_95_percent_interval_over_sites": {
+  "over ray tracer": [
+   1.1,
+   1.4
+  ],
+  "over TR 38.901 UMa": [
+   0.4,
+   0.9
+  ],
+  "over free space": [
+   -1.1,
+   -0.1
+  ]
+ }
+}

@@ -258,6 +258,7 @@ class Scene:
         self.pillars: dict = {}              # name -> propagon.fullwave.creeping.Pillar (7.3)
         self.volumes: dict = {}              # name -> propagon.volumes.Volume (7.5)
         self.bodies: dict = {}               # name -> propagon.bodies.Body (7.7)
+        self.tree_map = None                 # propagon.treemap.TreeMap: the trees of a town
         self._version = 0                    # bumped on every geometry change
         self._static_version = 0             # bumped when anything but the movable objects changes (6.0)
         self._obj_blocks = None
@@ -450,6 +451,33 @@ class Scene:
         z0 = self.floor(*np.asarray(footprint, float)[:, :2].mean(0))
         return self.add_volume(v.Volume.block(v.get_medium(medium), footprint, z0 + base, z0 + height,
                                               name=str(name) or f"forest {len(self.volumes)}", wind=wind))
+
+    def set_tree_map(self, heights, x=None, y=None, base: float = 2.5, least: float = 3.0, clear: float = 3.0, medium=None):
+        """The trees of a whole town: ``heights (len(y), len(x))`` in metres above the ground at the places
+        ``x``, ``y``, which rise in even steps, such as 2 m. Every straight piece of a path loses power in the
+        leaves and over the crowns (:mod:`propagon.treemap`).
+
+        ``base``: height of the lowest leaves; ``least``: what is lower does not count as a tree; ``clear``: no tree this
+        close to the outline of a building, where such maps often show the building; ``medium``: what the crowns are made
+        of, as in :meth:`add_tree` (default: Weissberger's fit for trees in leaf). ``set_tree_map(None)`` takes the trees away.
+        Returns the :class:`propagon.treemap.TreeMap`."""
+        from .treemap import tree_map
+        self.tree_map = None if heights is None else tree_map(self, heights, x, y, base, least, clear, medium)
+        self._version += 1
+        return self.tree_map
+
+    def fetch_tree_map(self, step: float = 2.0, cache_dir=None, box=None, **kw):
+        """:meth:`set_tree_map` with the open map of Meta and the World Resources Institute
+        (:func:`propagon.terrain.fetch_tree_heights`, with its attribution). The scene needs an ``origin``.
+        ``box``: ``(x0, y0, x1, y1)`` in metres, without it the whole scene."""
+        from .terrain import fetch_tree_heights
+        if self.origin is None:
+            raise ValueError("the scene has no origin (latitude, longitude)")
+        lo, hi = self.bounds() if box is None else (box[:2], box[2:])
+        x, y = (np.arange(np.floor(lo[k] / step), np.ceil(hi[k] / step) + 1) * step for k in (0, 1))
+        X, Y = np.meshgrid(x, y)
+        lat, lon = latlon_from_enu(X.ravel(), Y.ravel(), self.origin)
+        return self.set_tree_map(fetch_tree_heights(lat, lon, cache_dir=cache_dir).reshape(X.shape), x, y, **kw)
 
     def set_weather(self, rain: float = 0.0, fog: float = 0.0, snow: float = 0.0, gases: bool = False, temperature_c: float = 15.0,
                     wind=0.0, scatter: bool = False):

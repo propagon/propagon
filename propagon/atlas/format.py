@@ -55,7 +55,8 @@ TRACER_KEYS = ("max_depth", "los", "reflection", "diffraction", "penetration", "
                "roughness", "max_edge_distance", "scattering", "scattering_coefficient", "tile_size",
                "max_tiles", "seed", "wall_model", "engine", "refraction", "max_transmissions", "mixed",
                "diffraction_lit_region", "scattering_pattern", "scattering_xpd", "mixed_rays", "mixed_band",
-               "tiles_per_user", "scattering_box", "volume_rays", "volume_walks", "body_rays", "terrain_waves")
+               "tiles_per_user", "scattering_box", "volume_rays", "volume_walks", "body_rays", "terrain_waves",
+               "roof_waves", "scattering_depth", "scattering_rays", "scattering_paths")
 
 _TRACER_ATTR = {"los": "use_los", "reflection": "use_reflection", "diffraction": "use_diffraction",
                 "penetration": "use_penetration", "ground": "use_ground", "scattering": "use_scattering",
@@ -77,8 +78,10 @@ def tracer_settings(tracer) -> dict:
             v = v.item()
         if isinstance(v, float) and not np.isfinite(v):
             v = None if k != "max_edge_distance" else "inf"
+        if k == "roof_waves" and not v or k.startswith(("scattering_depth", "scattering_rays", "scattering_paths")) and getattr(tracer, "scattering_depth", 1) == 1:
+            v = None                               # newer than 9.3.1: not named where not used, so that earlier versions can read the file
         if v is not None:
-            out[k] = v
+            out[k] = list(v) if isinstance(v, tuple) else v
     return out
 
 
@@ -209,8 +212,11 @@ def scene_arrays(scene) -> tuple[dict, dict]:
     from ..scene import Scene  # noqa: F401  (type only)
     mats = list(scene.materials)
     names = {n: list(v) for n, v in scene._mat_index.items()}
+    trees = scene.tree_map
     lost = [n for n, have in (("trees and weather", scene.volumes), ("round pillars", scene.pillars), ("people", scene.bodies),
-                              ("the inside of patterned walls", any(m.surface is not None and m is not _world_ground(m.name) for m in mats))) if have]
+                              ("the inside of patterned walls", any(m.surface is not None and m is not _world_ground(m.name) for m in mats)),
+                              ("what the trees of the map are made of", trees is not None and trees.medium is not None and trees.medium_name is None))
+            if have]
     if lost:
         import warnings
         warnings.warn(f"scenario files do not hold {', '.join(lost)}: the stored paths keep their effect, but the "
@@ -310,6 +316,9 @@ def scene_arrays(scene) -> tuple[dict, dict]:
                    elevation_at_origin=terrain.elevation_at_origin, source=terrain.source, radius=terrain.radius, curve=terrain.curve,
                    mesh=bool(getattr(scene, "terrain_mesh", True))))
     man["materials"] = [material_record(m) for m in mats]
+    if trees is not None:                                  # newer than 9.3.1: earlier versions leave them out
+        arr["scene/tree_top"], arr["scene/tree_low"] = trees.top, np.where(np.isfinite(trees.top), trees.low, 0).astype(np.float32)
+        man["trees"] = dict(x0=trees.x0, y0=trees.y0, step=trees.step, medium=trees.medium_name)
     return arr, man
 
 
@@ -343,6 +352,10 @@ def scene_from_arrays(get, man):
                       radius=t.get("radius"), curve=t.get("curve"))              # these and "mesh": not in files before 9.3.2
         ter.add_to(sc, mesh=t.get("mesh", True))
         sc.ground_z = man.get("ground_z", sc.ground_z)
+    t = man.get("trees")
+    if t is not None:
+        from ..treemap import TreeMap
+        sc.tree_map = TreeMap(get("scene/tree_top"), get("scene/tree_low"), t["x0"], t["y0"], t["step"], t.get("medium"))
     if man.get("_has_mesh"):
         T, M = get("scene/mesh_triangles"), get("scene/mesh_material")
         for m in np.unique(M):
@@ -376,7 +389,7 @@ def prune_paths(p, max_paths: int | None = None, threshold_db: float | None = No
     ``threshold_db`` of the strongest (power of both polarizations), in delay
     order. Returns ``p`` changed in place.
 
-    ``keep_scattered_power`` (for tiles drawn per receiver, ``RayTracer(tiles_per_user=...)``):
+    ``keep_scattered_power`` (for paths drawn per receiver, ``RayTracer(tiles_per_user=...)`` or ``scattering_depth``):
     the kept scattering paths of a receiver are scaled up to the power of all its scattering
     paths, as each drawn path stands for a share of it. When none would be kept, the scattering
     paths together take the place of the weakest kept path if they are stronger than it (their
@@ -412,9 +425,10 @@ def prune_paths(p, max_paths: int | None = None, threshold_db: float | None = No
     return p
 
 
-def _drawn(rt) -> bool:
-    """Whether scattering paths of ``rt`` are drawn for each receiver, each for a share of the whole power."""
-    return bool(getattr(rt, "tiles_per_user", None) or (getattr(rt, "terrain_waves", None) or {}).get("echoes"))
+def _draws(rt) -> bool:
+    """True for a tracer that draws scattered paths at random: each of them stands for a share of the power."""
+    return bool(getattr(rt, "tiles_per_user", None)) or bool(getattr(rt, "use_scattering", False) and getattr(rt, "scattering_depth", 1) > 1) \
+        or bool((getattr(rt, "terrain_waves", None) or {}).get("echoes"))
 
 
 def _pruning(meta) -> dict:
@@ -699,7 +713,7 @@ class Scenario:
         pairs = sorted({(l["tx_set"], l["rx_set"]) for l in self.links}) if tx_set is None else [(tx_set, rx_set)]
         rt = self.make_tracer(**tracer_override)
         prune = _pruning(self.meta)
-        if _drawn(rt) and self.meta.get("pruning"):
+        if _draws(rt) and self.meta.get("pruning"):
             prune["keep_scattered_power"] = True                # as trace_scenario
         fcs = [float(f) for f in np.atleast_1d(np.asarray(fc, float))]
         # the same tracing as trace_scenario: no self links within one set, same pruning, same groups of receivers
@@ -1006,7 +1020,7 @@ def trace_scenario(name: str, scene, transmitters: dict, receivers: dict, carrie
     BS set also among the receivers for base-station to base-station paths).
     ``max_paths`` / ``threshold_db`` keep only the strongest paths per link
     (see :func:`prune_paths`; recorded in the manifest). With tiles drawn for each
-    receiver (``tiles_per_user``), pruning keeps the scattered power. Receivers are traced
+    receiver (``tiles_per_user``, ``scattering_depth``), pruning keeps the scattered power. Receivers are traced
     ``rx_chunk`` at a time to bound memory, each group for all ``carriers`` at once: the
     geometry is the same at every carrier, so its answers are kept between them. A wall that
     reflects towards one receiver of a group is also tried together with the ground for the
@@ -1019,7 +1033,7 @@ def trace_scenario(name: str, scene, transmitters: dict, receivers: dict, carrie
     sc.meta["rx_chunk"] = int(rx_chunk)             # the groups: the check of the file traces them so (9.3.1)
     if max_paths is not None or threshold_db is not None:
         sc.meta["pruning"] = dict(max_paths=max_paths, threshold_db=threshold_db)
-        if _drawn(rt):
+        if _draws(rt):
             sc.meta["pruning"]["keep_scattered_power"] = True
     sc.set_scene(scene)
     for k, v in transmitters.items():
