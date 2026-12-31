@@ -499,5 +499,99 @@
    }
   ],
   "note": "a layer 30 km thick with 1.5e11 electrons per m3, clouds up to 20 km, 88 km from the receiver; above 0.5 the theory is only a guide"
+ },
+ "navigation": {
+  "beams": [
+   {
+    "signal": "L1",
+    "angles_deg": [
+     14.5,
+     20.5
+    ],
+    "level_db": 1.94,
+    "shape_rms_db": 0.34
+   },
+   {
+    "signal": "L5",
+    "angles_deg": [
+     14.5,
+     28.5
+    ],
+    "level_db": 0.42,
+    "shape_rms_db": 0.61
+   },
+   {
+    "signal": "E1",
+    "angles_deg": [
+     13.5,
+     19.5
+    ],
+    "level_db": 1.61,
+    "shape_rms_db": 0.58
+   },
+   {
+    "signal": "E5a",
+    "angles_deg": [
+     13.5,
+     23.5
+    ],
+    "level_db": 1.66,
+    "shape_rms_db": 0.61
+   }
+  ],
+  "runs": [
+   {
+    "start": "2025-03-14T13:51",
+    "end": "2025-03-15T12:44",
+    "followed": 1.645,
+    "propagon": 1.5
+   },
+   {
+    "start": "2025-03-15T13:22",
+    "end": "2025-03-16T15:04",
+    "followed": 1.535,
+    "propagon": 1.9
+   },
+   {
+    "start": "2025-03-16T15:18",
+    "end": "2025-03-16T17:58",
+    "followed": 2.1,
+    "propagon": 2.29
+   },
+   {
+    "start": "2025-03-16T20:22",
+    "end": "2025-03-16T21:58",
+    "followed": 2.619,
+    "propagon": 2.5
+   },
+   {
+    "start": "2025-03-16T22:17",
+    "end": "2025-03-16T22:50",
+    "followed": 2.924,
+    "propagon": 3.61
+   }
+  ],
+  "all": {
+   "followed": [
+    1.657,
+    0.877,
+    0.526,
+    0.21,
+    0.043
+   ],
+   "propagon": [
+    1.784,
+    0.927,
+    0.594,
+    0.219,
+    0.044
+   ]
+  },
+  "dilution": {
+   "receiver": 8529,
+   "propagon": 8447
+  },
+  "source": "own evaluation of the LuGRE data, doi 10.5281/zenodo.16411687 (CC BY 4.0)",
+  "note": "mean number of satellites, then the share of the time with at least 1, 2, 3 and 4; beams and losses fitted to 3 and 4 March 2025, tested on 14 to 16 March"
  }
 }

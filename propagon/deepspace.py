@@ -30,12 +30,12 @@ from pathlib import Path
 
 import numpy as np
 
-from .orbit import Constellation, _utc, ecef_to_enu, gmst, julian_date
+from .orbit import EARTH_RADIUS, Constellation, _utc, ecef_to_enu, gmst, julian_date
 from .planets import MARS, MOON, _world
 
-__all__ = ["AU", "SUN_RADIUS", "STATIONS", "MARS_ORBITERS", "BANDS", "CODES", "ELECTRA", "View", "Link", "Uplink", "RelayLink", "position", "view", "conjunctions", "sky",
-           "station_sky", "sun_height", "local_time", "mars_season", "mars_orbiters", "relay_view", "contact", "stationary_view", "dish_gain", "noise_free_delay",
-           "allowed", "weather_loss_db", "clock_rate", "clock_gain", "remedies", "places"]
+__all__ = ["AU", "SUN_RADIUS", "STATIONS", "MARS_ORBITERS", "BANDS", "CODES", "ELECTRA", "SIGNALS", "View", "Link", "Uplink", "RelayLink", "position", "view", "conjunctions", "sky",
+           "station_sky", "sun_height", "local_time", "mars_season", "mars_orbiters", "relay_view", "contact", "stationary_view", "navigation_satellites", "navigation", "dish_gain",
+           "noise_free_delay",            "allowed", "weather_loss_db", "clock_rate", "clock_gain", "remedies", "places"]
 
 C = 299792458.0
 AU = 1.495978707e11
@@ -170,6 +170,12 @@ def position(body, times, center="sun"):
     return p[0] if single else p
 
 
+def _equinox(d):
+    """Rotation matrices (T, 3, 3) from the axes of the Earth's equator of 2000 to those of the day: precession of the equinoxes (IAU 1976, first order)."""
+    z, th = np.radians(0.640616 * d / 36525), np.radians(0.556753 * d / 36525)
+    return _turn(-z, 2) @ _turn(th, 1) @ _turn(-z, 2)
+
+
 def _axes(world, d):
     """Rotation matrices (T, 3, 3) from the axes of the year 2000 to those fixed to the world: x through its
     prime meridian, z to its north pole."""
@@ -184,10 +190,9 @@ def _axes(world, d):
         ra = 269.9949 + 0.0031 * T + _MOON_WOBBLE[:, 2] @ np.sin(a)
         dec = 66.5392 + 0.0130 * T + _MOON_WOBBLE[:, 3] @ np.cos(a)
         turn = 38.3213 + 13.17635815 * d - 1.4e-12 * d * d + _MOON_WOBBLE[:, 4] @ np.sin(a)
-    elif w.name == "Earth":                                     # precession of the equinoxes (IAU 1976, first order)
-        z, th = np.radians(0.640616 * T), np.radians(0.556753 * T)
+    elif w.name == "Earth":
         spin = np.array([gmst(datetime(2000, 1, 1, 12, tzinfo=timezone.utc) + timedelta(days=float(v) - 69.184 / 86400)) for v in d])
-        return _turn(spin, 2) @ _turn(-z, 2) @ _turn(th, 1) @ _turn(-z, 2)
+        return _turn(spin, 2) @ _equinox(d)
     else:
         raise ValueError(f"the turning of {w.name} is not known here")
     ra, dec, turn = np.radians(ra), np.radians(dec), np.radians(turn % 360)
@@ -290,6 +295,15 @@ def _direction(world, lat, lon, height, targets, d):
     return np.degrees(np.arctan2(p[:, 0], p[:, 1])) % 360, np.degrees(np.arcsin(p[:, 2] / r)), r
 
 
+def _rim(skyline, azimuth):
+    """Elevation in degrees of the skyline ``(azimuths, elevations)`` at ``azimuth``; 0 without a skyline."""
+    if skyline is None:
+        return np.zeros(np.shape(azimuth))
+    a, h = (np.asarray(q, float) for q in skyline)
+    order = np.argsort(a % 360)
+    return np.interp(azimuth, (a % 360)[order], h[order], period=360)
+
+
 def sky(world, lat: float, lon: float, times, height: float = 0.0, target="earth", skyline=None) -> dict:
     """Where ``target`` (``"earth"``) and the Sun stand over a place on ``"mars"`` or the ``"moon"``.
 
@@ -301,12 +315,7 @@ def sky(world, lat: float, lon: float, times, height: float = 0.0, target="earth
     here = _place(world, d)
     az, el, r = _direction(world, lat, lon, height, _place(target, d) - here, d)
     saz, sel, _ = _direction(world, lat, lon, height, -here, d)
-    if skyline is None:
-        floor = np.zeros(len(d))
-    else:
-        a, h = (np.asarray(q, float) for q in skyline)
-        order = np.argsort(a % 360)
-        floor = np.interp(az, (a % 360)[order], h[order], period=360)
+    floor = _rim(skyline, az)
     out = dict(azimuth=az, elevation=el, distance=r, sun_azimuth=saz, sun_elevation=sel,
                sun_angle=_angle(_place(target, d) - here, -here), visible=el > floor)
     return {k: v[0] for k, v in out.items()} if single else out
@@ -443,10 +452,6 @@ def _overhead(satellites, lat, lon, skyline, min_elevation, days, step, start):
     world = _world(satellites.body or "earth")
     n = int(round(days * world.day / step))
     t0 = satellites.epoch if start is None else _utc(start)
-    if skyline is not None:
-        a, h = (np.asarray(q, float) for q in skyline)
-        order = np.argsort(a % 360)
-        a, h = (a % 360)[order], h[order]
     for i in range(0, n, 20000):
         sec = (t0 - satellites.epoch).total_seconds() + step * np.arange(i, min(i + 20000, n))
         p = ecef_to_enu(satellites.ecef(sec), lat, lon, 0.0, world.radius)
@@ -457,7 +462,7 @@ def _overhead(satellites, lat, lon, skyline, min_elevation, days, step, start):
         el = np.degrees(np.arctan2(p[..., 2], flat))
         up = el > min_elevation
         if skyline is not None:
-            up &= el > np.interp(np.degrees(np.arctan2(p[..., 0], p[..., 1])) % 360, a, h, period=360)
+            up &= el > _rim(skyline, np.degrees(np.arctan2(p[..., 0], p[..., 1])) % 360)
         yield el, np.hypot(flat, p[..., 2]), up
 
 
@@ -490,8 +495,7 @@ def stationary_view(world, lat: float, lon: float, skyline=None) -> dict:
     p = ecef_to_enu(np.stack([a * np.cos(east), a * np.sin(east), 0 * east], -1), lat, lon, 0.0, w.radius)
     p = p.reshape(-1, 3)
     el, az = np.degrees(np.arctan2(p[:, 2], np.hypot(p[:, 0], p[:, 1]))), np.degrees(np.arctan2(p[:, 0], p[:, 1])) % 360
-    floor = 0.0 if skyline is None else np.interp(az, np.asarray(skyline[0], float) % 360, np.asarray(skyline[1], float), period=360)
-    return dict(height=a - w.radius, best_elevation=float(el.max()), longitudes=float(np.mean(el > floor) * 360))
+    return dict(height=a - w.radius, best_elevation=float(el.max()), longitudes=float(np.mean(el > _rim(skyline, az)) * 360))
 
 
 # The relay radio Electra of the Mars Reconnaissance Orbiter and of the rovers since 2012 (Proximity-1, 390 to 450 MHz): bit/s and the power in dBm at the antenna
@@ -555,6 +559,98 @@ class RelayLink:
 
 
 # ---- link budget -----------------------------------------------------------------------
+# Navigation satellites of the Earth, heard past its edge: carrier in Hz; angle in degrees off the line to the middle of the Earth at which the main beam is
+# strongest, and its bend in dB per square degree; power in dBW sent past the edge of the Earth. The beams follow the level that NASA's receiver LuGRE measured on
+# the Moon on 3 and 4 March 2025 while satellites moved out of the beam (data: doi 10.5281/zenodo.16411687, CC BY 4.0). It fell as these curves do, within
+# 0.2 dB, down to the limit of the receiver at 21, 29, 19 and 24 degrees. The power is the least that the interface documents guarantee at 5 degrees of elevation on the
+# Earth (-158.5, -157.9, -157.25 and -155.25 dBW), for L5, E1 and E5a the half of it that carries one of the two parts of the signal.
+SIGNALS = {"L1": ("GPS", 1575.42e6, 14.12, 0.2091, 25.9), "L5": ("GPS", 1176.45e6, 12.44, 0.0540, 24.0),
+           "E1": ("Galileo", 1575.42e6, 11.62, 0.1596, 25.2), "E5a": ("Galileo", 1176.45e6, 13.22, 0.1224, 24.6)}
+
+
+def navigation_satellites(systems=("GPS", "Galileo")) -> Constellation:
+    """The satellites of ``"GPS"`` (32, as they flew in March 2025) and ``"Galileo"`` (the 24 places of its reference constellation).
+
+    Use them for how many satellites there are and how often, in any year. For a given day take the two-line elements of that day,
+    ``Constellation.from_tle(text)``: GPS satellites are moved or replaced from time to time, and Galileo's stand up to 2 degrees off their places."""
+    systems = [systems] if isinstance(systems, str) else list(systems)
+    q = json.loads((Path(__file__).parent / "data" / "navigation_orbits.json").read_text(encoding="utf-8"))
+    rows = [r for r in q["satellites"] if r[0].split()[0] in systems]
+    if not rows or set(systems) - {"GPS", "Galileo"}:
+        raise ValueError(f"unknown system in {systems}; known are GPS and Galileo")
+    return Constellation(*np.array([r[1:] for r in rows], float).T, _utc(q["epoch"]), [r[0] for r in rows])
+
+
+def _sends(name: str) -> tuple:
+    """Signals of a satellite, from its name in ours or in a two-line element set."""
+    name = name.upper()
+    if "GAL" in name or "GSAT" in name:
+        return ("E1", "E5a")
+    if "GPS" in name or "NAVSTAR" in name:
+        return ("L1", "L5") if "IIF" in name or "III" in name else ("L1",)
+    return ()
+
+
+def navigation(lat: float, lon: float, times, gain_dbi=15.0, noise_k: float = 290.0, loss_db=0.0, limit: float = 24.0, signals=("L1", "L5", "E1", "E5a"),
+               satellites: Constellation | None = None, height: float = 0.0, skyline=None, lowest: float = 50e3) -> dict:
+    """GPS and Galileo at a place on the Moon, whose antenna looks at the Earth.
+
+    The satellites shine on the Earth, and what passes its edge goes on into space. So one hears only those that stand behind the Earth, a few degrees beside
+    it. ``gain_dbi`` of the antenna, ``noise_k`` of the receiver, ``loss_db`` in cables and in the receiver (gain and loss: one number, or one for each of the
+    ``signals``), ``limit`` in dB-Hz below which the receiver loses a satellite. ``satellites``: :func:`navigation_satellites` by default. ``skyline`` as in
+    :func:`sky`. Signals that pass the Earth less than ``lowest`` m above the ground are left out; below 1000 km its ionosphere still delays them
+    by up to some hundred metres.
+
+    Returns arrays over the times (one time is allowed too): ``satellites``, the number above the limit in at least one signal; ``cn0`` in dB-Hz,
+    ``(signals, satellites, times)``, NaN where nothing arrives; ``dilution_along`` and ``dilution_across``, the error of the place in the direction of the
+    Earth and across it (rms) for each metre of error of the measured distances, infinite with fewer than four satellites. Then ``share``, the part of the times with at least
+    1, 2, ... 8 satellites, and ``names``.
+
+    Side lobes are left out, and the power is the least that is guaranteed: most satellites send more. NASA's receiver LuGRE (15.35 dBi, 14.9 at L5 and E5a)
+    still heard L1 and E1 weaker than this function says for 290 K without losses, by 4 to 5 dB on most of its days in March 2025, and E5a by 3 dB, but L5 as
+    strong; its team also reports lower levels than planned. With these losses the function expects 1.8 satellites on its last three days, which had no part
+    in the fit of the beams, and four or more in 4 % of the time. It followed 1.7, and four or more in 4 %. Only a receiver that finds L5 by itself hears all
+    that is counted here: LuGRE looked for L1 first."""
+    d, single = _days(times)
+    fleet = navigation_satellites() if satellites is None else satellites
+    earth = _place("earth", d)
+    rock = _local("moon", lat, lon)[2] * (MOON.radius + height)
+    here = _place("moon", d) - earth + np.einsum("tji,j->ti", _axes("moon", d), rock)                 # from the middle of the Earth
+    since = d - (julian_date(fleet.epoch) - 2451545.0 + 69.184 / 86400) - 1.3 / 86400                  # sent 1.3 s earlier
+    there = np.einsum("tji,stj->sti", _equinox(d), fleet.eci(since * 86400).reshape(fleet.n_sat, len(d), 3))
+    way = here - there
+    r, high = np.linalg.norm(way, axis=-1), np.linalg.norm(there, axis=-1)
+    off = _angle(way, -there)
+    free = (off > 90) | (high * np.sin(np.radians(off)) > EARTH_RADIUS + lowest)
+    up = np.einsum("ij,tjk,stk->sti", _local("moon", lat, lon), _axes("moon", d), -way)
+    dip = math.degrees(math.acos(MOON.radius / (MOON.radius + max(height, 0.0)))) if skyline is None else 0.0
+    free &= np.degrees(np.arcsin(up[..., 2] / r)) > _rim(skyline, np.degrees(np.arctan2(up[..., 0], up[..., 1])) % 360) - dip
+    gain, loss = np.broadcast_to(gain_dbi, len(signals)), np.broadcast_to(loss_db, len(signals))
+    cn0 = np.full((len(signals), fleet.n_sat, len(d)), np.nan)
+    for k, s in enumerate(signals):
+        _, fc, peak, bend, power = SIGNALS[s]
+        sends = np.array([s in _sends(n) for n in fleet.names])
+        edge = np.degrees(np.arcsin(EARTH_RADIUS * math.cos(math.radians(5)) / high))                    # where the guaranteed power holds
+        level = power - bend * ((off - peak) ** 2 - (edge - peak) ** 2) - 20 * np.log10(4 * np.pi * r * fc / C) + gain[k] - loss[k] - 10 * math.log10(noise_k) - _BOLTZMANN_DB
+        cn0[k] = np.where(free & sends[:, None] & (off < 40), level, np.nan)
+    used = np.nanmax(np.where(np.isnan(cn0), -np.inf, cn0), 0) >= limit
+    n = used.sum(0)
+    along, across = np.full(len(d), np.inf), np.full(len(d), np.inf)
+    line = here / np.linalg.norm(here, axis=-1)[:, None]
+    for t in np.flatnonzero(n >= 4):
+        a = np.c_[way[used[:, t], t] / r[used[:, t], t, None], np.ones(n[t])]
+        try:
+            q = np.linalg.inv(a.T @ a)[:3, :3]
+        except np.linalg.LinAlgError:                                                                  # all in one line
+            continue
+        along[t] = math.sqrt(line[t] @ q @ line[t])
+        across[t] = math.sqrt(max(np.trace(q) - along[t] ** 2, 0.0) / 2)
+    out = dict(satellites=n, cn0=cn0, dilution_along=along, dilution_across=across)
+    if single:
+        out = {k: v[..., 0] for k, v in out.items()}
+    return dict(out, share=np.array([np.mean(n >= k) for k in range(1, 9)]), names=list(fleet.names))
+
+
 def dish_gain(diameter: float, fc: float, efficiency: float = 0.6) -> float:
     """Gain in dBi of a dish of ``diameter`` m."""
     return 10 * math.log10(efficiency * (math.pi * diameter * fc / C) ** 2)

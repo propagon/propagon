@@ -52,6 +52,9 @@
   wave under it: below 0.3 degrees at 400 MHz, up to 117 degrees at 20 MHz.
 - New: `Ionosphere.flicker`, the scintillation of a satellite link in the ionosphere of Mars, from the clouds of electrons that MAVEN found. In a strong
   case an index of 0.08 at 400 MHz straight up and 0.26 at 10 degrees. Nobody has measured it there yet.
+- New: GPS and Galileo on the Moon. `deepspace.navigation` tells which satellites a receiver there hears past the edge of the Earth, how strong, and how
+  badly they fix the distance. The beams follow what NASA's receiver LuGRE measured on the Moon in March 2025. On its last three days, which had
+  no part in the fit, it followed 1.7 satellites on average and the function expects 1.8; four or more at a time in 4 % of the time, as expected.
 - New: `activity` (F10.7) of the Sun in `solar_flux`, `mars_ionosphere` and the links. Scintillation below 8.4 GHz follows observations at 327 MHz.
 - Fixed: height maps that end at 180 degrees or at a pole gave holes in skylines and terrain near there. The hills around Von Karman crater
   (`deepspace.places("moon")["change4"]`) now come from as far as those of the other places, up to 2 degrees higher in the east.

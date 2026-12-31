@@ -8,6 +8,7 @@
     python tools/check_missions.py clocks     # clocks of GPS, and on and around Mars and the Moon as two studies give them
     python tools/check_missions.py rock       # the magnetic field where InSight and Zhurong landed
     python tools/check_missions.py flicker    # the theory of flicker in the ionosphere of Mars against waves sent through random screens
+    python tools/check_missions.py navigation # GPS and Galileo on the Moon, as NASA's receiver LuGRE heard them in March 2025
 
 Each prints a table and, with ``--json FILE``, updates its entry in the file (``docs/mars-moon-missions.json``). The numbers of the missions are typed in
 from the public reports that each row names; only single values are used, not their tables. All of it runs in about half a minute, without downloads.
@@ -205,8 +206,48 @@ def flicker():
     return dict(rows=out, note="a layer 30 km thick with 1.5e11 electrons per m3, clouds up to 20 km, 88 km from the receiver; above 0.5 the theory is only a guide")
 
 
+def navigation():
+    """GPS and Galileo on the Moon: level against the angle off the satellite, and how many are heard, on the days of LuGRE that had no part in the fit of the beams."""
+    lander, gain, loss = (18.5623, 61.8103), (15.35, 14.9, 15.35, 14.9), (5.2, -0.6, 4.1, 3.3)          # losses: from the first two days
+    source = "own evaluation of the LuGRE data, doi 10.5281/zenodo.16411687 (CC BY 4.0)"
+    # C/N0 plus the spreading loss in dB-Hz, medians over 1 degree of satellites that move out of the beam, 14 to 16 March 2025
+    heard = {"L1": (14.5, (241.7, 240.9, 241.2, 239.6, 238.0, 236.1, 233.8)),
+             "L5": (14.5, (241.8, 242.7, 243.5, 243.0, 242.2, 241.6, 240.8, 239.9, 238.7, 237.7, 236.4, 235.1, 233.4, 231.9, 229.7)),
+             "E1": (13.5, (242.1, 240.9, 238.9, 237.5, 237.4, 234.6, 232.4)),
+             "E5a": (13.5, (242.0, 241.5, 240.5, 239.9, 239.3, 238.1, 236.9, 235.5, 233.9, 232.2, 230.3))}
+    beams, runs = [], []
+    for k, (name, (start, level)) in enumerate(heard.items()):
+        system, _, peak, bend, power = ds.SIGNALS[name]
+        off, edge = start + np.arange(len(level)), np.degrees(np.arcsin(6371e3 * np.cos(np.radians(5)) / (26560e3 if system == "GPS" else 29600e3)))
+        ours = power - bend * ((off - peak) ** 2 - (edge - peak) ** 2) + gain[k] - loss[k] - 10 * np.log10(290 * 1.380649e-23)
+        d = np.array(level) - ours
+        beams.append(dict(signal=name, angles_deg=[float(off[0]), float(off[-1])], level_db=round(float(d.mean()), 2), shape_rms_db=round(float(d.std()), 2)))
+        print(f"{name:3s} {off[0]:.1f} to {off[-1]:.1f} degrees: later days {d.mean():+.1f} dB, shape within {d.std():.2f} dB rms (largest {np.abs(d - d.mean()).max():.1f})")
+    ours_all, theirs_all, minutes = 0, 0, 0
+    for start, end, mean, shares in (("2025-03-14T13:51", "2025-03-15T12:44", 1.645, (0.875, 0.509, 0.226, 0.033)), ("2025-03-15T13:22", "2025-03-16T15:04", 1.535, (0.856, 0.489, 0.156, 0.033)),
+                                     ("2025-03-16T15:18", "2025-03-16T17:58", 2.100, (1.0, 0.782, 0.277, 0.040)), ("2025-03-16T20:22", "2025-03-16T21:58", 2.619, (1.0, 0.814, 0.515, 0.289)),
+                                     ("2025-03-16T22:17", "2025-03-16T22:50", 2.924, (1.0, 0.894, 0.818, 0.212))):
+        t = np.arange(np.datetime64(start), np.datetime64(end), np.timedelta64(1, "m"))
+        q = ds.navigation(*lander, t, gain_dbi=gain, loss_db=loss)
+        ours, theirs = np.r_[q["satellites"].mean(), q["share"][:4]], np.array([mean, *shares])
+        ours_all, theirs_all, minutes = ours_all + len(t) * ours, theirs_all + len(t) * theirs, minutes + len(t)
+        runs.append(dict(start=start, end=end, followed=mean, propagon=round(float(ours[0]), 2)))
+        print(f"{start} to {end}: LuGRE followed {mean:.2f} satellites, Propagon expects {ours[0]:.2f}")
+    ours_all, theirs_all = ours_all / minutes, theirs_all / minutes
+    print(f"all: followed {theirs_all[0]:.2f}, expected {ours_all[0]:.2f}; at least 1, 2, 3, 4 at a time: followed {theirs_all[1:].round(2)}, expected {ours_all[1:].round(2)}")
+    # four satellites, each with both signals: the receiver counts eight distances
+    fleet = ds.navigation_satellites()
+    used = [next(i for i, n in enumerate(fleet.names) if n.startswith(s)) for s in ("GPS 18", "GPS 25", "Galileo A5", "Galileo B2")]
+    q = ds.navigation(*lander, "2025-03-03T06:52:02", satellites=fleet.subset(used), limit=-300)
+    pdop = float(np.sqrt((q["dilution_along"] ** 2 + 2 * q["dilution_across"] ** 2) / 2))
+    print(f"dilution of the position on 3 March, 06:52: written by the receiver 8529, Propagon {pdop:.0f}")
+    return dict(beams=beams, runs=runs, all=dict(followed=[round(float(v), 3) for v in theirs_all], propagon=[round(float(v), 3) for v in ours_all]),
+                dilution=dict(receiver=8529, propagon=round(pdop)), source=source,
+                note="mean number of satellites, then the share of the time with at least 1, 2, 3 and 4; beams and losses fitted to 3 and 4 March 2025, tested on 14 to 16 March")
+
+
 def main():
-    parts = {f.__name__: f for f in (links, noise, heat, weather, relays, clocks, rock, flicker)}
+    parts = {f.__name__: f for f in (links, noise, heat, weather, relays, clocks, rock, flicker, navigation)}
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("part", nargs="*", default=[], help=", ".join(parts))
     p.add_argument("--json", type=Path)

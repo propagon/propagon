@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from propagon import deepspace as ds
+from propagon.orbit import OMEGA_EARTH
 
 
 REFERENCE = [
@@ -298,3 +299,54 @@ def test_clocks_over_many_years():
     assert ds.clock_gain("mars", "2026-01-11", "2026-01-01") == pytest.approx(-ds.clock_gain("mars", "2026-01-01", "2026-01-11"))
     with pytest.raises(ValueError):
         ds.clock_rate("venus", "2026-01-01")
+
+
+def test_navigation_satellites_keep_their_ground_track():
+    c = ds.navigation_satellites()
+    assert c.n_sat == 56 and len(ds.navigation_satellites("GPS").names) == 32 and ds.navigation_satellites("Galileo").n_sat == 24
+    for system, days, miss in (("GPS", 366, 200e3), ("Galileo", 10, 10e3)):                             # two turns a day, and 17 in ten days
+        fleet = ds.navigation_satellites(system)
+        for k in range(0, fleet.n_sat, 5):
+            one = fleet.subset(k)
+            day = 2 * np.pi / (OMEGA_EARTH - one.j2_rates()[0][0])                                  # the Earth turns once below the plane of the orbit
+            assert np.linalg.norm(one.ecef([days * day]) - one.ecef([0.0])) < miss, fleet.names[k]
+    with pytest.raises(ValueError):
+        ds.navigation_satellites("GLONASS")
+
+
+def test_navigation_satellites_on_the_moon():
+    lander = (18.5623, 61.8103)                                  # Blue Ghost in Mare Crisium, with the receiver LuGRE
+    when = "2025-03-03T06:52:02"
+    q = ds.navigation(*lander, when, gain_dbi=(15.35, 14.9, 15.35, 14.9), loss_db=(5.2, -0.6, 4.1, 3.3))
+    best = np.nanmax(np.where(np.isnan(q["cn0"]), -np.inf, q["cn0"]), 0)
+    heard = [n for n, b in zip(q["names"], best) if b >= 24]
+    assert q["satellites"] == len(heard) >= 4
+    for name in ("GPS 18 III", "GPS 25 IIF", "Galileo A5", "Galileo B2"):                  # these it followed at that second
+        assert name in heard
+    assert np.isfinite(q["dilution_along"]) and q["dilution_along"] > 30 * q["dilution_across"]      # all stand near the Earth: the distance is known badly
+    # the angle and the level by hand, for one satellite
+    k, fleet = q["names"].index("GPS 25 IIF"), ds.navigation_satellites()
+    d = ds._days(when)[0]
+    sat = ds._equinox(d)[0].T @ fleet.eci((d - ds._days("2025-03-04")[0]) * 86400 - 1.3)[k, 0]
+    here = ds._place("moon", d)[0] - ds._place("earth", d)[0] + ds._axes("moon", d)[0].T @ (ds._local("moon", *lander)[2] * 1737.4e3)
+    r, a, b = np.linalg.norm(here - sat), np.linalg.norm(sat), np.linalg.norm(here)
+    off = np.degrees(np.arccos((r ** 2 + a ** 2 - b ** 2) / (2 * r * a)))
+    assert 13.9 < off < 23
+    edge = np.degrees(np.arcsin(6371e3 * np.cos(np.radians(5)) / a))
+    level = 25.9 - 0.2091 * ((off - 14.12) ** 2 - (edge - 14.12) ** 2) + 15.35 - 5.2 - 20 * np.log10(4 * np.pi * r * 1575.42e6 / 299792458) - 10 * np.log10(290 * 1.380649e-23)
+    assert abs(q["cn0"][0, k] - level) < 0.02
+
+
+def test_navigation_over_days_and_places():
+    t = np.arange(np.datetime64("2027-03-01"), np.datetime64("2027-03-15"), np.timedelta64(30, "m"))
+    q = ds.navigation(0, 0, t)
+    assert q["cn0"].shape == (4, 56, len(t)) and q["share"][0] > 0.8 and q["share"][3] < 0.2 and np.all(np.diff(q["share"]) <= 0)
+    assert np.isinf(q["dilution_along"][q["satellites"] < 4]).all() and np.isfinite(q["dilution_along"][q["satellites"] >= 4]).all()
+    assert ds.navigation(0, 180, t)["satellites"].max() == 0                                       # the far side
+    assert ds.navigation(0, 0, t, skyline=([0, 180], [89.9, 89.9]))["satellites"].max() == 0
+    assert ds.navigation(0, 0, t, gain_dbi=20)["satellites"].mean() > q["satellites"].mean() > ds.navigation(0, 0, t, signals=("L1",))["satellites"].mean()
+    high = ds.navigation(0, 0, t, lowest=1e6)
+    assert high["satellites"].mean() < q["satellites"].mean()
+    # names of two-line element sets
+    assert ds._sends("GPS BIIF-1  (PRN 25)") == ("L1", "L5") and ds._sends("GPS BIIR-2  (PRN 13)") == ("L1",) and ds._sends("GSAT0210 (GALILEO 13)") == ("E1", "E5a")
+    assert ds._sends("STARLINK-1007") == ()
