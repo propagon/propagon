@@ -23,7 +23,7 @@
 """
 from .format import (FACE_KINDS, FORMAT_VERSION, SUFFIX, DeviceSet, Scenario, fc_key, load,  # noqa: F401
                      trace_scenario, tracer_settings)
-from .city import (LIBRARY_CARRIERS, LIBRARY_TRACER, assign_materials, bbox_around, build_cities,  # noqa: F401
+from .city import (LIBRARY_CARRIERS, LIBRARY_TRACER, TOWN_TRACER, assign_materials, bbox_around, build_cities,  # noqa: F401
                    building_centres, city_scenario, city_scene, place_base_stations, remake_scenario,
                    snap_to_buildings, user_grid)
 from .generator import DEFAULTS as GENERATOR_DEFAULTS, generate, read_params  # noqa: F401,E402

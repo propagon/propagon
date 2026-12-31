@@ -28,7 +28,8 @@ Paths
   effective-roughness model of Degli-Esposti et al., IEEE Trans. AP 2007);
   specular reflections are reduced by ``sqrt(1 - S^2)`` to conserve energy.
   Scattered rays get random phases. This fills street canyons that no
-  specular or single-diffraction path reaches.
+  specular or single-diffraction path reaches. A path scatters once, unless
+  ``scattering_depth`` allows more contacts.
 * **Penetration** (optional): the straight path through walls, attenuated by
   the material slab transmission loss of every crossed wall (ITU-R P.2040).
 
@@ -69,6 +70,14 @@ streets, and faces with a centre in sight. Diffuse scattering takes a
 material and a cross-polarization share; ``diffraction_lit_region=False`` keeps
 only diffraction into the shadow. ``Paths.interactions`` gives the type of every
 interaction point and ``Paths.transmissions`` the walls crossed.
+
+Whole towns
+-----------
+``scattering_depth=3`` adds scattered paths with two and three contacts
+(:mod:`propagon.bounces`), ``roof_waves=True`` waves over several roofs
+(:mod:`propagon.rooftops`), and a scene with a map of its trees
+(:meth:`Scene.fetch_tree_map <propagon.scene.Scene.fetch_tree_map>`) weakens every path that
+passes through leaves (:mod:`propagon.treemap`). docs/model.md compares them with measurements in London.
 """
 from __future__ import annotations
 
@@ -1003,6 +1012,13 @@ class RayTracer:
         (:class:`~propagon.fullwave.TerrainWave`) instead of using rays that hills reflect and that bend over
         their crests. Rays that meet buildings or other things stay. ``True``, or a dict of the options of
         :func:`propagon.fullwave.landscape.over_terrain`.
+    scattering_depth : the most contacts of a scattered path, 1 to 6. With 3, paths with two and three contacts join those that
+        scatter once: mirror reflections and scatterings in any order (:mod:`propagon.bounces`). They light the streets
+        that no wall in sight of the transmitter reaches. The number of mirror reflections alone stays ``max_depth``.
+    scattering_rays, scattering_paths : how these paths are found: rays from the transmitter and from each receiver, and the
+        number of paths drawn for each receiver. More of them make the result vary less with the ``seed``.
+    roof_waves : add the wave that bends over two or more roofs on the straight way to each receiver, and let roofs just below
+        the way over a single edge weaken it (:mod:`propagon.rooftops`).
     """
 
     def __init__(self, scene: Scene, max_depth: int = 2, los: bool = True, reflection: bool = True,
@@ -1014,7 +1030,8 @@ class RayTracer:
                  mixed: bool = False, diffraction_lit_region: bool = True,
                  scattering_pattern="lambertian", scattering_xpd: float = 0.0, mixed_rays: int = 96,
                  mixed_band: int = 360, volume_rays: int = 48, volume_walks: int = 4000, body_rays: int = 6,
-                 terrain_waves=False, tiles_per_user: int | None = None, scattering_box=None):
+                 terrain_waves=False, tiles_per_user: int | None = None, scattering_box=None, roof_waves: bool = False,
+                 scattering_depth: int = 1, scattering_rays=(400_000, 1000), scattering_paths: int = 64):
         if not 0 <= max_depth <= 3:
             raise ValueError("max_depth must be between 0 and 3")
         self.scene = scene
@@ -1048,6 +1065,11 @@ class RayTracer:
         # 8.0 waves over terrain; the slices already solved are kept
         self.terrain_waves = (dict(terrain_waves) if isinstance(terrain_waves, dict) else dict() if terrain_waves else None) \
             if getattr(scene, "terrain", None) is not None else None
+        # scattered paths with several contacts
+        self.scattering_depth, self.scattering_rays, self.scattering_paths = int(scattering_depth), tuple(int(v) for v in scattering_rays), int(scattering_paths)
+        if not 1 <= self.scattering_depth <= 6 or len(self.scattering_rays) != 2 or min(*self.scattering_rays, self.scattering_paths) < 1:
+            raise ValueError("scattering_depth is 1 to 6, scattering_rays two whole numbers (from the transmitter, from each receiver), "
+                             "scattering_paths at least 1")
         self._geometry()
         # 2.5 interaction physics
         self.use_refraction = bool(refraction)
@@ -1068,6 +1090,8 @@ class RayTracer:
         self.volume_rays, self.volume_walks = int(volume_rays), int(volume_walks)
         # 7.7 people and other bodies
         self.body_rays = int(body_rays)
+        # waves over two or more roof edges
+        self.roof_waves = bool(roof_waves)
         # 7.6 bands: the band of trace_band and the answers kept between its frequencies
         self._memo = self._band = None
         self._edge_id_of = None                                # ids of edges that lie on top of each other
@@ -1099,6 +1123,7 @@ class RayTracer:
         self._tile_cache = None
         self._cover_cache = None                               # tiles that lie on another surface, all of them (tiles_per_user)
         self._coplanar = None                                  # pairs of faces that can lie on top of each other
+        self._bounce_cache = None                              # scattering_depth: surfaces and rays of the last transmitters
         self._lit_cache = {}                                   # all lit tiles of the last transmitters (tiles_per_user)
         self._sides = {}
         self._scene_version = scene.version
@@ -2124,7 +2149,7 @@ class RayTracer:
                 r = self._mixed_paths(tx, rx, fc, np.array(rows, dtype=int), "edge")
                 if r is not None:
                     recs.append(r)
-        if self.use_scattering:
+        if self.use_scattering and self.scattering_depth == 1:           # otherwise several_bounces has them
             sel = self._scatter_tiles(tx)
             if sel is not None and len(sel):
                 tiles = self._tiles()
@@ -2614,6 +2639,11 @@ class RayTracer:
             rec = self._scattering(tx, rx, fc)
             if rec is not None:
                 recs.append(rec)
+            if self.scattering_depth > 1:
+                from .bounces import several_bounces
+                rec = several_bounces(self, tx, rx, fc)
+                if rec is not None:
+                    recs.append(rec)
         if self.wall_model == "slab" and self.use_reflection and any(getattr(m, "surface", None) is not None for m in self.scene.materials):
             from .fullwave.walls import grating_paths
             rec = grating_paths(self, tx, rx, fc)
@@ -2627,6 +2657,9 @@ class RayTracer:
                 for r in self._mixed(tx, rx[out_rx], fc, lit_m, valid_first if self.use_reflection else []):
                     r["rx"] = out_rx[r["rx"]]
                     recs.append(r)
+        if self.roof_waves:
+            from .rooftops import over_roofs
+            recs = over_roofs(self, tx, rx, fc, recs)
         if self._hills is not None:
             from .fullwave.landscape import over_terrain
             recs = over_terrain(self, tx, rx, fc, recs, **self.terrain_waves)
@@ -2639,6 +2672,9 @@ class RayTracer:
         if self.scene.volumes:
             from .volumes import through
             recs = through(self, tx, rx, fc, recs)
+        if self.scene.tree_map is not None:
+            from .treemap import through_trees
+            recs = through_trees(self, tx, rx, fc, recs)
         return self._assemble(tx, rx, fc, recs, dict(n_sequences=n_seq, n_lit_edges=n_edges,
                                                      n_faces=len(self.faces.normal),
                                                      n_edges=len(self.edges.length)))

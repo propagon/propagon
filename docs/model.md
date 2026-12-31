@@ -503,10 +503,77 @@ in a city, once per transmitter. Pruning to the strongest paths should then keep
 power (`prune_paths(..., keep_scattered_power=True)`, which the scenario library does): each drawn
 path stands for a share of it.
 
-Limits of this version: one diffraction per path and no combined reflection-diffraction
-paths, so deep shadows behind tall buildings may have no path; the hybrid module will add
+Limits: a path bends around one edge at most unless `mixed`, `scattering_depth` or `roof_waves` add
+more, so without them deep shadows behind tall buildings may have no path; the hybrid module adds
 the stochastic components of Clause 8 there. Interaction coefficients are evaluated at the
 carrier frequency.
+
+### Whole towns
+
+Three additions for links behind many buildings. They are off by default, and results without them stay the same.
+
+**Several bounces** (`scattering_depth=2` to 6, `propagon.bounces`). Paths that scatter once light only what a wall
+in sight of the transmitter sees. With `scattering_depth=n`, paths with 2 to n contacts join them: mirror
+reflections and scatterings in any order, at least one of them a scattering. Their number is far too large to list,
+so they are drawn:
+
+1. `scattering_rays[0]` rays leave the transmitter evenly in all directions. At each contact a ray goes on as a
+   mirror reflection or, with a share of `max(0.3, S^2)`, in a direction drawn from a cosine law. Its weight keeps
+   the expected power.
+2. `scattering_rays[1]` rays leave each receiver and go over mirrors only. Every point they reach on a scattering
+   surface gathers the light there: that of the transmitter itself, if a mirror lies in between (a single scattering
+   is counted by the tiles), and that of the rays of step 1 that came down in the same cell, `tile_size` wide.
+3. As many straight lines go from the receiver to contacts of step 1. They are chosen by blocks of 32 m, in
+   proportion to the power that a block sends on over the square of its distance. Rays find the walls close by,
+   lines the bright ones far down the street. Each cell shares its power between the two in proportion to how often
+   either finds it (multiple importance sampling, balance heuristic).
+4. Of all pairs, `scattering_paths` are drawn per receiver by systematic sampling, in proportion to an estimate of
+   their power at 3 GHz without polarization. A drawn pair keeps its power divided by its probability.
+
+Each drawn path is then computed like any other: mirror points by the image method, Fresnel or slab coefficients,
+the scattering pattern and the polarization at the carrier. The expected power does not depend on the numbers of
+rays; more rays and paths make it vary less with the `seed`. In central London, with a million rays and 4,000 per
+receiver (`atlas.TOWN_TRACER`), one draw differs from the mean of many by 1.4 dB (rms) at places behind buildings,
+and by 6 dB at the darkest tenth, which has no other path. Checked against sums over all pairs of tiles between
+three metal houses, the power of the sequences S-S, R-S and S-R agrees within 0.2 dB. The draw depends on the two
+positions and the seed only, thus a link gets the same paths at every carrier and whatever else is traced with it.
+Left out: edges between the bounces, and walls that waves pass through.
+
+**Waves over several roofs** (`roof_waves=True`, `propagon.rooftops`). For each receiver a string is pulled tight
+from the transmitter over all roof edges in the upright plane through both ends. If it touches two edges or more, a
+path along it is added. Its strength is the field behind thin black screens at the edges that the string touches,
+and at those that reach into the first Fresnel zone below it: the repeated Kirchhoff integral of Vogler (1982) and
+Whitteker (1990). The integrals run along lines turned by 45 degrees in the complex plane, where the kernels are
+bells, each of them as far and with as many nodes as it takes for 0.01 dB. Marching the same wave from edge to edge
+on a grid of heights with Fourier transforms gives the same strength and phase. For `N` level edges it is `1/(N+1)` of
+the field, as it should. The last edge matters most, because a wave that runs along a roof is short-circuited by its
+surface. It is therefore the wedge of the tracer with its materials, not a screen. A path over a single edge
+stays that of the tracer, weakened by the edges below it.
+
+Against full solutions of Maxwell's equations in two dimensions (`tools/check_roofs.py`, `docs/roof-waves.json`),
+for random rows of one to four concrete houses, the power 4 to 16 m behind the last house is 3, 5 and 8 dB too
+strong at 450, 900 and 1800 MHz where the roofs are flat slabs: only the last roof short-circuits the wave here, in
+truth each of them does. The spread from street to street is 2 to 3 dB. Real roofs have parapets, which catch the
+wave before it runs along the roof. With parapets of 0.4 to 1.4 m the power is 4, 2 and 0 dB too weak. Pitched roofs
+are higher than the box that a map makes of them, and there it is 4, 8 and 12 dB too strong. In the same streets a
+path over one edge alone, without `roof_waves`, is 6 to 9 dB (flat) and 6 to 15 dB (pitched) too strong where there
+is one, which is the case in half of them. Waves that go over some roofs and around others are left out.
+
+**Trees from a map of heights** (`Scene.set_tree_map`, `Scene.fetch_tree_map`, `propagon.treemap`). Every straight
+piece of every path is followed over the map in steps of half a cell. Between `base` (2.5 m) and the height of the
+map there are leaves, and `d` metres in them cost `0.45 f^0.284 d` dB up to 14 m and `1.33 f^0.284 d^0.588` dB
+beyond, with `f` in GHz (Weissberger 1982, trees in leaf). The wave that bends over the highest crown, as over a
+knife edge (ITU-R P.526), is added in power, as in ITU-R P.833, so a tall forest does not cost more than the way
+over it. Not counted: what leaves scatter, trunks, and the seasons. A row of single trees modelled with
+`Scene.add_tree` (v7.5) has all of that, for scenes where each tree is known. The open map of Meta and the World
+Resources Institute has a typical error of 3 m and shows some buildings as trees, which is why cells within 3 m of a
+building count as empty.
+
+Together, in central London (`tools/check_city.py --town`, the transmitter on the deck of the station, the town of
+2015), they lower the rms error from 10.2 to 8.5 dB at the places that had a path before (TR 38.901 UMa: 10.5 dB).
+The 9 % of the values that had none get one, 18 dB too weak on average. In a drive test of Vienna
+(`tools/check_vienna.py`, `docs/vienna-measurements.json`; level, direction and tilt fitted for each cell and model)
+the error falls from 11.1 to 9.8 dB (UMa 10.5, the loss of free space alone 9.2). A trace takes about twice as long.
 
 ## Parameter tables and simulation settings (v1.3)
 

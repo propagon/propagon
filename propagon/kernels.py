@@ -456,3 +456,30 @@ if HAVE_NUMBA:
                 if not write:
                     count[f + 1] = m
         return out
+
+if HAVE_NUMBA:
+    @njit(cache=True, parallel=True)
+    def tree_map_kernel(a, b, top, low, x0, y0, step, near):
+        """:meth:`propagon.treemap.TreeMap.crossed`."""
+        N, inside, edge = len(a), np.zeros(len(a)), np.full(len(a), -np.inf)
+        for m in prange(N):
+            dx, dy, dz = b[m, 0] - a[m, 0], b[m, 1] - a[m, 1], b[m, 2] - a[m, 2]
+            flat = math.hypot(dx, dy)
+            length = math.sqrt(flat * flat + dz * dz)
+            n = max(1, int(math.ceil(flat / (0.5 * step))))
+            metres, best = 0.0, -np.inf
+            for q in range(n):
+                t = (q + 0.5) / n
+                i, j = int(math.floor((a[m, 1] + dy * t - y0) / step + 0.5)), int(math.floor((a[m, 0] + dx * t - x0) / step + 0.5))
+                if i < 0 or j < 0 or i >= top.shape[0] or j >= top.shape[1] or not math.isfinite(top[i, j]):
+                    continue
+                z = a[m, 2] + dz * t
+                if z < top[i, j] and z > low[i, j]:
+                    metres += length / n
+                d1, d2 = t * length, (1 - t) * length
+                if min(d1, d2) * flat >= near * length and length > 0:
+                    w = (top[i, j] - z) * flat / length * math.sqrt(2 * length / (d1 * d2))
+                    if w > best:
+                        best = w
+            inside[m], edge[m] = metres, best
+        return inside, edge
