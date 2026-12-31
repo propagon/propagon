@@ -62,3 +62,33 @@ def test_limits(change, words):
         p2170(*flat(2e3), **{**dict(fc=1e9, h_tx=10, h_rx=2), **change})
     with pytest.raises(ValueError, match="evenly"):
         p2170([0, 1, 5, 9, 12], np.zeros(5), 1e9, 10, 2)
+
+
+# ---- Part C: the ground ----------------------------------------------------------------
+def test_soil_of_part_c():
+    ground = importlib.import_module("propagon.itu.p2170")
+    assert ground.regolith_depth(-1200) == 9.5 and ground.regolith_depth([-9000, 9000]) == pytest.approx([1.0, 18.0], abs=0.01)
+    e = ground.regolith_permittivity(1.5e9, ground.regolith_density([0, 0.2, 2.0]), 4 + 15)
+    assert e.real == pytest.approx([2.05, 3.22, 3.40], abs=0.02)                               # read off figures 6 and 7 of the text
+    assert -e.imag / e.real * 1e3 == pytest.approx([6.7, 11.5, 12.3], abs=0.15)
+
+
+def test_rock_of_part_c():
+    ground = importlib.import_module("propagon.itu.p2170")
+    e = ground.rock_permittivity(1e9, np.array([2.0, 3.3]))
+    assert e.real == pytest.approx([3.6826, 8.5931], abs=1e-4)                                  # the limits that the text gives
+    assert -(e.imag / e.real)[0] == pytest.approx(10 ** (0.1919 * 2 + 0.418 - 3.26), rel=1e-6)
+    assert ground.rock_permittivity(10.0, 3.0, 400.0).imag / ground.rock_permittivity(10.0, 3.0, 0.0).imag > 10     # warm rock conducts at 10 Hz
+    assert ground.rock_permittivity(1e6, 3.0, 400.0) == pytest.approx(ground.rock_permittivity(1e6, 3.0, 0.0), rel=1e-6)
+
+
+def test_mixture_of_soil_and_rock():
+    ground = importlib.import_module("propagon.itu.p2170")
+    soil, rock = 3 - 0.03j, 8 - 0.05j
+    share = np.linspace(0, 1, 11)
+    e = ground.mixed_permittivity(soil, rock, share)
+    assert e[0] == pytest.approx(soil) and e[-1] == pytest.approx(rock) and np.all(np.diff(e.real) > 0)
+    # spheres in a medium that is the mixture itself: what one kind scatters the other cancels (Bruggeman)
+    assert np.abs((1 - share) * (soil - e) / (soil + 2 * e) + share * (rock - e) / (rock + 2 * e)).max() < 1e-12
+    printed = ground.mixed_permittivity(soil, rock, share, printed=True)
+    assert printed[0] == pytest.approx(soil) and abs(printed[-1] - rock) > 1                    # eq. (C-16) as printed does not end at the rock

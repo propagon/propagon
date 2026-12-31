@@ -30,7 +30,7 @@ import numpy as np
 
 from .terrain import MapProjection, Terrain, coarser_copy, geotiff_info, goes_around, sample_map
 
-__all__ = ["World", "EARTH", "MOON", "MARS", "HeightMap", "HEIGHT_MAPS", "fetch_heights", "fetch_profile", "skyline", "travel", "lunar_soil", "martian_soil",
+__all__ = ["World", "EARTH", "MOON", "MARS", "HeightMap", "HEIGHT_MAPS", "fetch_heights", "fetch_profile", "skyline", "travel", "lunar_soil", "martian_soil", "rock",
            "regolith", "mars_air", "mars_dust", "dust_cloud", "mars_zenith_loss_db", "lunar_temperature", "ground_temperature", "sky_temperature", "antenna_temperature"]
 
 
@@ -278,19 +278,48 @@ def _basalt(density, iron_titanium):
     return e - 1j * e * 10 ** (0.038 * iron_titanium + 0.312 * density - 3.260)
 
 
-def lunar_soil(iron_titanium: float = 8.0, rock: float | None = None, name: str | None = None):
+def _soil(fc, density, model, iron_titanium, titanium):
+    """Permittivity of the Moon's loose ground of one density at one frequency."""
+    if model == "itu":
+        from .itu.p2170 import regolith_permittivity
+        return complex(regolith_permittivity(fc, density, iron_titanium))
+    f, e = fc / 1e9, _SOLID ** density
+    power = f ** 0.069 - 3.79 if titanium is None else (f ** -0.0025 - 0.958) * titanium - 2.65
+    return complex(e, -e * 10 ** (0.312 * density + power))
+
+
+def lunar_soil(iron_titanium: float = 8.0, rock: float | None = None, name: str | None = None, model: str = "samples", titanium: float | None = None):
     """The ground of the Moon: dust on top, packed harder with every centimetre.
 
     The density rises from 1.1 to 1.8 g/cm3 with a scale of 7 cm (Hayne et al.,
     JGR Planets 122, 2017), and permittivity and loss follow density and the share
     ``iron_titanium`` of FeO + TiO2 in weight percent: about 5 to 8 in the bright
     highlands and at the poles, 15 to 26 in the dark plains. ``rock``: depth in m
-    of solid basalt below. Returns a :class:`~propagon.fullwave.LayeredGround`."""
+    of solid basalt below. Returns a :class:`~propagon.fullwave.LayeredGround`.
+
+    ``model``: where the loss comes from.
+
+    * ``"samples"``: soil of the Apollo missions, measured at 450 MHz and taken as the same at every frequency. Its loss tangent of 0.004 in the
+      highlands is what the radar of Chang'E-4 found on the far side at 500 MHz (0.003 to 0.004; arXiv:2203.02840).
+    * ``"radiometer"``: fits to the microwave radiometer of Chang'E-2 at 3, 7.8, 19.35 and 37 GHz (Siegler et al., JGR Planets 125, 2020, as quoted
+      in arXiv:2203.02840), for the highlands or, with ``titanium`` in percent of TiO2, for the plains. Take it above 2 GHz where the
+      depth of the wave in the ground counts: it loses 2 to 3 times more than the samples.
+    * ``"itu"``: density and loss of ITU-R P.2170-0, Part C (:mod:`propagon.itu.p2170`), far too lossy above about 8 GHz."""
     from .fullwave.ground import LayeredGround
+    if model not in ("samples", "radiometer", "itu"):
+        raise ValueError(f"unknown model {model!r}; one of samples, radiometer, itu")
+    if model == "itu":
+        from .itu.p2170 import regolith_density as density
+    else:
+        def density(z):
+            return 1.80 - 0.70 * np.exp(-np.asarray(z) / 0.07)
 
     def eps(z):
-        return _basalt(1.80 - 0.70 * np.exp(-np.asarray(z) / 0.07), iron_titanium)
-    return LayeredGround.from_profile(eps, 0.4, 16, name or "lunar soil", below=[] if rock is None else [(float(rock), complex(_basalt(3.0, iron_titanium)))])
+        if model == "samples":
+            return _basalt(density(z), iron_titanium)
+        return [functools.partial(_soil, density=float(d), model=model, iron_titanium=iron_titanium, titanium=titanium) for d in density(z)]
+    solid = [] if rock is None else [(float(rock), _solid_moon() if model == "itu" else complex(_basalt(3.0, iron_titanium)))]
+    return LayeredGround.from_profile(eps, 0.4 if model != "itu" else 1.0, 16, name or "lunar soil", below=solid)
 
 
 def martian_soil(permittivity: float = 3.6, loss_tangent: float = 0.0087, rock: float | None = None, name: str | None = None):
@@ -302,6 +331,37 @@ def martian_soil(permittivity: float = 3.6, loss_tangent: float = 0.0087, rock: 
     from .fullwave.ground import LayeredGround
     soil = complex(permittivity, -permittivity * loss_tangent)
     return LayeredGround([(soil, None)] if rock is None else [(soil, float(rock)), (complex(_basalt(3.0, 19.0)), None)], name or "Martian soil")
+
+
+def _moon_rock(fc, **rock):
+    from .itu.p2170 import rock_permittivity
+    return complex(rock_permittivity(fc, **rock))
+
+
+def _solid_moon(density=3.0, temperature=250.0):
+    return functools.partial(_moon_rock, density=density, temperature=temperature, iron_titanium=11.0)
+
+
+def rock(world="moon", density: float = 3.0, loss_tangent: float | None = None, temperature: float = 250.0, name: str | None = None):
+    """Solid rock of a world without loose ground on it, such as the walls of a lava tube, a cliff or a tunnel.
+
+    The permittivity is 1.919 to the power of ``density`` in g/cm3, as for all dry lunar rocks and basalts: 7.1 at 3.0. The loss tangent:
+
+    * Moon: ITU-R P.2170-0, eq. (C-10), with 11 % of iron and titanium oxides, 0.005 at 450 MHz and 0.006 at 2.4 GHz. ``temperature`` in K counts
+      only below about 1 kHz. The older formula for the samples of Apollo gives 0.01 for 8 % and 0.05 for 26 % of these oxides.
+    * Mars: 0.0142, from the damping that the radar of Perseverance measured in the volcanic floor of Jezero crater between 150 and 1200 MHz
+      (Q = 70.4 +- 7.7, or 2.6 dB/m at 675 MHz; Eide et al., Geophys. Res. Lett. 50, 2023). Salty or wet rock would lose far more.
+
+    Returns a :class:`~propagon.fullwave.LayeredGround`: ``.permittivity(fc)`` gives the numbers and ``.material()`` the material of a scene."""
+    from .fullwave.ground import LayeredGround
+    w = _world(world)
+    if w is EARTH:
+        raise ValueError("rock of the Moon or Mars; for the Earth use propagon.materials")
+    if loss_tangent is None and w is MOON:
+        solid = _solid_moon(density, temperature)
+    else:
+        solid = _SOLID ** density * complex(1, -(1 / 70.4 if loss_tangent is None else loss_tangent))
+    return LayeredGround([(solid, None)], name or f"rock of {'the Moon' if w is MOON else w.name}")
 
 
 def regolith(world):

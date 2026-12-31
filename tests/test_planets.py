@@ -259,6 +259,32 @@ def test_soils():
     assert mars.real == 3.6 and abs(mars.imag + 3.6 * 0.0087) < 1e-9 and len(pp.martian_soil(rock=3.0).permittivity(1e9)) == 2
 
 
+def test_three_sources_of_the_loss_of_lunar_soil():
+    def tan(fc, *a, **k):
+        e = pp.lunar_soil(*a, **k).permittivity(fc)[-1]
+        return -e.imag / e.real
+    assert 0.0032 < tan(500e6) < 0.0044                                                         # the radar of Chang'E-4 (arXiv:2203.02840)
+    high, plains = ([tan(f, model="radiometer", titanium=t) for f in (3e9, 7.8e9, 19.35e9, 37e9)] for t in (None, 6.7))
+    assert np.all(np.diff(high) > 0) and 0.006 < high[0] < high[-1] < 0.0125 and np.all(np.diff(plains) < 0) and 0.012 < plains[-1] < plains[0] < 0.016
+    assert tan(1e9, 19, model="itu") == pytest.approx(0.0115, abs=0.0005) and tan(37e9, 19, model="itu") > 0.4
+    assert len(pp.lunar_soil(model="itu", rock=5.0).permittivity(1e9)) == 18
+    with pytest.raises(ValueError):
+        pp.lunar_soil(model="cheese")
+
+
+def test_rock_of_a_lava_tube():
+    moon, mars = pp.rock("moon"), pp.rock("mars", density=3.2)
+    e, m = moon.permittivity(450e6)[0], mars.permittivity(675e6)[0]
+    assert e.real == pytest.approx(1.919 ** 3) and -e.imag / e.real == pytest.approx(0.0052, abs=1e-4)
+    # Perseverance's radar found 2.6 +- 0.3 dB/m at 675 MHz
+    assert 8.686 * math.pi * 675e6 / 299792458.0 * math.sqrt(m.real) * -m.imag / m.real == pytest.approx(2.6, abs=0.3)
+    te, tm = pg.get_material(moon.material("wall of a lava tube")).surface.ground.reflection(1e9, np.array([90.0]))
+    n = np.sqrt(moon.permittivity(1e9)[0])
+    assert te[0] == pytest.approx((1 - n) / (1 + n)) and abs(tm[0]) == pytest.approx(abs(te[0]))
+    with pytest.raises(ValueError):
+        pp.rock("earth")
+
+
 def test_regolith_is_a_material_for_rays():
     assert pg.get_material("lunar-regolith") is pp.regolith("moon") and pg.get_material("martian-regolith") is pp.regolith("mars")
     sc = pg.Scene()

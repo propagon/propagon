@@ -1,4 +1,4 @@
-"""Links on the ground of the Moon: Recommendation ITU-R P.2170-0 (September 2025), the irregular lunar model.
+"""Links on the ground of the Moon: Recommendation ITU-R P.2170-0 (September 2025), the irregular lunar model and the ground of the Moon.
 
 ::
 
@@ -7,8 +7,13 @@
     p2170(x, z, fc=2.1e9, h_tx=10, h_rx=2).attenuation        # dB over free space along a line of heights z at x, both in m
     p2170_area(5e3, fc=2.1e9, h_tx=10, h_rx=2, roughness=90)  # from the roughness of an area alone
 
-The model is that of Longley and Rice for the Earth (:mod:`propagon.longley_rice`) without air. Three places of the printed text do not fit
-the rest or the model that it comes from, and are choices here:
+    from propagon.itu.p2170 import regolith_density, regolith_permittivity, rock_permittivity
+
+    regolith_permittivity(2.1e9, regolith_density(0.3))       # loose ground 30 cm below the surface, Part C
+    rock_permittivity(450e6, density=3.0, temperature=250)    # solid rock
+
+The model is that of Longley and Rice for the Earth (:mod:`propagon.longley_rice`) without air. Five places of the printed text do not fit
+the rest, the model that it comes from, or measurements, and are choices here:
 
 * the constant A of the distance over a round world is printed as 63.798. The function G(x) of the same text and the model for the Earth both
   need 8.686 / 0.05751 = 151.03, which is the default; ``constant=63.798`` follows the print. Our reading, not confirmed by the ITU: the
@@ -18,6 +23,12 @@ the rest or the model that it comes from, and are choices here:
   the places. Here the loss that is not exceeded grows with the share, as the words say.
 * Part B leaves out how to get the roughness from the line, and its step 4 gives a length of zero behind a single ridge. The ten steps of
   Part A are used for both.
+* the mixture of soil and rock, eq. (C-16): with a share of 1 the printed formula does not give the rock back. With 2 - 3 V in place of
+  2 (1 - V) it does, and it is then the usual formula for spheres (Bruggeman's). :func:`mixed_permittivity` uses that; ``printed=True`` follows
+  the print. For rock of 8 in soil of 3 the print gives 7 % more at a share of 0.3 and 16 % more at 1.
+* the loss of the loose ground, eq. (C-7), rises steeply with frequency: 0.07 at 19 GHz and 0.47 at 37 GHz for 1.7 g/cm3 and 19 % of iron and
+  titanium oxides. The microwave radiometer of Chang'E-2 found 0.009 to 0.013 at both (see :func:`propagon.planets.lunar_soil`). Up to about
+  8 GHz the two agree within a factor of 3. The functions here follow the print.
 
 The loss over a line is a median over many similar lines. At places in view over rough ground it is often much too high, because the text uses
 the height of the antenna over the ground at its foot. ``heights="terrain"`` counts it over a straight line fitted to the ground, as the model
@@ -31,7 +42,7 @@ from statistics import NormalDist
 
 import numpy as np
 
-__all__ = ["p2170", "p2170_area", "LunarLoss"]
+__all__ = ["p2170", "p2170_area", "LunarLoss", "regolith_depth", "regolith_density", "regolith_permittivity", "rock_permittivity", "mixed_permittivity"]
 
 C = 299792458.0
 MOON_RADIUS = 1737400.0
@@ -252,3 +263,42 @@ def p2170_area(distance: float, fc: float, h_tx: float, h_rx: float, roughness: 
     dl = [math.sqrt(2 * h * MOON_RADIUS) * math.exp(-0.07 * math.sqrt(dh / max(h, 5.0))) for h in he]
     median, mode = _attenuation(float(distance), 2 * math.pi * fc / C, he, hg, dl, _angles(he, dl, dh), _impedance(e, 0.0, pol), dh, constant)
     return _finish(float(distance), fc, median, mode, dh, dl, location)
+
+
+# ---- Part C: the ground ----------------------------------------------------------------
+def regolith_depth(elevation):
+    """Depth in m of the loose ground at places ``elevation`` m above the sphere of 1737.4 km, eq. (C-1): 1 m in the lowest plains, 18 m in the
+    highlands."""
+    return 9.5 + 8.5 * np.tanh((np.asarray(elevation, float) + 1200) / 1632.5)
+
+
+def regolith_density(depth):
+    """Density in g/cm3 of the loose ground ``depth`` m below the surface, eq. (C-4): 1.10 at the top, 1.71 at 10 cm, 1.88 below 2 m."""
+    z = np.asarray(depth, float)
+    return 1.890 * (0.0169 + z) / (0.0290 + z)
+
+
+def regolith_permittivity(fc: float, density=1.7, iron_titanium: float = 19.0):
+    """Complex relative permittivity of the loose ground at ``fc`` (Hz) between 1 MHz and 37 GHz, eqs. (C-5) to (C-7): ``density`` in g/cm3,
+    ``iron_titanium``: FeO and TiO2 together in percent of the weight (19 in the figures of the Recommendation). Losses are a negative imaginary
+    part. Above about 8 GHz the loss is far higher than measured, see the top of this module."""
+    rho = np.asarray(density, float)
+    e = 1.919 ** rho
+    return e - 1j * e * 10 ** ((0.0272 * fc / 1e9 + 0.2967) * rho + 0.027 * iron_titanium - 3.058)
+
+
+def rock_permittivity(fc: float, density=3.0, temperature: float = 250.0, iron_titanium: float = 11.0):
+    """Complex relative permittivity of solid rock of the Moon, eqs. (C-8) to (C-11): ``density`` 2 to 3.3 g/cm3, ``temperature`` in K sets
+    the conductivity (1e-11 S/m at 250 K), which matters only below about 1 kHz."""
+    rho, f = np.asarray(density, float), fc / 1e9
+    e = 1.919 ** rho
+    sigma = 3e-14 * math.exp(0.0230 * temperature)
+    return e - 1j * e * (10 ** ((0.0086 * f + 0.1833) * rho + 0.038 * iron_titanium - 3.26) + 17.984 * sigma / (e * f))
+
+
+def mixed_permittivity(soil, rock, share, printed: bool = False):
+    """Permittivity of loose ground with a ``share`` (0 to 1) of its volume in rocks, taken as spheres, eqs. (C-14) to (C-17).
+    ``printed=True``: with eq. (C-16) as printed, which does not give the rock back for a share of 1."""
+    soil, rock, v = np.asarray(soil, complex), np.asarray(rock, complex), np.asarray(share, float)
+    b = -(2 * (1 - v) if printed else 2 - 3 * v) * soil + (1 - 3 * v) * rock
+    return (-b + np.sqrt(b * b + 8 * soil * rock)) / 4
