@@ -154,13 +154,20 @@ class HoppingModem:
         sweep = np.sin(2 * np.pi * (low * t + self.bandwidth / 0.1 * t ** 2))
         match = np.fft.ifft(np.fft.fft(x, size) * np.conj(np.fft.fft(sweep, size)) * (np.fft.fftfreq(size) > 0))[:len(x)]
         last = max(len(x) - int((n * self.samples + 0.1 * self.rate) / (1 + stretch)), 1)  # the message must still fit behind it
-        start = int(np.argmax(np.abs(match[:last])))
+        start, part = int(np.argmax(np.abs(match[:last]))), self.samples // 2
+        # the sweep also shows the echoes: every half tone with enough of them counts, as long as its pair is not in use again
+        sums = np.concatenate([[0.0], np.cumsum(np.abs(match) ** 2)])
+        late = np.arange(-int(0.9 * self.pairs), int(0.9 * self.pairs) + 1) * part
+        strength = np.diff(sums[np.clip(start + late[:, None] + [-part // 2, part - part // 2], 0, len(x))], axis=1)[:, 0]
+        strength = np.maximum(strength - 2 * np.median(strength[strength > 0]) * (strength < strength.max()), 0)
         order, hops, flip = self._plan(n)
         first = start + (len(self._head) + int(0.1 * self.rate)) / (1 + stretch)
-        at = np.round(first + np.arange(n) * self.samples / (1 + stretch)).astype(int)[:, None] + np.arange(self.samples)
-        s = np.where(at < len(x), x[np.minimum(at, len(x) - 1)], 0.0)
-        t = np.arange(self.samples) / self.rate * (1 + stretch)
-        power = [np.abs((s * np.exp(-2j * np.pi * self._tones(hops, b)[:, None] * t)).sum(1)) ** 2 for b in (0, 1)]
+        t, power = np.arange(self.samples) / self.rate * (1 + stretch), np.zeros((2, n))
+        turn = [np.exp(-2j * np.pi * self._tones(hops, b)[:, None] * t) for b in (0, 1)]
+        for k in np.nonzero(strength > 0.05 * strength.max())[0]:
+            at = np.round(first + late[k] + np.arange(n) * self.samples / (1 + stretch)).astype(int)[:, None] + np.arange(self.samples)
+            s = np.where((at >= 0) & (at < len(x)), x[np.clip(at, 0, len(x) - 1)], 0.0)
+            power += strength[k] * np.stack([np.abs((s * v).sum(1)) ** 2 for v in turn])
         # tones in a fade or in a loud place count for less
         noise = np.bincount(hops, np.minimum(power[0], power[1]), self.pairs) / np.maximum(np.bincount(hops, minlength=self.pairs), 1)
         soft = np.empty(n)
