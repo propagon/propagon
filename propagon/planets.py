@@ -28,7 +28,7 @@ import math
 
 import numpy as np
 
-from .terrain import MapProjection, Terrain, coarser_copy, geotiff_info, sample_map
+from .terrain import MapProjection, Terrain, coarser_copy, geotiff_info, goes_around, sample_map
 
 __all__ = ["World", "EARTH", "MOON", "MARS", "HeightMap", "HEIGHT_MAPS", "fetch_heights", "fetch_profile", "skyline", "travel", "lunar_soil", "martian_soil",
            "regolith", "mars_air", "mars_dust", "dust_cloud", "mars_zenith_loss_db", "lunar_temperature", "ground_temperature", "sky_temperature", "antenna_temperature"]
@@ -158,7 +158,8 @@ def _covered(info, lat, lon):
     """Which places lie on a map, a few of its pixels from the edge."""
     x, y = MapProjection(info).to_map(np.asarray(lat, float), np.asarray(lon, float))
     c, r = (x - info["x0"]) / info["dx"], (info["y0"] - y) / info["dy"]
-    return (c > 3) & (r > 3) & (c < info["width"] - 3) & (r < info["height"] - 3)
+    around, poles = goes_around(info)                                      # such a map has no edge in the east or west
+    return (around | (c > 3) & (c < info["width"] - 3)) & (poles | (r > 3) & (r < info["height"] - 3))
 
 
 def _heights(source, lat, lon, cache_dir, spacing=None, inside=False):

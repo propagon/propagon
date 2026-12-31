@@ -169,6 +169,32 @@ def test_a_map_in_degrees(tmp_path):
     assert len(x) == 46 and np.allclose(z, height(*pp.travel("moon", (20.2, 30.7), 40.0, x)), atol=1e-3)
 
 
+@pytest.mark.parametrize("keys", [{**SPHERE, 3075: 17, 3078: 0.0, 3088: 0.0}, {1024: 2, 2057: R}])
+def test_a_map_of_the_whole_world_has_no_edge_at_180_degrees(tmp_path, keys):
+    P = MapProjection(dict(keys=keys))
+    n, step = 720, 2 * math.pi * P.radius / 720                                                 # half a degree
+    lon, lat = np.meshgrid(-180 + (np.arange(n) + 0.5) / 2, 90 - (np.arange(n // 2) + 0.5) / 2)
+
+    def height(lat, lon):
+        return 1000 * np.sin(np.radians(3 * lat)) + 2000 * np.cos(np.radians(lat)) ** 2 * np.cos(np.radians(2 * lon + 30))
+    f = write_map(tmp_path / "world.tif", height(lat, lon), -n / 2 * step, n / 4 * step, step, keys, tile=48)
+    la, lo = np.array([10.0, -44.5, 80, 0, -3]), np.array([179.9, -179.95, 180.0, -180.0, 178.2])
+    assert np.allclose(sample_map(f, la, lo), height(la, lo), atol=0.2)                         # on both sides at once
+    for a, b in zip(la, lo):
+        assert np.allclose(sample_map(f, a, b), height(a, b), atol=0.2)
+    assert abs(float(sample_map(f, -90.0, 20.0)) - 1000) < 5 and abs(float(sample_map(f, 89.99, 100.0)) + 1000) < 5
+    x, z = pp.fetch_profile("moon", (-44.5, 175.0), (-44.0, -174.0), spacing=5000, source=str(f))
+    la, lo = pp.travel("moon", (-44.5, 175.0), math.degrees(math.atan2(math.sin(math.radians(11)) * math.cos(math.radians(-44)), math.cos(math.radians(-44.5)) * math.sin(
+        math.radians(-44)) - math.sin(math.radians(-44.5)) * math.cos(math.radians(-44)) * math.cos(math.radians(11)))), x)
+    assert lo.min() < -179 and lo.max() > 179 and np.allclose(z, height(la, lo), atol=0.2)
+    here, there = pp.skyline("moon", 0.0, 180.0, 10.0, 12, 60e3, str(f)), pp.skyline("moon", 0.0, 0.0, 10.0, 12, 60e3, str(f))
+    assert np.allclose(here[1], there[1], atol=0.01)                                            # the heights repeat after half a turn
+    band = write_map(tmp_path / "band.tif", height(lat, lon)[60:300], -n / 2 * step, 60 * P.radius * math.pi / 180, step, keys)
+    assert np.allclose(sample_map(band, 10.0, 179.9), height(10.0, 179.9), atol=0.2)
+    with pytest.raises(ValueError):
+        sample_map(band, 75.0, 179.9)
+
+
 def test_the_line_of_hills_around_a_place(tmp_path):
     P = MapProjection(dict(keys=MAPS["polar"]))
     here = PLACE["polar"]
