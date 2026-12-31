@@ -480,9 +480,9 @@
  },
  "warmth": {
   "disk_at_1p4_ghz_k": {
-   "5 % iron and titanium": 237.8,
-   "8 % iron and titanium": 234.1,
-   "15 % iron and titanium": 228.4
+   "5 % iron and titanium": 230.6,
+   "8 % iron and titanium": 229.4,
+   "15 % iron and titanium": 226.6
   },
   "measured_k": [
    233,
@@ -493,27 +493,27 @@
   "at_1p3_m_k": 255.8,
   "ground_seen_from_above_k": {
    "0.45 GHz": [
-    283.0,
-    282.8
+    253.5,
+    253.3
    ],
    "2.4 GHz": [
-    252.7,
-    251.5
+    248.9,
+    246.9
    ],
    "8.4 GHz": [
-    248.7,
-    244.5
+    249.8,
+    240.8
    ],
    "26 GHz": [
-    251.7,
-    238.2
+    262.4,
+    225.9
    ]
   },
   "whip_antenna_k": {
-   "0.45 GHz": 152.5,
-   "2.4 GHz": 127.8,
-   "8.4 GHz": 125.7,
-   "26 GHz": 127.2
+   "0.45 GHz": 137.7,
+   "2.4 GHz": 125.9,
+   "8.4 GHz": 126.3,
+   "26 GHz": 132.6
   }
  },
  "air": {

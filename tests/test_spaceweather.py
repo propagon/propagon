@@ -14,8 +14,8 @@ def test_noise_of_the_sun():
     exact = flux * 1e-22 * (299792458 / 2.4e9) ** 2 * g / (8 * math.pi * 1.380649e-23)
     assert sw.sun_noise(2.4e9, 3.0, 0, flux=flux) == pytest.approx(exact, rel=0.01)
     t = [sw.sun_noise(8.42e9, 68.3, a, diameter=34) for a in (0, 0.5, 1, 2, 5)]
-    assert 12000 < t[0] < 16000 and all(np.diff(t) < 0) and t[-1] < 5
-    assert sw.disc_noise(8.42e9, 68.3, 0, 225, 0.26, 34) == pytest.approx(225, rel=0.1)     # a beam full of the Moon
+    assert 10000 < t[0] < 13000 and all(np.diff(t) < 0) and t[-1] < 5
+    assert sw.disc_noise(8.42e9, 68.3, 0, 1.0, 180, 34) == pytest.approx(1, abs=0.02)       # the whole sky
     assert sw.burst_flux(100) == pytest.approx(3.2e6) and sw.burst_flux(10) < 0.1 * 3.2e6
 
 
@@ -83,7 +83,31 @@ def test_moon_has_almost_none():
 
 def test_noise_beside_the_sun_against_a_measured_dish():
     # upper envelope measured at the 34 m dish DSS-13 with a quiet Sun: DSN handbook 810-005, module 105, eqs. 10 and 11
+    ratio = []
     for fc, gain, near, far in ((8.42e9, 68.3, (5000, 6.6), (100, 1.4)), (32e9, 79.0, (1400, 5.1), (86, 1.4))):
         for a in (0.35, 0.5, 0.75, 1, 1.5, 2, 3):
             q, s = near if a <= 0.75 else far
-            assert 0.35 < sw.sun_noise(fc, gain, a, diameter=34) / (q * np.exp(-s * a)) < 2.6
+            ratio.append(sw.sun_noise(fc, gain, a, diameter=34) / (q * np.exp(-s * a)))
+    assert 0.7 < min(ratio) and max(ratio) < 2 and np.sqrt(np.mean((10 * np.log10(ratio)) ** 2)) < 1.4
+
+
+def test_noise_of_the_moon_in_a_measured_dish():
+    # 34 m dish DSS-13, 33 days in 2004 and 2005 (IPN Progress Report 42-166C): middle of the disc 135.9, 189.1 and 165.7 K, limb over middle 0.39 to 0.45
+    phase = np.arange(0, 360, 10.0)                                                       # 0 new Moon, 180 full Moon
+    through = {2.295e9: 0.99, 8.42e9: 0.985, 32e9: 0.94}                                  # clear air at 30 to 50 degrees
+    for fc, gain, kelvin, tight, limb in ((2.295e9, 56.8, 135.9, 0.09, 0.445), (8.42e9, 68.3, 189.1, 0.03, 0.395), (32e9, 79.0, 165.7, 0.05, 0.394)):
+        t = sw.moon_noise(fc, gain, phase / 15, diameter=34)
+        assert t.mean() * through[fc] == pytest.approx(kelvin, rel=tight)
+        edge = np.mean([sw.moon_noise(fc, gain, phase / 15, (0, q), diameter=34).mean() for q in (-90, 90)])
+        assert edge / t.mean() == pytest.approx(limb, rel=0.15)
+    fit = 189.1 - 0.31796 * phase + 3.77896e-3 * phase ** 2 - 1.30776e-5 * phase ** 3 + 1.37099e-8 * phase ** 4      # eq. for 8.4 GHz in that report
+    assert np.sqrt(np.mean((sw.moon_noise(8.42e9, 68.3, phase / 15, diameter=34) * 0.985 - fit) ** 2)) < 6
+
+
+def test_moon_noise_elsewhere_and_in_small_antennas():
+    middle, pole = (sw.moon_noise(8.475e9, 68.3, 12, q, diameter=34) for q in (None, (-89.5, 0)))
+    assert 0.25 < pole / middle < 0.4                                                     # half of the beam looks past the Moon, and it is cold there
+    assert sw.moon_noise(8.475e9, 68.3, 12, (-20, 180), diameter=34) < middle              # behind the limb: at the edge
+    small = sw.moon_noise(8.475e9, 35.0, [0, 12], distance=[3.6e8, 4.05e8])                # a beam much wider than the Moon: gain x solid angle / 4 pi
+    sky = 10 ** 3.5 * math.pi * (1737.4e3 / np.array([3.6e8, 4.05e8])) ** 2 / (4 * math.pi)
+    assert small.shape == (2,) and small / sky == pytest.approx([225, 225], rel=0.06)

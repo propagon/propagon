@@ -1,0 +1,142 @@
+"""Links from Mars and the Moon against real missions and radio telescopes.
+
+    python tools/check_missions.py links      # JPL's own link tables: MarCO, Mars Global Surveyor, Mars Odyssey, Mars Reconnaissance Orbiter, LRO
+    python tools/check_missions.py noise      # the Moon and the Sun in the 34 m dish DSS-13, which JPL measured
+    python tools/check_missions.py heat       # the Moon, Mars and others as radio telescopes see them
+    python tools/check_missions.py weather    # what the air over NASA's stations takes, measured there with radiometers
+
+Each prints a table and, with ``--json FILE``, updates its entry in the file (``docs/mars-moon-missions.json``). The numbers of the missions are typed in
+from the public reports that each row names; only single values are used, not their tables. All of it runs in seconds, without downloads.
+
+What this can and cannot show: the tables of JPL are predictions which their engineers checked in flight, so a good agreement says that the two ways to
+calculate agree. The noise and the heat were measured.
+"""
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import json
+from pathlib import Path
+
+import numpy as np
+
+from propagon import deepspace as ds
+from propagon import planets as pp
+from propagon import spaceweather as sw
+
+DESCANSO = "https://descanso.jpl.nasa.gov/DPSummary/"
+IPN = "https://ipnpr.jpl.nasa.gov/progress_report/"
+
+
+def _seen(body, when, km):
+    """The view of that day with the distance that the table uses."""
+    return dataclasses.replace(ds.view(body, when), distance=km * 1e3, light_time=km * 1e3 / ds.C)
+
+
+def _dbm(x):
+    return 10 ** (x / 10 - 3)
+
+
+def links():
+    """Received power and signal over noise. Where a table names the noise of its station, ours is told that noise without the air, and adds its own air."""
+    out = []
+
+    def row(name, source, what, theirs, ours, unit="dBm"):
+        out.append(dict(link=name, what=what, unit=unit, jpl=theirs, propagon=round(float(ours), 2), difference_db=round(float(ours) - theirs, 2), source=source))
+        print(f"{name:52s} {what:18s} JPL {theirs:8.2f}  Propagon {ours:8.2f} {unit}")
+
+    marco, at = "MarCO, CubeSat at Mars, November 2018", _seen("mars", "2018-11-26T19:50", 160.1e6)
+    for station, noise, level, snr in (("34 m", 18.3, -145.5, 38.2), ("70 m", 11.5, -139.5, 45.2)):
+        size, gain = float(station[:2]), {"34 m": 68.3, "70 m": 74.3}[station]
+        b = ds.Link(fc=8.414e9, power_w=_dbm(36.6), tx_gain_dbi=29.2, station=(gain, noise, size), losses_db=1.3 + 2.8 + 0.11 + 0.2, elevation=21, weather=0.9).budget(None, at)
+        row(f"{marco}, {station}", DESCANSO + "DESCANSO18_MarCO.pdf", "received", level, b["received_dbm"])
+        row(f"{marco}, {station}", DESCANSO + "DESCANSO18_MarCO.pdf", "over noise", snr, b["pr_n0_db"], "dB-Hz")
+    b = ds.Uplink(fc=7.161e9, rx_gain_dbi=8.9, noise_k=480.9, losses_db=0.1 + 0.31 + 1.4 + 1.6, elevation=21, weather=0.9).budget(None, at)
+    row("MarCO, commands from a 34 m station", DESCANSO + "DESCANSO18_MarCO.pdf", "received", -129.0, b["received_dbm"])
+    row("MarCO, commands from a 34 m station", DESCANSO + "DESCANSO18_MarCO.pdf", "over noise", 42.8, b["pr_n0_db"], "dB-Hz")
+    b = ds.Link("a spacecraft", 8.417e9, _dbm(44.23), 7.10, (68.1, 26.65 + 1.44 - 2.725, 34), 1.37 + 1.13 + 0.10 + 0.18, elevation=9.23).budget(
+        "1997-04-10T15:00", _seen("mars", "1997-04-10T15:00", 67.119e6))
+    row("Mars Global Surveyor on its way, 1997, 34 m", DESCANSO + "MGS_07Aug01.pdf", "received", -151.10, b["received_dbm"])
+    row("Mars Global Surveyor on its way, 1997, 34 m", DESCANSO + "MGS_07Aug01.pdf", "over noise", 31.11, b["pr_n0_db"], "dB-Hz")
+    b = ds.Link("a spacecraft", 8.407e9, _dbm(15.96), 0.0, (68.02, 26.65 + 1.67 - 2.725, 34), 0.17, elevation=7.47, weather=0.9).budget(
+        "2001-04-07T15:53", _seen("mars", "2001-04-07T15:53", 11024.0))
+    row("Mars Odyssey just after launch, 2001, 34 m", DESCANSO + "odyssey_telecom.pdf", "received", -108.43, b["received_dbm"])
+    row("Mars Odyssey just after launch, 2001, 34 m", DESCANSO + "odyssey_telecom.pdf", "over noise", 72.71, b["pr_n0_db"], "dB-Hz")
+    first = [r["difference_db"] for r in out]
+    # Lunar Reconnaissance Orbiter at 25.65 GHz into the 18 m dish at White Sands. The losses of its radio are not published, so only the way from the best case
+    # (nearest, average weather, the beam at the edge of the Moon) to the worst (farthest, 95 % weather, middle of a warm Moon) is compared. The dish: a gain
+    # over noise of 46 to 47.5 dB/K, that is about 300 K without the Moon.
+    for e, best, worst in ((10, 12.65, 8.5), (20, 13.4, 10.15), (30, 13.65, 10.7), (80, 13.9, 11.35)):
+        near, far = (ds.Link("moon", 25.65e9, 40, 43.9, (71.6, 300, 18.3), elevation=e, weather=w, place=q).budget(t, _seen("moon", t, km))
+                     for w, q, t, km in ((0.5, (0, 88), "2017-05-25T20:00", 352716.0), (0.95, None, "2017-05-13T00:00", 412754.0)))
+        row(f"LRO at the Moon, 26 GHz, {e} degrees high", IPN + "42-222/42-222B.pdf", "best - worst case", round(best - worst, 2), near["pr_n0_db"] - far["pr_n0_db"], "dB")
+    return dict(rows=out, rms_db=round(float(np.sqrt(np.mean(np.square(first)))), 2), largest_db=max(abs(q) for q in first))
+
+
+def noise():
+    """What the Moon and the Sun add in a 34 m dish: 33 days at the station DSS-13 for the Moon, and an envelope of scans past the quiet Sun."""
+    out, phase = [], np.arange(0, 360, 10.0)                                              # 0 new Moon, 180 full Moon
+    for ghz, gain, kelvin, limb in ((2.295, 56.8, 135.9, 0.445), (8.42, 68.3, 189.1, 0.395), (32.0, 79.0, 165.7, 0.394)):
+        fc = ghz * 1e9
+        clear = 10 ** (-float(ds._clear_air_db(fc, 45, "goldstone")) / 10)                 # the values were not corrected for the air
+        middle = clear * sw.moon_noise(fc, gain, phase / 15, diameter=34).mean()
+        edge = clear * np.mean([sw.moon_noise(fc, gain, phase / 15, (0, q), diameter=34).mean() for q in (-90, 90)])
+        out.append(dict(body="Moon", ghz=ghz, measured_k=kelvin, propagon_k=round(float(middle), 1), measured_limb_over_middle=limb,
+                        propagon_limb_over_middle=round(float(edge / middle), 3), source=IPN + "42-166/166C.pdf"))
+        print(f"Moon, {ghz:6.3f} GHz: measured {kelvin:6.1f} K, Propagon {middle:6.1f} K; edge over middle: measured {limb:.2f}, Propagon {edge / middle:.2f}")
+    ratio = {}
+    for ghz, gain, near, far in ((8.42, 68.3, (5000, 6.6), (100, 1.4)), (32.0, 79.0, (1400, 5.1), (86, 1.4))):
+        r = []
+        for q in (0.35, 0.5, 0.75, 1, 1.5, 2, 3):
+            c, k = near if q <= 0.75 else far
+            r.append(10 * np.log10(sw.sun_noise(ghz * 1e9, gain, q, diameter=34) / (c * np.exp(-k * q))))
+        ratio[f"{ghz:g} GHz"] = dict(rms_db=round(float(np.sqrt(np.mean(np.square(r)))), 2), largest_db=round(float(max(r, key=abs)), 2))
+        print(f"Sun, 0.35 to 3 degrees beside the beam, {ghz:g} GHz: rms {ratio[f'{ghz:g} GHz']['rms_db']} dB, largest {ratio[f'{ghz:g} GHz']['largest_db']} dB")
+    return dict(moon=out, sun=dict(ratio, source="DSN handbook 810-005, module 105, eqs. 10 and 11"))
+
+
+def heat():
+    """The whole disc of the Moon over a month, as radio telescopes measured it and as the layers of its ground give it."""
+    r, turn = np.sqrt((np.arange(20) + 0.5) / 20)[:, None], (np.arange(40) + 0.5) / 40 * 2 * np.pi
+    x, y = r * np.cos(turn), r * np.sin(turn)
+    lat, out = np.arcsin(y), []
+    lon, up = np.degrees(np.arcsin(np.clip(x / np.cos(lat), -1, 1))), 90 - np.degrees(np.arcsin(r)) * np.ones(40)
+    krotikov, zhang = "Krotikov and Pelyushenko 1987, in Table 2 of arXiv:1312.5956", "Zhang et al. 2012, in arXiv:1312.5956"
+    for ghz, kelvin, source in ((100, 210, krotikov), (75, 211, krotikov), (37, 214, krotikov), (19, 215, krotikov), (9.4, 217, krotikov), (3.1, 221, krotikov),
+                                (1.5, 224, krotikov), (1.4, 233, zhang), (1.0, 226, krotikov)):
+        ours = float(np.mean([pp.moon_brightness(ghz * 1e9, np.degrees(lat), h + lon / 15, up).mean() for h in range(0, 24, 2)]))
+        out.append(dict(ghz=ghz, measured_k=kelvin, propagon_k=round(ours, 1), source=source))
+        print(f"Moon, {ghz:5.1f} GHz: measured {kelvin} K, Propagon {ours:5.1f} K")
+    return dict(moon=out, largest_percent=round(max(100 * abs(q["propagon_k"] / q["measured_k"] - 1) for q in out), 1))
+
+
+def weather():
+    """Loss of the air straight up over NASA's three stations that is not passed in 50, 90, 95 and 99 % of the time."""
+    out = []
+    for site, ghz, elevation, row in (("goldstone", 8.4, 90, (0.040, 0.047, 0.050, 0.069)), ("madrid", 8.4, 90, (0.045, 0.055, 0.074, 0.146)),
+                                      ("canberra", 8.4, 90, (0.046, 0.058, 0.069, 0.134)), ("goldstone", 26, 20, (0.439, 0.716, 0.830, 1.822)),
+                                      ("goldstone", 32, 90, (0.167, 0.260, 0.304, 0.586)), ("madrid", 32, 90, (0.217, 0.361, 0.636, 1.670)),
+                                      ("canberra", 32, 90, (0.229, 0.403, 0.558, 1.502))):
+        ours = [round(float(ds._clear_air_db(ghz * 1e9, elevation, site) + ds.weather_loss_db(ghz * 1e9, p, site) / np.sin(np.radians(elevation))), 3)
+                for p in (0.5, 0.9, 0.95, 0.99)]
+        out.append(dict(site=site, ghz=ghz, elevation=elevation, measured_db=list(row), propagon_db=ours))
+        print(f"{site:10s} {ghz:4.1f} GHz, {elevation} degrees: measured {row}, Propagon {tuple(ours)} dB")
+    return dict(rows=out, source=IPN + "42-199/199D.pdf")
+
+
+def main():
+    parts = {f.__name__: f for f in (links, noise, heat, weather)}
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("part", nargs="*", default=[], help=", ".join(parts))
+    p.add_argument("--json", type=Path)
+    a = p.parse_args()
+    for name in a.part or parts:
+        print(f"\n== {name}: {(parts[name].__doc__ or '').strip().splitlines()[0]}")
+        r = parts[name]()
+        if a.json:
+            old = json.loads(a.json.read_text(encoding="utf-8")) if a.json.exists() else {}
+            a.json.write_text(json.dumps({**old, name: r}, indent=1) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

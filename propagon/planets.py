@@ -24,14 +24,16 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import json
 import math
+from pathlib import Path
 
 import numpy as np
 
 from .terrain import MapProjection, Terrain, coarser_copy, geotiff_info, goes_around, sample_map
 
 __all__ = ["World", "EARTH", "MOON", "MARS", "HeightMap", "HEIGHT_MAPS", "fetch_heights", "fetch_profile", "skyline", "travel", "lunar_soil", "martian_soil", "rock",
-           "regolith", "mars_air", "mars_dust", "dust_cloud", "mars_zenith_loss_db", "lunar_temperature", "ground_temperature", "sky_temperature", "antenna_temperature"]
+           "regolith", "mars_air", "mars_dust", "dust_cloud", "mars_zenith_loss_db", "lunar_temperature", "ground_temperature", "moon_brightness", "DISCS", "disc_temperature", "sky_temperature", "antenna_temperature"]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -487,9 +489,11 @@ def ground_temperature(fc: float, world="moon", latitude: float = 0.0, hour: flo
 
     Microwaves come from centimetres to metres below the surface, where the
     ground of the Moon keeps nearly the same temperature day and night.
-    ``hour``: of the local day (12: noon). For Mars ``surface`` is the temperature of the ground."""
+    ``hour``: of the local day (12: noon). For Mars ``surface`` is the temperature of the ground.
+    ``soil``: default :func:`martian_soil`, or :func:`lunar_soil` with the loss that Chang'E-2 saw (``model="radiometer"``).
+    :func:`moon_brightness` gives the same for the Moon from a table, at once and for whole arrays."""
     w = _world(world)
-    soil = soil or (lunar_soil() if w is MOON else martian_soil())
+    soil = soil or (lunar_soil(model="radiometer") if w is MOON else martian_soil())
     te, tm = soil.reflection(fc, np.array([float(elevation)]))
     seen = 1 - 0.5 * float(np.abs(te[0]) ** 2 + np.abs(tm[0]) ** 2)
     if w is not MOON:
@@ -500,9 +504,62 @@ def ground_temperature(fc: float, world="moon", latitude: float = 0.0, hour: flo
     into = np.sqrt(soil.permittivity(fc) - math.cos(math.radians(elevation)) ** 2)             # the wave is bent towards the vertical
     kappa = 2 * (2 * math.pi * fc / 299792458.0) * np.interp(z, np.r_[0, np.cumsum(soil.thickness)], np.abs(np.imag(into)))
     deep = np.exp(-np.r_[0, np.cumsum(0.5 * (kappa[1:] + kappa[:-1]) * np.diff(z))])
-    warm = np.where(z < d[-1], np.interp(z, d, T), T[-1] + (z - d[-1]) * 0.018 / 6e-3)           # below: the heat that comes from inside
+    # Below 1.3 m the heat from inside, 0.018 W/m2, warms the ground by 1.6 K per metre: the boreholes of Apollo 15 and 17 found a conductivity of
+    # 0.009 to 0.013 W/m/K (Langseth et al., Proc. Lunar Sci. Conf. 7, 1976). Rock below 10 m leads heat a hundred times better.
+    warm = np.where(z < d[-1], np.interp(z, d, T), T[-1] + (np.minimum(z, 10.0) - d[-1]) * 0.018 / 0.011)
     share = -np.diff(deep)
     return seen * float((share * 0.5 * (warm[1:] + warm[:-1])).sum() + (1 - deep[0] + deep[-1]) * warm[-1])
+
+
+@functools.lru_cache(maxsize=1)
+def _moon_table():
+    q = json.loads((Path(__file__).parent / "data" / "moon_brightness.json").read_text(encoding="utf-8"))
+    return {k: np.array(v, float) for k, v in q.items() if k != "note"}
+
+
+def moon_brightness(fc: float, latitude=0.0, hour=12.0, elevation=90.0):
+    """Brightness temperature in K of the Moon's ground at ``fc`` between 0.3 and 100 GHz, as :func:`ground_temperature`, but for whole arrays and at once,
+    from the table ``data/moon_brightness.json`` (``tools/make_moon_brightness.py``).
+
+    ``hour``: local time there, 12 is noon; ``elevation``: degrees over the ground under which it is seen (90: from above, 0: at the limb).
+    Its mean over the disc and the month is within 5 K of what radio telescopes found from 1 to 100 GHz, 203 to 226 K (Krotikov and Pelyushenko
+    1987, Table 2 of arXiv:1312.5956); a later study has 233 K at 1.4 GHz, 8 K more."""
+    t = _moon_table()
+    x = float(np.interp(math.log(fc), np.log(1e9 * t["ghz"]), np.arange(len(t["ghz"]))))
+    i = min(int(x), len(t["ghz"]) - 2)
+    T, limb = ((1 - x + i) * t[k][i] + (x - i) * t[k][i + 1] for k in ("kelvin", "limb"))
+    T = np.c_[T, T[:, :1]]
+    y, h = np.broadcast_arrays(np.interp(np.abs(latitude), t["latitude"], np.arange(len(T))), np.asarray(hour, float) % 24)
+    j, k = np.minimum(y.astype(int), len(T) - 2), np.minimum(h.astype(int), 23)
+    out = sum(a * b * T[j + m, k + n] for m, a in ((0, 1 - y + j), (1, y - j)) for n, b in ((0, 1 - h + k), (1, h - k))) * np.interp(elevation, t["elevation"], limb)
+    return float(out) if np.ndim(out) == 0 else out
+
+
+# The whole disc of a planet as a radio telescope sees it: its radius in m, and GHz and K. Venus, Jupiter and Saturn: 8.4 GHz from JPL's table of the planets (Low-Noise
+# Systems in the Deep Space Network, 2008, Table 2-4), above for Venus the VLA and others (Table 2 of arXiv:2304.07367), for Jupiter and Saturn WMAP
+# (arXiv:1001.4731). Mars: WMAP at its mean distance from the Sun; at 8.4 GHz the VLA found 179 to 187 K (arXiv:1211.1300). Earth: mean over all longitudes
+# of ITU-R P.372-16, Fig. 9, seen from 36,000 km.
+DISCS = {
+    "earth": dict(radius=6371.0e3, ghz=(1, 6, 16, 26, 36, 46, 51), kelvin=(145, 164, 182, 205, 215, 234, 251)),
+    "mars": dict(radius=3389.5e3, ghz=(8.4, 22.85, 33.1, 40.8, 60.9, 93.3), kelvin=(185, 186.9, 188.2, 190.4, 195.2, 199.2)),
+    "venus": dict(radius=6051.8e3, ghz=(8.4, 15, 22.4, 33, 43.4, 93.7), kelvin=(625, 554, 496, 453.6, 405, 355.6)),
+    "jupiter": dict(radius=69911.0e3, ghz=(8.4, 22.85, 33.1, 40.8, 60.9, 93.3), kelvin=(152, 136.2, 147.2, 154.8, 165.6, 173.5)),
+    "saturn": dict(radius=58232.0e3, ghz=(8.4, 22.85, 33.1, 40.8, 60.9, 93.3), kelvin=(155, 132, 141, 147, 156, 165)),
+}
+
+
+def disc_temperature(world, fc: float, sun_distance=None):
+    """Brightness temperature in K of the whole disc of ``"mars"``, ``"earth"``, ``"venus"``, ``"jupiter"`` or ``"saturn"`` at ``fc``, as measured (:data:`DISCS`).
+    Mars gets warmer near the Sun, by the square root of ``sun_distance`` (m): 170 K at its farthest and 187 K at its nearest. For the Moon see :func:`moon_brightness`."""
+    name = str(getattr(world, "name", world)).lower()
+    if name not in DISCS:
+        raise ValueError(f"no measured temperature for {world!r}; one of {', '.join(DISCS)}")
+    d = DISCS[name]
+    t = float(np.interp(math.log(fc / 1e9), np.log(d["ghz"]), d["kelvin"]))
+    if name != "mars" or sun_distance is None:
+        return t if sun_distance is None or np.ndim(sun_distance) == 0 else np.full(np.shape(sun_distance), t)
+    out = t * np.sqrt(1.5237 * 1.495978707e11 / np.asarray(sun_distance, float))
+    return float(out) if np.ndim(out) == 0 else out
 
 
 def sky_temperature(fc: float, percentile: float = 50.0) -> float:

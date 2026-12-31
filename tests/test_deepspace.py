@@ -1,4 +1,5 @@
 """Positions, links and relays between the Earth, the Moon and Mars."""
+import dataclasses
 import math
 from datetime import datetime, timedelta, timezone
 
@@ -82,7 +83,7 @@ def test_link_from_mars():
     many = ds.Link().budget(["2026-02-01", "2027-02-19"])
     assert many["data_rate"] == pytest.approx([far["data_rate"], near["data_rate"]])
     assert ds.Link(burst_sfu=1e6).budget("2026-02-01")["noise_k"] > 20 * far["noise_k"]
-    assert ds.Link("moon", 8.42e9).budget("2027-01-01")["moon_noise_k"] > 150
+    assert ds.Link("moon").budget("2027-01-01")["body_noise_k"] > 150 and 0.2 < near["body_noise_k"] < 0.5      # the Moon fills the beam, Mars does not
     with pytest.raises(ValueError, match="no receiver"):
         ds.Link(station="70 m", fc=32e9).budget("2027-01-01")
 
@@ -148,3 +149,93 @@ def test_relay_link_by_hand():
     assert b["free_space_db"] == pytest.approx(free, abs=0.01) and b["snr_db"] == pytest.approx(snr, abs=0.02)
     assert b["data_rate"] == pytest.approx(1e6 * math.log2(1 + 10 ** (snr / 10)), rel=0.01) and b["delay"] == pytest.approx(400e3 / 299792458)
     assert ds.RelayLink(height="stationary").budget(30)["doppler"] == 0 and 3900 < ds.RelayLink().budget()["doppler"] < 4100
+
+
+def seen(body, when, km):
+    return dataclasses.replace(ds.view(body, when), distance=km * 1e3)
+
+
+def test_links_against_the_tables_of_jpl():
+    # MarCO at Mars in November 2018 (DESCANSO article 18, Tables 5-3 and 5-4): 160.1 million km, 21 degrees, 90 % weather
+    at = seen("mars", "2018-11-26T19:50", 160.1e6)
+    for station, level, snr in (((68.3, 18.3, 34), -145.5, 38.2), ((74.3, 11.5, 70), -139.5, 45.2)):
+        b = ds.Link(fc=8.414e9, power_w=10 ** 0.66, tx_gain_dbi=29.2, station=station, losses_db=4.41, elevation=21, weather=0.9).budget(None, at)
+        assert b["received_dbm"] == pytest.approx(level, abs=0.1) and b["pr_n0_db"] == pytest.approx(snr, abs=0.3)
+    up = ds.Uplink(fc=7.161e9, rx_gain_dbi=8.9, noise_k=480.9, losses_db=3.41, elevation=21, weather=0.9).budget(None, at)
+    assert up["received_dbm"] == pytest.approx(-129.0, abs=0.4) and up["pr_n0_db"] == pytest.approx(42.8, abs=0.4)
+    # Mars Global Surveyor in April 1997 (DESCANSO article 1, Table 5-4): 67.1 million km, 9.23 degrees
+    b = ds.Link("a spacecraft", 8.417e9, 10 ** 1.423, 7.1, (68.1, 25.4, 34), 2.78, elevation=9.23).budget(None, seen("mars", "1997-04-10T15:00", 67.119e6))
+    assert b["received_dbm"] == pytest.approx(-151.1, abs=0.1) and b["pr_n0_db"] == pytest.approx(31.1, abs=0.4) and b["body_noise_k"] == 0
+
+
+def test_the_way_up():
+    far, near = (ds.Uplink().budget(t) for t in ("2026-02-01", "2027-02-19"))
+    assert near["pr_n0_db"] - far["pr_n0_db"] == pytest.approx(20 * math.log10(far["distance"] / near["distance"]), abs=0.2)
+    # Curiosity in its report (DESCANSO article 14, Fig. 4-10): with its 20.2 dBi antenna never below 500 bit/s from a 34 m station
+    rover = ds.Uplink(rx_gain_dbi=20.2, losses_db=1.2 + 2.9, bits_db=9.6, elevation=20, weather=0.95).budget("2013-04-01")
+    assert 500 < rover["data_rate"] < 4000
+    assert ds.Uplink(station=100.0).eirp_dbm() == 100 and ds.Uplink("moon").fc == 7.21e9
+    assert 100 < ds.Uplink("moon", rx_gain_dbi=60, noise_k=300).budget("2027-01-01")["body_noise_k"] < 164                # a dish that sees only the warm Earth
+    with pytest.raises(ValueError, match="no transmitter"):
+        ds.Uplink(station="70 m", fc=34.4e9).budget("2027-01-01")
+    calm, blind = (ds.Uplink().budget(t) for t in ("2026-03-15", "2026-01-09"))
+    assert blind["scintillation"] == 1 and blind["data_rate"] < calm["data_rate"] / 100
+
+
+def test_bands_for_space_research():
+    assert ds.allowed(8.42e9) and not ds.allowed(8.42e9, "moon") and ds.allowed(8.475e9, "moon") and not ds.allowed(8.475e9)
+    assert ds.allowed(ds.Link("moon").fc, "moon") and ds.allowed(ds.Link().fc)
+    for world in ("mars", "moon"):
+        assert ds.allowed(ds.Uplink(world).fc, world, "from the earth")
+        assert all(a < b for rows in ds.BANDS[world].values() for a, b in rows)
+    assert ds.allowed(401.6e6, "mars", "ground to orbit") and not ds.allowed(2.4e9, "moon", "to the earth")
+    with pytest.raises(ValueError, match="unknown way"):
+        ds.allowed(1e9, "moon", "sideways")
+
+
+def test_stations_that_turn_with_the_earth():
+    t = days("2027-02-19", 48, 0.5 / 24)
+    one, best = (ds.Link(site=q).budget(t) for q in ("goldstone", "any"))
+    assert 0.3 < (one["data_rate"] == 0).mean() < 0.7 and (best["data_rate"] > 0).all()
+    assert one["elevation"].max() == pytest.approx(ds.station_sky("goldstone", t)["elevation"].max())
+    k = int(np.argmax(one["elevation"]))
+    fixed = ds.Link(elevation=float(one["elevation"][k])).budget(t[k])
+    assert one["pr_n0_db"][k] == pytest.approx(fixed["pr_n0_db"], abs=0.15)
+    assert len(ds.STATIONS) == 11 and all(-90 < q[0] < 90 and -180 < q[1] < 180 and q[2] < 2000 for q in ds.STATIONS.values())
+
+
+def test_weather_as_measured_at_the_stations():
+    # IPN Progress Report 42-199D: total loss straight up, median and 99 %; at 26 GHz 20 degrees high
+    for site, ghz, median, bad in (("goldstone", 8.4, 0.040, 0.069), ("madrid", 8.4, 0.045, 0.146), ("canberra", 32, 0.229, 1.502), ("goldstone", 26, 0.150, 0.623)):
+        clear = float(ds._clear_air_db(ghz * 1e9, 90, site))
+        assert clear == pytest.approx(median, abs=0.025) and clear + ds.weather_loss_db(ghz * 1e9, 0.99, site) == pytest.approx(bad, abs=0.06)
+    assert ds.weather_loss_db(32e9, 0.5) == 0 and ds.weather_loss_db(2.3e9, 0.99) < 0.01
+    fair, bad = (ds.Link(fc=32e9, weather=w, site="madrid").budget("2027-02-19T22:00") for w in (0.5, 0.99))
+    assert fair["pr_n0_db"] - bad["pr_n0_db"] > 3
+    with pytest.raises(ValueError, match="share"):
+        ds.weather_loss_db(32e9, 0.999)
+
+
+def test_the_moon_in_the_beam_follows_its_day():
+    t = days("2027-01-01", 60, 0.5)
+    hour = ds.local_time("moon", 0.0, t)
+    v = ds.view("moon", t)
+    assert abs(((hour[np.argmax(v.sun_angle)] - 12) + 12) % 24 - 12) < 0.6 and abs((hour[np.argmin(v.sun_angle)] + 12) % 24 - 12) < 0.6    # full and new Moon
+    middle, pole = (ds.Link("moon", place=q).budget(t) for q in (None, (-89.5, 0)))
+    assert 0.25 < (pole["body_noise_k"] / middle["body_noise_k"]).mean() < 0.4
+    assert (pole["data_rate"] / middle["data_rate"]).mean() > 2.2                                             # a base at the pole gets through at twice the rate
+    jezero = ds.local_time("mars", 77.45, days("2027-01-01", 40, 0.05))
+    top = ds.sun_height("mars", 18.44, 77.45, days("2027-01-01", 40, 0.05))
+    assert abs(jezero[int(np.argmax(top))] - 12) < 1.4
+
+
+def test_remedies_for_the_moon():
+    rows = {r["name"]: r for r in ds.remedies(ds.Link("moon", power_w=5, tx_gain_dbi=30), "2027-01-08")}
+    assert set(rows) == {"as it is", "70 m antenna", "four 34 m antennas", "Ka-band"} and rows["Ka-band"]["data_rate"] > rows["as it is"]["data_rate"]
+
+
+def test_codes_and_receivers_in_space():
+    plain, coded = (ds.Link(bits_db=q).budget("2027-02-19")["data_rate"] for q in (0.9, "turbo 1/6"))
+    assert plain == coded and ds.CODES["Reed-Solomon"] > ds.CODES["turbo 1/2"]
+    b = ds.Link(station=(40.0, 300.0, 5.0), elevation=None).budget("2027-02-19")
+    assert b["air_db"] == 0 and math.isnan(b["elevation"]) and b["noise_k"] < 303.5

@@ -324,6 +324,28 @@ def test_temperatures_of_the_ground_and_the_sky():
     assert abs(half - 0.5 * (day + pp.sky_temperature(1.4e9))) < 0.5
 
 
+def test_the_moon_as_radio_telescopes_see_it():
+    for fc, lat, hour, e in ((1.4e9, 0, 12, 90), (8.4e9, 40, 3, 50), (32e9, 70, 14, 30), (90e9, 20, 13, 70)):         # the table against the sum over the layers
+        assert pp.moon_brightness(fc, lat, hour, e) == pytest.approx(pp.ground_temperature(fc, "moon", lat, hour, elevation=e), abs=5)
+    r, turn = np.sqrt((np.arange(20) + 0.5) / 20)[:, None], (np.arange(40) + 0.5) / 40 * 2 * np.pi
+    x, y = r * np.cos(turn), r * np.sin(turn)
+    lat = np.arcsin(y)
+    lon, up = np.degrees(np.arcsin(np.clip(x / np.cos(lat), -1, 1))), np.degrees(np.arccos(r)) * np.ones(40)
+    # whole disc, mean over the month: Krotikov and Pelyushenko 1987 (Table 2 of arXiv:1312.5956), Zhang et al. 2012 at 1.4 GHz
+    for ghz, kelvin in ((100, 210), (75, 211), (37, 214), (19, 215), (9.4, 217), (3.1, 221), (1.5, 224), (1.0, 226), (1.4, 233)):
+        ours = np.mean([pp.moon_brightness(ghz * 1e9, np.degrees(lat), h + lon / 15, 90 - np.degrees(np.arcsin(r)) * np.ones(40)).mean() for h in range(0, 24, 2)])
+        assert ours == pytest.approx(kelvin, rel=0.04)
+
+
+def test_the_planets_as_radio_telescopes_see_them():
+    au = 1.495978707e11
+    assert 176 < pp.disc_temperature("mars", 8.42e9, 1.666 * au) < pp.disc_temperature("mars", 8.42e9) < pp.disc_temperature("mars", 8.42e9, 1.381 * au) < 197
+    assert pp.disc_temperature("venus", 8.42e9) == pytest.approx(625, abs=1) and pp.disc_temperature("jupiter", 93.3e9) == 173.5
+    assert pp.disc_temperature("mars", 32e9, np.array([1.4, 1.6]) * au).shape == (2,)
+    with pytest.raises(ValueError, match="no measured temperature"):
+        pp.disc_temperature("moon", 8.42e9)
+
+
 def test_satellites_around_the_moon_and_mars():
     assert abs(orbit_period(altitude_m=100e3, body="moon") / 60 - 117.8) < 0.3                 # the command modules of Apollo took two hours
     assert abs(orbit_period(semi_major_axis_m=20428e3, body="mars") - pp.MARS.day) < 60       # a stationary orbit
