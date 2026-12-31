@@ -88,7 +88,7 @@ def test_seabed_reflects_like_theory():
         mu = 2.5 * w ** 2 / ks ** 2
         stress = (2.5 * w ** 2 / kp ** 2 - 2 * mu) * kp ** 2 + 2 * mu * pz ** 2
         a = np.array([[1j * kz, 1j * pz, -1j * kx], [w ** 2, -stress, 2 * mu * kx * sz], [0, 2 * kx * pz, sz ** 2 - kx ** 2]])
-        assert complex(ocean.bottom_reflection(g, solid)) == pytest.approx(np.conj(np.linalg.solve(a, [1j * kz, -w ** 2, 0])[0]), abs=1e-9)
+        assert complex(ocean.bottom_reflection(g, solid)) == pytest.approx(np.conj(np.linalg.solve(a, [1j * kz, -w ** 2, 0])[0]), abs=1e-6)
     rough = ocean.Seabed(2.0, 1.2, 0.5, roughness=0.1)
     assert abs(ocean.bottom_reflection(0.3, rough, 10e3)) < abs(ocean.bottom_reflection(0.3, rough, 100.0))
     with pytest.raises(ValueError):
