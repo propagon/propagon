@@ -15,6 +15,19 @@
   about 1.4 times faster.
 - Faster: `Scenario.save` compresses the arrays on several cores, 1.6 to 1.8 times faster on 4. The arrays in the file are the same.
 - `tools/retrace_library.py` says at the start when numba is missing.
+- New: links from Mars and the Moon to the Earth (`propagon.deepspace`). Where the planets and the Moon stand, light time, Doppler,
+  solar conjunctions, the Earth and the Sun in the sky of a place behind its hills, link budgets to the large ground stations,
+  relays around Mars and on the orbit of the Earth, what helps on a bad day (`remedies`), and 24 places with their skylines.
+- New: what the Sun does to a link (`propagon.spaceweather`). Noise of the quiet Sun and of bursts, scintillation and fading near the
+  Sun, and the ionosphere of Mars by day, at night and in a storm of energetic particles: delay, absorption, short waves
+  that hop over the horizon.
+- New: relays and masts on other worlds. `deepspace.contact` gives the minutes per day and the longest gap of relay satellites
+  behind real hills, `stationary_view` the satellites that stand still over Mars, `RelayLink` the data rate between ground and orbit.
+  `propagon.surface` solves many lines of real terrain and gives the path loss exponent, the spread and the share of places
+  that a radio reaches. `planets.dust_cloud` and `mars_zenith_loss_db` compare dust margins and the whole air of Mars.
+- New: links on the ground of the Moon after Recommendation ITU-R P.2170-0 of September 2025 (`itu.p2170`, `itu.p2170_area`). One constant
+  of the printed text does not fit its own formulas, probably because the radius of the Moon was put in place of a fixed
+  reference radius. The default is the value that fits (our reading, not confirmed by the ITU); the printed one can be chosen.
 - Fixed: walls of the generated offices and factory halls (`atlas.office_scene`, `factory_scene`, `indoor_scenario` and the
   catalog's indoor entries) weakened a wave twice, because each was a box of two surfaces and the ray tracer counts the wall's
   whole thickness at every surface. One wall also used up two of the wall crossings that a path may have. At 3.5 GHz a concrete wall
