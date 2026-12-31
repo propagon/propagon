@@ -339,3 +339,12 @@ def test_satellites_rise_and_set():
     assert 0.5 < seen[:, 0].mean() < 0.95 and np.array_equal(seen[np.abs(el) > 0.5, 0], el[np.abs(el) > 0.5] > 0)
     low = 5e6 * np.array([math.cos(math.radians(0.4)), 0.0, -math.sin(math.radians(0.4))])        # from a tower the horizon is 0.6 degrees lower
     assert rt.trace(low, rx, 3e8).valid.any(1).tolist() == [False, True]
+
+
+def test_dust_by_mass_and_the_whole_air():
+    # JPL Publication 02-5: 0.4 g/m3 over 10 km at 32 GHz with 1.55 - 6.3j gives some dB; basalt takes 50 times less
+    lossy, basalt = (pp.dust_cloud(0.4, e).loss_db(32e9) * 1e4 for e in (1.55 - 6.3j, None))
+    assert 3 < lossy < 5 and 40 < lossy / basalt < 70
+    storm = pp.mars_zenith_loss_db(32e9, optical_depth=8.5, radius_um=4.1)
+    assert 1e-5 < storm["gas"] < 1e-3 and 5e-4 < storm["dust"] < 2e-3
+    assert pp.mars_zenith_loss_db(32e9, 30)["gas"] == pytest.approx(2 * pp.mars_zenith_loss_db(32e9)["gas"])

@@ -78,7 +78,7 @@ H = ch.frequency_response(100e6, 273)   # OFDM channel (time, subcarrier, rx, tx
 | `scenarios` | TR 38.901 V19 (Release 19) UMa, UMi-Street Canyon, RMa, InH-Office (mixed/open), InF indoor factory (SL, DL, SH, DH, HH) and SMa suburban macro: LOS probability, path loss, O2I (low, high, low-A) and car loss, LSP and SSP tables. `release=18` gives the earlier UMa/UMi tables |
 | Rel-19 options | 7-24 GHz (FR3) tables, number-of-clusters variability, polarization power variability, 3GPP near-field scatterer distances, stochastic SNS at the BS and hand-grip SNS at the UT, handheld UT element pattern |
 | `ntn` | Non-terrestrial networks (TR 38.811): satellite and HAPS scenarios for dense urban, urban, suburban and rural users in the S and Ka bands, slant-path absorption, scintillation, building entry loss, Bessel satellite antenna, orbits with geometric Doppler, Faraday rotation, NTN-TDL/CDL |
-| `isac` | Integrated sensing and communication (TR 38.901 Rel-19 Clause 7.9): monostatic and bistatic TRP/UE sensing of people, cars, AGVs; RCS models 1 and 2, multi-point targets, background reference points, wall reflections, range-Doppler maps, calibration against the 3GPP ISAC campaign |
+| `isac` | Integrated sensing and communication (TR 38.901 Rel-19 Clause 7.9): monostatic and bistatic TRP/UE sensing of people, cars, AGVs and drones; RCS models 1 and 2, multi-point targets, background reference points, wall reflections, range-Doppler maps, calibration against the 3GPP ISAC campaign |
 | `random_fields` | Sum-of-sinusoids Gaussian fields with exact exponential autocorrelation for spatially consistent LSPs, shadowing and LOS state |
 | `clusters` | Cluster delays, powers, angles, ray offsets, sub-clusters, XPR and phases (Sec. 7.5 steps 5-10) |
 | `antenna` | 38.901 element, dipole and omni patterns; planar arrays with V, H, VH and +/-45 deg polarisation; electrical tilt; full GCS/LCS polarisation rotation |
@@ -218,6 +218,7 @@ sim = pg.Simulation("M.2412-UMa_A", fc=4e9)                          # IMT-2020 
 cost = pg.COST2100Model("outdoor-nlos", bs=[[0, 0, 10], [80, 0, 10]], bs_common=0.3)
 hill = pg.PathProfile(km, metres)                                    # or .from_terrain(terrain, a, b)
 pg.itu.p1812(hill, 900e6, h_tx=30, h_rx=1.5).loss                    # also p452, p528, p1546, ...
+pg.itu.p1411(150, 28e9, los=False)                                   # short links in towns, p1238 indoors
 pg.longley_rice(hill, 900e6, h_tx=30, h_rx=1.5).loss
 walk = pg.TCSLModel("UMa", seed=1).channel(tx, rx, 28e9)             # measured statistics, moving user
 ```
@@ -298,6 +299,41 @@ cov.best_rx_dbm, cov.best_server, cov.sinr_db, cov.serving("delay_spread"), cov.
 plan = pg.plan_sites(pg.roof_candidates(scene), x, y, n_sites=3, fc=28e9, scene=scene,
                      objective="coverage", rx_dbm=-70)                         # greedy rooftop sites
 ```
+
+## Error bars (which number is how uncertain)
+
+Two different things make a simulated number uncertain, and they are kept apart:
+
+* **Random runs.** Another seed gives another number. More runs make the interval narrower.
+* **Model error.** The real level at a place differs from the predicted one. More runs do not help.
+
+```python
+from propagon import uncertainty as un
+
+r = run_coded(carrier, n_blocks=100); r.bler_interval()          # no error in 100 blocks: a rate of 0 to 3.7 %, not "0"
+kpis(run_drops(net, n_drops=8)).intervals()["se_avg"]            # value, low, high; kpis(...).table() prints them too
+un.mean_interval(one_value_per_seed)                             # any number of your own, from whole independent runs
+un.paired_difference(a, b)                                       # two variants run with the same seeds
+
+cov = pg.coverage_map(sites, x, y, method="3gpp", scenario="UMa")
+bars = cov.error_bars()                                          # shadow fading (and line of sight) of the scenario
+bars.low_dbm, bars.high_dbm, bars.probability(rx_dbm=-100)       # per point
+bars.coverage(rx_dbm=-100)                                       # share of the area, with its interval
+
+err = pg.ModelError.from_comparison(predicted_dbm, measured_dbm, los=los, positions=xy, place=city)
+pg.coverage_map(sites, x, y, scene=scene).error_bars(err)        # ray tracing: the error comes from measurements
+paths.gain_interval(err)                                         # and for single links
+```
+
+The ray tracer has no built-in accuracy: without a `ModelError` its maps refuse to give error bars.
+`un.measured_errors()` lists the errors that Propagon's own comparisons with measurements found, each with its source. So
+far these are two drives over farm land; no whole city yet. An error from one place says nothing about how much places
+differ, so give `place=` when you have measured several. In a setup file, `[coverage]` takes `error_bars = true` (3GPP
+path loss) or `error_sd_db`, `error_mean_db` and `error_corr_distance_m`.
+
+`tools/check_error_bars.py` counts how often the 95 % intervals hold the truth (`docs/error-bars.json`): 93 to 99.5 % for link
+error rates, 92 to 98 % for network KPIs over 3 to 10 drops, 95 % for the levels and 92 to 95 % for the shares of 3GPP maps.
+The truth is there the simulator run for long, or the 3GPP model with its shadowing, not a real network.
 
 ## Hybrid channels (2.0, module 5)
 
@@ -904,6 +940,28 @@ height map. The solver compiles with
 `pip install propagon[fast]`: 4 km then take 0.1 to 0.2 s and a map of 10,000 places 12 s, without it 4 km take 0.6 to 3 s.
 Checks: `tools/check_planets.py`, results in `docs/fullwave-planets-benchmark.json`.
 Example: `examples/87_moon_and_mars.py`.
+
+Links from Mars and the Moon to the Earth, and what the Sun does to them. `propagon.deepspace` knows where the planets, the
+ground stations and the hills around 24 places are; `propagon.spaceweather` holds the Sun and the ionospheres:
+
+```python
+from propagon import deepspace as ds, spaceweather as sw
+ds.conjunctions("2027-01-01", "2032-01-01")                              # when the Sun stands between the Earth and Mars
+link = ds.Link("mars", fc=8.42e9, power_w=100, tx_gain_dbi=46.7, station="34 m")
+link.budget("2028-01-15")["data_rate"]; ds.remedies(link, "2028-03-19")  # bit/s, and what helps on a bad day
+ds.sky("moon", -89.45, -137.3, times, skyline=hills)                     # Earth and Sun over a place
+ds.mars_orbiters("stationary")                                           # relays, as an orbit.Constellation
+sw.mars_ionosphere(zenith_angle=30, storm=1.0).loss_db(5e6)              # day, night, solar storm; delay, hops of short waves
+sw.sun_noise(2.4e9, 3, flux=1e6); sw.scintillation(8.42e9, 2.0)          # bursts, flicker near the Sun
+sw.conjunction_fading(8.42e9, 2.0, seconds=60)                           # the flickering signal itself
+```
+
+Seen from the Earth, Mars is within 0.05 degrees and the Moon within 0.015 degrees of JPL's DE421. The absorption by solar storms
+is known only within a factor of about 4. Not modelled: charged dust, scintillation in the ionosphere of Mars, a map of its
+crustal magnetic field, damage to electronics. Checks: `tools/check_deepspace.py`. Example: `examples/93_mars_and_moon_links.py`.
+
+On the ground: `ds.contact` counts the minutes per day in which a relay stands above the hills, `ds.RelayLink` gives the rate between ground
+and orbit, `propagon.surface.ground_lines` the loss over many lines of real terrain, and `propagon.itu.p2170` the ITU model for the Moon.
 
 Farm land (v9.2). Height maps show no trees, hedges and houses. `LandWave` takes them along, from your own list or from an
 open map of tree heights:

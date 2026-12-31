@@ -307,6 +307,16 @@ def test_files_and_setups(file, tmp_path):
         models.use(tmp_path / "e.py")
 
 
+def test_error_bars_of_maps_with_your_own_models(file):
+    models.use(file)
+    cfg = dict(simulation=dict(model="coverage", scenario="Pier", fc=3.5e9), transmitters=[dict(position=[0, 0, 25])],
+               coverage=dict(method="3gpp", error_bars=True), receivers=dict(grid=dict(x=[100, 300, 5], y=[0, 100, 3], z=1.5)))
+    assert "error_bars" in run_config(cfg, write=False)             # with the shadowing of the model
+    cfg["simulation"]["scenario"] = "Beam"                          # a model that computes paths claims no accuracy: it has to be given
+    cfg["coverage"] = dict(method="paths", error_bars=True, error_sd_db=6.0)
+    assert "error_bars" in run_config(cfg, write=False)
+
+
 def test_another_process_loads_the_file(file):
     models.use(file)
     env = dict(os.environ, PYTHONPATH=ROOT)

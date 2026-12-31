@@ -4,6 +4,8 @@ Propagon System has its own version line; it ships inside the `propagon` package
 (`propagon.system.__version__`).
 
 ## Unreleased
+- Parts of the draft 6G radio study TR 38.760-1 V1.0.0: `study6g` (base station antennas), `PowerModel(ref_set=4)`,
+  `category=2.1` and `partial_sleep`, `XRTraffic("gaming")` and `XRTraffic("UL-video")`, drone sensing with `scenario="SMa"`.
 - `SystemSimulation` (uplink) and `DuplexSimulation`: the repeated and new blocks of a user in one slot share its maximum power,
   and it gets no new block when the repeated one already uses that power. The 5 % user loses about 20 %; the cell throughput stays about the same.
 - `SystemSimulation`, `DuplexSimulation` and `NetworkChannel` refuse cells with different carriers or bandwidths.

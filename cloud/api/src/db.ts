@@ -1,4 +1,4 @@
-import { Global, Injectable, Logger, Module, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Global, Injectable, Logger, Module, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
 import { readdir, readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { config } from './config.js';
@@ -13,14 +13,21 @@ const MIGRATIONS = new URL('../migrations/', import.meta.url);
 export class Query {
   constructor(private readonly on: { query(text: string, values?: unknown[]): Promise<pg.QueryResult<any>> }) {}
   async rows<T = Row>(sql: string, ...values: unknown[]): Promise<T[]> {
-    return (await this.on.query(sql, values)).rows;
+    return (await this.ask(sql, values)).rows;
   }
   async one<T = Row>(sql: string, ...values: unknown[]): Promise<T | undefined> {
     return (await this.rows<T>(sql, ...values))[0];
   }
   /** Returns how many rows changed. */
   async run(sql: string, ...values: unknown[]): Promise<number> {
-    return (await this.on.query(sql, values)).rowCount ?? 0;
+    return (await this.ask(sql, values)).rowCount ?? 0;
+  }
+  private ask(sql: string, values: unknown[]) {
+    return this.on.query(sql, values).catch((e: { code?: string }) => {
+      // the character NUL, which PostgreSQL cannot keep in a text or in JSON
+      if (e.code === '22021' || e.code === '22P05') throw new BadRequestException('The text contains a character that cannot be stored.');
+      throw e;
+    });
   }
 }
 

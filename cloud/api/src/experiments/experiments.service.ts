@@ -5,12 +5,14 @@ import { MB, type Machine, config } from '../config.js';
 import { balance } from '../credits/credits.service.js';
 import { Db, type Query, type Row } from '../db.js';
 import { type FileRow, Files, used } from '../storage.js';
+import { endLost } from './lost.js';
 import { advice, coresFor, offers, on, priceOf, work } from './estimate.js';
 import { checkSetup, checkStudy } from './spec.js';
 
 export type Kind = 'channel' | 'study' | 'upload';
 const RUN = `r.id, r.experiment_id AS "experimentId", r.number, r.status, r.version, r.progress, r.message, r.error, r.kpis, r.machine, r.most_seconds AS "mostSeconds", r.hold, r.cost, r.used_mb AS "usedMb",
-  r.created_at AS "createdAt", r.started_at AS "startedAt", r.finished_at AS "finishedAt"`;
+  r.created_at AS "createdAt", r.started_at AS "startedAt", r.finished_at AS "finishedAt",
+  (r.status = 'running' AND r.lease_until < now()) AS lost`;
 
 /** Runs with the same subject take a time that follows the same rules. */
 const subject = (spec: Row): string => spec.study ?? `channel:${spec.setup.simulation.model}`;
@@ -58,6 +60,7 @@ export class ExperimentsService implements OnModuleInit, OnApplicationShutdown {
 
   // ---- experiments
   async list(user: string, search = '', page = 0) {
+    await endLost(this.db, user);
     const like = `%${search.replace(/[\\%_]/g, '\\$&')}%`;
     const items = await this.db.rows(
       `SELECT e.id, e.title, e.notes, e.kind, e.spec->>'study' AS study, e.spec#>>'{setup,simulation,model}' AS model, e.created_at AS "createdAt", e.updated_at AS "updatedAt",
@@ -79,6 +82,7 @@ export class ExperimentsService implements OnModuleInit, OnApplicationShutdown {
   }
 
   async get(user: string, id: string) {
+    await endLost(this.db, user);
     const e = await this.mine(this.db, user, id);
     const runs = await this.db.rows(`SELECT ${RUN} FROM runs r WHERE r.experiment_id = $1 ORDER BY r.number DESC LIMIT 500`, id);
     return { ...e, runs } as Row;
@@ -129,6 +133,7 @@ export class ExperimentsService implements OnModuleInit, OnApplicationShutdown {
     }
     const s = raw?.scene as Row | undefined;
     if (s && typeof s === 'object') {
+      if ('location' in s) throw new BadRequestException('This setup names a place with "location", which only the Telegram bot understands. Make a new channel experiment here and choose the place as its map.');
       const key = ['geojson', 'osm', 'mesh'].find((k) => k in s);
       if (key) {
         const file = String(s[key]).split(/[\\/]/).pop()!;
@@ -186,6 +191,7 @@ export class ExperimentsService implements OnModuleInit, OnApplicationShutdown {
         const { free } = await balance(q, user);
         if (free < hold) throw new HttpException({ statusCode: 402, code: 'credit_needed', message: `This run can cost up to $${(hold / 100).toFixed(2)}, and you have $${(Math.max(0, free) / 100).toFixed(2)} of credit. Add credit, or set a shorter limit.` }, 402);
       }
+      await endLost(q, user);
       const open = (await q.one("SELECT count(*)::int AS n FROM runs WHERE user_id = $1 AND status IN ('queued', 'running')", user))!.n;
       if (open >= config.limits.waiting) throw new HttpException(`${open} of your runs are waiting or running, which is the limit. Wait for one or stop one.`, 429);
       if ((await used(q, user)) >= u.quota) throw new HttpException('Your storage is full. Delete results you no longer need and try again.', 413);
@@ -212,9 +218,14 @@ export class ExperimentsService implements OnModuleInit, OnApplicationShutdown {
   }
 
   async run(user: string, id: string, q: Query = this.db): Promise<Row> {
-    const r = await q.one(
+    const read = () => q.one(
       `SELECT ${RUN}, r.spec, (SELECT count(*)::int FROM runs w WHERE w.status = 'queued' AND w.machine = r.machine AND w.created_at < r.created_at) AS before
        FROM runs r WHERE r.id = $1 AND r.user_id = $2`, id, user);
+    let r = await read();
+    if (r?.lost) {
+      await endLost(q, user);
+      r = await read();
+    }
     if (!r) throw new NotFoundException('This run does not exist.');
     if (r.status !== 'queued') delete r.before;
     return { ...r, files: await q.rows('SELECT id, name, size, sha256 FROM files WHERE run_id = $1 ORDER BY name', id) };
@@ -223,6 +234,7 @@ export class ExperimentsService implements OnModuleInit, OnApplicationShutdown {
   async stop(user: string, id: string) {
     await this.run(user, id);
     await this.db.run("UPDATE runs SET cancel = true, status = CASE status WHEN 'queued' THEN 'cancelled' ELSE status END, finished_at = CASE status WHEN 'queued' THEN now() END WHERE id = $1 AND status IN ('queued', 'running')", id);
+    await endLost(this.db, user); // nobody is there to stop it
     return { ok: true };
   }
 

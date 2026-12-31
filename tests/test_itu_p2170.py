@@ -1,0 +1,64 @@
+"""ITU-R P.2170-0, links on the ground of the Moon."""
+import importlib
+import math
+
+import numpy as np
+import pytest
+
+from propagon.itu import p2170, p2170_area
+
+earth = importlib.import_module("propagon.longley_rice")
+MOON = 1737400.0
+
+
+def flat(d, n=801):
+    return np.linspace(0, d, n), np.zeros(n)
+
+
+@pytest.mark.parametrize("fc", [150e6, 2.1e9])
+@pytest.mark.parametrize("dh", [0.0, 30.0, 300.0])
+def test_diffraction_against_the_model_for_the_earth(fc, dh):
+    # the same formulas in NTIA's program, on a world as large as the Moon and without its term for clutter
+    h, f, zg = [10.0, 2.0], fc / 1e6, complex(0.5)
+    dl = [earth._smooth_horizon(v, dh, MOON) for v in h]
+    ends = [earth._smooth_angle(v, x, dh, MOON) for v, x in zip(h, dl)]
+    dsl, tl = sum(math.sqrt(2 * v * MOON) for v in h), -max(sum(ends), -sum(dl) / MOON)
+    clutter = min(15.0, 5 * math.log10(1 + 1e-5 * h[0] * h[1] * f * earth._sigma_h(earth._rough(dsl, dh))))
+    x = (MOON ** 2 / f) ** (1 / 3)
+    d3 = max(dsl, sum(dl) + 5 * x)
+    a3, a4 = (earth._diffraction(v, dl, h, zg, MOON, dh, h, False, tl, dsl, f) - clutter for v in (d3, d3 + 10 * x))
+    assert p2170_area(60e3, fc, *h, roughness=dh).attenuation == pytest.approx(a3 + (a4 - a3) / (10 * x) * (60e3 - d3), abs=0.7)
+
+
+def test_smooth_moon_against_the_full_wave():
+    # TerrainWave over smooth lunar soil at 450 MHz, antennas 10 and 2 m high
+    for d, wave in ((2e3, 15.1), (5e3, 24.7), (10e3, 34.9), (20e3, 53.0), (30e3, 71.5), (45e3, 100.3)):
+        assert p2170(*flat(d), 450e6, 10, 2).attenuation == pytest.approx(wave, abs=1.6)
+    assert p2170(*flat(10e3), 450e6, 10, 2, constant=63.798).attenuation > 50                  # the constant as printed misses by 20 dB
+
+
+def test_loss_grows_with_distance_and_share():
+    a = [p2170_area(d, 2e9, 10, 2, roughness=100).attenuation for d in (1e3, 5e3, 20e3, 60e3)]
+    assert a == sorted(a)
+    low, mid, high = (p2170_area(5e3, 2e9, 10, 2, roughness=100, location=q) for q in (0.1, 0.5, 0.9))
+    assert low.attenuation < mid.attenuation < high.attenuation and mid.spread < 10
+    assert mid.loss - mid.attenuation == pytest.approx(20 * math.log10(4 * math.pi * 5e3 * 2e9 / 299792458))
+    assert mid.mode == "line-of-sight" and p2170_area(60e3, 2e9, 10, 2).mode == "diffraction"
+
+
+def test_hills_and_heights():
+    x = np.arange(0, 6001, 10.0)
+    ridge = 80 * np.exp(-((x - 3000) / 300) ** 2)
+    assert p2170(x, ridge, 450e6, 10, 2).attenuation > p2170(x, 0 * x, 450e6, 10, 2).attenuation - 5
+    bowl = 60 * ((x - 3000) / 3000) ** 2                                                       # both ends on a rim, in full view
+    assert p2170(x, bowl, 450e6, 10, 2, heights="terrain").attenuation < p2170(x, bowl, 450e6, 10, 2).attenuation - 5
+    same = [p2170(x, ridge + c, 450e6, 10, 2, permittivity=e).attenuation for c, e in ((0, 3 - 0.01j), (-2000, 3 + 0.01j))]
+    assert same[0] == pytest.approx(same[1])
+
+
+@pytest.mark.parametrize("change, words", [(dict(fc=1e6), "20 MHz"), (dict(h_tx=0.1), "0.5 m"), (dict(location=1), "share"), (dict(pol="up"), "vertical")])
+def test_limits(change, words):
+    with pytest.raises(ValueError, match=words):
+        p2170(*flat(2e3), **{**dict(fc=1e9, h_tx=10, h_rx=2), **change})
+    with pytest.raises(ValueError, match="evenly"):
+        p2170([0, 1, 5, 9, 12], np.zeros(5), 1e9, 10, 2)

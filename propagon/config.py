@@ -117,7 +117,7 @@ def _parse(text, ext):
 
 _KEYS = {"simulation": ("model", "scenario", "fc", "bandwidth", "seed"),
          "scene": ("city_grid", "geojson", "osm", "mesh", "center", "radius_m", "default_height"),
-         "coverage": ("method",),
+         "coverage": ("method", "error_bars", "error_mean_db", "error_sd_db", "error_corr_distance_m"),
          "tcsl": ("atmosphere", "delay_scaling", "apply_threshold", "los", "xpr_db"),
          "transmitters": ("position", "power_dbm", "name"),
          "receivers": ("positions", "grid", "name"),
@@ -297,8 +297,12 @@ def run_config(src, base_dir=None, write: bool = True) -> dict:
                            scenario=sim["scenario"], bandwidth=sim["bandwidth"], seed=seed,
                            **cfg.get("raytrace", {}))
         res["coverage"] = cov
+        bars = _error_bars(cov, cfg.get("coverage", {}))
         summary["coverage"] = {k: (v if isinstance(v, str) else float(v)) for k, v in cov.summary().items()
                                if isinstance(v, (int, float, np.floating, np.integer, str))}
+        if bars is not None:
+            res["error_bars"] = bars
+            summary["error_bars"] = {k: v.as_dict() if hasattr(v, "as_dict") else v for k, v in bars.summary().items()}
     elif model == "3gpp":
         from .layout import Receiver, Transmitter
         from .simulation import Simulation
@@ -337,6 +341,23 @@ def run_config(src, base_dir=None, write: bool = True) -> dict:
     if write:
         res["files"] = write_outputs(res, os.path.join(base, cfg["output"]["dir"]))
     return res
+
+
+def _error_bars(cov, opt: dict):
+    """Error bars of a coverage map as the ``[coverage]`` section asks for them, or ``None``: with ``error_sd_db`` (and
+    ``error_mean_db``, ``error_corr_distance_m``) from an error that the user states, with ``error_bars = true`` alone
+    from the shadow fading of the 3GPP scenario."""
+    from .uncertainty import ModelError
+    stated = {k: opt[f"error_{k}"] for k in ("sd_db", "mean_db", "corr_distance_m") if f"error_{k}" in opt}
+    if not opt.get("error_bars", bool(stated)):
+        return None
+    if stated and "sd_db" not in stated:
+        raise ValueError("coverage.error_mean_db and error_corr_distance_m need coverage.error_sd_db too")
+    if not stated and cov.method != "3gpp":
+        raise ValueError("coverage.error_bars of a ray-traced map need coverage.error_sd_db: the error in dB found in a "
+                         "comparison with measurements")
+    fix = {k: tuple(v) if isinstance(v, list) else float(v) for k, v in stated.items()}
+    return cov.error_bars(ModelError(**fix, source="stated in the setup") if fix else None)
 
 
 def _finite(x):
@@ -398,9 +419,13 @@ def write_outputs(res: dict, out_dir) -> list:
         cov = res["coverage"]
         X, Y = np.meshgrid(cov.x, cov.y)
         fn = os.path.join(out_dir, "coverage.csv")
-        np.savetxt(fn, np.column_stack([np.ravel(v) for v in (X, Y, cov.best_rx_dbm, cov.best_server, cov.sinr_db)]),
-                   fmt=["%.3f", "%.3f", "%.3f", "%d", "%.3f"], delimiter=",", comments="",
-                   header="x,y,best_rx_dbm,best_server,sinr_db", encoding="utf-8")
+        cols, bars = (X, Y, cov.best_rx_dbm, cov.best_server, cov.sinr_db), res.get("error_bars")
+        fmt, head = ["%.3f", "%.3f", "%.3f", "%d", "%.3f"], "x,y,best_rx_dbm,best_server,sinr_db"
+        if bars is not None:
+            cols += (bars.low_dbm, bars.high_dbm, bars.low_sinr_db, bars.high_sinr_db)
+            fmt, head = fmt + ["%.3f"] * 4, head + ",low_rx_dbm,high_rx_dbm,low_sinr_db,high_sinr_db"
+        np.savetxt(fn, np.column_stack([np.ravel(v) for v in cols]), fmt=fmt, delimiter=",", comments="",
+                   header=head, encoding="utf-8")
         files.append(fn)
     if res.get("coverage") is not None and "npz" in fm:
         cov = res["coverage"]

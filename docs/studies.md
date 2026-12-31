@@ -80,8 +80,8 @@ propagon study run spacing --models harbour.py --set channel_model=Harbour
 
 ## How sure the numbers are
 
-A study repeats whole simulations with other users, shadows and fading. Where Propagon has `propagon.uncertainty`, the
-interval behind a number is the 95 % interval over these repeats. More repeats (`repeats` in the setup) make it smaller.
+A study repeats whole simulations with other users, shadows and fading. The
+interval behind a number is the 95 % interval of `propagon.uncertainty` over these repeats. More repeats (`repeats` in the setup) make it smaller.
 It says nothing about the distance between the models and the real world, which is often several dB. For that reason
 `sites` also gives the answer for a signal that is weaker than computed, and every report lists what the study leaves out.
 
@@ -118,4 +118,4 @@ studies.run("mine", distance_m=250).save("mine")
 `p` holds the checked settings and `ctx.seeds` one seed per repeat. Use the same seeds for all options that you compare:
 the options then see the same users, and their difference is much more certain than each number alone. `ctx.map` runs
 the simulations side by side, and `simulate` must then be a function at the top of a file. The setup file, the command
-line options and the report come for free. A complete example is `examples/91_ready_made_studies.py`.
+line options and the report come for free. A complete example is `examples/96_ready_made_studies.py`.

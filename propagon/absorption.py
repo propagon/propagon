@@ -1,4 +1,4 @@
-"""Atmospheric gaseous absorption (Recommendation ITU-R P.676-12, Annex 1).
+"""Atmospheric gaseous absorption (Recommendation ITU-R P.676-13, Annex 1).
 
 Line-by-line specific attenuation of dry air (oxygen) and water vapour, valid
 from 1 GHz to 1000 GHz. Above about 100 GHz this loss matters even over short
@@ -79,11 +79,11 @@ def gaseous_loss_db(f_ghz, distance_m, **atmosphere):
 
 
 # --------------------------------------------------------------------------- #
-# Earth-space paths (ITU-R P.676-12 Annex 1 Sec. 2.2, ITU-R P.835-6 Sec. 1)
+# Earth-space paths (ITU-R P.676-13 Annex 1 Sec. 2.2, ITU-R P.835-7 Sec. 1)
 # --------------------------------------------------------------------------- #
 
 def reference_atmosphere(h_km, rho0=7.5, h0=2.0):
-    """Mean annual global reference atmosphere of ITU-R P.835-6 Sec. 1.
+    """Mean annual global reference atmosphere of ITU-R P.835-7 Sec. 1.
 
     Returns ``(pressure_hpa, temperature_k, humidity_gm3)`` at geometric
     heights ``h_km`` (0-84 km). Water vapour falls off exponentially with
@@ -144,7 +144,7 @@ def _gamma_profile(f_ghz, pressure_hpa, temperature_k, humidity_gm3):
 
 @lru_cache(maxsize=256)
 def _zenith(f_ghz, rho0, h_station_km):
-    # P.676-12 Annex 1 eq. (13): layer thickness grows exponentially from 10 cm
+    # P.676-13 Annex 1 eq. (13): layer thickness grows exponentially from 10 cm
     delta = 1e-4 * np.exp(np.arange(922) / 100.0)
     top = np.cumsum(delta)
     keep = top <= 100.0
@@ -158,7 +158,7 @@ def _zenith(f_ghz, rho0, h_station_km):
 
 def zenith_attenuation_db(f_ghz, humidity_gm3=7.5, station_height_km=0.0):
     """Gaseous attenuation in dB for a vertical path through the whole
-    atmosphere (ITU-R P.676-12 Annex 1 Sec. 2.2 with the P.835-6 reference
+    atmosphere (ITU-R P.676-13 Annex 1 Sec. 2.2 with the P.835-7 reference
     atmosphere). TR 38.811 Sec. 6.6.4 uses sea level and 7.5 g/m^3."""
     return _zenith(round(float(f_ghz), 9), float(humidity_gm3), float(station_height_km))
 

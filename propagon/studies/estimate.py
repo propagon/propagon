@@ -12,10 +12,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-try:
-    from .. import uncertainty as _uncertainty
-except ImportError:                                 # this Propagon has no propagon.uncertainty yet: values without intervals
-    _uncertainty = None
+from .. import uncertainty as _uncertainty
 
 
 @dataclass(frozen=True)
@@ -49,7 +46,7 @@ def _wrap(e) -> Value:
 def mean(per_repeat) -> Value:
     """The mean of one value per repeat."""
     v = np.asarray(per_repeat, float).ravel()
-    if _uncertainty is None or not np.all(np.isfinite(v)):
+    if not np.all(np.isfinite(v)):
         return Value(float(np.mean(v)))
     return _wrap(_uncertainty.mean_interval(v))
 
@@ -57,6 +54,6 @@ def mean(per_repeat) -> Value:
 def difference(a, b) -> Value:
     """The mean of ``a - b``, where ``a[k]`` and ``b[k]`` come from the same seed."""
     a, b = np.asarray(a, float).ravel(), np.asarray(b, float).ravel()
-    if _uncertainty is None or not np.all(np.isfinite(a - b)):
+    if not np.all(np.isfinite(a - b)):
         return Value(float(np.mean(a - b)))
     return _wrap(_uncertainty.paired_difference(a, b))
