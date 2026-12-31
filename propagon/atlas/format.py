@@ -55,7 +55,7 @@ TRACER_KEYS = ("max_depth", "los", "reflection", "diffraction", "penetration", "
                "roughness", "max_edge_distance", "scattering", "scattering_coefficient", "tile_size",
                "max_tiles", "seed", "wall_model", "engine", "refraction", "max_transmissions", "mixed",
                "diffraction_lit_region", "scattering_pattern", "scattering_xpd", "mixed_rays", "mixed_band",
-               "tiles_per_user", "volume_rays", "volume_walks", "body_rays", "terrain_waves")
+               "tiles_per_user", "scattering_box", "volume_rays", "volume_walks", "body_rays", "terrain_waves")
 
 _TRACER_ATTR = {"los": "use_los", "reflection": "use_reflection", "diffraction": "use_diffraction",
                 "penetration": "use_penetration", "ground": "use_ground", "scattering": "use_scattering",

@@ -44,6 +44,20 @@
 - New: links on the ground of the Moon after Recommendation ITU-R P.2170-0 of September 2025 (`itu.p2170`, `itu.p2170_area`). One constant
   of the printed text does not fit its own formulas, probably because the radius of the Moon was put in place of a fixed
   reference radius. The default is the value that fits (our reading, not confirmed by the ITU); the printed one can be chosen.
+- New: satellites over real cities (`propagon.atlas.sky`). `atlas.city_sky` traces a place once from directions all over the
+  sky, and `atlas.Sky.fly` flies any satellite, constellation or high-altitude platform through it without tracing again: gain,
+  line of sight, delay, Doppler shift, delay spread and the full paths of every user over time. Line of sight is exact for
+  every direction, from the skyline stored for each user. `tools/build_sky.py` builds a library of such places
+  (`atlas.search(satellite=True)`, `propagon atlas search --satellite`). Clear sky, outdoors, without trees and vehicles.
+- New: satellite library `sat-1`: 101 places in 53 countries and territories at 2, 20 and 30 GHz, 120 street users each, 42 million paths,
+  2.3 GB. Against new traces of satellites in random directions, line of sight differs in at most 0.4 % of links. The gain differs
+  by 0.3 to 0.4 dB (median) for users who see the satellite and by about 2 dB for blocked ones, but by 3.5 dB between the towers of
+  the Chicago Loop, where one link in ten is off by more than 17 dB. Not compared with satellite measurements.
+- Fixed: reflections between two walls were missed when the transmitter is far outside the scene, as a satellite is. The
+  tracer sent its rays in all directions, and none met the scene. It now sends them at the scene when the transmitter is more
+  than three scene radii away. Channels of the `"satellite"` variant of `atlas.city_scenario` change.
+- New: `RayTracer(scattering_box=(x0, y0, x1, y1))` lets only surfaces inside a box scatter, which saves time in scenes that reach
+  far beyond their receivers. With `tiles_per_user`, the test for surfaces that lie on another one runs once per scene.
 - Fixed: walls of the generated offices and factory halls (`atlas.office_scene`, `factory_scene`, `indoor_scenario` and the
   catalog's indoor entries) weakened a wave twice, because each was a box of two surfaces and the ray tracer counts the wall's
   whole thickness at every surface. One wall also used up two of the wall crossings that a path may have. At 3.5 GHz a concrete wall
