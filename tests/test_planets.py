@@ -314,6 +314,11 @@ def test_temperatures_of_the_ground_and_the_sky():
     hour, depth, T = pp.lunar_temperature(0.0)
     assert T.shape == (24, len(depth)) and 375 < T[12, 0] < 395 and 90 < T[5, 0] < 102        # noon, and before the sun rises
     assert np.ptp(T[:, -1]) < 0.5 and 245 < T[0, -1] < 265                                     # deep down day and night are the same
+    for lat, mean in ((60, (170.4, 190.9, 192.4, 195.7)), (-85, (99.4, 101.8, 103.3, 107.9)), (88, (77.5, 78.7, 80.2, 84.9))):      # after 700 lunar days in a row
+        T = pp.lunar_temperature(lat)[2].mean(0)
+        assert T[[0, 8, 16, 24]] == pytest.approx(mean, abs=0.15)
+        k = 3.4e-3 * (1 + 2.7 * (T[22] / 350) ** 3)
+        assert (T[23] - T[21]) / (depth[23] - depth[21]) == pytest.approx(0.018 / k, rel=0.03)      # the heat from inside passes
     day, night = (pp.ground_temperature(1.4e9, "moon", 0.0, h) for h in (12, 0))
     assert abs(day - night) < 12 and 230 < day < 262                                           # long waves come from there
     assert pp.ground_temperature(90e9, "moon", 0.0, 13) - pp.ground_temperature(90e9, "moon", 0.0, 5) > 50
@@ -334,7 +339,7 @@ def test_the_moon_as_radio_telescopes_see_it():
     # whole disc, mean over the month: Krotikov and Pelyushenko 1987 (Table 2 of arXiv:1312.5956), Zhang et al. 2012 at 1.4 GHz
     for ghz, kelvin in ((100, 210), (75, 211), (37, 214), (19, 215), (9.4, 217), (3.1, 221), (1.5, 224), (1.0, 226), (1.4, 233)):
         ours = np.mean([pp.moon_brightness(ghz * 1e9, np.degrees(lat), h + lon / 15, 90 - np.degrees(np.arcsin(r)) * np.ones(40)).mean() for h in range(0, 24, 2)])
-        assert ours == pytest.approx(kelvin, rel=0.04)
+        assert ours == pytest.approx(kelvin, rel=0.06 if ghz == 1.4 else 0.03)
 
 
 def test_the_planets_as_radio_telescopes_see_them():
@@ -424,6 +429,14 @@ def test_dust_by_mass_and_the_whole_air():
     assert pp.mars_zenith_loss_db(32e9, 30)["gas"] == pytest.approx(2 * pp.mars_zenith_loss_db(32e9)["gas"])
 
 
+def test_clouds_and_snow_of_mars():
+    q = pp.mars_clouds(32e9, water_ice=5, snow=1, frost=1)
+    assert q["water_ice"] == pytest.approx(6.5e-6, rel=0.02) and q["snow"] == pytest.approx(5.4e-4, rel=0.02)     # small spheres by hand: 3 k V Im((e - 1) / (e + 2))
+    assert q["frost"] == pytest.approx(20 * math.log10(math.e) * math.pi * 32e9 / C * math.sqrt(2.26) * 0.005, rel=1e-4)
+    low = pp.mars_clouds(32e9, elevation_deg=30)
+    assert low["snow"] == pytest.approx(2 * q["snow"]) and low["frost"] == 0
+
+
 def test_carbon_monoxide_on_mars():
     # peak of the line at 115.27 GHz from the rate at which the molecule radiates: A = 7.203e-8 per s (Leiden database), g = 3 and 1
     h, k, T, nu = 6.62607015e-34, 1.380649e-23, 210.0, 115.2712e9
@@ -461,6 +474,24 @@ def test_loose_rocks_as_roughness():
     for fc, least, most in ((26e9, 0.0, 0.5), (0.4e9, 0.95, 1.05)):
         swing = [np.ptp(fw.TerrainWave(x, z, fc, 10.0, ground=pp.martian_soil(), roughness=r).loss_db(np.linspace(100, 110, 200), 2.0)) for r in (0, pp.rock_roughness(0.07))]
         assert least < swing[1] / swing[0] < most
+
+
+def test_the_skyline_near_a_pole_reads_past_the_polar_map(monkeypatch):
+    """A ridge outside the fine map of the south pole hides more than the ground on it, as the review of our Moon paper found."""
+    read = []
+
+    def heights(source, lat, lon, cache_dir, spacing=None, inside=False):
+        lat, lon = np.broadcast_arrays(np.asarray(lat, float), np.asarray(lon, float))
+        read.append(source)
+        z = np.where(lat > -87.0, 6000.0, 0.0)                                              # high ground begins where the polar map ends
+        return np.where((source == "moon-south-5m") & (lat > -87.0) & inside, np.nan, z)
+    monkeypatch.setattr(pp, "_heights", heights)
+    monkeypatch.setattr(pp, "_info", lambda name: name)
+    monkeypatch.setattr(pp, "_covered", lambda info, lat, lon: (np.asarray(lat) < -87.0) if info == "moon-south-5m" else np.full(np.shape(lat), info == "moon-118m"))
+    up = pp.skyline("moon", -88.0, 0.0, height=2.0, azimuths=[0.0, 180.0])[1]
+    d = np.radians(1.0) * pp.MOON.radius                                                       # 30 km to the north, 5 degrees of latitude to the south
+    assert up[0] == pytest.approx(np.degrees(np.arctan2((pp.MOON.radius + 6000) * np.cos(d / pp.MOON.radius) - pp.MOON.radius - 2, (pp.MOON.radius + 6000) * np.sin(d / pp.MOON.radius))), abs=0.1)
+    assert up[1] < 0 and set(read) >= {"moon-south-5m", "moon-118m"}
 
 
 def test_the_magnetic_rock_of_mars(monkeypatch):

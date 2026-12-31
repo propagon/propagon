@@ -93,10 +93,37 @@ def test_link_from_mars():
 def test_remedies_near_the_sun():
     rows = {r["name"]: r for r in ds.remedies(ds.Link(), "2026-01-09")}
     first = rows["as it is"]
-    assert first["scintillation"] == 1 and first["sun_angle"] < 1
-    assert rows["Ka-band"]["data_rate"] > 20 * first["data_rate"]
+    assert first["scintillation"] == 1 and first["sun_angle"] < 1 and 45e3 < first["data_rate"] < 70e3
+    gain = {n: r["data_rate"] / first["data_rate"] for n, r in rows.items()}
+    assert gain["Ka-band"] > 8 and gain["coding over 10 seconds"] > 8 and 1.5 < gain["four 34 m antennas"] < gain["70 m antenna"] < 4
     relay = next(r for n, r in rows.items() if n.startswith("relay"))
     assert relay["sun_angle"] > 20 and relay["scintillation"] < 0.05
+
+
+def test_a_block_of_the_code_averages_over_the_fades():
+    from propagon import spaceweather as sw
+    short, block, five = (ds.Link(block_bits=b).budget("2026-01-09") for b in (0, 8920, 5 * 8920))
+    assert short["fade_margin_db"] == pytest.approx(sw.fade_margin(1.0)) and 6 < block["data_rate"] / short["data_rate"] < 9 and five["data_rate"] > 1.8 * block["data_rate"]
+    span = 8920 / block["data_rate"] * sw.spectral_broadening(8.42e9, block["sun_angle"])                     # rate and reserve fit each other
+    assert block["fade_margin_db"] == pytest.approx(sw.fade_margin(1.0, 0.01, span), abs=0.02)
+    fast = ds.Link(fc=32e9, tx_gain_dbi=58, power_w=35)
+    assert fast.budget("2026-01-09")["fade_margin_db"] == pytest.approx(dataclasses.replace(fast, block_bits=0).budget("2026-01-09")["fade_margin_db"], abs=0.3)      # a block of 16 ms
+    assert ds.Uplink(rx_gain_dbi=20).budget("2026-01-09")["fade_margin_db"] == pytest.approx(sw.fade_margin(1.0))
+
+
+def test_where_real_receivers_lost_the_phase():
+    # NEAR in 1997, 8.4 GHz: all frames at 2.3 degrees, half at 1.3, almost none at 1.1 (JPL IPN 42-147C); JPL uses 32 GHz normally above 1 degree
+    b = ds.Link().budget(days("2025-12-10", 240, 0.25))
+    near, far = b["sun_angle"][~b["proven"]], b["sun_angle"][b["proven"]]
+    assert 2.0 < near.max() < far.min() < 2.3
+    b = ds.Link(fc=32e9).budget(days("2025-12-20", 45))
+    assert 0.9 < b["sun_angle"][~b["proven"]].max() < 1.1
+    assert ds.Link().budget("2027-02-19")["proven"] is True
+
+
+def test_no_link_through_the_sun_itself():
+    rows = {r["name"]: r["data_rate"] for r in ds.remedies(ds.Link(), "2038-11-01")}
+    assert [n for n, r in rows.items() if r > 0] == [n for n in rows if n.startswith("relay")]
 
 
 def test_relay_goes_around_the_sun():

@@ -817,5 +817,56 @@
     "rms_db": 5.42
    }
   }
+ },
+ "echoes": {
+  "fc_ghz": 2.4,
+  "places": 40,
+  "rows": [
+   {
+    "place": "ridge near the lunar south pole",
+    "in_view": 0.075,
+    "echoes_in_view_db": -42.25096953331037,
+    "spread_in_view_us": 0.0022382954427459093,
+    "hidden_loss_db": 75.48654943481252,
+    "echoes_stronger": 0.4594594594594595,
+    "gain_db": 15.581714973959876,
+    "spread_us": 8.730938702865528,
+    "ceiling_4g_db": 11.78903969971633
+   },
+   {
+    "place": "valley of Apollo 17",
+    "in_view": 0.375,
+    "echoes_in_view_db": -40.24281705934976,
+    "spread_in_view_us": 0.077780066221857,
+    "hidden_loss_db": 24.718946659225388,
+    "echoes_stronger": 0.28,
+    "gain_db": 7.398379308636592,
+    "spread_us": 10.280247869376755,
+    "ceiling_4g_db": 8.383556264815862
+   },
+   {
+    "place": "Jezero crater",
+    "in_view": 0.65,
+    "echoes_in_view_db": -36.61318016378117,
+    "spread_in_view_us": 0.019873462879952432,
+    "hidden_loss_db": 26.87479369955031,
+    "echoes_stronger": 0.0,
+    "gain_db": null,
+    "spread_us": null,
+    "ceiling_4g_db": null
+   },
+   {
+    "place": "Gale crater",
+    "in_view": 0.475,
+    "echoes_in_view_db": -33.68579947409421,
+    "spread_in_view_us": 0.018802598055832443,
+    "hidden_loss_db": 42.50792169943813,
+    "echoes_stronger": 0.23809523809523808,
+    "gain_db": 10.375631472623638,
+    "spread_us": 18.11090642208699,
+    "ceiling_4g_db": 4.742071675887939
+   }
+  ],
+  "note": "no measurements exist to compare with; the strength of the echoes is known within 6 dB"
  }
 }

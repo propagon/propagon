@@ -38,9 +38,14 @@
 - New: `RelayLink(radio=deepspace.ELECTRA)` runs at the rates and levels of the relay radio in orbit around Mars, and `per_day` counts the
   data that a place gets through passing satellites, behind its hills. For the lander Phoenix it gives 54 Mbit per pass; 59 were sent.
 - New: the Moon and the planets as radio sources. `planets.moon_brightness` follows latitude and time of day, `spaceweather.moon_noise` gives the noise in a
-  dish: for a 34 m antenna 190 K at 8.4 GHz when it looks at the middle of the Moon (225 K before) and about 60 K at the pole. JPL measured 189 K; the side lobes
+  dish: for a 34 m antenna 190 K at 8.4 GHz when it looks at the middle of the Moon (225 K before) and about 57 K at the pole. JPL measured 189 K; the side lobes
   of the dish were set with the same measurements.
-  `planets.disc_temperature` knows Mars, Venus, Jupiter, Saturn and the Earth. Between 1 and 100 GHz the Moon is within 4 % of nine measurements.
+  `planets.disc_temperature` knows Mars, Venus, Jupiter, Saturn and the Earth. Between 1 and 100 GHz the Moon is within 3 % of eight measurements and 6 % of a ninth.
+- Fixed: `planets.lunar_temperature` stopped after 6 lunar days, and the ground below 10 cm still remembered its start value: away from the equator it was too warm,
+  by up to 20 K at 60 degrees of latitude and 32 K at 85 degrees. It now agrees with 700 lunar days in a row within 0.05 K. Closer than 2 degrees to a pole
+  it takes the yearly motion of the Sun into account. The noise from the ground at the poles is lower.
+- New: `planets.mars_clouds`, the loss in clouds of water ice, falling dry ice and dry ice that lies on an antenna. Clouds and snow take less than a
+  thousandth of a dB below 40 GHz.
 - New: air of Mars with carbon monoxide (lines at 115, 231 and 346 GHz) and `planets.mars_pressure` by height and season.
 - New: rock of the Moon and Mars (`planets.rock`), soil after Part C of Recommendation ITU-R P.2170-0 (`lunar_soil(model="itu")`,
   `itu.p2170.regolith_permittivity`), and soil with the loss that the radiometer of Chang'E-2 found from 3 to 37 GHz (`model="radiometer"`), 2 to 3 times
@@ -49,7 +54,7 @@
 - New: clocks on the Moon and Mars. `deepspace.clock_rate` and `clock_gain` give how much a clock there, or in orbit, gains on one on the Earth: 56 and
   on average 488 microseconds a day. They agree with the clocks of GPS and with JPL's ephemeris DE440.
 - New: the magnetic rock of Mars. `planets.mars_field` is the published map of Langlais et al. (2019), and `spaceweather.mars_rotation` the turn of a linear
-  wave under it: below 0.3 degrees at 400 MHz, up to 117 degrees at 20 MHz.
+  wave under it: below 0.25 degrees at 400 MHz, up to 48 degrees at 20 MHz (straight up).
 - New: `Ionosphere.flicker`, the scintillation of a satellite link in the ionosphere of Mars, from the clouds of electrons that MAVEN found. In a strong
   case an index of 0.08 at 400 MHz straight up and 0.26 at 10 degrees. Nobody has measured it there yet.
 - New: GPS and Galileo on the Moon. `deepspace.navigation` tells which satellites a receiver there hears past the edge of the Earth, how strong, and how

@@ -405,6 +405,30 @@ def coverage(fc=2.4e9):
     return out
 
 
+def echoes(fc=2.4e9, places=40):
+    """Echoes of the slopes against the wave over the ground, from a mast of 10 m to places 0.3 to 6 km away, at two places of the Moon and two of Mars."""
+    from propagon import surface
+    rows = []
+    for name, world, lat, lon in (("ridge near the lunar south pole", "moon", -89.45, -137.3), ("valley of Apollo 17", "moon", 20.19, 30.77),
+                                  ("Jezero crater", "mars", 18.4447, 77.4508), ("Gale crater", "mars", -4.7, 137.4)):
+        hills, rng, got = pp.fetch_heights(world, lat, lon, 20e3, spacing=40), np.random.default_rng(1), []
+        for _ in range(places):
+            r, a = 10 ** rng.uniform(np.log10(300), np.log10(6000)), rng.uniform(0, 2 * np.pi)
+            e = surface.echoes(hills, (0, 0, 10), (r * np.sin(a), r * np.cos(a), 1.5), fc)
+            got.append((e.direct_db, e.total_db, e.direct_db - e.loss_db, 1e6 * e.delay_spread(), e.ceiling_db()))
+        direct, total, gain, spread, ceiling = np.array(got).T
+        view, better = direct < 10, total > -direct
+        rows.append(dict(place=name, in_view=float(view.mean()), echoes_in_view_db=float(np.median(total[view])), spread_in_view_us=float(np.median(spread[view])),
+                         hidden_loss_db=float(np.median(direct[~view])), echoes_stronger=float(better[~view].mean()),
+                         gain_db=float(np.median(gain[better])) if better.any() else None, spread_us=float(np.median(spread[better])) if better.any() else None,
+                         ceiling_4g_db=float(np.median(ceiling[better])) if better.any() else None))
+        q = rows[-1]
+        print(f"{name}: {100 * q['in_view']:.0f} % in view, echoes there {q['echoes_in_view_db']:.0f} dB, spread {q['spread_in_view_us']:.3f} us | hidden: wave over the hill "
+              f"{-q['hidden_loss_db']:.0f} dB, echoes stronger at {100 * q['echoes_stronger']:.0f} %"
+              + (f", there {q['gain_db']:.0f} dB better with a spread of {q['spread_us']:.1f} us and a ceiling of {q['ceiling_4g_db']:.0f} dB for 4G" if better.any() else ""))
+    return dict(fc_ghz=fc / 1e9, places=places, rows=rows, note="no measurements exist to compare with; the strength of the echoes is known within 6 dB")
+
+
 def maps():
     """Heights of the same places from maps of different missions and methods."""
     out = {}
@@ -550,7 +574,7 @@ def denmark(data, ht=10.4, hr=2.4, fc=970e6):
 
 # --------------------------------------------------------------------------- #
 def main():
-    parts = {f.__name__: f for f in (exact, hills, joined, sites, resolution, coverage, maps, warmth, air, relays, atlas, apollo, denmark)}
+    parts = {f.__name__: f for f in (exact, hills, joined, sites, resolution, coverage, echoes, maps, warmth, air, relays, atlas, apollo, denmark)}
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("part", nargs="*", default=[], help=", ".join(parts))
     p.add_argument("--data", type=Path, help="the file with the data of atlas, apollo or denmark")

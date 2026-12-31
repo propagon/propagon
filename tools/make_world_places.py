@@ -23,7 +23,7 @@ from propagon import planets as pp
 from propagon.orbit import ecef_to_enu, lunar_relays
 
 FILE = Path(pg.__file__).parent / "data" / "world_places.json"
-FINE = {"jezero", "gale", "apollo17", "haworth"}                                 # maps with a height every 1 to 1.5 m
+FINE = {"jezero", "gale", "apollo17"}                                            # maps with a height every 1 to 1.5 m
 SIZE, CELLS, MAST = 8000.0, 80, 10.0
 
 

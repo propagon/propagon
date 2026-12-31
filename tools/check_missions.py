@@ -9,12 +9,13 @@
     python tools/check_missions.py rock       # the magnetic field where InSight and Zhurong landed
     python tools/check_missions.py flicker    # the theory of flicker in the ionosphere of Mars against waves sent through random screens
     python tools/check_missions.py navigation # GPS and Galileo on the Moon, as NASA's receiver LuGRE heard them in March 2025
+    python tools/check_missions.py conjunction # telemetry of the spacecraft NEAR near the Sun in 1997, and where our rates are only an upper limit
 
 Each prints a table and, with ``--json FILE``, updates its entry in the file (``docs/mars-moon-missions.json``). The numbers of the missions are typed in
 from the public reports that each row names; only single values are used, not their tables. All of it runs in about half a minute, without downloads.
 
 What this can and cannot show: the tables of JPL are predictions which their engineers checked in flight, so a good agreement says that the two ways to
-calculate agree. The noise and the heat were measured, and the clocks of GPS prove their formula every day.
+calculate agree. The noise and the heat were measured, and the clocks of GPS prove their formula every day. Near the Sun the measurements show a limit of the model.
 """
 from __future__ import annotations
 
@@ -246,8 +247,23 @@ def navigation():
                 note="mean number of satellites, then the share of the time with at least 1, 2, 3 and 4; beams and losses fitted to 3 and 4 March 2025, tested on 14 to 16 March")
 
 
+def conjunction():
+    """Telemetry of NEAR near the Sun in 1997 at 8.4 GHz: the frames that came through against the share that the level alone would let through."""
+    out, source = [], IPN + "42-147/147C.pdf"
+    # degrees from the Sun, bit/s, dB more than the link needs without fading, share of the frames received
+    for angle, rate, margin, got in ((3.4, 1104.0, 6.0, 1.0), (3.0, 1104.0, 6.0, 1.0), (2.3, 1104.0, 6.0, 0.997), (1.3, 39.4, 19.0, 0.54), (1.1, 1104.0, 6.0, 0.03), (1.1, 39.4, 19.0, 0.0)):
+        m = float(sw.scintillation(8.44e9, angle))
+        lost = np.geomspace(0.001, 0.1, 41)
+        need = np.array([sw.fade_margin(m, q, 8920 / rate * sw.spectral_broadening(8.44e9, angle)) for q in lost])
+        level = 1 - (float(np.interp(-margin, -need, lost)) if margin < need[0] else 0.001)
+        out.append(dict(angle_deg=angle, bit_per_s=rate, margin_db=margin, received=got, index=round(m, 2), level_allows=round(level, 3), proven=m < 0.3))
+        print(f"{angle} degrees, {rate:6.1f} bit/s, {margin:.0f} dB in reserve: {got:.1%} of the frames came through; index {m:.2f}, the level allows at least {level:.1%}; "
+              + ("proven" if m < 0.3 else "upper limit only"))
+    return dict(rows=out, source=source, note="below an index of 0.3 the level decides. Above it the receiver of 1997 lost the phase of the carrier, whatever the level, and our rates are an upper limit")
+
+
 def main():
-    parts = {f.__name__: f for f in (links, noise, heat, weather, relays, clocks, rock, flicker, navigation)}
+    parts = {f.__name__: f for f in (links, noise, heat, weather, relays, clocks, rock, flicker, navigation, conjunction)}
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("part", nargs="*", default=[], help=", ".join(parts))
     p.add_argument("--json", type=Path)

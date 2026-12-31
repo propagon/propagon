@@ -39,6 +39,21 @@ def test_fading_and_its_margin():
     assert sw.spectral_broadening(8.42e9, 1.0) == pytest.approx(2) and sw.spectral_broadening(32e9, 0.6) == pytest.approx(2)
 
 
+def test_margin_for_the_mean_of_a_block():
+    # blocks cut out of a random fading record, width 2 Hz: the level that 1 % of them stay below
+    h = sw.conjunction_fading(8.42e9, 1.0, 24000, 20, seed=5, m=0.8)
+    for seconds, near in ((0.1, 1.2), (0.8, 0.4), (4.0, 0.3)):
+        n = int(seconds * 20)
+        mean = (np.abs(h[:len(h) // n * n]) ** 2).reshape(-1, n).mean(1)
+        assert -10 * math.log10(np.quantile(mean, 0.01)) == pytest.approx(sw.fade_margin(0.8, 0.01, 2 * seconds), abs=near)
+    spans = np.geomspace(1e-3, 1e4, 60)
+    for m in (0.05, 0.5, 1.0):
+        d = np.array([sw.fade_margin(m, 0.01, s) for s in spans])
+        assert d[0] == pytest.approx(sw.fade_margin(m), rel=0.01) and (np.diff(d) < 0.02).all() and d[-1] < 0.02 * d[0]
+        assert sw.fade_margin(m, 0.001, 1.0) > sw.fade_margin(m, 0.01, 1.0) > sw.fade_margin(m, 0.1, 1.0)
+    assert sw.fade_margin(0.0, span=1.0) == 0 and sw.fade_margin(0.002) < 0.03
+
+
 def test_solar_wind_on_the_way():
     near, far = (sw.corona_electrons(ds.view("mars", t)) for t in ("2026-01-20", "2027-02-19"))
     assert near > 30 * far and 1e19 < near < 1e21
@@ -47,7 +62,7 @@ def test_solar_wind_on_the_way():
 
 def test_day_and_night_on_mars():
     noon, night = sw.mars_ionosphere(0), sw.mars_ionosphere(150)
-    assert 0.8e16 < noon.electrons < 1.1e16 and 1e15 < night.electrons * 5 < 2e15            # MARSIS and MAVEN: 1e16 and 3e14
+    assert 0.75e16 < noon.electrons < 1.1e16 and 1e15 < night.electrons * 5 < 2e15            # MARSIS and MAVEN: 1e16 and 3e14
     assert 3.5e6 < noon.critical_frequency < 4.5e6 and 0.4e6 < night.critical_frequency < 0.9e6
     assert noon.delay(400e6) * 3e8 == pytest.approx(40.3 * noon.electrons / 400e6 ** 2, rel=0.01)
     top = noon.height[np.argmax(noon.density)]
@@ -57,10 +72,25 @@ def test_day_and_night_on_mars():
         sw.mars_ionosphere(10, time="noon")
 
 
-def test_a_storm_stops_short_waves_and_not_uhf():
-    s = sw.mars_ionosphere(150, storm=1)
-    assert 2 * s.loss_db(5e6) > 13 and s.loss_db(400e6) < 0.05                              # the radars were blind, the relays worked
-    assert s.loss_db(10e6) / s.loss_db(40e6) == pytest.approx(16, rel=0.2)
+def test_the_two_layers_together_have_the_measured_peaks():
+    for (time, season), layers in sw._LAYERS.items():
+        q = sw.mars_ionosphere(0, time, season)
+        for peak, height, _, _ in layers:
+            assert np.interp(height * 1e3, q.height, q.density) == pytest.approx(peak, rel=0.01)      # adding both layers as they are gave 12 to 23 % more
+    assert sw.mars_ionosphere(0).critical_frequency == pytest.approx(3.95e6, abs=0.02e6)
+    busy = sw.mars_ionosphere(0, activity=200)
+    assert np.interp(122.8e3, busy.height, busy.density) == pytest.approx(1.93e11 * (200 / 75) ** 0.26, rel=0.01)
+
+
+def test_a_storm_stops_short_waves_and_weakens_uhf():
+    s, high = sw.mars_ionosphere(150, storm=1), sw.mars_ionosphere(150, storm=1, deep=None)
+    assert 2 * s.loss_db(5e6) > 2 * high.loss_db(5e6) > 13                                   # the radars at 3 to 5 MHz were blind
+    assert s.loss_db(20e6) == pytest.approx(9.5, abs=0.05) and high.loss_db(20e6) == pytest.approx(2.9, abs=0.1)     # SHARAD measured 9.5
+    assert high.loss_db(10e6) / high.loss_db(40e6) == pytest.approx(16, rel=0.2)
+    assert high.loss_db(401.6e6) < 0.01 < s.loss_db(401.6e6) < 0.5 < s.loss_db(401.6e6, 10) < 2
+    up = [sw.mars_ionosphere(150, storm=1, deep=q).loss_db(401.6e6) for q in ((50, 60), (40, 50), (20, 35))]
+    assert up == pytest.approx([0.032, 0.090, 1.63], rel=0.05)                              # a second calculation, for our paper on Mars
+    assert sw.mars_ionosphere(150, storm=0.5).loss_db(20e6) == pytest.approx(4.75, rel=0.01)
     lost = s.collisions * s.density / (s.collisions ** 2 + (2 * math.pi * 4e6) ** 2)
     assert 65e3 < s.height[np.argmax(lost)] < 76e3                                          # published: 70 km
 
@@ -110,7 +140,7 @@ def test_moon_noise_elsewhere_and_in_small_antennas():
     assert sw.moon_noise(8.475e9, 68.3, 12, (-20, 180), diameter=34) < middle              # behind the limb: at the edge
     small = sw.moon_noise(8.475e9, 35.0, [0, 12], distance=[3.6e8, 4.05e8])                # a beam much wider than the Moon: gain x solid angle / 4 pi
     sky = 10 ** 3.5 * math.pi * (1737.4e3 / np.array([3.6e8, 4.05e8])) ** 2 / (4 * math.pi)
-    assert small.shape == (2,) and small / sky == pytest.approx([225, 225], rel=0.06)
+    assert small.shape == (2,) and small / sky == pytest.approx([217, 217], rel=0.04)      # the whole disc, measured at 9.4 GHz (Krotikov and Pelyushenko 1987)
 
 
 def test_the_sun_with_spots():

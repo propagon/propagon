@@ -735,6 +735,14 @@ class Link:
     ``max_rate``: bit/s that the radio can send at most. ``burst_sfu``: a radio burst of the Sun;
     ``activity``: F10.7, 69 without spots (:func:`~propagon.spaceweather.solar_flux`).
 
+    Near the Sun the link fades, and a further reserve holds the lost blocks of the code below ``outage``. ``block_bits``: data bits in one block, 8920 in the turbo codes of
+    Mars orbiters; the bits of all blocks together if they are interleaved; 0 if every fade lasts longer than a block. At a few kbit/s a block lasts as
+    long as several fades and needs much less reserve (:func:`~propagon.spaceweather.fade_margin`).
+
+    That is the rate which the level allows a receiver that never loses the phase of the carrier. Closer than about 2.2 degrees at 8.4 GHz and 1 degree at 32 GHz real
+    receivers did lose it: in 1997 the spacecraft NEAR brought down all frames at 2.3 degrees, 54 % at 1.3 and 0 to 3 % at 1.1 degrees, although the level was 6 to 19 dB higher
+    than needed (JPL's report IPN 42-147C). ``proven`` in the result of :meth:`budget` tells the two cases apart. Space agencies send no commands to Mars on such days.
+
     ``site``: one of :data:`STATIONS`, ``(latitude, longitude, height)`` or ``"any"`` of NASA's three. Then the elevation follows the turning of the Earth, the
     air is that over the station, and the link rests while the body stands lower than ``min_elevation``. ``weather``: the share of the time for which the link must hold (0.5 to 0.99), with the
     weather that was measured at the stations (:func:`weather_loss_db`). ``place``: latitude and longitude on the Moon of the far end: at the poles the
@@ -754,6 +762,7 @@ class Link:
     burst_sfu: float = 0.0
     activity: float = 69.0
     outage: float = 0.01
+    block_bits: float = 8920.0
     place: tuple | None = None
     site: object = None
     weather: float | None = None
@@ -778,8 +787,9 @@ class Link:
 
     def budget(self, times, seen: View | None = None) -> dict:
         """The link at the ``times``: ``free_space_db``, ``air_db``, ``noise_k`` and its parts ``sun_noise_k`` and ``body_noise_k`` (the warm ground
-        of the Moon or the planet in the beam), ``pr_n0_db`` (dB-Hz), ``scintillation`` (index m near the Sun), ``fade_margin_db`` that holds the outage
-        below ``outage``, ``elevation`` at the station, and ``data_rate`` in bit/s, 0 while the body is too low."""
+        of the Moon or the planet in the beam), ``pr_n0_db`` (dB-Hz), ``scintillation`` (index m near the Sun), ``fade_margin_db`` that holds the lost blocks
+        below ``outage``, ``elevation`` at the station, ``data_rate`` in bit/s, 0 while the body is too low or behind the Sun, and ``proven``: false when the index is
+        0.3 or more, where the receivers of real missions lost many frames (JPL's report IPN 42-153E) and the rate is an upper limit."""
         from . import spaceweather as sw
         v = seen if seen is not None else view(self.body, times)
         r, angle = np.asarray(v.distance), np.asarray(v.sun_angle)
@@ -818,13 +828,29 @@ def _finish(link, v, power, noise, high, **parts) -> dict:
     level = power - free
     pr = level - _BOLTZMANN_DB - 10 * np.log10(noise)
     m = np.where(v.behind_sun, sw.scintillation(link.fc, angle), 0.0)
-    fade = np.vectorize(lambda q: sw.fade_margin(q, link.outage))(m)
     need = CODES[link.bits_db] if isinstance(link.bits_db, str) else link.bits_db
-    rate = np.where(high, np.minimum(10 ** ((pr - need - link.margin_db - fade) / 10), link.max_rate), 0.0)
+    rate, fade = _faded_rate(10 ** ((pr - need - link.margin_db) / 10), m, sw.spectral_broadening(link.fc, np.maximum(angle, 0.01)), link)
+    hidden = v.behind_sun & (angle < np.degrees(np.arcsin(sw.SUN_RADIUS / np.asarray(v.receiver_to_sun))))     # nothing passes through the Sun itself
+    rate = np.where(high & ~hidden, np.minimum(rate, link.max_rate), 0.0)
     out = dict(distance=r, light_time=r / C, sun_angle=angle, free_space_db=free, received_dbm=level + 30, noise_k=noise, pr_n0_db=pr, scintillation=m,
-               fade_margin_db=fade, data_rate=rate, **parts)
+               fade_margin_db=fade, data_rate=rate, proven=m < 0.3, **parts)
     out = {k: np.broadcast_to(q, np.shape(r)) for k, q in out.items()}
-    return {k: (float(q) if np.ndim(q) == 0 else np.array(q)) for k, q in out.items()}
+    return {k: (q.item() if np.ndim(q) == 0 else np.array(q)) for k, q in out.items()}
+
+
+def _faded_rate(steady, m, width, link):
+    """Rate in bit/s and margin for fading in dB, from the rate without fading, the index ``m`` and the ``width`` of the spectrum in Hz. The lower the rate, the longer
+    lasts a block of the code, and the more fades it averages over: the highest rate is found by halving."""
+    from . import spaceweather as sw
+    worst = np.vectorize(lambda q: sw.fade_margin(q, link.outage), otypes=[float])(m)
+    if not link.block_bits:
+        return steady * 10 ** (-worst / 10), worst
+    low, high = -worst, np.zeros(np.shape(worst))                                    # dB against the rate without fading
+    for _ in range(30):
+        mid = (low + high) / 2
+        holds = -worst * sw._margin_left(m, width * link.block_bits / (steady * 10 ** (mid / 10)), link.outage) >= mid
+        low, high = np.where(holds, mid, low), np.where(holds, high, mid)
+    return steady * 10 ** (low / 10), -low
 
 
 @dataclasses.dataclass
@@ -834,7 +860,8 @@ class Uplink:
     ``station``: ``"34 m"`` or ``"70 m"`` antenna of the Deep Space Network with its usual transmitter of 20 kW (0.8 kW at 34 GHz), or the EIRP in dBm.
     ``rx_gain_dbi`` and ``noise_k``: of the receiver at the far end (a spacecraft: 500 K). ``fc``: by default 7.17 GHz, or 7.21 GHz to the Moon.
     ``losses_db``: circuits and pointing. ``bits_db``: 9.6 dB for one wrong bit in 100,000 without a code; near-Earth and Mars radios take 7.8 bit/s to
-    4 kbit/s. The rest as in :class:`Link`. The receiver looks back at the Earth, and near a conjunction the Sun stands behind it."""
+    4 kbit/s. The rest as in :class:`Link`, but without a code (``block_bits`` 0) every bit has to survive the fades on its own.
+    The receiver looks back at the Earth, and near a conjunction the Sun stands behind it."""
 
     body: object = "mars"
     fc: float | None = None
@@ -850,6 +877,7 @@ class Uplink:
     burst_sfu: float = 0.0
     activity: float = 69.0
     outage: float = 0.01
+    block_bits: float = 0.0
     site: object = None
     weather: float | None = None
     min_elevation: float = 10.0
@@ -889,30 +917,35 @@ def remedies(link: Link, time) -> list:
     """What helps a link at a bad moment: dicts with ``name``, ``data_rate`` in bit/s, ``scintillation``, ``sun_angle``
     in degrees and ``note``. The first is the link as it is.
 
-    * the receiver codes over minutes, much longer than one fade, and needs no reserve for fading;
+    * a code over ten seconds, which averages over many fades;
     * a larger antenna, and four antennas of 34 m together;
-    * Ka-band (32 GHz, from the Moon 26 GHz) from the same dish with a third of the power, which turbulence near the Sun disturbs less;
+    * Ka-band (32 GHz, from the Moon 26 GHz) from the same dish with a third of the power, which turbulence near the Sun disturbs less, except when Mars
+      passes closer than about 0.8 degrees from the middle of the Sun (2028, 2030, 2038 and 2040);
     * a relay on the orbit of the Earth 60 degrees ahead or behind (a 5 m dish, 100 W, 300 K), so that no part of the
       way passes near the Sun. The rate is that of the weaker of its two hops. No such relay exists today.
 
+    While Mars is behind the Sun itself, for about a day in 2038, only the relay helps.
     The Moon never stands behind the Sun, so the first and the last are left out for it."""
+    from . import spaceweather as sw
     v, moon = view(link.body, time), _name(link.body) == "moon"
 
-    def row(name, q, seen, note, drop=0.0):
-        b = q.budget(time, seen)
-        rate = min(b["data_rate"] * 10 ** ((b["fade_margin_db"] if drop else 0) / 10), q.max_rate)
-        return dict(name=name, data_rate=float(rate), scintillation=float(b["scintillation"]), sun_angle=float(b["sun_angle"]), note=note)
+    def row(name, q, seen, note, seconds=0.0):
+        b = dataclasses.replace(q, max_rate=math.inf).budget(time, seen)
+        rate = b["data_rate"]
+        if seconds:
+            span = seconds * sw.spectral_broadening(q.fc, b["sun_angle"])
+            rate *= 10 ** ((b["fade_margin_db"] - sw.fade_margin(b["scintillation"], q.outage, span)) / 10)
+        return dict(name=name, data_rate=float(min(rate, q.max_rate)), scintillation=float(b["scintillation"]), sun_angle=float(b["sun_angle"]), note=note)
     out = [row("as it is", link, v, "")]
     if not moon:
-        out.append(row("coding over minutes", link, v, "in theory: it adds minutes of delay, and the receiver must still follow the phase", 1.0))
+        out.append(row("coding over 10 seconds", link, v, "a longer code, or lost blocks sent again; the receiver must still follow the phase", 10.0))
     if link.fc < 20e9 and isinstance(link.station, str):
         if link.station != "70 m":
             out.append(row("70 m antenna", dataclasses.replace(link, station="70 m"), v, "three exist in the world, and the one at Goldstone is out of service since September 2025"))
-        four = row("four 34 m antennas", dataclasses.replace(link, station="34 m"), v, "their signals are added")
-        out.append({**four, "data_rate": min(4 * four["data_rate"], link.max_rate)})
+        out.append(row("four 34 m antennas", dataclasses.replace(link, station="34 m", losses_db=link.losses_db - 10 * math.log10(4)), v, "their signals are added"))
         high = 26.25e9 if moon else 32e9
         ka = dataclasses.replace(link, fc=high, power_w=link.power_w / 3, tx_gain_dbi=link.tx_gain_dbi + 20 * math.log10(high / link.fc), station="34 m")
-        out.append(row("Ka-band", ka, v, "a narrow beam, and rain at the station weakens it"))
+        out.append(row("Ka-band", ka, v, "a narrow beam, and rain at the station weakens it" + ("" if moon else "; very close to the Sun it suffers too")))
     if moon:
         return out
     dish = (dish_gain(5.0, link.fc), 300.0, 5.0)
