@@ -924,8 +924,8 @@ sw.conjunction_fading(8.42e9, 2.0, seconds=60)                           # the f
 ```
 
 Seen from the Earth, Mars and the Moon are within 0.05 and 0.02 degrees of JPL's DE440. The received levels of MarCO, Mars Global Surveyor and
-Mars Odyssey agree within 0.3 dB with JPL's link tables, the noise of the Moon in a 34 m dish within 0.4 % at 8.4 GHz and 8 % at 2.3 GHz with JPL's
-measurements (`tools/check_missions.py`, results in `docs/mars-moon-missions.json`). The absorption by solar storms
+Mars Odyssey agree within 0.3 dB with JPL's link tables. The noise of the Moon in a 34 m dish is within 1 % at 8.4 and 32 GHz and 8 % at 2.3 GHz of
+JPL's measurements, with which the side lobes of the dish were set (`tools/check_missions.py`, results in `docs/mars-moon-missions.json`). The absorption by solar storms
 is known only within a factor of about 4. Not modelled: charged dust, scintillation in the ionosphere of Mars, a map of its
 crustal magnetic field, damage to electronics. Checks: `tools/check_deepspace.py`. Example: `examples/93_mars_and_moon_links.py`.
 

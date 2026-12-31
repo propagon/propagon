@@ -1,8 +1,8 @@
 """Links from Mars and the Moon against real missions and radio telescopes.
 
-    python tools/check_missions.py links      # JPL's own link tables: MarCO, Mars Global Surveyor, Mars Odyssey, Mars Reconnaissance Orbiter, LRO
+    python tools/check_missions.py links      # JPL's own link tables: MarCO, Mars Global Surveyor, Mars Odyssey, LRO
     python tools/check_missions.py noise      # the Moon and the Sun in the 34 m dish DSS-13, which JPL measured
-    python tools/check_missions.py heat       # the Moon, Mars and others as radio telescopes see them
+    python tools/check_missions.py heat       # the Moon as radio telescopes see it
     python tools/check_missions.py weather    # what the air over NASA's stations takes, measured there with radiometers
     python tools/check_missions.py relays     # the data that Phoenix sent through an orbiter, and what JPL expected for Curiosity
 
