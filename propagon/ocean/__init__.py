@@ -8,6 +8,7 @@ very low. Every module names its sources, its checks and its limits:
 * :mod:`~propagon.ocean.waves` and :mod:`~propagon.ocean.motion`: waves, moving ships and a sound played through the moving water;
 * :mod:`~propagon.ocean.message`: noise, data rate and a modem that sends text.
 """
+from .light import *  # noqa: F401,F403
 from .lowfreq import *  # noqa: F401,F403
 from .message import *  # noqa: F401,F403
 from .motion import *  # noqa: F401,F403
