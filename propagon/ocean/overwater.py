@@ -299,6 +299,7 @@ def ship_motion(waves: Waves, times, length: float = 40.0, beam: float = 10.0, d
         return 1 / (1 - q ** 2 + 2j * strength * q)
     a = waves.amplitude * np.exp(1j * (waves.phase - np.outer(t, waves.omega)))
     heave = (a * mean(kx) * mean(ky)).real.sum(1)
-    pitch = (1j * a * waves.k * np.cos(turn) * slope(kx) * mean(ky) * np.conj(swing(own / 2 if pitch_period is None else pitch_period, max(3 * damping, 0.3)))).real.sum(1)
+    nod = np.conj(swing(own / 2 if pitch_period is None else pitch_period, max(3 * damping, 0.3)))
+    pitch = (1j * a * waves.k * np.cos(turn) * slope(kx) * mean(ky) * nod).real.sum(1)
     roll = (1j * a * waves.k * np.sin(turn) * slope(ky) * mean(kx) * np.conj(swing(own, damping))).real.sum(1)
     return dict(heave=heave, pitch=np.degrees(np.arctan(pitch)), roll=np.degrees(np.arctan(roll)))

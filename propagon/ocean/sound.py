@@ -253,7 +253,8 @@ class Sea:
             return self._z[i], self._poly[0][:, i]
         k = np.clip(np.searchsorted(self.water_x, r, "right") - 1, 0, len(self.water_x) - 2)
         inside = (r >= self.water_x[0]) & (r < self.water_x[-1])
-        return self._z[i], self._poly[k, :, i].T, self._poly[k + 1, :, i].T, self.water_x[k], np.where(inside, 1 / (self.water_x[k + 1] - self.water_x[k]), 0.0), r >= self.water_x[-1]
+        share = np.where(inside, 1 / (self.water_x[k + 1] - self.water_x[k]), 0.0)
+        return self._z[i], self._poly[k, :, i].T, self._poly[k + 1, :, i].T, self.water_x[k], share, r >= self.water_x[-1]
 
     @staticmethod
     def _curve(r, z, layer):
@@ -393,7 +394,8 @@ class Sea:
             if gone.any():
                 k, keep = np.nonzero(gone)[0], np.nonzero(~gone)[0]
                 finish(k, arrived[k])
-                y, who, tops, bots, turns, damp, way, floor, slope = y[:, keep], who[keep], tops[keep], bots[keep], turns[keep], damp[keep], way[:, keep], floor[keep], slope[keep]
+                who, tops, bots, turns, damp, floor, slope = (v[keep] for v in (who, tops, bots, turns, damp, floor, slope))
+                y, way = y[:, keep], way[:, keep]
         if len(who):
             finish(np.arange(len(who)), np.zeros(len(who), bool))
         return end | dict(top_angles=ta, top_range=tr, bottom_angles=ba, c0=c0, notes=notes)

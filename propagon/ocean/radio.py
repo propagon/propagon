@@ -313,7 +313,8 @@ class RadioSea:
         length), ``magnetic`` moment in A m2 (current times area). Vectors have the depth as third part, like places."""
         flip = np.array([1.0, 1.0, -1.0])
         # turned upside down the picture is mirrored, and a magnetic moment changes its sign besides
-        e, h = _fields(fc, *self._layers(fc), np.asarray(source, float) * flip, np.asarray(receiver, float) * flip, np.asarray(electric) * flip, -np.asarray(magnetic) * flip)
+        ends = (np.asarray(v, float) * flip for v in (source, receiver))
+        e, h = _fields(fc, *self._layers(fc), *ends, np.asarray(electric) * flip, -np.asarray(magnetic) * flip)
         return e * flip, -h * flip
 
     def _here(self, place):
@@ -373,7 +374,8 @@ def listen_below(field, fc, depth, bandwidth: float = 200.0, hours: float = 50.0
 
     The antenna is a wire of this ``length`` in m, insulated but for its ends, that lies level in the water and points to the station, with a ``resistance`` in ohm
     and a receiver with this ``noise_figure`` in dB. Noise of storms in the given percentage of ``hours`` comes down through the water like the signal,
-    thus the depth only matters once the heat noise of the antenna is as strong. ``water``: as in :func:`below_surface`. Noise of the submarine itself is not in it."""
+    thus the depth only matters once the heat noise of the antenna is as strong. ``water``: as in :func:`below_surface`. The noise of the submarine
+    itself is not in it."""
     down = 10 ** (below_surface(float(fc), depth, **water) / 20)
     own = 4 * 1.380649e-23 * 290 * resistance * bandwidth * 10 ** (noise_figure / 10)
     return 20 * np.log10(np.asarray(field, float) * down * length) - 10 * np.log10((storm_field(fc, bandwidth, hours) * down * length) ** 2 + own)

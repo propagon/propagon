@@ -99,7 +99,8 @@ def surface_transmission(angle: float = 0.0, wind: float = 5.0, up: bool = True,
     across = np.degrees(np.arcsin(np.clip(v[:, 1], -1, 1)))
     along = np.degrees(np.arctan2(v[:, 0], v[:, 2]))
     middle = float((w * along).sum())
-    return dict(share=float(share.sum() / seen.sum()), angle=middle, spread=(float(np.sqrt((w * (along - middle) ** 2).sum())), float(np.sqrt((w * across ** 2).sum()))))
+    spread = tuple(float(np.sqrt((w * v ** 2).sum())) for v in (along - middle, across))
+    return dict(share=float(share.sum() / seen.sum()), angle=middle, spread=spread)
 
 
 class LightLink:
@@ -173,26 +174,38 @@ class LightLink:
             else:
                 p = (offset ** 2 + r ** 2 - spot ** 2) / (2 * offset)
                 q = offset - p
-                area = r ** 2 * math.acos(p / r) - p * math.sqrt(max(r ** 2 - p ** 2, 0)) + spot ** 2 * math.acos(q / spot) - q * math.sqrt(max(spot ** 2 - q ** 2, 0))
+                area = sum(s ** 2 * math.acos(v / s) - v * math.sqrt(max(s ** 2 - v ** 2, 0)) for v, s in ((p, r), (q, spot)))
             seen = area / (math.pi * spot ** 2)
         if math.degrees(math.atan2(offset, z)) > field_of_view / 2:
             seen = 0.0
         return seen * math.exp(-w.attenuation * z)
 
     def _seen(self, z, aperture, field_of_view, offset):
-        """Weights and delays of the scattered photons in the aperture. The beam is the same all around, thus a photon at any side counts with the part
-        of its circle that the aperture covers."""
+        """Weights and delays of the scattered photons in the aperture, and the relative error of their sum. The beam is the same all around, thus a
+        photon at any side counts with the part of its circle that the aperture covers. Far away the light is so wide that hardly any photon falls
+        into a small aperture. Then photons from a wider ring count, or on the axis the nearest tenth, up to 300, and the way they thin out."""
         h = self._hits[z]
-        r, rho = aperture / 2, np.hypot(h[:, 0], h[:, 1])
-        with np.errstate(divide="ignore", invalid="ignore"):
-            if offset > 0:
-                part = np.arccos(np.clip((rho ** 2 + offset ** 2 - r ** 2) / (2 * rho * offset), -1, 1)) / np.pi
-            else:
-                part = (rho <= r).astype(float)
-        view = h[:, 4] >= math.cos(math.radians(min(field_of_view, 180) / 2)) - 1e-15
-        w = part * view * np.exp(-self.water.absorption * h[:, 5]) / self.photons
-        ok = w > 0
-        return w[ok], (h[ok, 5] - z) / C_WATER
+        h = h[h[:, 4] >= math.cos(math.radians(min(field_of_view, 180) / 2)) - 1e-15]
+        r, rho, w = aperture / 2, np.hypot(h[:, 0], h[:, 1]), np.exp(-self.water.absorption * h[:, 5]) / self.photons
+        least, extra = min(max(len(rho) // 10, 30), 300), 0.0
+        near = np.abs(rho - offset) < r
+        if offset > 4 * r and near.sum() < least:
+            for wide in np.geomspace(r / offset, 0.25, 6):                               # a ring even in the logarithm fits light that falls like a power
+                near = np.abs(np.log(np.maximum(rho, 1e-9) / offset)) < wide
+                if near.sum() >= least:
+                    break
+            w, h = w[near] * r ** 2 / (4 * wide * rho[near] ** 2), h[near]
+        elif offset > 0:
+            w, h = w[near] * np.arccos(np.clip((rho[near] ** 2 + offset ** 2 - r ** 2) / (2 * rho[near] * offset), -1, 1)) / np.pi, h[near]
+        else:
+            if near.sum() < least <= len(rho):
+                near = np.argpartition(rho, least - 1)[:least]
+                big = max(rho[near].max(), r)
+                slope = min(w[near].sum() / max((w[near] * np.log(big / np.maximum(rho[near], 1e-9))).sum(), 1e-300), 2.0)      # share ~ radius^slope
+                w, extra = w * (r / big) ** slope, slope * math.log(big / r)
+            w, h = w[near], h[near]
+        error = math.sqrt((w ** 2).sum() * (1 + extra ** 2)) / w.sum() if len(w) else 1.0
+        return w, (h[:, 5] - z) / C_WATER, error
 
     def gain(self, distance=None, aperture: float = 0.1, field_of_view: float = 180.0, offset: float = 0.0) -> float:
         """Share of the sent light that the receiver takes in. ``aperture``: its diameter in m, ``field_of_view``: full angle in degrees, ``offset``: how
@@ -207,14 +220,14 @@ class LightLink:
     def error(self, distance=None, aperture: float = 0.1, field_of_view: float = 180.0, offset: float = 0.0) -> float:
         """Standard error of :meth:`gain` from the limited number of photons, over the gain."""
         z = self._distance(distance)
-        w = self._seen(z, aperture, field_of_view, offset)[0]
+        w, _, error = self._seen(z, aperture, field_of_view, offset)
         g = w.sum() + self._direct(z, aperture, field_of_view, offset)
-        return float(math.sqrt((w ** 2).sum()) / g) if g > 0 else math.inf
+        return float(error * w.sum() / g) if g > 0 else math.inf
 
     def impulse_response(self, distance=None, step: float = 1e-10, duration: float = 2e-8, aperture: float = 0.1, field_of_view: float = 180.0, offset: float = 0.0):
         """Times after the first light in s, and the share of the light in every ``step``."""
         z = self._distance(distance)
-        w, t = self._seen(z, aperture, field_of_view, offset)
+        w, t, _ = self._seen(z, aperture, field_of_view, offset)
         n = int(round(duration / step))
         h = np.bincount(np.minimum((t / step).astype(int), n), w, n + 1)[:n]
         h[0] += self._direct(z, aperture, field_of_view, offset)
@@ -224,7 +237,7 @@ class LightLink:
         """Frequency in Hz where the swing of the light is half that of slow changes (the 3 dB point of the optical power)."""
         z = self._distance(distance)
         r = dict(aperture=0.1, field_of_view=180.0, offset=0.0) | receiver
-        w, t = self._seen(z, **r)
+        w, t, _ = self._seen(z, **r)
         direct = self._direct(z, **r)
         f = np.geomspace(1e6, 1e12, 400)
         if len(w) > 4000:                                                                # bins of equal share are enough
@@ -248,7 +261,7 @@ class LightLink:
         e = photon_energy(wavelength)
         one = 2 * power * self.gain(distance, **r) / e * efficiency / rate
         noise = dark / rate
-        if depth is not None:                                                            # the receiver looks to the side and sees about a tenth of the light from above
+        if depth is not None:                                                            # the receiver looks to the side: about a tenth of the light from above
             solid = math.sin(math.radians(min(r["field_of_view"], 180) / 2)) ** 2
             noise += 0.1 * daylight(depth, self.water, sky) * filter_nm * math.pi * r["aperture"] ** 2 / 4 * solid / e * efficiency / rate
         return dict(bit_error_rate=_counting(one + noise, noise), photons=one / 2, noise=noise)

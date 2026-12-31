@@ -147,7 +147,8 @@ class WaterColumn:
             raise ValueError("the depths must grow from the surface down")
         given = self.speed is not None
         if not given and self.depth[0] > 0:                               # up to the surface
-            self.depth, self.temperature, self.salinity = np.append(0.0, self.depth), np.append(self.temperature[0], self.temperature), np.append(self.salinity[0], self.salinity)
+            self.depth = np.append(0.0, self.depth)
+            self.temperature, self.salinity = (np.append(v[0], v) for v in (self.temperature, self.salinity))
         self.speed = np.broadcast_to(np.asarray(self.speed, float), self.depth.shape).copy() if given else sound_speed(
             self.temperature, self.salinity, self.depth, self.latitude)
         self._slope = _slopes(self.depth, self.speed, None if given else 0.0163)

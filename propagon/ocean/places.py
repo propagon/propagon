@@ -33,7 +33,8 @@ from .water import WaterColumn
 __all__ = ["SeaPlace", "place", "places"]
 
 # Conductivity of the ground over that of the water in its pores (Archie's law with an exponent of about 1.8 and usual porosities; rock: few pores)
-_GROUND = {"rock": 0.02, "pebbles": 0.15, "sandy gravel": 0.18, "coarse sand": 0.2, "medium sand": 0.22, "fine sand": 0.25, "muddy sand": 0.35, "silt": 0.5, "clay": 0.6}
+_GROUND = {"rock": 0.02, "pebbles": 0.15, "sandy gravel": 0.18, "coarse sand": 0.2, "medium sand": 0.22, "fine sand": 0.25, "muddy sand": 0.35,
+           "silt": 0.5, "clay": 0.6}
 
 
 @dataclasses.dataclass
@@ -95,8 +96,8 @@ class SeaPlace:
         * ``sound``: Shannon's limit for ``sound_power`` in W of sound to all sides, noise of the sea with ``wind`` and ``ships``;
         * ``light``: on-off keying of ``light_power`` in W of green light (mean) in a beam with a half angle of ``divergence`` degrees that points at the
           receiver, every photon counted, one error in 1,000 bits, at night or in deep water, at most the bandwidth that the scattering leaves and 1 Gbit/s;
-        * ``magnetic``: Shannon's limit for ``loop_power`` in W and two equal coils (default: 1 m across, 20 turns) in the better of two positions, 100 Hz to
-          500 kHz, heat noise and storms of a middle hour;
+        * ``magnetic``: Shannon's limit for ``loop_power`` in W and two equal coils (default: 1 m across, 20 turns) in the better of two positions, each tuned
+          to the best frequency from 100 Hz to 500 kHz, heat noise and storms of a middle hour;
         * ``radio``: Shannon's limit for ``radio_power`` in W in 20 MHz at the frequency ``radio`` with antennas of ``radio_gain_db``, noise figure 6 dB.
 
         Real systems stay below these limits, for sound mostly by a factor of 3 to 10."""
@@ -131,7 +132,8 @@ def _light_rate(water, distances, power, divergence, aperture, photons, seed):
     w, e = _water(water), photon_energy()
     out = np.zeros(len(distances))
     # absorption alone takes at least this much; below one photon in ten seconds there is nothing to follow
-    some = np.nonzero(power / e * np.exp(-w.absorption * distances) * np.minimum(1, (aperture / 2 / (distances * math.tan(math.radians(max(divergence, 0.1))))) ** 2) > 0.1)[0]
+    seen = np.minimum(1, (aperture / 2 / (distances * math.tan(math.radians(max(divergence, 0.1))))) ** 2)
+    some = np.nonzero(power / e * np.exp(-w.absorption * distances) * seen > 0.1)[0]
     if not len(some):
         return out
     link = LightLink(water, distances[some], divergence, photons, seed)
@@ -154,28 +156,38 @@ def _light_rate(water, distances, power, divergence, aperture, photons, seed):
 
 
 def _loop_rate(sea, coil, source, receiver, distance, power, count=16):
-    """Shannon's limit over 100 Hz to 500 kHz with the power spread in the best way, for the better one of flat and of upright coils that face each other."""
-    edge = np.geomspace(100, 5e5, count + 1)
-    f, df, best = np.sqrt(edge[1:] * edge[:-1]), np.diff(edge), 0.0
+    """Shannon's limit for the better one of flat and of upright coils that face each other, with a capacitor at both that tunes them to the best
+    frequency between 100 Hz and 500 kHz: a coil with little loss then only passes a narrow band."""
+    f, best = np.geomspace(100, 5e5, count), 0.0
+    wheel, sigma = 8e-7 * math.pi ** 2 * f, [sea._here((0, 0, z)) for z in (source, receiver)]
     for axis in ((0.0, 0.0, 1.0), (1.0, 0.0, 0.0)):
         c = dataclasses.replace(coil, axis=axis)
-        need = np.empty(count)
-        for i, v in enumerate(f):
-            sigma = [sea._here((0, 0, z)) for z in (source, receiver)]
-            r = [float(np.real(c.impedance(v, s))) for s in sigma]
-            _, h = sea.field(float(v), (0, 0, source), (distance, 0, receiver), magnetic=c.moment())
-            wheel = 2 * math.pi * v * 4e-7 * math.pi
-            gain = (wheel * abs(np.dot(c.moment(), h))) ** 2 / (4 * r[0] * r[1])         # both ends matched: power taken in over power sent
-            noise = 1.380649e-23 * 290 * 2                                               # W/Hz, with a receiver of 3 dB
-            if axis[0]:                                                                  # storms: a level magnetic field that fades with the depth
-                z = max(receiver, 0.0)
-                level = storm_field(v, 1.0) / 376.73 * math.exp(-z * math.sqrt(math.pi * v * 4e-7 * math.pi * sea.conductivity))
-                noise += (wheel * c.area * level) ** 2 / (4 * r[1]) / 2                   # from all sides, thus half
-            need[i] = noise / max(gain, 1e-300)
-        o = np.argsort(need)
-        level = (power + np.cumsum(need[o] * df[o])) / np.cumsum(df[o])
-        n = int(np.nonzero(level > need[o])[0].max()) + 1
-        best = max(best, float(np.sum(df[o[:n]] * np.log2(level[n - 1] / need[o[:n]]))))
+        r = np.array([np.real(c.impedance(f, s)) for s in sigma])
+        h = np.array([np.dot(c.moment(), sea.field(float(v), (0, 0, source), (distance, 0, receiver), magnetic=c.moment())[1]) for v in f])
+        gain = (wheel * np.abs(h)) ** 2 / (4 * r[0] * r[1])                              # power taken in over power sent, both ends matched
+        if gain.max() < 1e-25:
+            continue
+        noise = np.full(count, 1.380649e-23 * 290)                                       # W/Hz from the coil; as much again from the amplifier
+        if axis[0]:                                                                      # storms: a level magnetic field that fades with the depth
+            fade = np.exp(-max(receiver, 0.0) * np.sqrt(wheel / 2 * sea.conductivity))
+            noise = noise + (wheel * c.area * storm_field(f, 1.0) / 376.73 * fade) ** 2 / (8 * r[1])
+        for f0, r0, r1 in zip(f, *r):
+            side = np.geomspace(1e-4, 0.9, 60)
+            v = f0 * np.concatenate([1 - side[::-1], [1.0], 1 + side])
+            v = v[(v >= f[0]) & (v <= f[-1])]
+            if len(v) < 3:
+                continue
+            df, x = np.gradient(v), np.log(v)
+            off = 2 * math.pi * coil.inductance * (v - f0 ** 2 / v)                       # what is left of the coil beside its capacitor
+            pass0, pass1 = (1 / (1 + (off / (2 * q)) ** 2) for q in (r0, r1))
+            g = np.exp(np.interp(x, np.log(f), np.log(np.maximum(gain, 1e-300))))
+            need = (np.interp(x, np.log(f), noise) * pass1 + 1.380649e-23 * 290) / (g * pass0 * pass1)
+            o = np.argsort(need)
+            level = (power + np.cumsum(need[o] * df[o])) / np.cumsum(df[o])
+            use = np.nonzero(level > need[o])[0]
+            if len(use):
+                n = int(use.max()) + 1
+                best = max(best, float(np.sum(df[o[:n]] * np.log2(level[n - 1] / need[o[:n]]))))
     return best
 
 
@@ -196,5 +208,6 @@ def place(name: str) -> SeaPlace:
             w = r["water"]
             column = WaterColumn(w["depth"], w["temperature"], w["salinity"], latitude=r["start"][0],
                                  source=f"World Ocean Database, cast {w['cast']} of {w['date']}, {w['km_away']} km away")
-            return SeaPlace(r["name"], r["depths"], r["length_km"] * 1e3, column, r["seabed"], r["light"], r["id"], r["sea"], r["what"], tuple(r["start"]), tuple(r["end"]))
+            return SeaPlace(r["name"], r["depths"], r["length_km"] * 1e3, column, r["seabed"], r["light"], r["id"], r["sea"], r["what"],
+                            tuple(r["start"]), tuple(r["end"]))
     raise ValueError(f"unknown place {name!r}: use one of {', '.join(r['id'] for r in _rows())}")
