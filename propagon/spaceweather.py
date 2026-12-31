@@ -33,10 +33,12 @@ import math
 import numpy as np
 
 __all__ = ["BURSTS", "solar_flux", "burst_flux", "disc_noise", "moon_noise", "sun_noise", "corona_density", "corona_electrons", "plasma_delay", "faraday_rotation",
-           "scintillation", "rician_factor", "fade_margin", "spectral_broadening", "conjunction_fading", "Ionosphere", "mars_ionosphere", "moon_ionosphere"]
+           "scintillation", "rician_factor", "fade_margin", "spectral_broadening", "conjunction_fading", "Ionosphere", "mars_ionosphere", "mars_rotation",
+           "moon_ionosphere"]
 
 C, _E, _ME, _EPS0, _KB = 299792458.0, 1.602176634e-19, 9.1093837e-31, 8.8541878128e-12, 1.380649e-23
 AU, SUN_RADIUS = 1.495978707e11, 6.957e8
+_RE = _E ** 2 / (4 * math.pi * _EPS0 * _ME * C ** 2)                                # classical radius of the electron, 2.818e-15 m
 
 # ---- the Sun as a source of noise ------------------------------------------------------
 # Quiet Sun without spots, seen from 1 au: MHz and solar flux units (1e-22 W/m2/Hz), means of the NGDC network
@@ -210,7 +212,7 @@ def plasma_delay(fc, electrons):
 
 def faraday_rotation(fc, electrons, field_t):
     """Turn of a linear polarization in degrees by ``electrons`` per m2 in a magnetic field of ``field_t`` tesla along
-    the way: 2.36e4 N B / f^2 rad. Mars has no global field; over magnetic rock there are 1e-7 to 1e-6 T at 150 km."""
+    the way: 2.36e4 N B / f^2 rad. For Mars and its magnetic rock take :func:`mars_rotation`."""
     return np.degrees(2.365e4 * np.asarray(electrons, float) * field_t / np.asarray(fc, float) ** 2)
 
 
@@ -346,6 +348,38 @@ class Ionosphere:
         """Extra delay in s, for frequencies well above the critical one."""
         return float(plasma_delay(fc, self.slant_electrons(elevation_deg)))
 
+    def flicker(self, fc, elevation_deg=90.0, spread=0.25, largest=20e3, slope=2.0, satellite=300e3) -> float:
+        """Scintillation index of a wave between the ground and a satellite ``satellite`` m high: rms of its power over the mean, 0 steady, 1 deep
+        fading. :func:`fade_margin` turns it into dB.
+
+        Clouds with more and fewer electrons act as weak lenses. ``spread``: rms of the density in them over the mean at that height, ``largest``:
+        size in m of the largest clouds, ``slope``: power with which their strength along a line falls towards small sizes. Theory of a weakly
+        scattering layer (Rino, Radio Sci. 14, 1979), summed over the heights; above 1 the index is cut to 1. A simulated wave through random screens
+        agrees within 2 % up to 0.5 (``tools/check_missions.py flicker``).
+
+        Nobody has measured this flicker on Mars yet. MAVEN met clouds of 15 to 20 km in which the density changed by 10 to 75 % at most (Fowler et al.,
+        J. Geophys. Res. Space Phys. 124, 2019) with slopes of 2 to 5 (Kakad et al., Astrophys. J. 2026). The defaults, an rms of 25 % everywhere in
+        the layer, are a strong case. Between such events the air is calm."""
+        lam, big = C / fc, 2 * math.pi / largest
+        p = slope + 2.0                                                                  # of the spectrum in space
+        if not 3 < p < 6:
+            raise ValueError("slope is between 1 and 4")
+        h = self.height
+        on = np.flatnonzero((self.density > 1e-3 * self.density.max()) & (h > 0) & (h < satellite))
+        if not len(on):
+            return 0.0
+        ground, r = self.radius * math.sin(math.radians(elevation_deg)), self.radius + h
+        way = np.sqrt(ground ** 2 + r ** 2 - self.radius ** 2) - ground                   # along the line from the ground
+        end = math.sqrt(ground ** 2 + (self.radius + satellite) ** 2 - self.radius ** 2) - ground
+        z = np.maximum(way * (end - way) / end, 1.0)                                       # distance at which a plane wave would show the same
+        q = np.geomspace(big / 100, 200 * math.sqrt(4 * math.pi / (lam * z[on].max())), 1500)
+        power = q * (big ** 2 + q ** 2) ** (-p / 2)
+        lens = np.sin(q ** 2 * z[on][:, None] * lam / (4 * math.pi)) ** 2 * power
+        lens = np.sum(0.5 * (lens[:, 1:] + lens[:, :-1]) * np.diff(q), -1)
+        size = math.gamma(p / 2) / (math.pi ** 1.5 * math.gamma((p - 3) / 2)) * big ** (p - 3) * (spread * self.density[on]) ** 2
+        s = 16 * math.pi ** 2 * (_RE * lam) ** 2 * np.sum(size * lens * np.gradient(way)[on])
+        return min(math.sqrt(s), 1.0)
+
     def hop(self, fc, elevation_deg):
         """A wave that leaves the ground at ``elevation_deg`` and is bent back: ``distance`` m along the ground, ``top`` m,
         ``loss_db`` of absorption and ``path`` m. ``None`` if it passes into space."""
@@ -458,6 +492,35 @@ def mars_ionosphere(zenith_angle: float = 45.0, time: str = "morning", season: s
     nu = 3.68e-8 * air * 1e-6 * (1 + 4.1e-11 * np.abs(4500 - t) ** 2.93)             # 1/s, density in 1/cm3
     what = "night" if zenith_angle >= 105 else "day"
     return Ionosphere(h, n, nu, 3389.5e3, f"Mars, {what}" + (f", storm {storm:g}" if storm else ""))
+
+
+def mars_rotation(fc, lat, lon, elevation_deg=90.0, azimuth_deg=0.0, ionosphere=None) -> float:
+    """Turn in degrees of a linear wave on its straight way from a satellite to a place on Mars, by the electrons and the magnetic rock
+    (:func:`propagon.planets.mars_field`) that it passes. ``ionosphere``: from :func:`mars_ionosphere`, by default a day with the Sun 45 degrees high.
+
+    Way up and way down turn to the same side as seen along the field: a wave that comes back by the same way has turned twice as much. Two linear
+    antennas lose ``-20 log10 |cos(turn)|`` dB; circular ones, which all relays of Mars use, lose nothing. With the Sun straight above the turn stays below
+    0.3 degrees at 400 MHz even over the strongest rock, and reaches 117 degrees there at 20 MHz. The formula needs a frequency far above the critical one."""
+    from .planets import mars_field, travel
+    io = mars_ionosphere(45.0) if ionosphere is None else ionosphere
+    on = np.flatnonzero(io.density > 1e-3 * io.density.max())
+    on = on[::max(len(on) // 200, 1)]
+    h, el = io.height[on], math.radians(elevation_deg)
+    over = np.arccos(np.clip(io.radius * math.cos(el) / (io.radius + h), -1, 1)) - el         # angle at the middle of Mars between the place and each point
+    la, lo = travel("mars", (lat, lon), azimuth_deg, over * io.radius)
+    b = mars_field(la, lo, h)
+    ahead = np.radians(np.broadcast_to(np.asarray(azimuth_deg, float), h.shape)) if elevation_deg > 89.99 else _ahead(lat, lon, la, lo, azimuth_deg)
+    up = el + over
+    along = np.cos(up) * (np.cos(ahead) * b[:, 0] + np.sin(ahead) * b[:, 1]) - np.sin(up) * b[:, 2]
+    step = np.gradient(h) / np.sin(up)
+    return float(faraday_rotation(fc, 1.0, np.sum(io.density[on] * along * step)))
+
+
+def _ahead(lat, lon, la, lo, azimuth_deg):
+    """Direction in radians from north over east in which a great circle passes the points ``la``, ``lo``."""
+    a, b, dl = np.radians(lat), np.radians(la), np.radians(lon - lo)
+    back = np.arctan2(np.sin(dl) * np.cos(a), np.cos(b) * np.sin(a) - np.sin(b) * np.cos(a) * np.cos(dl))
+    return np.where(np.hypot(la - lat, (lo - lon + 180) % 360 - 180) < 1e-9, math.radians(azimuth_deg), back + math.pi)
 
 
 def moon_ionosphere(peak: float = 3e8, scale: float = 15e3) -> Ionosphere:

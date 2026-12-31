@@ -136,3 +136,41 @@ def test_scintillation_below_the_measured_bands():
     for a in (1.0, 3.0, 8.0):
         assert (np.diff(sw.scintillation(f, a)) <= 1e-9).all()
 
+
+
+def test_magnetic_rock_turns_a_linear_wave(monkeypatch):
+    day = sw.mars_ionosphere(0)
+    turn = sw.mars_rotation(20e6, -54, 175, 10, 0, day)
+    assert 100 < abs(turn) < 135                                                         # the strongest rock of Mars, low over the horizon
+    assert sw.mars_rotation(400e6, -54, 175, 10, 0, day) == pytest.approx(turn / 400)
+    assert abs(sw.mars_rotation(20e6, 60, -40, ionosphere=day)) < 1                      # the smooth north
+    # in a field that is the same everywhere the turn is that of the electrons on the way times the part of the field along it
+    from propagon import planets
+    whole = np.array([3e-7, -5e-7, 8e-7])
+
+    def axes(lat, lon):
+        la, lo = np.radians(lat), np.radians(lon)
+        zero = np.zeros_like(la)
+        return (np.stack([-np.sin(la) * np.cos(lo), -np.sin(la) * np.sin(lo), np.cos(la)], -1), np.stack([-np.sin(lo), np.cos(lo), zero], -1),
+                -np.stack([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)], -1))
+    monkeypatch.setattr(planets, "mars_field", lambda lat, lon, height: np.stack([a @ whole for a in axes(np.asarray(lat), np.asarray(lon))], -1))
+    for lat, lon, el, az in ((10, 20, 90, 0), (-54, 175, 10, 0), (30, -170, 25, 250), (80, 60, 40, 135)):
+        n, e, d = axes(np.array(float(lat)), np.array(float(lon)))
+        way = math.cos(math.radians(el)) * (math.cos(math.radians(az)) * n + math.sin(math.radians(az)) * e) - math.sin(math.radians(el)) * d
+        assert sw.mars_rotation(20e6, lat, lon, el, az, day) == pytest.approx(sw.faraday_rotation(20e6, day.slant_electrons(el), way @ whole), rel=2e-3)
+
+
+def test_flicker_against_waves_through_random_screens():
+    h = np.arange(0.0, 300e3 + 1, 250.0)
+    layer = sw.Ionosphere(h, np.where(np.abs(h - 88e3) < 15e3, 1.5e11, 0.0), np.zeros(len(h)), 1e13)
+    # simulated apart from the package with screens of 2048 x 2048 points: Fresnel diffraction behind a random phase
+    for fc, spread, slope, wave in ((400e6, 0.1, 2.0, 0.0249), (400e6, 0.5, 2.0, 0.1245), (100e6, 0.1, 2.0, 0.1988), (50e6, 0.05, 2.0, 0.2800),
+                                    (400e6, 0.1, 1.5, 0.0425), (100e6, 0.1, 1.5, 0.2848), (400e6, 0.5, 3.0, 0.0347), (50e6, 0.1, 3.0, 0.2582)):
+        assert layer.flicker(fc, 90, spread, 20e3, slope, satellite=1e12) == pytest.approx(wave, rel=0.035)
+    assert layer.flicker(400e6, 90, 0.2) == pytest.approx(2 * layer.flicker(400e6, 90, 0.1))
+    assert layer.flicker(200e6) / layer.flicker(400e6) == pytest.approx(2 ** 1.5, rel=0.03)    # the power 1.5 of a slope of 2
+    day = sw.mars_ionosphere(0)
+    assert 0.06 < day.flicker(401e6) < 0.1 and 0.2 < day.flicker(401e6, 10) < 0.3 and day.flicker(20e6) == 1.0
+    assert day.flicker(8.4e9, 10) < 0.005 and sw.mars_ionosphere(150).flicker(401e6) < 0.01
+    with pytest.raises(ValueError):
+        day.flicker(401e6, slope=5.0)

@@ -921,13 +921,15 @@ ds.RelayLink(radio=ds.ELECTRA).per_day(ds.mars_orbiters(), -4.59, 137.44)     # 
 sw.mars_ionosphere(zenith_angle=30, storm=1.0).loss_db(5e6)              # day, night, solar storm; delay, hops of short waves
 sw.sun_noise(2.4e9, 3, flux=1e6); sw.scintillation(8.42e9, 2.0)          # bursts, flicker near the Sun
 sw.conjunction_fading(8.42e9, 2.0, seconds=60)                           # the flickering signal itself
+sw.mars_rotation(20e6, -54, 175); sw.mars_ionosphere(30).flicker(401e6, 10)      # magnetic rock turns the wave, clouds of electrons make it flicker
+ds.clock_rate("mars", "2027-02-19")                                      # microseconds a day that a clock there gains
 ```
 
 Seen from the Earth, Mars and the Moon are within 0.05 and 0.02 degrees of JPL's DE440. The received levels of MarCO, Mars Global Surveyor and
 Mars Odyssey agree within 0.3 dB with JPL's link tables. The noise of the Moon in a 34 m dish is within 1 % at 8.4 and 32 GHz and 8 % at 2.3 GHz of
 JPL's measurements, with which the side lobes of the dish were set (`tools/check_missions.py`, results in `docs/mars-moon-missions.json`). The absorption by solar storms
-is known only within a factor of about 4. Not modelled: charged dust, scintillation in the ionosphere of Mars, a map of its
-crustal magnetic field, damage to electronics. Checks: `tools/check_deepspace.py`. Example: `examples/93_mars_and_moon_links.py`.
+is known only within a factor of about 4. The flicker in the ionosphere of Mars is theory that nobody has measured there, and the map of its magnetic rock shows
+nothing smaller than 160 km. Not modelled: radio noise of charged dust, damage to electronics. Checks: `tools/check_deepspace.py`. Example: `examples/93_mars_and_moon_links.py`.
 
 On the ground: `ds.contact` counts the minutes per day in which a relay stands above the hills, `ds.RelayLink` gives the rate between ground
 and orbit, `propagon.surface.ground_lines` the loss over many lines of real terrain, and `propagon.itu.p2170` the ITU model for the Moon.

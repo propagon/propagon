@@ -380,5 +380,124 @@
    "source": "https://descanso.jpl.nasa.gov/DPSummary/Descanso14_MSL_Telecom.pdf",
    "note": "Propagon: mean and best pass, antennas of 3 and 0 dBi"
   }
+ },
+ "clocks": {
+  "rows": [
+   {
+    "clock": "GPS satellite against the ground of the Earth",
+    "published_us_per_day": 38.575,
+    "propagon_us_per_day": 38.575,
+    "source": "4.4647e-10, built into the clocks of all GPS satellites"
+   },
+   {
+    "clock": "Moon against the Earth, mean",
+    "published_us_per_day": 56.05,
+    "propagon_us_per_day": 56.027,
+    "source": "Ashby and Patla, arXiv:2507.21388"
+   },
+   {
+    "clock": "Mars against the Earth, mean, round orbits",
+    "published_us_per_day": 488.08,
+    "propagon_us_per_day": 487.823,
+    "source": "Ashby and Patla, arXiv:2507.21388, eq. 12"
+   },
+   {
+    "clock": "Mars against the Earth, mean, round orbits",
+    "published_us_per_day": 487.9,
+    "propagon_us_per_day": 487.823,
+    "source": "Turyshev, arXiv:2606.13726, eq. 46"
+   },
+   {
+    "clock": "Mars against the Earth, middle of highest and lowest",
+    "published_us_per_day": 477.6,
+    "propagon_us_per_day": 478.399,
+    "source": "Ashby and Patla, arXiv:2507.21388, printed as the mean"
+   },
+   {
+    "clock": "300 km over Mars against its ground",
+    "published_us_per_day": -4.56,
+    "propagon_us_per_day": -4.545,
+    "source": "Turyshev, arXiv:2606.13726"
+   },
+   {
+    "clock": "300 to 17,000 km over Mars against its ground",
+    "published_us_per_day": 7.02,
+    "propagon_us_per_day": 7.037,
+    "source": "Turyshev, arXiv:2606.13726"
+   },
+   {
+    "clock": "stationary over Mars against its ground",
+    "published_us_per_day": 9.13,
+    "propagon_us_per_day": 9.14,
+    "source": "Turyshev, arXiv:2606.13726"
+   }
+  ]
+ },
+ "rock": {
+  "sites": [
+   {
+    "site": "InSight",
+    "model_in_paper_nt": 300,
+    "propagon_nt": 311.5,
+    "measured_nt": "about 2000",
+    "source": "Du et al., Nature Astronomy 7, 2023, doi 10.1038/s41550-023-02008-7"
+   },
+   {
+    "site": "Zhurong",
+    "model_in_paper_nt": 81,
+    "propagon_nt": 79.1,
+    "measured_nt": "10 to 30",
+    "source": "Du et al., Nature Astronomy 7, 2023, doi 10.1038/s41550-023-02008-7"
+   }
+  ],
+  "largest_nt_at_150_km": 1255,
+  "note": "the map shows nothing smaller than about 160 km: at the ground it can be far off"
+ },
+ "flicker": {
+  "rows": [
+   {
+    "mhz": 400,
+    "spread": 0.25,
+    "slope": 2.0,
+    "simulated": 0.062,
+    "propagon": 0.062
+   },
+   {
+    "mhz": 150,
+    "spread": 0.25,
+    "slope": 2.0,
+    "simulated": 0.271,
+    "propagon": 0.269
+   },
+   {
+    "mhz": 100,
+    "spread": 0.1,
+    "slope": 1.5,
+    "simulated": 0.283,
+    "propagon": 0.286
+   },
+   {
+    "mhz": 100,
+    "spread": 0.25,
+    "slope": 3.0,
+    "simulated": 0.193,
+    "propagon": 0.19
+   },
+   {
+    "mhz": 50,
+    "spread": 0.1,
+    "slope": 2.0,
+    "simulated": 0.561,
+    "propagon": 0.555
+   },
+   {
+    "mhz": 50,
+    "spread": 0.3,
+    "slope": 2.0,
+    "simulated": 1.299,
+    "propagon": 1.0
+   }
+  ],
+  "note": "a layer 30 km thick with 1.5e11 electrons per m3, clouds up to 20 km, 88 km from the receiver; above 0.5 the theory is only a guide"
  }
 }

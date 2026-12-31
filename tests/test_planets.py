@@ -462,3 +462,34 @@ def test_loose_rocks_as_roughness():
         swing = [np.ptp(fw.TerrainWave(x, z, fc, 10.0, ground=pp.martian_soil(), roughness=r).loss_db(np.linspace(100, 110, 200), 2.0)) for r in (0, pp.rock_roughness(0.07))]
         assert least < swing[1] / swing[0] < most
 
+
+def test_the_magnetic_rock_of_mars(monkeypatch):
+    # the same model in the paper on the rover Zhurong (Du et al., Nature Astronomy 2023): 81 nT there with 55 nT flat, about 300 nT at InSight
+    level = lambda lat: 3393.5e3 - (3396.19e3 - 19.99e3 * np.sin(np.radians(lat)) ** 2)      # noqa: E731, the sphere of the model over height 0
+    b = 1e9 * pp.mars_field(25.066, 109.925, level(25.066))
+    assert np.linalg.norm(b) == pytest.approx(81, rel=0.04) and np.hypot(b[0], b[1]) == pytest.approx(55, rel=0.04)
+    assert 1e9 * np.linalg.norm(pp.mars_field(4.502, 135.623, level(4.502))) == pytest.approx(300, rel=0.06)
+    grid = pp.mars_field(np.array([-54.0, 40.0])[:, None], np.array([-185.0, 0.0, 175.0]), 150e3)
+    assert grid.shape == (2, 3, 3) and np.allclose(grid[:, 0], grid[:, 2])
+    assert np.linalg.norm(grid[0, 2]) > 6e-7 and np.linalg.norm(grid[1], axis=-1).max() < 5e-8     # strong in the south near 180 degrees, weak in the north
+    assert np.allclose(pp.mars_field(-54, 175), grid[0, 2])
+    # a magnet in the middle of Mars along its axis: 2 g cos and g sin
+    g, h = np.zeros((2, 5, 5))
+    g[1, 0] = 1e-7
+    monkeypatch.setattr(pp, "_mars_rock", lambda: (3.4e6, g, h))
+    r = 3396190 - 19990 * 0.25 + 2e5
+    assert np.allclose(pp.mars_field(30, 77, 2e5), 1e-7 * (3.4e6 / r) ** 3 * np.array([-math.cos(math.radians(30)), 0, -2 * 0.5]), atol=1e-14)
+    # a field without sources: from the difference of the potential it must have no curl; here the sum over a small closed way around a place
+    monkeypatch.undo()
+    lat, lon = -40.0 + 0.5 * np.array([-1, 1, 1, -1]), 170.0 + 0.5 * np.array([-1, -1, 1, 1])
+    side = np.linspace(0, 1, 41)
+    total = 0.0
+    for i in range(4):
+        j = (i + 1) % 4
+        la, lo = lat[i] + (lat[j] - lat[i]) * side, lon[i] + (lon[j] - lon[i]) * side
+        level_r = 3396190 - 19990 * np.sin(np.radians(la)) ** 2
+        f = pp.mars_field(la, lo, 3.55e6 - level_r)                                          # all points at the same distance from the middle
+        ds_ = np.stack([np.gradient(np.radians(la)) * 3.55e6, np.gradient(np.radians(lo)) * 3.55e6 * np.cos(np.radians(la))], -1)
+        w = np.r_[0.5, np.ones(39), 0.5]
+        total += np.sum(w * np.sum(f[:, :2] * ds_, -1))
+    assert abs(total) < 1e-4 * np.linalg.norm(f, axis=-1).max() * 4 * 59e3

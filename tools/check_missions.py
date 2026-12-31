@@ -5,12 +5,15 @@
     python tools/check_missions.py heat       # the Moon as radio telescopes see it
     python tools/check_missions.py weather    # what the air over NASA's stations takes, measured there with radiometers
     python tools/check_missions.py relays     # the data that Phoenix sent through an orbiter, and what JPL expected for Curiosity
+    python tools/check_missions.py clocks     # clocks of GPS, and on and around Mars and the Moon as two studies give them
+    python tools/check_missions.py rock       # the magnetic field where InSight and Zhurong landed
+    python tools/check_missions.py flicker    # the theory of flicker in the ionosphere of Mars against waves sent through random screens
 
 Each prints a table and, with ``--json FILE``, updates its entry in the file (``docs/mars-moon-missions.json``). The numbers of the missions are typed in
-from the public reports that each row names; only single values are used, not their tables. All of it runs in seconds, without downloads.
+from the public reports that each row names; only single values are used, not their tables. All of it runs in about half a minute, without downloads.
 
 What this can and cannot show: the tables of JPL are predictions which their engineers checked in flight, so a good agreement says that the two ways to
-calculate agree. The noise and the heat were measured.
+calculate agree. The noise and the heat were measured, and the clocks of GPS prove their formula every day.
 """
 from __future__ import annotations
 
@@ -140,8 +143,70 @@ def relays():
     return out
 
 
+def clocks():
+    """Microseconds a day that a clock gains."""
+    out, up = [], 3396.19e3 - pp.MARS.radius
+    nist, jpl = "Ashby and Patla, arXiv:2507.21388", "Turyshev, arXiv:2606.13726"
+    t = [f"{y}-{m:02d}-01" for y in range(2000, 2079) for m in range(1, 13)]                  # 42 years of Mars
+    for what, source, theirs, ours in (
+            ("GPS satellite against the ground of the Earth", "4.4647e-10, built into the clocks of all GPS satellites", 4.4647e-10 * 86400e6,
+             ds.clock_rate("earth", "2026-01-01", orbit=26561.75e3 - pp.EARTH.radius)),
+            ("Moon against the Earth, mean", nist, 56.05, ds.clock_gain("moon", "2000-01-01", "2019-01-01") / 6940),
+            ("Mars against the Earth, mean, round orbits", nist + ", eq. 12", 488.08, np.mean(ds.clock_rate("mars", t))),
+            ("Mars against the Earth, mean, round orbits", jpl + ", eq. 46", 487.9, np.mean(ds.clock_rate("mars", t))),
+            ("Mars against the Earth, middle of highest and lowest", nist + ", printed as the mean", 477.60,
+             (np.max(ds.clock_rate("mars", t)) + np.min(ds.clock_rate("mars", t))) / 2),
+            ("300 km over Mars against its ground", jpl, -4.56, ds.clock_rate("mars", "2027-01-01", "mars", 300e3 + up)),
+            ("300 to 17,000 km over Mars against its ground", jpl, 7.02, ds.clock_rate("mars", "2027-01-01", "mars", (300e3 + up, 17000e3 + up))),
+            ("stationary over Mars against its ground", jpl, 9.13, ds.clock_rate("mars", "2027-01-01", "mars", 17031.5e3 + up))):
+        out.append(dict(clock=what, published_us_per_day=round(theirs, 3), propagon_us_per_day=round(float(ours), 3), source=source))
+        print(f"{what:55s} published {theirs:8.2f}  Propagon {ours:8.2f}")
+    return dict(rows=out)
+
+
+def rock():
+    """The field of magnetic rock at two landing sites: what the same model gave in the papers of the missions, and what the landers measured."""
+    out = []
+    paper = "Du et al., Nature Astronomy 7, 2023, doi 10.1038/s41550-023-02008-7"
+    for site, lat, lon, model, measured in (("InSight", 4.502, 135.623, 300, "about 2000"), ("Zhurong", 25.066, 109.925, 81, "10 to 30")):
+        ground = 3393.5e3 - (3396.19e3 - 19.99e3 * np.sin(np.radians(lat)) ** 2)                # the reference sphere of the model
+        ours = 1e9 * float(np.linalg.norm(pp.mars_field(lat, lon, ground)))
+        out.append(dict(site=site, model_in_paper_nt=model, propagon_nt=round(ours, 1), measured_nt=measured, source=paper))
+        print(f"{site}: model in the paper about {model} nT, Propagon {ours:.0f} nT, measured {measured} nT")
+    b = 1e9 * np.linalg.norm(pp.mars_field(np.arange(-89, 90, 2.0)[:, None], np.arange(0, 360, 2.0), 150e3), axis=-1)
+    print(f"150 km high: at most {b.max():.0f} nT, in the middle {np.median(b):.0f} nT")
+    return dict(sites=out, largest_nt_at_150_km=round(float(b.max())), note="the map shows nothing smaller than about 160 km: at the ground it can be far off")
+
+
+def flicker():
+    """Scintillation index of a wave through one layer: the theory in ``Ionosphere.flicker`` and waves sent through random screens."""
+    n, out, rng = 1024, [], np.random.default_rng(1)
+    thick, clouds, far, density = 30e3, 20e3, 88e3, 1.5e11
+    h = np.arange(0.0, 300e3 + 1, 250.0)
+    layer = sw.Ionosphere(h, np.where(np.abs(h - far) < thick / 2, density, 0.0), np.zeros(len(h)), 1e13)
+    for mhz, spread, slope, dx in ((400, 0.25, 2.0, 50.0), (150, 0.25, 2.0, 60.0), (100, 0.1, 1.5, 60.0), (100, 0.25, 3.0, 60.0), (50, 0.1, 2.0, 80.0), (50, 0.3, 2.0, 50.0)):
+        lam, big = ds.C / (mhz * 1e6), 2 * np.pi / clouds
+        k = 2 * np.pi * np.fft.fftfreq(n, dx)
+        k2 = k[:, None] ** 2 + k ** 2
+        shape = (big ** 2 + k2) ** (-slope / 2 - 1)
+        r = np.linspace(0, 400 * big, 400001)                                                  # share of the clouds that has no change along the way
+        whole = np.sum(4 * np.pi * r ** 2 * (big ** 2 + r ** 2) ** (-slope / 2 - 1)) * (r[1] - r[0]) + 4 * np.pi * r[-1] ** (1 - slope) / (slope - 1)
+        size = 2 * np.pi * (sw._RE * lam) ** 2 * thick * (spread * density) ** 2 * shape / whole
+        lens, first, second = np.exp(-1j * k2 * far * lam / (4 * np.pi)), [], []
+        for _ in range(8):
+            q = np.fft.ifft2((rng.standard_normal((n, n)) + 1j * rng.standard_normal((n, n))) * np.sqrt(size) * (2 * np.pi / (n * dx))) * n * n
+            for phase in (q.real, q.imag):
+                power = np.abs(np.fft.ifft2(np.fft.fft2(np.exp(1j * phase)) * lens)) ** 2
+                first.append(power.mean()), second.append(np.mean(power ** 2))
+        wave = float(np.sqrt(np.mean(second) / np.mean(first) ** 2 - 1))
+        ours = layer.flicker(mhz * 1e6, 90, spread, clouds, slope, satellite=1e12)
+        out.append(dict(mhz=mhz, spread=spread, slope=slope, simulated=round(wave, 3), propagon=round(ours, 3)))
+        print(f"{mhz} MHz, spread {spread}, slope {slope}: simulated {wave:.3f}, Propagon {ours:.3f}")
+    return dict(rows=out, note="a layer 30 km thick with 1.5e11 electrons per m3, clouds up to 20 km, 88 km from the receiver; above 0.5 the theory is only a guide")
+
+
 def main():
-    parts = {f.__name__: f for f in (links, noise, heat, weather, relays)}
+    parts = {f.__name__: f for f in (links, noise, heat, weather, relays, clocks, rock, flicker)}
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("part", nargs="*", default=[], help=", ".join(parts))
     p.add_argument("--json", type=Path)

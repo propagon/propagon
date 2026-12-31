@@ -46,6 +46,12 @@
   `itu.p2170.regolith_permittivity`), and soil with the loss that the radiometer of Chang'E-2 found from 3 to 37 GHz (`model="radiometer"`), 2 to 3 times
   that of the Apollo samples. Temperatures of the lunar ground use it above 2 GHz. `planets.rock_roughness` turns the share of ground covered by
   rocks into a roughness.
+- New: clocks on the Moon and Mars. `deepspace.clock_rate` and `clock_gain` give how much a clock there, or in orbit, gains on one on the Earth: 56 and
+  on average 488 microseconds a day. They agree with the clocks of GPS and with JPL's ephemeris DE440.
+- New: the magnetic rock of Mars. `planets.mars_field` is the published map of Langlais et al. (2019), and `spaceweather.mars_rotation` the turn of a linear
+  wave under it: below 0.3 degrees at 400 MHz, up to 117 degrees at 20 MHz.
+- New: `Ionosphere.flicker`, the scintillation of a satellite link in the ionosphere of Mars, from the clouds of electrons that MAVEN found. In a strong
+  case an index of 0.08 at 400 MHz straight up and 0.26 at 10 degrees. Nobody has measured it there yet.
 - New: `activity` (F10.7) of the Sun in `solar_flux`, `mars_ionosphere` and the links. Scintillation below 8.4 GHz follows observations at 327 MHz.
 - Fixed: height maps that end at 180 degrees or at a pole gave holes in skylines and terrain near there. The hills around Von Karman crater
   (`deepspace.places("moon")["change4"]`) now come from as far as those of the other places, up to 2 degrees higher in the east.

@@ -266,3 +266,35 @@ def test_data_of_a_day_by_hand():
     two = link.per_day(ds.mars_orbiters("stationary", longitudes=(77.45, 90.0)), 0, 77.45, days=2, step=60)
     assert two["volume"] == pytest.approx(day["volume"], rel=1e-9)                                    # one link at a time, the better one
 
+
+
+def test_clocks_against_the_ephemeris_and_gps():
+    # rates in microseconds a day from JPL's ephemeris DE440, computed apart from the package
+    for day, mars, moon in (("2020-08-03", 347.24, 29.972), ("2025-06-20", 544.19, 64.645), ("2026-12-31", 599.71, 55.415), ("2040-03-05", 586.30, 49.103)):
+        assert ds.clock_rate("mars", day) == pytest.approx(mars, abs=0.25)
+        assert ds.clock_rate("moon", day) == pytest.approx(moon, abs=0.02)
+    # the clocks of GPS satellites are built slower by 4.4647e-10 to make up for this
+    gps = 26561.75e3 - ds._world("earth").radius
+    assert ds.clock_rate("earth", "2026-01-01", orbit=gps) == pytest.approx(4.4647e-10 * 86400e6, abs=0.01)
+
+
+def test_clocks_in_orbit_around_mars():
+    # Turyshev, arXiv:2606.13726: against the ground of Mars, heights over its equator
+    up = 3396.19e3 - ds._world("mars").radius
+    for low, high, gain in ((300e3, 300e3, -4.56), (1000e3, 1000e3, -1.90), (300e3, 17000e3, 7.02), (17031.5e3, 17031.5e3, 9.13)):
+        assert ds.clock_rate("mars", "2027-01-01", against="mars", orbit=(low + up, high + up)) == pytest.approx(gain, abs=0.03)
+    assert ds.clock_rate("mars", "2027-01-01", against="mars") == 0
+
+
+def test_clocks_over_many_years():
+    # over long times the mean is that of round orbits: 1.5 G M / (a c^2) for each planet, and what their ground adds
+    t = days("2000-01-01", 1590, 18.0)                                               # 78 years, 41.7 of Mars
+    sun = 1.5 * 1.32712440041e20 / (ds.AU * ds.C ** 2) * 86400e6
+    by_hand = sun * (1 - 1 / 1.52371) + (6.969290134e-10 - 1.40781e-10) * 86400e6
+    assert by_hand == pytest.approx(487.7, abs=0.1)
+    assert np.mean(ds.clock_rate("mars", t)) == pytest.approx(by_hand, abs=0.6)
+    assert ds.clock_gain("moon", "2026-01-01", "2045-01-01") / 6940 == pytest.approx(56.05, abs=0.05)     # Ashby and Patla: 56.05
+    assert ds.clock_gain("mars", "2026-01-01", "2026-01-11") == pytest.approx(10 * ds.clock_rate("mars", "2026-01-06"), rel=2e-3)
+    assert ds.clock_gain("mars", "2026-01-11", "2026-01-01") == pytest.approx(-ds.clock_gain("mars", "2026-01-01", "2026-01-11"))
+    with pytest.raises(ValueError):
+        ds.clock_rate("venus", "2026-01-01")

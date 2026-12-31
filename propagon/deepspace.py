@@ -35,7 +35,7 @@ from .planets import MARS, MOON, _world
 
 __all__ = ["AU", "SUN_RADIUS", "STATIONS", "MARS_ORBITERS", "BANDS", "CODES", "ELECTRA", "View", "Link", "Uplink", "RelayLink", "position", "view", "conjunctions", "sky",
            "station_sky", "sun_height", "local_time", "mars_season", "mars_orbiters", "relay_view", "contact", "stationary_view", "dish_gain", "noise_free_delay",
-           "allowed", "weather_loss_db", "remedies", "places"]
+           "allowed", "weather_loss_db", "clock_rate", "clock_gain", "remedies", "places"]
 
 C = 299792458.0
 AU = 1.495978707e11
@@ -346,6 +346,55 @@ def mars_season(times):
     ahead = np.cross(normal, spring)
     ls = np.degrees(np.arctan2(np.sum(-r * ahead, -1), np.sum(-r * spring, -1))) % 360
     return float(ls[0]) if single else ls
+
+
+# ---- clocks ----------------------------------------------------------------------------
+# m3/s2, from JPL's ephemeris DE440. Then what the gravity and the turning of a world cost a clock at sea level (Moon, Mars: at height 0), in s per s:
+# the Earth by definition of the International Astronomical Union, the Moon and Mars from Ashby and Patla (arXiv:2507.21388, Table 2)
+_GM = {"sun": 1.32712440041e20, "jupiter": 1.267127641e17, "saturn": 3.79405848e16, "earth": 3.98600435507e14, "moon": 4.902800118e12, "mars": 4.2828375816e13}
+_GROUND_CLOCK = {"earth": 6.969290134e-10, "moon": 3.13881e-11, "mars": 1.40781e-10}
+
+
+def _slower(body, orbit, d):
+    """Seconds per second that a clock at ``body`` loses against one that rests far from the Sun and all planets."""
+    name = str(getattr(body, "name", body)).lower()
+    if name not in _GROUND_CLOCK:
+        raise ValueError(f"unknown body {body!r}; clocks are known for {', '.join(_GROUND_CLOCK)}")
+
+    def speed(q):
+        return (_place(q, d + 0.05) - _place(q, d - 0.05)) / 8640.0
+    sun = -sum(_GM[q] * speed(q) for q in ("jupiter", "saturn")) / sum(_GM[q] for q in ("sun", "jupiter", "saturn"))      # the big planets pull it around
+    slow = _GM["sun"] / np.linalg.norm(_place(name, d), axis=-1) + 0.5 * np.sum((speed(name) + sun) ** 2, -1)
+    for q in ("earth", "moon", "jupiter"):
+        if q != name:
+            slow = slow + _GM[q] / np.linalg.norm(_place(name, d) - _place(q, d), axis=-1)
+    if orbit is None:
+        return slow / C ** 2 + _GROUND_CLOCK[name]
+    return (slow + 1.5 * _GM[name] / (_world(name).radius + float(np.mean(orbit)))) / C ** 2
+
+
+def clock_rate(body, times, against="earth", orbit=None):
+    """Microseconds a day that a clock on ``body`` gains on one on ``against``; negative if it runs slower.
+
+    A clock runs slower where gravity is strong and when it moves fast. ``body`` and ``against``: ``"earth"``, ``"moon"`` or ``"mars"``, at sea level
+    or height 0. ``orbit``: the clock on ``body`` flies around it instead, in a circle at this height in m or between the two heights ``(low, high)``
+    (mean over one turn).
+
+    Over many years a clock on the Moon gains 56.1 and one on Mars 487.7 microseconds a day, between 344 and 613 over the years, most when Mars is far from
+    the Sun. Ashby and Patla print 56.05 and 477.60 for the same formula and ephemeris. The second is close to the middle between the highest and the lowest
+    value, 478.5, and not to the average over time: our reading. Turyshev (arXiv:2606.13726) estimates 487.9. Left out: the swing within
+    a day as the world turns, up to 2 microseconds on the Earth, and the height of the place, 0.004 microseconds a day per km on Mars."""
+    d, single = _days(times)
+    gain = (_slower(against, None, d) - _slower(body, orbit, d)) * 86400e6
+    return float(gain[0]) if single else gain
+
+
+def clock_gain(body, start, end, against="earth", orbit=None) -> float:
+    """Microseconds that a clock on ``body`` gains on one on ``against`` between two times, as in :func:`clock_rate`."""
+    a, b = _days([start, end])[0]
+    d = np.linspace(a, b, max(int(4 * abs(b - a)), 1) + 1)
+    rate = (_slower(against, None, d) - _slower(body, orbit, d)) * 86400e6
+    return float(np.sum(0.5 * (rate[1:] + rate[:-1])) * (d[1] - d[0]))
 
 
 # ---- relays ----------------------------------------------------------------------------

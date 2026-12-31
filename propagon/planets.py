@@ -34,7 +34,7 @@ from .terrain import MapProjection, Terrain, coarser_copy, geotiff_info, goes_ar
 
 _C = 299792458.0
 __all__ = ["World", "EARTH", "MOON", "MARS", "HeightMap", "HEIGHT_MAPS", "fetch_heights", "fetch_profile", "skyline", "travel", "lunar_soil", "martian_soil", "rock",
-           "regolith", "rock_roughness", "mars_air", "mars_pressure", "mars_dust", "dust_cloud", "mars_zenith_loss_db", "lunar_temperature", "ground_temperature",
+           "regolith", "rock_roughness", "mars_field", "mars_air", "mars_pressure", "mars_dust", "dust_cloud", "mars_zenith_loss_db", "lunar_temperature", "ground_temperature",
            "moon_brightness", "DISCS", "disc_temperature", "sky_temperature", "antenna_temperature"]
 
 
@@ -387,6 +387,55 @@ def regolith(world):
     if key not in MATERIALS:
         {"lunar-regolith": lunar_soil, "martian-regolith": martian_soil}[key]().material(key)
     return MATERIALS[key]
+
+
+# ---- magnetic rock of Mars -------------------------------------------------------------
+@functools.lru_cache(maxsize=1)
+def _mars_rock():
+    q = json.loads((Path(__file__).parent / "data" / "mars_field.json").read_text(encoding="utf-8"))
+    g, h = np.zeros((2, q["degree"] + 1, q["degree"] + 1))
+    for n, (a, b) in enumerate(zip(q["g"], q["h"]), 1):
+        g[n, :n + 1], h[n, :n + 1] = a, b
+    return q["radius_m"], g * q["unit_nt"] * 1e-9, h * q["unit_nt"] * 1e-9
+
+
+def mars_field(lat, lon, height=150e3):
+    """Magnetic field of the rocks of Mars in tesla, shape ``(..., 3)``: towards north, east and down.
+
+    Mars has no global field today, but old rock is still magnetic, most of all in the south near 180 degrees east: up to about 1.2e-6 T at
+    150 km and 1e-5 T at the ground, where the Earth has 3 to 6e-5 T. A compass points another way at every place. ``lat`` and ``lon`` in degrees (planetocentric,
+    east positive), ``height`` in m over the level of height 0; they may be arrays that fit together.
+
+    Model of Langlais et al. (J. Geophys. Res. Planets 124, 2019), made from the measurements of Mars Global Surveyor and MAVEN
+    from 90 km upwards. It shows nothing smaller than about 160 km, so trust it at the height of the ionosphere and not at the ground: the lander InSight
+    measured about 2e-6 T where the model gives 3e-7 T, and the rover Zhurong 1e-8 to 3e-8 T where it gives 8e-8 T (Du et al., Nature Astronomy 7, 2023)."""
+    lat, lon, height = np.broadcast_arrays(*(np.asarray(v, float) for v in (lat, lon, height)))
+    a, g, h = _mars_rock()
+    flat = np.clip(lat, -89.999, 89.999).ravel()
+    r = MARS.equatorial_radius - (MARS.equatorial_radius - 3376200.0) * np.sin(np.radians(flat)) ** 2 + height.ravel()
+    spots, which = np.unique(np.stack([flat, r]), axis=1, return_inverse=True)        # places that differ only in longitude share the sums over n
+    c, s = np.sin(np.radians(spots[0])), np.cos(np.radians(spots[0]))                 # of the angle from the north pole
+    m = np.arange(len(g))[:, None]
+    before, now = np.zeros((2, len(g), len(c)))                                       # Schmidt's Legendre functions of the last two degrees
+    now[0] = 1.0
+    up, south, east = np.zeros((3, 2, len(g), len(c)))                                # factors of cos(m lon) and sin(m lon)
+    for n in range(1, len(g)):
+        old = np.sqrt(np.maximum((n - 1.0) ** 2 - m * m, 0))
+        root = np.sqrt(np.maximum(float(n * n) - m * m, 0))
+        new = np.where(m < n, ((2 * n - 1) * c * now - old * before) / np.maximum(root, 1.0), 0.0)
+        new[n] = s * now[n - 1] * (1.0 if n == 1 else math.sqrt(1 - 0.5 / n))
+        slope = (n * c * new - root * now) / s
+        w = (a / spots[1]) ** (n + 2)
+        for k, q in enumerate((g[n][:, None] * w, h[n][:, None] * w)):
+            up[k] += (n + 1) * q * new
+            south[k] -= q * slope
+            east[k] += q * m * new / s
+        before, now = now, new
+    turn = m * np.radians(lon.ravel())
+    cos, sin = np.cos(turn), np.sin(turn)
+    which = np.ravel(which)
+    b = [np.sum(cos * v[0][:, which] + sin * v[1][:, which], 0) for v in (up, south)] + [np.sum(sin * east[0][:, which] - cos * east[1][:, which], 0)]
+    return np.stack([-b[1], b[2], -b[0]], -1).reshape(lat.shape + (3,))
 
 
 # ---- the air of Mars -------------------------------------------------------------------
