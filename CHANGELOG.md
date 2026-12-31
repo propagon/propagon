@@ -13,7 +13,7 @@
 - New: 28 places at sea (`ocean.places`), from the Mariana Trench to the port of Rotterdam, with depths of GEBCO and water of the
   World Ocean Database. `place.ways` compares sound, light, coils and radio at each.
 - Not modelled at sea: ice, sound that bends sideways, turbulence in light, ships and cranes in the way. `tools/check_ocean.py` repeats
-  the checks against theory, other programs and published measurements.
+  the checks against theory, other programs and published measurements, and `tools/release_checks.py` runs it before every release.
 - New: ready-made studies (`propagon.studies`, command `propagon study`). A study answers one common question with a
   complete simulation, from a setup file in which every setting is explained to a report with the answer, the charts, what
   it assumes and what it does not tell you. There are eight: where to put base stations (`sites`), which band to use

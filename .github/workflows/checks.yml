@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [rays, bodies, metal, walls, trees, hills, itu, sionna]
+        group: [rays, bodies, metal, walls, trees, hills, sea, itu, sionna]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -1,12 +1,15 @@
 """Checks of propagon.ocean against theory, other models and published measurements.
 
-    python tools/check_ocean.py             # all, about two minutes
-    python tools/check_ocean.py light       # only: sound, light, radio or sea
+    python tools/check_ocean.py                                 # all, about two minutes
+    python tools/check_ocean.py light                           # only: sound, light, radio or sea
+    python tools/check_ocean.py --json docs/ocean-benchmark.json  # and write the results down, for tools/release_checks.py
 
 The numbers of others were read from the figures and tables of the papers named beside them."""
+import argparse
+import json
 import math
-import sys
 import time
+from pathlib import Path
 
 import numpy as np
 
@@ -40,16 +43,18 @@ def modes(f, depth, c1, c2, rho, attenuation, zs, zr, far):
 
 def sound():
     print("SOUND\nwater 100 m deep with one speed over a liquid ground, against its exact modes (source at 30 m, receiver at 60 m):")
+    out = {"modes_db": {}, "surface": {}, "kbit_per_s": {}, "text_right": {}}
     sea, far = ocean.Sea(1500.0, 100, ocean.Seabed(1.5, 1.1, 0.5)), np.arange(1000.0, 5001, 25)
     for f in (50.0, 100.0, 300.0):
         true = modes(f, 100, 1500, 1650, 1.5, 0.5, 30, 60, far)[0]
         mine = ocean.LowFrequency(sea, f, 30.0).loss_db(far, [60.0])[0]
+        out["modes_db"][f"{f:.0f} Hz"] = np.median(np.abs(mine - true))
         print(f"   wave solution, {f:3.0f} Hz: half of the points within {np.median(np.abs(mine - true)):.2f} dB")
     some = far[::8]
     true, power = modes(500.0, 100, 1500, 1650, 1.5, 0.5, 30, 60, some)
     rays = np.array([sea.paths(30, 60, d).loss_db(500.0, coherent=True) for d in some]) - sea.columns[0].absorption(500.0, 50) * some / 1e3
-    print(f"   rays, 500 Hz: half of the points within {np.median(np.abs(rays - true)):.2f} dB")
-    print(f"   map of the power, 500 Hz: rms {rms(sea.loss_map(30, some, [60.0], 500.0)[0] - power):.2f} dB")
+    out |= {"rays_db": np.median(np.abs(rays - true)), "map_db": rms(sea.loss_map(30, some, [60.0], 500.0)[0] - power)}
+    print(f"   rays, 500 Hz: half of the points within {out['rays_db']:.2f} dB\n   map of the power, 500 Hz: rms {out['map_db']:.2f} dB")
     print("sound from a moving surface, 40 m of water, wind of 5 m/s: mean strength of one reflection against exp(-2 (k s sin g)^2)")
     sea = ocean.Sea(1500.0, 40, wind=5)
     p = sea.paths(20, 15, 500, most=4)
@@ -57,6 +62,7 @@ def sound():
     for f in (500.0, 2000.0, 6000.0):
         law = math.exp(-2 * (2 * np.pi * f / 1500 * sea.wave_height / 4 * math.sin(p.top_angles[one, 0])) ** 2)
         seen = np.mean([motion._factors(p, np.array([f]), np.arange(0, 60, 1.0), motion._waves(sea, s), 0)[:, one, 0].mean() for s in range(4)])
+        out["surface"][f"{f:.0f} Hz"] = abs(seen)
         print(f"   {f / 1e3:3.1f} kHz: {abs(seen):.3f}, law {law:.3f}")
     print("data rate from the power, against the fit of Lucani, Stojanovic and Medard (arXiv:0801.0426), their dB read as over 1 kHz:")
 
@@ -74,14 +80,17 @@ def sound():
         for c in 10 * np.log10([0.5, 1, 2]):
             level = 72.043 + 1.0117 * c + 0.01166 * c ** 2 + (2.4656 + 0.02873 * c - 0.00432 * c ** 2) * 10 * math.log10(km)
             rate.append(ocean.SoundLink(Deep(km), 10 ** ((level + 30 - 170.8) / 10), wind=0).capacity((10, 200e3), 1500)["rate"] / 1e3)
+        out["kbit_per_s"][f"{km} km"] = rate
         print(f"   {km:2d} km: {rate[0]:.2f}, {rate[1]:.2f}, {rate[2]:.2f} kbit/s where they have 0.50, 1.00, 2.00")
     print("text over 500 m through a moving sea with noise (wind 5 m/s, ship at 2 m/s):")
     modem, text = ocean.HoppingModem(), b"All well."
     y = ocean.Sea(1500.0, 40, wind=5).paths(20, 15, 500, most=16).play(modem.send(text), modem.rate, source_velocity=(2.0, 0.0))
     noise = ocean.noise_samples(len(y), modem.rate, 5, 0.5, seed=7)
     for power in (1.0, 1e-3, 1e-4, 1e-5):
-        heard = y * 10 ** (ocean.source_level(power) / 20) * math.sqrt(2) + noise
-        print(f"   {power * 1e3:7.2f} mW: {modem.receive(heard, len(text), stretch=2 / 1500)!r}")
+        got = modem.receive(y * 10 ** (ocean.source_level(power) / 20) * math.sqrt(2) + noise, len(text), stretch=2 / 1500)
+        out["text_right"][f"{power * 1e3:g} mW"] = got == text
+        print(f"   {power * 1e3:7.2f} mW: {got!r}")
+    return out
 
 
 # Li, Leeson and Li, Applied Optics 57, 4815 (2018), doi:10.1364/AO.57.004815: C1 t^a / (t + C2)^b exp(-a v t), t in ns, their fits of a photon
@@ -94,7 +103,7 @@ HARBOUR = {5.47: ((5.244e-8, 5.015e-2, -3.681e-2, 3.019), (7.937e-7, 2.957e-2, -
 def light():
     print("LIGHT\nharbour water, share of the light and median delay for 20, 40 and 180 degrees of view, against Li, Leeson and Li (2018):")
     link = ocean.LightLink(ocean.Water(0.366, 1.829), tuple(HARBOUR), photons=1000000)
-    t = np.geomspace(1e-5, 200, 40001)
+    t, out = np.geomspace(1e-5, 200, 40001), {}
     for d, fits in HARBOUR.items():
         theirs, mine = [], []
         for view, (c1, c2, a, b) in zip((20, 40, 180), fits):
@@ -105,8 +114,10 @@ def light():
             order = np.argsort(late)
             mine.append((w.sum(), np.interp(w.sum() / 2, np.cumsum(w[order]), late[order] * 1e9)))
         share = [(m[0] / mine[0][0], v[0] / theirs[0][0]) for m, v in zip(mine, theirs)]
+        out[f"{d} m"] = {"share": [a for a, _ in share], "delay_ns": [m[1] for m in mine]}
         print(f"   {d:5.2f} m: shares " + ", ".join(f"{a:.2f} ({b:.2f})" for a, b in share) + "; delays in ns " +
               ", ".join(f"{m[1]:.2f} ({v[1]:.2f})" for m, v in zip(mine, theirs)))
+    return out
 
 
 # Loops with 10 turns and 22 cm radius, 3 cm above the seabed off Gran Canaria in 4 m of water, arXiv:1604.03694, figures 8 and 9:
@@ -121,12 +132,13 @@ LWPC = ((250, 86.4), (450, 83.2), (550, 68.5), (650, 74.9), (850, 78.4), (1050, 
 
 def under_water():
     print("RADIO UNDER WATER\nflat coil on a conductor of 4 S/m, over its closed form (Ward and Hohmann 1988, 4.56):", end=" ")
-    sea = ocean.RadioSea(None, conductivity=4.0, permittivity=1.0)
+    sea, out = ocean.RadioSea(None, conductivity=4.0, permittivity=1.0), {"coil": []}
     for f, r in ((1e3, 5.0), (1e4, 5.0), (1e4, 30.0), (1e5, 20.0)):
         k = np.sqrt(-1j * 2 * np.pi * f * radio.MU0 * 4.0)
         q = (k if k.imag < 0 else -k) * r
         true = (9 - (9 + 9j * q - 4 * q ** 2 - 1j * q ** 3) * np.exp(-1j * q)) * r ** 2 / (2 * np.pi * q ** 2 * r ** 5)
-        print(f"{abs(sea.field(f, (0, 0, -1e-4), (r, 0, -1e-4), magnetic=(0, 0, 1))[1][2] / true):.5f}", end=" ")
+        out["coil"].append(abs(sea.field(f, (0, 0, -1e-4), (r, 0, -1e-4), magnetic=(0, 0, 1))[1][2] / true))
+        print(f"{out['coil'][-1]:.5f}", end=" ")
     print("\nloops on the seabed off Gran Canaria, arXiv:1604.03694:")
     sea, loop = ocean.RadioSea(depth=4, conductivity=4.5, permittivity=81, seabed=(1.0, 3.5)), ocean.Loop(radius=0.22, turns=10)
     measured, simulated = [], []
@@ -135,6 +147,7 @@ def under_water():
             mine = sea.transfer_db(khz * 1e3, loop, loop, (0, 0, 3.97), (d, 0, 3.97))
             measured.append(mine - m)
             simulated.append(mine - s)
+    out |= {"measured_db": rms(measured), "simulated_db": rms(simulated)}
     print(f"   2 to 5 m, 20 to 500 kHz: rms {rms(measured):.1f} dB from their measurements, {rms(simulated):.2f} dB from their simulation")
     km, theirs = np.array(LWPC).T
     mine = 20 * np.log10(ocean.long_wave(18.2e3, km * 1e3, 1000.0) * 1e6)
@@ -144,6 +157,7 @@ def under_water():
     heard = ocean.listen_below(ocean.long_wave(18.2e3, 5e6, 500e3), 18.2e3, np.array([0, 10, 12, 15, 17.0]))
     print("   signal over noise 5,000 km from a station of 500 kW, wire of 100 m, 200 Hz: " +
           ", ".join(f"{v:.0f} dB at {z} m" for v, z in zip(heard, (0, 10, 12, 15, 17))))
+    return out | {"long_waves_db": rms(mine + level - theirs), "listen_db": heard.tolist()}
 
 
 # Yellow Sea, 5.8 GHz, 25 m on land to 4 m on a ship, arXiv:2507.15969, figure 5: means of the loss over that of free space between these distances in km
@@ -152,10 +166,12 @@ YELLOW = {"day 1": (7.7, 0.75, (2, 3, 5, 8, 12, 16, 20, 24, 28), (0.9, 6.5, -4.4
 
 
 def over_water():
+    out = {"round_earth_db": {}, "yellow_sea": {}}
     print("RADIO OVER THE SEA\nround Earth, calm water, 25 m to 10 m: loss over free space in dB, against Recommendation ITU-R P.526")
     for f in (1e9, 5.8e9, 10e9):
         s, d = ocean.SeaRadio(f, 25, wind=0, wave_height=0), np.array([30e3, 40e3, 50e3, 70e3])
         mine = -20 * np.log10(np.abs(s.factor(d, 10.0)[:, 0]))
+        out["round_earth_db"][f"{f / 1e9:g} GHz"] = mine.tolist()
         itu = [spherical_earth_loss(x / 1e3, 25, 10, f / 1e9, s.air.radius / 1e3, 1.0, "V") for x in d]
         print(f"   {f / 1e9:4.1f} GHz: " + ", ".join(f"{a:.1f} ({b:.1f}) at {x / 1e3:.0f} km" for a, b, x in zip(mine, itu, d)))
     print("a ship in the Yellow Sea, arXiv:2507.15969, nothing tuned, means between their distances:")
@@ -164,12 +180,22 @@ def over_water():
         for a, b, m in zip(edges[:-1], edges[1:], theirs):
             d = np.linspace(a, b, 21)[1::2] * 1e3
             error.append(float(np.mean(s.loss_db(d, 4.0) - 20 * np.log10(4 * np.pi * d * 5.8e9 / 299792458.0))) - m)
+        out["yellow_sea"][day] = {"rms_db": rms(error), "error_db": error}
         print(f"   {day}: rms {rms(error):.1f} dB, mean {np.mean(error):+.1f} dB; one by one " + ", ".join(f"{e:+.0f}" for e in error))
+    return out
 
 
 CHECKS = {"sound": sound, "light": light, "radio": under_water, "sea": over_water}
 if __name__ == "__main__":
-    for name in sys.argv[1:] or CHECKS:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("part", nargs="*", help=", ".join(CHECKS))
+    p.add_argument("--json", type=Path)
+    a = p.parse_args()
+    for name in a.part or CHECKS:
         t = time.time()
-        CHECKS[name]()
+        got = CHECKS[name]()
         print(f"   ({time.time() - t:.0f} s)\n", flush=True)
+        if a.json:
+            old = json.loads(a.json.read_text(encoding="utf-8")) if a.json.exists() else {}
+            got = json.loads(json.dumps(got, default=float), parse_float=lambda v: float(f"{float(v):.5g}"))
+            a.json.write_text(json.dumps(old | {name: got}, indent=1) + "\n", encoding="utf-8")

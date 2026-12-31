@@ -987,7 +987,7 @@ days with nothing tuned. Of the sound, only the spread of the echoes could be co
 average). Very low frequencies agree with the US Navy's program within 1 dB by day, but only within 6 dB at night, probably because the magnetic field of the
 Earth is not in it. Data rates of sound and coils are Shannon's limits; real modems stay well below. Not modelled: ice, shear waves in the
 low-frequency solver, sound that bends sideways, turbulence in light, ships and cranes in the way, breaking waves.
-Checks: `tools/check_ocean.py`. Example: `examples/98_under_and_over_the_sea.py`.
+Checks: `tools/check_ocean.py`, results in `docs/ocean-benchmark.json`. Example: `examples/98_under_and_over_the_sea.py`.
 
 Farm land (v9.2). Height maps show no trees, hedges and houses. `LandWave` takes them along, from your own list or from an
 open map of tree heights:
