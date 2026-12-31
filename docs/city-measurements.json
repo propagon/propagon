@@ -7,6 +7,21 @@
    0.0
   ],
   "city library": {
+   "error_bars_in_view_and_not": {
+    "mean_db": [
+     18.3,
+     -0.2
+    ],
+    "sd_db": [
+     9.9,
+     14.0
+    ],
+    "corr_distance_m": [
+     160.0,
+     80.0
+    ],
+    "n": 12048
+   },
    "places": 4993,
    "without_a_path": 0.053,
    "of_these_behind_two_or_more_roof_edges": 0.984,
@@ -203,6 +218,21 @@
    }
   },
   "London of 2015": {
+   "error_bars_in_view_and_not": {
+    "mean_db": [
+     17.8,
+     0.9
+    ],
+    "sd_db": [
+     9.9,
+     11.6
+    ],
+    "corr_distance_m": [
+     160.0,
+     70.0
+    ],
+    "n": 11801
+   },
    "places": 5021,
    "without_a_path": 0.083,
    "of_these_behind_two_or_more_roof_edges": 0.986,
@@ -430,6 +460,21 @@
    -14.0
   ],
   "city library": {
+   "error_bars_in_view_and_not": {
+    "mean_db": [
+     17.7,
+     0.6
+    ],
+    "sd_db": [
+     10.2,
+     13.4
+    ],
+    "corr_distance_m": [
+     160.0,
+     170.0
+    ],
+    "n": 11992
+   },
    "places": 5035,
    "without_a_path": 0.066,
    "of_these_behind_two_or_more_roof_edges": 0.985,
@@ -626,6 +671,21 @@
    }
   },
   "London of 2015": {
+   "error_bars_in_view_and_not": {
+    "mean_db": [
+     13.7,
+     1.1
+    ],
+    "sd_db": [
+     7.6,
+     11.1
+    ],
+    "corr_distance_m": [
+     50.0,
+     120.0
+    ],
+    "n": 11684
+   },
    "places": 5054,
    "without_a_path": 0.096,
    "of_these_behind_two_or_more_roof_edges": 0.986,

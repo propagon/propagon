@@ -41,6 +41,7 @@ from propagon.atlas.heights import LIBRARY_HEIGHTS
 from propagon.raytrace import RayTracer
 from propagon.scenarios import get_scenario
 from propagon.terrain import fetch_tree_heights
+from propagon.uncertainty import ModelError
 from propagon.wideband import _Memo
 
 LAT, LON, HEIGHT, HALF = 51.5305, -0.13399, 25.0, 1150
@@ -259,7 +260,12 @@ def compare(g):
     groups |= {f"blocked, {f:g} MHz": groups["blocked"] & (g.f == f).to_numpy() for f in EIRP}
     out = {k: {"propagon": errors(g.propagon[w & path]), "TR 38.901 UMa": errors(g.uma[w & path])} for k, w in groups.items()}
     alone = g[v & ~s].drop_duplicates(["lat", "lon"])
-    return {"places": int(g.groupby(["lat", "lon"]).ngroups), "without_a_path": round(float((~path).mean()), 3),
+    bars = {}
+    if min((v & path).sum(), (~v & path).sum()) >= 20:                          # as propagon/data/measured_errors.json has it
+        m = ModelError.from_comparison(-g.ray, -g.loss, los=v, positions=g[["x", "y"]])
+        bars = {"error_bars_in_view_and_not": {"mean_db": np.round(m.mean_db, 1).tolist(), "sd_db": np.round(m.sd_db, 1).tolist(),
+                                               "corr_distance_m": np.round(m.corr_distance_m, -1).tolist(), "n": m.n}}
+    return bars | {"places": int(g.groupby(["lat", "lon"]).ngroups), "without_a_path": round(float((~path).mean()), 3),
             "of_these_behind_two_or_more_roof_edges": round(float((g.edges[~path] >= 2).mean()), 3),
             "in_view_on_the_map_alone_with_a_tree_in_the_way": round(float(alone.tree.mean()), 2),
             "errors": out, "TR 38.901 UMa, also without a path": errors(g.uma)}

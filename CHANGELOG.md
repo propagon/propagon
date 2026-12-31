@@ -42,7 +42,8 @@
   probability of coverage, and the covered share with its interval. Maps of a 3GPP path loss take the shadow fading of their
   scenario, and draw a random line of sight again. For ray-traced maps, and for links with `Paths.gain_interval`, the error has
   to be given, for example from a comparison with measurements (`ModelError.from_comparison`): the ray tracer claims no
-  accuracy of its own. `uncertainty.measured_errors()` lists what was measured so far, two drives over farm land.
+  accuracy of its own. `uncertainty.measured_errors()` lists what was measured so far: two drives over farm land, and one
+  transmitter in central London.
 - New: `bler_interval`, `throughput_interval` and `ber_interval` of link results. No error in 100 blocks is a rate of 0 to
   3.7 %. `CodedLinkResult.as_dict()` also has `bler_low` and `bler_high`.
 - New: `KPIReport.intervals()` gives every network KPI with its interval over the user drops, and `table()` prints the main ones

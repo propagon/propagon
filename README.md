@@ -327,8 +327,9 @@ paths.gain_interval(err)                                         # and for singl
 
 The ray tracer has no built-in accuracy: without a `ModelError` its maps refuse to give error bars.
 `un.measured_errors()` lists the errors that Propagon's own comparisons with measurements found, each with its source. So
-far these are two drives over farm land; no whole city yet. An error from one place says nothing about how much places
-differ, so give `place=` when you have measured several. In a setup file, `[coverage]` takes `error_bars = true` (3GPP
+far these are two drives over farm land, and one transmitter in central London: once with the map of the city libraries, and
+once with the town from a laser survey ("Ray tracing against a measured city" below). An error from one place says nothing
+about how much places differ, so give `place=` when you have measured several. In a setup file, `[coverage]` takes `error_bars = true` (3GPP
 path loss) or `error_sd_db`, `error_mean_db` and `error_corr_distance_m`.
 
 `tools/check_error_bars.py` counts how often the 95 % intervals hold the truth (`docs/error-bars.json`): 93 to 99.5 % for link
@@ -408,7 +409,7 @@ chosen by the error of the ray tracer:
 - The town. Whole blocks next to the transmitter were torn down after the measurements to make room for a new railway station. The map of
   today lacks them, and a laser survey of February 2015 still has them.
 - The transmitter. The published position is a building 24 m high, while the van with the mast stood "on a raised structure". There is
-  one 60 m away, a raised road at Euston station, and all six frequencies were strongest on it. The spot on that road comes from the measured
+  one 65 m away, a raised road at Euston station, and all six frequencies were strongest on it. The spot on that road comes from the measured
   levels alone. Five spots along the road gave 11.5 to 12.3 dB at the same 600 places, and the one used here is not the best (12.1 dB).
 
 What to expect from this:
