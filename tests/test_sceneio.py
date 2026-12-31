@@ -140,3 +140,25 @@ def test_mitsuba_material_ids_do_not_use_reserved_names(tmp_path):
     back = pg.load_scene(tmp_path / "scene.xml")
     eps = {round(m.relative_permittivity(3.5e9), 3) for m in back.materials}
     assert round(pg.get_material("concrete").relative_permittivity(3.5e9), 3) in eps
+
+
+def test_terrain_without_triangles_is_drawn_and_exported(tmp_path):
+    """A terrain for ``terrain_waves`` alone has no triangles in the scene; the view and the files show its hills."""
+    x = np.arange(-100, 101, 10.0)
+    z = 20 * np.exp(-(x[None] ** 2 + x[:, None] ** 2) / 2000)
+    s = pg.Scene()
+    pg.terrain.Terrain(x, x, z).add_to(s, mesh=False)
+    s.add_building([(40, -5), (50, -5), (50, 5), (40, 5)], 10)
+    m = {q["name"]: q for q in pg.sceneio.scene_meshes(s)}["terrain"]
+    assert m["vertices"][:, 2].max() == pytest.approx(20) and len(m["faces"]) == 800
+    assert "terrain" in [q["name"] for q in pg.viewer.scene_data(s)["meshes"]]
+    back = pg.sceneio.load_gltf(pg.sceneio.save_gltf(s, tmp_path / "hill.glb"), ground="keep")
+    assert back.bounds()[1][2] == pytest.approx(20, abs=1e-3)
+    before = pg.Scene()
+    pg.terrain.Terrain(x, x, z).add_to(before)                        # with triangles nothing is added twice
+    assert sum(len(q["faces"]) for q in pg.sceneio.scene_meshes(before) if q["kind"] == "mesh") == 800
+
+
+def test_a_view_without_any_path():
+    p = pg.RayTracer(pg.city_grid(2, 2), max_depth=1).trace([0, 0, 25], [[30, 30, 1.5]], 3.5e9)
+    assert pg.viewer.scene_data(paths=p, max_paths=0)["paths"] is None
