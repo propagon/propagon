@@ -777,6 +777,15 @@ class Paths:
         with np.errstate(divide="ignore"):
             return 10 * np.log10(g)
 
+    def gain_interval(self, error, level: float = 0.95, tx_pol: str = "V") -> tuple:
+        """``(low, high)`` in dB per receiver: the real path gain lies between with probability ``level``, if the ray
+        tracer errs here as ``error`` says (a :class:`~propagon.uncertainty.ModelError`, from a comparison with
+        measurements in a similar place). Around :meth:`gain_db` without ``coherent``, the average over small movements.
+        A receiver without paths stays at ``-inf``: an error in dB says nothing about it."""
+        lo, hi = error.band(self.los(), level)
+        g = self.gain_db(tx_pol)
+        return g + lo, g + hi
+
     def delay_spread(self, tx_pol: str = "V") -> np.ndarray:
         """RMS delay spread per receiver (seconds)."""
         p = self.path_gain(tx_pol)
