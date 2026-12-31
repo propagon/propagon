@@ -223,7 +223,7 @@ def test_people_and_trees_stand_on_the_hills():
 
 
 def test_a_satellite_behind_a_hill_that_rises_to_the_edge_of_the_map():
-    # the wave must not pass below the open end of the hill
+    # the loss must not depend on where the map ends
     x = np.arange(-3000.0, 3001.0, 20.0)
     fc, el, loss = 2.6e9, np.radians(2.0), []
     for last in (3000.0, 6000.0):                                                  # the same hill, once with its level top on the map
