@@ -1,0 +1,24 @@
+{
+ "title": "Propagon Worlds: Radio Channels of 21 Places on the Moon and 13 on Mars",
+ "version": "worlds-1",
+ "publication_date": "2027-01-01",
+ "upload_type": "dataset",
+ "access_right": "open",
+ "license": "cc-by-4.0",
+ "language": "eng",
+ "creators": [
+  {
+   "name": "Jalali, Jalal",
+   "affiliation": "JuliaSpace LLC",
+   "orcid": "0000-0002-3609-6775"
+  }
+ ],
+ "keywords": ["Apollo 17", "channel model", "dataset", "Gale crater", "Jezero crater", "Ka band", "LunaNet", "lunar communications", "lunar south pole", "Mars", "Moon", "Propagon", "radio propagation", "relay satellites", "S band", "UHF", "wireless channel model"],
+ "related": [
+  {"identifier": "https://github.com/propagon/propagon", "relation": "isSupplementTo", "resource_type": "software", "scheme": "url"},
+  {"identifier": "https://github.com/propagon/propagon/releases/tag/worlds-1", "relation": "isIdenticalTo", "resource_type": "dataset", "scheme": "url"},
+  {"identifier": "10.5281/zenodo.25616557", "relation": "requires", "resource_type": "software", "scheme": "doi"}
+ ],
+ "description": "TODO",
+ "method": "TODO"
+}

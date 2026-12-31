@@ -4,7 +4,7 @@
 - New: radio channels of real places on the Moon and Mars (`propagon.atlas.worlds`), the library `worlds-1`: 34 places, among them the ridge at the
   south pole of the Moon, the landing places of Apollo 17, Perseverance and Curiosity, and the floors of craters that the Sun never reaches. Each file holds
   the ground within 10 km (heights every 5 m or finer at 25 places), links of three masts with 1,680 places around them and a drive of 400 m at 0.44, 2.6 and
-  5.8 GHz, and links with relay satellites in 129 directions. `atlas.search(world="moon")`, `atlas.load("moon-apollo17")`,
+  5.8 GHz, and links with relay satellites in 169 directions. `atlas.search(world="moon")`, `atlas.load("moon-apollo17")`,
   `atlas.Sky.open("moon-apollo17").fly(lunar_relays(), 2.25e9, ...)`; `atlas.world_scenario` computes a place of your own.
 - New: `RayTracer(scene, terrain_waves=dict(echoes=12))` adds what the slopes of the hills throw back as paths of their own (`propagon.fullwave.slopes`), with
   the strength of `surface.echoes`, known to about 6 dB. Needs Numba.

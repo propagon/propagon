@@ -18,7 +18,7 @@ A file is a Propagon scenario file (:mod:`propagon.atlas.format`) with real heig
 * ``"base"``: three masts of 10 m, in the middle and on high ground within 1.5 km;
 * ``"grid"``: antennas 1.5 m above the ground (an astronaut, a rover), every 100 m over 4 km x 4 km;
 * ``"rover"``: a drive over gentle ground, one place every metre;
-* ``"sky"`` and ``"street"``: satellites in 129 directions and 100 antennas on the ground, read by :class:`~propagon.atlas.Sky`,
+* ``"sky"`` and ``"street"``: satellites in 169 directions and 100 antennas on the ground, read by :class:`~propagon.atlas.Sky`,
   with the skyline of each antenna up to 150 km (Moon) or 200 km (Mars) away.
 
 There are no houses. The wave equation on the slice of ground below each link gives the wave over hills and craters
@@ -47,7 +47,7 @@ __all__ = ["GROUND_CARRIERS", "RELAY_CARRIERS", "world_places", "site_terrain", 
 GROUND_CARRIERS = (0.44e9, 2.6e9, 5.8e9)
 #: Links with satellites: UHF and S band, and the Ka band of lunar relays; for Mars UHF, and X and Ka band to the Earth.
 RELAY_CARRIERS = {"moon": (0.44e9, 2.25e9, 27.25e9), "mars": (0.44e9, 8.42e9, 32e9)}
-RELAY_ELEVATIONS = (2.0, 5.0, 10.0, 20.0, 30.0, 45.0, 60.0, 75.0)
+RELAY_ELEVATIONS = (2.0, 4.0, 7.0, 10.0, 15.0, 20.0, 30.0, 45.0, 60.0, 75.0)
 FINE_HALF, FAR_HALF, FINE_STEP, FAR_STEP = 2200.0, 10_000.0, 5.0, 100.0
 MAST, HAND = 10.0, 1.5
 ECHOES = 12
@@ -174,9 +174,12 @@ def site_devices(t, on, world="moon", *, spacing: float = 100.0, half: float = 2
     return sets
 
 
-def site_skyline(world, t, eyes, n_azimuth: int = 360, reach: float | None = None, cache_dir=None) -> np.ndarray:
+def site_skyline(world, t, eyes, n_azimuth: int = 360, reach: float | None = None, cache_dir=None, towards=None):
     """Elevation in degrees of the highest ground, ``(eyes, n_azimuth)``, counter-clockwise from east: the terrain itself, and the coarse map of
-    the world beyond it, as far as a mountain of 6 km sticks out. Places without a hill have the (negative) angle of the horizon."""
+    the world beyond it, as far as a mountain of 6 km sticks out. Places without a hill have the (negative) angle of the horizon.
+
+    ``towards``: azimuths and elevations of satellites in degrees. Then also ``(eyes, satellites)``: how far the ground beyond the terrain stands in their way,
+    as the parameter of a sharp edge times the square root of the wavelength in m."""
     from .. import planets as pp
     from ..fullwave.slopes import HillEchoes, _horizon
     w = pp._world(world)
@@ -205,6 +208,9 @@ def site_skyline(world, t, eyes, n_azimuth: int = 360, reach: float | None = Non
     far = far.reshape(-1, 3) - np.array([0, 0, t.curve])
     H = HillEchoes(t)
     out = np.empty((len(eyes), n_azimuth))
+    if towards is not None:
+        az, el = (np.asarray(v, float) for v in towards)
+        edge_of = np.full((len(eyes), len(az)), -np.inf)
     for i, e in enumerate(np.atleast_2d(eyes)):
         near = _horizon(*H.map, *(float(v) for v in e), H.radii, 4 * n_azimuth)[:, -1]
         top = np.maximum.reduce([near[(np.arange(n_azimuth) * 4 + q) % (4 * n_azimuth)] for q in (-1, 0, 1)])      # the highest within a quarter of a degree
@@ -214,19 +220,31 @@ def site_skyline(world, t, eyes, n_azimuth: int = 360, reach: float | None = Non
         rise = np.full(n_azimuth, -np.inf)
         np.maximum.at(rise, k, d[:, 2] / flat)
         out[i] = np.degrees(np.arctan(np.maximum(top, rise)))
-    return out.astype(np.float32)
+        for j in range(len(az)) if towards is not None else ():
+            q = np.flatnonzero(k == int(round(az[j] * n_azimuth / 360)) % n_azimuth)
+            edge_of[i, j] = np.max((np.arctan(d[q, 2] / flat[q]) - math.radians(el[j])) * np.sqrt(2 * flat[q]), initial=-np.inf)
+    return out.astype(np.float32) if towards is None else (out.astype(np.float32), edge_of)
 
 
-def _behind_far_hills(flat, line, sats, users):
-    """Flat path arrays of the sky without the direct waves of links that ground beyond the terrain hides; the echoes stay."""
-    from ..raytrace import KIND_SCATTERING
+def _past_far_hills(flat, line, edge_of, sats, fc):
+    """Flat path arrays of the sky with the loss of the ground beyond the terrain: where the skyline hides the satellite, the direct waves lose what a single sharp
+    edge there takes (ITU-R P.526), are left out beyond :data:`DEEPEST`, and none of them counts as line of sight. The echoes stay."""
+    from ..fullwave.landscape import KIND_TERRAIN
+    from ..geometry import SPEED_OF_LIGHT
+    from ..raytrace import KIND_LOS, KIND_SCATTERING
     az, el = (np.asarray(sats.info[k], float) for k in ("azimuth", "elevation"))
     hidden = (el[None] <= line[:, np.round(az * line.shape[1] / 360).astype(int) % line.shape[1]]).T.ravel()                    # (directions, users)
+    v = np.maximum(edge_of.T.ravel() / math.sqrt(SPEED_OF_LIGHT / fc), -0.78) - 0.1
+    loss = np.where(hidden, np.maximum(6.9 + 20 * np.log10(np.sqrt(v * v + 1) + v), 0.0), 0.0)
     n = np.diff(flat["offsets"])
-    keep = ~(np.repeat(hidden, n) & (flat["kind"] != KIND_SCATTERING))
-    link = np.repeat(np.arange(len(n)), n)[keep]
-    out = {k: v[keep] for k, v in flat.items() if k != "offsets"}
-    out["offsets"] = np.r_[0, np.cumsum(np.bincount(link, minlength=len(n)))].astype(flat["offsets"].dtype)
+    link = np.repeat(np.arange(len(n)), n)
+    wave = hidden[link] & (flat["kind"] != KIND_SCATTERING)
+    out = {k: q.copy() for k, q in flat.items() if k != "offsets"}
+    out["a"] *= np.where(wave, 10 ** (-loss[link] / 20), 1.0)[:, None, None].astype(np.float32)
+    out["kind"][wave & (flat["kind"] == KIND_LOS)] = KIND_TERRAIN
+    keep = ~(wave & (loss[link] > DEEPEST))
+    out = {k: q[keep] for k, q in out.items()}
+    out["offsets"] = np.r_[0, np.cumsum(np.bincount(link[keep], minlength=len(n)))].astype(flat["offsets"].dtype)
     return out
 
 
@@ -272,9 +290,9 @@ def world_scenario(name: str, world=None, lat: float | None = None, lon: float |
         sky = trace_scenario(name, scene, {"sky": sats}, {"street": sets["street"]}, relay_carriers, tracer=rt, **kw)
     sc.add_transmitters("sky", sats)
     sc.add_receivers("street", sets["street"])
-    line = site_skyline(w, t, sets["street"].positions, cache_dir=cache_dir)
+    line, edge_of = site_skyline(w, t, sets["street"].positions, cache_dir=cache_dir, towards=(sats.info["azimuth"], sats.info["elevation"]))
     for l in sky.links:
-        sc.add_flat(l["tx_set"], l["rx_set"], l["fc"], _behind_far_hills(sky.link_arrays(l["tx_set"], l["rx_set"], l["fc"]), line, sats, len(sets["street"])))
+        sc.add_flat(l["tx_set"], l["rx_set"], l["fc"], _past_far_hills(sky.link_arrays(l["tx_set"], l["rx_set"], l["fc"]), line, edge_of, sats, l["fc"]))
     sc._arrays[SKYLINE] = line
     sc.meta["trace_seconds"] = round(time.time() - t0, 1)
     if out:

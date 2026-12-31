@@ -44,7 +44,7 @@
    "lon": 37.378,
    "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/moon/lro/lola/barker_south_pole_dems/Site06/Site06.tif",
    "map_spacing_m": 5,
-   "what": "Candidate landing region of Artemis near the south pole"
+   "what": "One of the 13 regions near the south pole that NASA named in 2022 as possible landing places of Artemis"
   },
   "moon-near-shackleton": {
    "world": "moon",
@@ -53,7 +53,7 @@
    "lon": 123.735,
    "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/moon/lro/lola/barker_south_pole_dems/Site07/Site07.tif",
    "map_spacing_m": 5,
-   "what": "Candidate landing region of Artemis near the south pole"
+   "what": "One of the 13 regions near the south pole that NASA named in 2022 as possible landing places of Artemis"
   },
   "moon-de-gerlache-rim": {
    "world": "moon",
@@ -62,7 +62,7 @@
    "lon": -68.412,
    "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/moon/lro/lola/barker_south_pole_dems/Site11/Site11.tif",
    "map_spacing_m": 5,
-   "what": "Candidate landing region of Artemis near the south pole"
+   "what": "One of the 13 regions near the south pole that NASA named in 2022 as possible landing places of Artemis"
   },
   "moon-leibnitz-beta": {
    "world": "moon",
@@ -80,7 +80,7 @@
    "lon": -116.348,
    "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/moon/lro/lola/barker_south_pole_dems/Site42/Site42.tif",
    "map_spacing_m": 5,
-   "what": "Candidate landing region of Artemis near the south pole"
+   "what": "One of the 13 regions near the south pole that NASA named in 2022 as possible landing places of Artemis"
   },
   "moon-amundsen-rim": {
    "world": "moon",
@@ -98,7 +98,7 @@
    "lon": 58.811,
    "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/moon/lro/lola/barker_south_pole_dems/DM2/DM2.tif",
    "map_spacing_m": 5,
-   "what": "Candidate landing region of Artemis near the south pole"
+   "what": "One of the 13 regions near the south pole that NASA named in 2022 as possible landing places of Artemis"
   },
   "moon-shoemaker": {
    "world": "moon",

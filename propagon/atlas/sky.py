@@ -223,16 +223,67 @@ class Sky:
             self._rest[fc] = tot, m1, m2, np.bincount(link, direct, D * U).reshape(D, U) > 0
         return self._rest[fc]
 
+    def _mirror(self, fc):
+        """Places on other worlds: the wave off the ground next to a line of sight, per direction and user: its field over the direct one in both
+        polarizations ``(D, U, 2)``, the place on the ground against the user ``(D, U, 3)`` and the extra length ``(D, U)``."""
+        key = ("mirror", self._fc(fc))
+        if key not in self._rest:
+            from ..fullwave.landscape import KIND_TERRAIN
+            fc = key[1]
+            f, D, U = self.scenario.link_arrays("sky", "street", fc), len(self.sky), len(self.street)
+            link = np.repeat(np.arange(D * U), np.diff(f["offsets"]))
+            k = np.flatnonzero((f["kind"] == KIND_TERRAIN) & (self._others(fc)[3].ravel()[link]) & (f["order"] == 1))
+            i, d = link[k], np.linalg.norm(self.sky.positions[:, None] - self.street.positions[None], axis=-1).ravel()
+            field, place, extra = np.zeros((D * U, 2), complex), np.zeros((D * U, 3)), np.zeros(D * U)
+            field[i] = np.stack([f["a"][k, 0, 0], -f["a"][k, 1, 1]], -1) * (4 * np.pi * d[i] * fc / SPEED_OF_LIGHT)[:, None]
+            place[i] = f["points"][k, 0] - self.street.positions[i % U]
+            extra[i] = f["delay"][k] * SPEED_OF_LIGHT - d[i]
+            self._rest[key] = field.reshape(D, U, 2), place.reshape(D, U, 3), extra.reshape(D, U)
+        return self._rest[key]
+
+    def _depth(self, azimuth, elevation) -> np.ndarray:
+        """Degrees from the satellite up to the skyline of each user, ``(users, T)``; negative in view."""
+        n = self.skyline.shape[1]
+        return self.skyline[:, np.round(np.asarray(azimuth, float) * n / 360.0).astype(int) % n] - np.asarray(elevation, float)
+
+    def _over_hills(self, fc, near, azimuth, elevation, los):
+        """Places on other worlds: the wave that comes over the hill to users without line of sight. Its power, first and second moment of the extra delay in the
+        traced direction, ``(users, T)`` each, and the factor for the power in the new one: the loss is that of a sharp edge that takes as much in the traced
+        direction, seen under the new angle."""
+        key = ("hills", self._fc(fc))
+        if key not in self._rest:
+            from ..fullwave.landscape import KIND_TERRAIN
+            f, D, U = self.scenario.link_arrays("sky", "street", key[1]), len(self.sky), len(self.street)
+            link = np.repeat(np.arange(D * U), np.diff(f["offsets"]))
+            dist = np.linalg.norm(self.sky.positions[:, None] - self.street.positions[None], axis=-1).ravel()[link]
+            pw = np.where(f["kind"] == KIND_TERRAIN, 0.5 * np.sum(np.abs(f["a"]) ** 2, (1, 2)) * (4 * np.pi * dist * key[1] / SPEED_OF_LIGHT) ** 2, 0.0)
+            extra = np.maximum(f["delay"] - dist / SPEED_OF_LIGHT, 0.0)
+            self._rest[key] = tuple(np.bincount(link, pw * extra ** k, D * U).reshape(D, U) for k in range(3))
+        u = np.arange(len(self.street))[:, None]
+        w, w1, w2 = (x[near, u] for x in self._rest[key])
+        there = self._depth(self.azimuth, self.elevation)[u, near]
+        use = ~los & (there > 0) & (w > 0) & (w < 10 ** -0.61)
+        v = np.linspace(0.0, 300.0, 30001)
+        edge = 6.9 + 20 * np.log10(np.hypot(v - 0.1, 1) + v - 0.1)                    # ITU-R P.526
+        old = -10 * np.log10(np.where(use, w, 0.1))
+        new = np.interp(np.interp(old, edge, v) * np.clip(self._depth(azimuth, elevation) / np.maximum(there, 0.05), 0.0, 5.0), v, edge)
+        return w, w1, w2, np.where(use, 10 ** ((old - new) / 10), 1.0)
+
     def nearest(self, azimuth, elevation, los=None) -> np.ndarray:
         """The traced direction that stands for each satellite direction and user, ``(users, T)``: the closest one
-        where the user has the same line of sight (or none), if there is one less than 20 degrees further away."""
+        where the user has the same line of sight (or none), if there is one less than 20 degrees further away. On other worlds, users behind hills get
+        a direction that is as deep in the shadow."""
         az, el = np.broadcast_arrays(np.atleast_1d(np.asarray(azimuth, float)), np.asarray(elevation, float))
         apart = np.degrees(np.arccos(np.clip(_toward(az, el) @ _toward(self.azimuth, self.elevation).T, -1.0, 1.0)))     # (T, D)
         los = self.los(az, el) if los is None else np.asarray(los, bool)
         seen = self.los(self.azimuth, self.elevation)                                   # (U, D)
         out = np.empty((len(self.street), len(az)), int)
+        deep, there = (None, None) if self.world == "earth" else (self._depth(az, el), self._depth(self.azimuth, self.elevation))
         for u in range(len(out)):
-            out[u] = np.argmin(apart + 20.0 * (seen[u][None] != los[u][:, None]), axis=1)
+            away = apart + 20.0 * (seen[u][None] != los[u][:, None])
+            if deep is not None:                                                     # behind hills: as deep in the shadow
+                away += 3.0 * np.abs(there[u][None] - deep[u][:, None]) * ~los[u][:, None]
+            out[u] = np.argmin(away, axis=1)
         return out
 
     def view(self, satellites, times=0.0, min_elevation_deg: float = 10.0) -> dict:
@@ -281,9 +332,18 @@ class Sky:
             air = np.asarray(slant_path_loss_db(fc / 1e9, el))
         u = np.arange(len(dist))[:, None]
         tot, m1, m2 = (x[near, u] for x in self._others(fc)[:3])
+        if self.world != "earth":
+            w, w1, w2, turn = self._over_hills(fc, near, v["azimuth"], v["elevation"], los)
+            tot, m1, m2 = (np.maximum(x + (turn - 1) * y, 0.0) for x, y in ((tot, w), (m1, w1), (m2, w2)))
         power = los + tot
+        level = power
+        if self.world != "earth":                                                    # open ground: the direct wave and its mirror add as fields
+            field, place, extra = (x[near, u] for x in self._mirror(fc))
+            extra = extra + np.sum((_toward(self.azimuth, self.elevation)[near] + away / dist[..., None]) * place, -1)
+            both = 0.5 * np.sum(np.abs(1 + field * np.exp(-2j * np.pi * fc / SPEED_OF_LIGHT * extra)[..., None]) ** 2, -1)
+            level = np.where(los, both + np.maximum(tot - 0.5 * np.sum(np.abs(field) ** 2, -1), 0.0), power)
         with np.errstate(divide="ignore", invalid="ignore"):
-            gain = 10 * np.log10(power) - 20 * np.log10(4 * np.pi * dist * fc / SPEED_OF_LIGHT) - air
+            gain = 10 * np.log10(level) - 20 * np.log10(4 * np.pi * dist * fc / SPEED_OF_LIGHT) - air
             spread = np.where(power > 0, np.sqrt(np.maximum(m2 / power - (m1 / power) ** 2, 0.0)), np.nan)
             k = np.where(los, 10 * np.log10(1.0 / tot), -np.inf)
         ko = away / dist[..., None]
@@ -312,7 +372,8 @@ class Sky:
 class Flight:
     """What the users of a :class:`Sky` receive from the serving satellite over time. Arrays are ``(users, times)`` or ``(times,)``.
 
-    ``gain_db``: path gain with isotropic antennas (powers of all paths added, both polarizations averaged); ``los``; ``delay_s`` of the
+    ``gain_db``: path gain with isotropic antennas (powers of all paths added, both polarizations averaged; on other worlds the direct
+    wave and its mirror off the open ground add as fields); ``los``; ``delay_s`` of the
     straight way; ``doppler_hz``; ``delay_spread_s``; ``k_factor_db``: line of sight over all other paths; ``satellite``: index of the
     serving satellite (-1: none in view, gain ``-inf``); ``air_db``: gas loss, part of ``gain_db``. :meth:`paths` gives the full paths."""
 
@@ -375,6 +436,13 @@ class Flight:
         kw["valid"] &= kw["kind"] != KIND_LOS
         kw["a"] = kw["a"] * (old / dist)[:, None, None, None] * loss
         kw["delay"] = kw["delay"] + ((dist - old) / SPEED_OF_LIGHT)[:, None]
+        if sky.world != "earth":                                                     # ways over a single place of the ground, for the new direction
+            from ..fullwave.landscape import KIND_TERRAIN
+            hill = sky._over_hills(self.fc, self.direction, self.azimuth, self.elevation, self.los)[3][:, t]
+            kw["a"] = kw["a"] * np.where(kw["kind"] == KIND_TERRAIN, np.sqrt(hill)[:, None], 1.0)[..., None, None]
+            place = np.nan_to_num(kw["points"][:, :, 0] - rx[:, None])
+            turn = (_toward(sky.azimuth, sky.elevation)[self.direction[:, t]] + k)[:, None]
+            kw["delay"] = kw["delay"] + np.where(kw["valid"] & (kw["order"] == 1), np.sum(turn * place, -1), 0.0) / SPEED_OF_LIGHT
         kw["dod"] = np.where(kw["valid"][..., None], k[:, None], kw["dod"])
         see = self.los[:, t]
         lam = SPEED_OF_LIGHT / self.fc

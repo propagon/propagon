@@ -150,16 +150,42 @@ def test_relays_over_a_place(place):
         sky.fly(atlas.example_constellation(), 2.25e9)
 
 
-def test_only_echoes_reach_an_antenna_behind_far_hills(place):
+def test_far_hills_take_from_the_direct_waves_only(place):
     sc = place[1]
-    line, sats = sc.array(SKYLINE), sc.tx_sets["sky"]
-    f = sc.link_arrays("sky", "street", 2.25e9)
-    g = worlds._behind_far_hills(f, np.full_like(line, 20.0), sats, 6)
+    line, sats, fc = sc.array(SKYLINE), sc.tx_sets["sky"], 2.25e9
+    f = sc.link_arrays("sky", "street", fc)
+    root = np.sqrt(SPEED_OF_LIGHT / fc)
+    n = np.diff(f["offsets"])
+    direct = f["kind"] != KIND_SCATTERING
+    grazing = worlds._past_far_hills(f, np.full_like(line, 90.0), np.zeros((6, len(sats))), sats, fc)
+    assert np.array_equal(np.diff(grazing["offsets"]), n) and not np.any(grazing["kind"] == 0)
+    assert np.allclose(np.abs(grazing["a"][direct]), np.abs(f["a"][direct]) * 10 ** (-6.03 / 20), rtol=1e-3, atol=1e-15)       # 6 dB at the edge of the shadow
+    assert np.array_equal(grazing["a"][~direct], f["a"][~direct])
+    deep = worlds._past_far_hills(f, np.full_like(line, 20.0), np.full((6, len(sats)), 30.0 * root), sats, fc)
     low = np.repeat(np.asarray(sats.info["elevation"]) <= 20, 6)
-    link = np.repeat(np.arange(len(low)), np.diff(g["offsets"]))
-    assert np.all(g["kind"][low[link]] == KIND_SCATTERING) and len(g["a"]) == g["offsets"][-1] < f["offsets"][-1]
-    n, m = np.diff(f["offsets"]), np.diff(g["offsets"])
-    assert np.array_equal(n[~low], m[~low])
+    link = np.repeat(np.arange(len(low)), np.diff(deep["offsets"]))
+    assert np.all(deep["kind"][low[link]] == KIND_SCATTERING) and np.array_equal(np.diff(deep["offsets"])[~low], n[~low])
+
+
+def test_satellites_between_the_traced_directions(place):
+    sky, fc = atlas.Sky(place[1]), 2.25e9
+    # exactly in a traced direction: the fields of the direct wave and its mirror, as one trace of both together
+    k = [2, 11, 19]
+    f = sky.fly(dict(position=sky.sky.positions[k]), fc, min_elevation_deg=0)
+    p = sky.scenario.make_tracer(terrain_waves=dict(echoes=1)).trace(sky.sky.positions[k[1]], sky.street.positions, fc)
+    see = f.los[:, 1] & p.los()
+    a = np.where((p.valid & (p.kind != KIND_SCATTERING))[..., None, None], p.a * np.exp(-2j * np.pi * fc * (p.delay - f.delay_s[:, 1][:, None]))[..., None, None], 0)
+    one = 10 * np.log10(0.5 * np.sum(np.abs(a.sum(1)) ** 2, (1, 2)))
+    assert see.any() and np.abs(f.gain_db[see, 1] - one[see]).max() < 0.1
+    # the paths of a moment between them add up to the same gain
+    g = sky.fly(dict(position=sky_satellites([30.0, 200.0], [6.0, 33.0]).positions), fc, min_elevation_deg=0)
+    for t in (0, 1):
+        p = g.paths(t)
+        a = np.where(p.valid[..., None, None], p.a * np.exp(-2j * np.pi * fc * (p.delay - g.delay_s[:, t][:, None]))[..., None, None], 0)
+        echo = (p.kind == KIND_SCATTERING)[..., None, None]
+        both = np.sum(np.abs(np.where(echo, 0, a).sum(1)) ** 2, (1, 2)) + np.sum(np.abs(np.where(echo, a, 0)) ** 2, (1, 2, 3))
+        see = g.los[:, t]
+        assert np.allclose(10 * np.log10(0.5 * both[see]), g.gain_db[see, t], atol=0.01)
 
 
 def test_the_places_of_the_library():

@@ -812,10 +812,12 @@ equation (`surface.ground_echo`). Twelve paths stand for all pieces: these are p
 shares, and one piece is drawn from each. The sum is exact, the phases are random, and 12 % of the power is in the other polarization. The
 strength of the ground is known to about 6 dB. Echoes of echoes, and ground that only one end sees, are left out.
 
-**Relay satellites.** 129 directions from 2 to 90 degrees, at 0.44, 2.25 and 27.25 GHz (Moon) or 0.44, 8.42 and 32 GHz (Mars). `Sky` moves the paths to any orbit
-as for cities; the skyline of each antenna, up to some 150 km away, decides exactly whether it sees the satellite. A wave that would lose more than
-30 dB at a single sharp edge in place of the hills is left out, since real hills take some 20 dB more and the echoes are far stronger. So are all direct waves
-behind ground beyond the 10 km. Far slopes count as echoes, not as mirrors.
+**Relay satellites.** 169 directions from 2 to 90 degrees, at 0.44, 2.25 and 27.25 GHz (Moon) or 0.44, 8.42 and 32 GHz (Mars). `Sky` moves the paths to any
+orbit as for cities, with three additions for open ground. The direct wave and its mirror off the ground add as fields, with the extra way of the mirror in the
+new direction. Behind a hill, the loss is that of a sharp edge that takes as much in the traced direction, seen under the new angle. The skyline of each
+antenna, up to some 150 km away, decides exactly whether it sees the satellite; ground beyond the 10 km takes what a single sharp edge does. A wave that would lose more
+than 30 dB at a single sharp edge in place of the hills is left out, since real hills take some 20 dB more and the echoes are far stronger. Ridges more than 100,000
+wavelengths away (1.1 km at 27 GHz) count as sharp edges. Far slopes count as echoes, not as mirrors.
 
 **Limits.** The only measured links on the ground of another world are those of Apollo 17, and the model of the soil was set with them in view. Nobody has
 measured echoes between antennas there. The orbits of `lunar_relays` are plans, and the places of the satellites of `mars_orbiters` on their

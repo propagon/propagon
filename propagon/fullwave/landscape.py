@@ -367,6 +367,9 @@ def _set(ter, tx, rx):
     return (near > e) & (miss < np.linalg.norm(np.c_[q, z] - centre, axis=1)) & (near < np.linalg.norm(way, axis=1)) | (np.linalg.norm(tx - centre) < ter.curve + ter.z.min())
 
 
+MOST_WAVES = 1e5                       # longest slice towards a satellite in wavelengths when echoes are on (1.1 km at 27 GHz)
+
+
 def _towards(ter, ground, fc, tx, rx, height, i, out, detail, rough, enough=np.inf, slopes=True):
     """The same as :func:`_measure` for one receiver and a transmitter far above or beyond the map: the slice starts at the receiver
     and ends behind the hills on its horizon. The way back is the same as the way there. A wave that loses more than ``enough`` dB behind
@@ -394,6 +397,12 @@ def _towards(ter, ground, fc, tx, rx, height, i, out, detail, rough, enough=np.i
     if slopes:
         last = max(last, float(s[1:][np.diff(way) <= 0].max(initial=0.0)))      # and slopes that send it to the receiver
     reach = min(max(1.25 * last + 50, 5 * height / max(slope, 0.02), 40 * lam, 200.0), edge)
+    beyond = -np.inf
+    if not slopes and reach > MOST_WAVES * lam:                                 # a ridge very many wavelengths away: a sharp edge, and the wave solved near the receiver
+        reach = MOST_WAVES * lam
+        q = s > reach
+        beyond = float(np.max((np.arctan(rise[q]) - np.arctan(slope)) * np.sqrt(2 * s[q] / lam)))
+        sc = 0.0
     s, z = terrain_slice(ter, rx[:2], az, reach, max(4 * lam + height, 2 * step))
     if sc > edge - max(0.05 * edge, 10 * step):                                # the map ends on the way up: level ground beyond it, or the wave would
         more = np.arange(step, max(0.1 * edge, 400 * lam, 20 * step), step)    # pass below the open end of the hill
@@ -408,4 +417,7 @@ def _towards(ter, ground, fc, tx, rx, height, i, out, detail, rough, enough=np.i
     out["out"][i], out["back"][i] = _unit(flat, px[:, 1] - xt, pz[:, 1] - zt, tilt)[0], _unit(flat, px[:, 0] - xs, pz[:, 0] - zs, no)[0]
     for j, q in enumerate((1, 0)):
         out["points"][i, j] = np.r_[rx[:2] + u * along[0, q], base + floor[0, q]]
+    if beyond > 0:
+        out["seen"][i] = False
+        out["field"][i] *= 10 ** (-(6.9 + 20 * np.log10(np.sqrt((beyond - 0.1) ** 2 + 1) + beyond - 0.1)) / 20)
     return False

@@ -204,7 +204,7 @@ class HillEchoes:
 
     def horizon(self, eye) -> np.ndarray:
         """Slope of the highest ground within each of :attr:`radii`, for directions counter-clockwise from east."""
-        return self._kept(self.views, tuple(np.round(eye, 3)), lambda: _horizon(*self.map, *(float(v) for v in eye), self.radii, _TURNS), 64)
+        return self._kept(self.views, tuple(np.round(eye, 3)), lambda: _horizon(*self.map, *(float(v) for v in eye), self.radii, _TURNS), 256)
 
     def all(self, tx, rx, power: float, far: bool):
         """``(n, 5)``: power, extra length and place of each piece, for a strength of 1."""
