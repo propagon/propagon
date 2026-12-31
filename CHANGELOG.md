@@ -71,7 +71,7 @@
   `mars_orbiters()` gives the two relays at work at the end of 2026; Mars Odyssey, whose mission ended in December, is there by name.
 - New: what the Sun does to a link (`propagon.spaceweather`). Noise of the quiet Sun and of bursts, scintillation and fading near the
   Sun, and the ionosphere of Mars by day, at night and in a storm of energetic particles: delay, absorption, short waves
-  that hop over the horizon. The storm of September 2017 takes 10 dB from a wave of 20 MHz straight up, as the radar MARSIS measured, and 0.3 dB at 400 MHz (1.5 dB
+  that hop over the horizon. The storm of September 2017 takes 10 dB from a wave of 20 MHz straight up, as the radar SHARAD measured, and 0.3 dB at 400 MHz (1.5 dB
   at 10 degrees); how deep its particles reach is not known, and with it the loss at 400 MHz lies between 0.03 and 1.6 dB.
 - Near the Sun `deepspace.Link` keeps a reserve for the fades that depends on how long a block of the code lasts (`block_bits`, `spaceweather.fade_margin(span=)`): on 9 January 2026
   the 34 m station still gets 57 kbit/s at 8.4 GHz, against 7.6 if every fade lasted longer than a block. This is an upper limit for a receiver that never loses the
@@ -115,7 +115,7 @@
 - New: the magnetic rock of Mars. `planets.mars_field` is the published map of Langlais et al. (2019), and `spaceweather.mars_rotation` the turn of a linear
   wave under it: below 0.25 degrees at 400 MHz, up to 48 degrees at 20 MHz (straight up).
 - New: `Ionosphere.flicker`, the scintillation of a satellite link in the ionosphere of Mars, from the clouds of electrons that MAVEN found. In a strong
-  case an index of 0.08 at 400 MHz straight up and 0.26 at 10 degrees. Nobody has measured it there yet.
+  case an index of 0.07 at 400 MHz straight up and 0.23 at 10 degrees, or 0.09 and 0.30 with many sunspots. Nobody has measured it there yet.
 - New: GPS and Galileo on the Moon. `deepspace.navigation` tells which satellites a receiver there hears past the edge of the Earth, how strong, and how
   badly they fix the distance. The beams follow what NASA's receiver LuGRE measured on the Moon in March 2025. On its last three days, which had
   no part in the fit, it followed 1.7 satellites on average and the function expects 1.8; four or more at a time in 4 % of the time, as expected.

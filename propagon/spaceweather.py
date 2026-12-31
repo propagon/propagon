@@ -387,9 +387,9 @@ class Ionosphere:
         scattering layer (Rino, Radio Sci. 14, 1979), summed over the heights; above 1 the index is cut to 1. A simulated wave through random screens
         agrees within 2 % up to 0.5 (``tools/check_missions.py flicker``).
 
-        Nobody has measured this flicker on Mars yet. MAVEN met clouds of 15 to 20 km in which the density changed by 10 to 75 % at most (Fowler et al.,
-        J. Geophys. Res. Space Phys. 124, 2019) with slopes of 2 to 5 (Kakad et al., Astrophys. J. 2026). The defaults, an rms of 25 % everywhere in
-        the layer, are a strong case. Between such events the air is calm."""
+        Nobody has measured this flicker on Mars yet. MAVEN met clouds of 10 to 20 km in which the density changed by 10 to 75 % at most (Fowler et al.,
+        J. Geophys. Res. Space Phys. 124, 2019) with slopes of 2 to 5 (Chougule et al., Astrophys. J. 1000, 134, 2026). The defaults, an rms of 25 %
+        everywhere in the layer, are a strong case. Between such events the air is calm."""
         lam, big = C / fc, 2 * math.pi / largest
         p = slope + 2.0                                                                  # of the spectrum in space
         if not 3 < p < 6:
