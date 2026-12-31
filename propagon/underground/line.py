@@ -990,6 +990,19 @@ class Field:
         with np.errstate(divide="ignore"):
             return -10 * np.log10(p.mean(-1))
 
+    def reach(self, allowed: float, y=0.0, z=1.5, pol="v", covered: float = 0.95, window: float = 20.0, farthest: float = 5000.0) -> float:
+        """How far (m) from the antenna a link works that can lose ``allowed`` dB: up to there at least the share ``covered``
+        of the places in every ``window`` metres of the way loses less. Ends at the end of the line or at ``farthest``."""
+        end = min(self.parts[-1].end, self.x0 + farthest)
+        d, start = np.linspace(0, 1, 81)[1:], self.x0
+        while start < end - 1e-9:
+            stop = min(start + window, end)
+            good = self.loss(np.maximum(start + (stop - start) * d, self.x0 + 0.1), y, z, pol) <= allowed
+            if good.mean() < covered:
+                return start - self.x0
+            start = stop
+        return float(end - self.x0)
+
     @property
     def near(self) -> float:
         """Distance (m) from which waves steeper than the highest mode followed have lost 15 dB on the walls, for the first

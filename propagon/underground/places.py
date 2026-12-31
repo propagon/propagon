@@ -109,13 +109,11 @@ class Place:
         name, *size = self.data["pieces"][0]["shape"]
         return getattr(shapes, name)(*size)
 
-    def line(self, train=None, plain: bool | None = None) -> Line:
+    def line(self, train=None, plain: bool = False) -> Line:
         """The tunnel as a :class:`Line`. ``train``: ``(from, y)``, where the usual train of this place starts (m) and how far
-        its middle is left of the middle of the tunnel. ``plain``: take rectangles of the same area, as is done for wide
-        caves, where the modes of the true shape would only be right far away."""
+        its middle is left of the middle of the tunnel. ``plain``: take rectangles of the same area, which are solved faster."""
         if not self.tunnel:
             raise ValueError(f"{self.name} is ground without a tunnel: use earth()")
-        plain = self.data.get("plain", False) if plain is None else plain
         out = []
         for p in self.data["pieces"]:
             if "crossing" in p:

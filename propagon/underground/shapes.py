@@ -485,7 +485,8 @@ def _solve(shape: Shape, count: int, free: str) -> Modes:
                 share[ids[:, side * p]] += wx * np.hypot(D @ Y[c], D @ Z[:, side * p])
             else:
                 share[ids[(side - 2) * p]] += wx * np.abs(D @ Z[(side - 2) * p])
-    push = (push / np.maximum(share, 1e-12)[:, None]).reshape(nI, nJ, count)
+    held_by = share > 1e-9 * share.max()                               # no share: a corner between roof and floor, where the slope is zero
+    push = np.where(held_by[:, None], push / np.where(held_by, share, 1.0)[:, None], 0.0).reshape(nI, nJ, count)
     edge = _walls(walls, p, Y, Zc, push, g, wg, Lg, dLg)
     full = np.concatenate([U, np.zeros((1, count))])                   # index -1: a node on the wall
     grid = dict(t=t, p=p, Z=Zn, id=ident, U=full, y=yy, z=zz, mass=mass)

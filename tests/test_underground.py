@@ -44,6 +44,16 @@ def test_shapes_know_their_size():
 
 
 # ---- straight tunnels --------------------------------------------------------------------
+@pytest.mark.parametrize("shape", [ug.arch(8, 4), ug.arch(7, 4.6, 2), ug.circle(6, floor=3), ug.circle(6, floor=1)], ids=["half-round", "arch", "half-pipe", "metro"])
+def test_slope_on_the_wall_whatever_the_corner(shape):
+    """Rellich's rule for an origin above the floor sees every part of the wall, thus also the corners of a half-round tunnel."""
+    m = shape.modes(60)
+    e = m.edge
+    lever = e.y * e.normal[:, 0] + (e.z - 1.0) * e.normal[:, 1]
+    assert np.max(np.abs((e.weight * lever) @ e.slope ** 2 / (2 * m.kt ** 2) - 1)) < 5e-3
+    assert np.max(e.slope ** 2 * e.weight[:, None]) < 30
+
+
 def test_round_tunnel_loses_as_marcatili_and_schmeltzer_say():
     a, fc, eps = 2.5, 2.4e9, 5.0
     lam, n = C / fc, math.sqrt(eps)
@@ -164,6 +174,15 @@ def test_loss_in_a_curve_against_finite_differences():
         assert loss(rail.lam[0]) == pytest.approx(loss(ref[np.argmin(np.abs(ref - rail.lam[0]))]), rel=0.02)
         assert loss(rail.lam[0]) > 8 * straight
         assert loss(ul._Rail(k, d, ((EPS, across, False),) * 2, 50).lam[0]) == pytest.approx(straight, rel=0.05)
+
+
+def test_reach_ends_where_the_loss_grows_too_large():
+    r = ug.rectangle(5, 4)
+    f = ug.Line([ug.Piece(400, r), ug.Piece(200, r, radius=100.0)], walls=EPS).solve(900e6, tx=(0, 2.5))
+    far = f.reach(80.0)
+    x = np.arange(1.0, far, 0.25)
+    assert np.mean(f.loss(x) <= 80) > 0.95 and np.mean(f.loss(np.linspace(far, far + 20, 81)[1:]) <= 80) < 0.95
+    assert far < f.reach(90.0) and f.reach(300.0) == 600.0
 
 
 def test_a_bend_costs_power_and_bends_both_ways_cost_the_same():

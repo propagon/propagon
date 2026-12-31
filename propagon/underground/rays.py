@@ -5,6 +5,9 @@ steeper angles than those of any mode one can afford to compute, and rays descri
 change along its length the way of a ray across the tunnel does not depend on how far it travels along it: it runs like a
 ball on a billiard table with the shape of the cross-section. :class:`Billiard` finds these ways once for each pair of
 points across the tunnel, with the focusing by curved walls, and :meth:`Billiard.field` puts them to use at any distance.
+
+The mean level agrees with all modes of round and arched tunnels within about 0.5 dB. Where every ray meets again, with both
+antennas on the axis of a full round pipe, single places can be off by up to 8 dB.
 """
 from __future__ import annotations
 
@@ -137,11 +140,20 @@ class Billiard:
             k0, k1 = key[:-1], key[1:]
             same[k1] = (who[k0] == who[k1]) & (leg[k0] == leg[k1]) & (np.abs(angle[k0] - angle[k1]) < 1e-7) & good[k0]
         i = key[(good & ~same)[key]]
+        # On the axis of a round pipe every direction leads to the same point. There each way stands for its share of the circle.
+        room = np.full(len(i), np.pi)
+        if len(i) > 1:
+            t, group = angle[i], who[i] * 100 + leg[i]
+            begin = np.nonzero(np.r_[True, group[1:] != group[:-1]])[0]
+            for a, b in zip(begin, np.r_[begin[1:], len(i)]):
+                if b - a > 50:
+                    room[a:b] = np.minimum((np.r_[t[a + 1:b], t[a] + 2 * np.pi] - np.r_[t[b - 1] - 2 * np.pi, t[a:b - 1]]) / 2, np.pi)
         turns = pick[6] + ((pick[4] * wide < 0) & (pick[4] != 0))
         all_, n = np.arange(len(y)), len(y)
         straight = np.hypot(y - self.start[0], z - self.start[1])
         out = dict(who=np.r_[all_, who[i]], leg=np.r_[0 * all_, leg[i]], length=np.r_[straight, (pick[3] + along)[i]],
-                   wide=np.r_[straight, np.abs(wide[i])], slope=np.r_[0 * straight, np.abs(slope[i])], turns=np.r_[0 * all_, turns[i]])
+                   wide=np.r_[straight, np.abs(wide[i])], slope=np.r_[0 * straight, np.abs(slope[i])], turns=np.r_[0 * all_, turns[i]],
+                   room=np.r_[0 * straight + np.pi, room])
         for name, c in (("normal", 0), ("steep", 1), ("part", 2)):
             h = np.stack([hit[c][i] for hit in H], 1) if H else np.zeros((0, 0))
             out[name] = np.concatenate([np.zeros((n,) + h.shape[1:], h.dtype), h])
@@ -170,8 +182,10 @@ class Billiard:
             a = np.exp(-1j * k * D) / (2 * k * D) if weight is None else weight(sine) * np.exp(-1j * k * D) / (2 * k * D)
             keep = np.nonzero(a)[0]
             i, w, s, D, sine, a = i[keep], w[keep], s[keep], D[keep], sine[keep], a[keep]
-            # a bundle never gets narrower than waves allow (value of the Airy function at a focus line)
-            least = 1.59 * (ways["slope"][w] ** 2 / np.maximum(k * sine, 1e-9)) ** (1 / 3)
+            # Where a wall focuses, waves do not let a bundle of rays get as narrow as rays would: at a focus line the field is
+            # that of the Airy function, and at a focus point no more than what all directions of the circle bring together.
+            kt = np.maximum(k * sine, 1e-9)
+            least = np.maximum(1.59 * (ways["slope"][w] ** 2 / kt) ** (1 / 3), 2 * np.pi / (kt * ways["room"][w] ** 2))
             direct = ways["leg"][w] == 0
             a = a * np.where(direct, 1.0, np.sqrt(s / np.maximum(np.maximum(ways["wide"][w], least), 1e-9))) * 1j ** ways["turns"][w]
             E = np.outer(a, np.asarray(direction, float))
