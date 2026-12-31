@@ -40,7 +40,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
 
 THREAD_VARS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS",
-               "NUMEXPR_NUM_THREADS")
+               "NUMEXPR_NUM_THREADS", "NUMBA_NUM_THREADS")
 
 
 def sha256_file(path, chunk: int = 1 << 20) -> str:
@@ -261,6 +261,9 @@ def main(argv=None):
     import propagon as pg
     log(f"propagon {pg.__version__}: {len(todo)} to {'make again' if a.remake else 'trace again'}, "
         f"{len(names) - len(todo)} done, {a.workers} workers x {threads} threads, backend {a.backend}")
+    from propagon.kernels import HAVE_NUMBA
+    if not HAVE_NUMBA:
+        log("numba is missing: on a CPU the tracing takes many times longer without it (pip install 'propagon[fast]')")
     from propagon.atlas import heights as H
     sources = (H.LIBRARY_HEIGHTS if a.heights == "library" else () if a.heights == "none"
                else tuple(x.strip() for x in a.heights.split(",") if x.strip()))
