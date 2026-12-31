@@ -2,18 +2,20 @@ import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundE
 import { ApiTags } from '@nestjs/swagger';
 import { IsNumber, IsString, Length, Max, Min } from 'class-validator';
 import type { Request } from 'express';
+import { Trim } from '../auth/auth.controller.js';
 import { Me } from '../auth/auth.guard.js';
 import type { User } from '../auth/auth.service.js';
 import { config } from '../config.js';
 import { Db, type Row } from '../db.js';
+import { endLost } from '../experiments/lost.js';
 import { Files, checkName } from '../storage.js';
 
-const KINDS: Record<string, string> = { geojson: 'geojson', json: 'geojson', osm: 'osm', xml: 'osm', obj: 'mesh', ply: 'mesh' };
+const KINDS = new Map([['geojson', 'geojson'], ['json', 'geojson'], ['osm', 'osm'], ['xml', 'osm'], ['obj', 'mesh'], ['ply', 'mesh']]);
 const MOST = 200;
 const MAP = `m.id, m.name, m.kind, m.status, m.error, m.created_at AS "createdAt"`;
 
 class PlaceDto {
-  @IsString() @Length(1, 100) name: string;
+  @Trim() @IsString() @Length(1, 100, { message: 'The map needs a name.' }) name: string;
   @IsNumber() @Min(-85) @Max(85) lat: number;
   @IsNumber() @Min(-180) @Max(180) lon: number;
   /** Half the side of the square, in metres. */
@@ -42,6 +44,7 @@ export class MapsController {
   }
 
   private async room(user: string) {
+    await endLost(this.db, user);
     const n = (await this.db.one("SELECT count(*)::int AS all, count(*) FILTER (WHERE status IN ('queued', 'running'))::int AS open FROM maps WHERE user_id = $1", user))!;
     if (n.all >= MOST) throw new BadRequestException(`You have ${MOST} maps, which is the limit. Delete one first.`);
     if (n.open >= 5) throw new BadRequestException('Some of your maps are still being prepared. Try again when they are ready.');
@@ -51,7 +54,7 @@ export class MapsController {
   @Post()
   async upload(@Me() u: User, @Query('name') raw: string, @Req() req: Request): Promise<Row> {
     const name = checkName(raw).split('/').pop()!;
-    const kind = KINDS[name.split('.').pop()!.toLowerCase()];
+    const kind = KINDS.get(name.split('.').pop()!.toLowerCase());
     if (!kind) throw new BadRequestException('This is not a map file. Use GeoJSON, OSM, OBJ or PLY.');
     await this.room(u.id);
     // a worker sees the map only when its file is complete
@@ -69,7 +72,7 @@ export class MapsController {
   @Post('place')
   async place(@Me() u: User, @Body() b: PlaceDto) {
     await this.room(u.id);
-    const m = await this.db.one("INSERT INTO maps (user_id, name, kind, place, status) VALUES ($1,$2,'osm',$3,'queued') RETURNING id", u.id, b.name.trim(), { lat: b.lat, lon: b.lon, radius: b.radius });
+    const m = await this.db.one("INSERT INTO maps (user_id, name, kind, place, status) VALUES ($1,$2,'osm',$3,'queued') RETURNING id", u.id, b.name, { lat: b.lat, lon: b.lon, radius: b.radius });
     return this.get(u, m!.id);
   }
 

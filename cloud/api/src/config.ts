@@ -87,3 +87,6 @@ export const config = {
 };
 
 export const MB = 1_000_000;
+
+/** The machines that are computers of the users, such as Google Colab. */
+export const OWN = config.machines.filter((m) => m.own).map((m) => m.key);

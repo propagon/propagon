@@ -1,5 +1,6 @@
 """Traffic, sensors, sequences and the scenario catalog (3.1)."""
 import math
+import xml.etree.ElementTree as ET
 
 import numpy as np
 import pytest
@@ -290,6 +291,14 @@ def test_trajectories_resample_and_sumo_round_trip(tmp_path):
     assert q.kinds == tr.kinds
     with pytest.raises(ValueError):
         tr.resample([5.0])
+
+
+def test_sumo_network_says_when_people_drive_on_the_left(tmp_path):
+    for side in ("right", "left"):
+        _, edges = mm.grid_streets(3, 3, drive_on=side).to_sumo(tmp_path / side)
+        text = open(edges, encoding="utf-8").read()
+        ET.fromstring(text)
+        assert ("lefthand" in text) == (side == "left")
 
 
 # ----------------------------------------------------------------- bodies

@@ -205,8 +205,13 @@ def _canon_normal(n):
 
 
 def _kernels_on():
+    """Compiled kernels for the geometry that runs on the CPU whatever the backend."""
     from . import rtcore
-    return rtcore._use_kernels() and get_backend().name == "numpy"
+    return rtcore._use_kernels()
+
+
+def _contiguous(*arrays):
+    return tuple(np.ascontiguousarray(a, float) for a in arrays)
 
 
 @dataclass
@@ -1060,6 +1065,8 @@ class RayTracer:
         self._memo = self._band = None
         self._edge_id_of = None                                # ids of edges that lie on top of each other
 
+    _kfaces = _face_size = None                                # what _kernel_arrays and _tris_per_face keep, with the faces they belong to
+
     # ------------------------------------------------------------------ #
     def _geometry(self):
         """(Re)build faces, edges and the BVH from the scene (2.6: called again
@@ -1099,6 +1106,10 @@ class RayTracer:
         if self._memo is not None:
             return self._memo("blocked", self._ask_blocked, np.atleast_2d(np.asarray(a, float)), np.atleast_2d(np.asarray(b, float)), margin)
         return self._ask_blocked(a, b, margin)
+
+    def _keep(self, name, ask, *args):
+        """``ask(*args)``, kept between the frequencies of a trace while there is a memo."""
+        return ask(*args) if self._memo is None else self._memo(name, ask, *args)
 
     _SEGMENTS_AT_ONCE = 40_000                                 # visibility tests in pieces: all lit tiles of a city at once need gigabytes
 
@@ -1172,16 +1183,22 @@ class RayTracer:
         cand = np.nonzero(~ok)[0]
         if not len(cand):
             return ok
+        if _kernels_on():
+            from . import kernels
+            with kernels.threads_for(len(f)):
+                return kernels.inside_face_kernel(np.ascontiguousarray(f, np.int64), np.ascontiguousarray(P, float), *self._kernel_arrays()[0][2:], GROUND)
         fc_ = f[cand]
         Pc = P[cand]
         box = np.all((Pc >= self.faces.lo[fc_] - 1e-4) & (Pc <= self.faces.hi[fc_] + 1e-4), axis=1)
         cand, fc_, Pc = cand[box], fc_[box], Pc[box]
         if not len(cand):
             return ok
-        tri_idx = self.faces.tri[fc_]                    # (M, K)
-        T = self.tris[np.maximum(tri_idx, 0)]            # (M, K, 3, 3)
-        v0, v1, v2 = T[:, :, 0], T[:, :, 1] - T[:, :, 0], T[:, :, 2] - T[:, :, 0]
-        w = Pc[:, None] - v0
+        # one row per triangle of each face: a face of a round or cut roof can have a hundred times as many as most
+        count = self._tris_per_face()[fc_]
+        i = np.repeat(np.arange(len(cand)), count)
+        T = self.tris[self.faces.tri[fc_[i], np.arange(len(i)) - np.repeat(np.cumsum(count) - count, count)]]
+        v0, v1, v2 = T[:, 0], T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]
+        w = Pc[i] - v0
         d00 = (v1 * v1).sum(-1)
         d01 = (v1 * v2).sum(-1)
         d11 = (v2 * v2).sum(-1)
@@ -1192,9 +1209,22 @@ class RayTracer:
         with np.errstate(divide="ignore", invalid="ignore"):       # flat triangles (den 0) are left out below
             v = (d11 * d20 - d01 * d21) / den
             u = (d00 * d21 - d01 * d20) / den
-            inside = (v >= tol) & (u >= tol) & (u + v <= 1 - tol) & (tri_idx >= 0) & (np.abs(den) > 1e-18)
-        ok[cand] = inside.any(1)
+            inside = (v >= tol) & (u >= tol) & (u + v <= 1 - tol) & (np.abs(den) > 1e-18)
+        ok[cand[i[inside]]] = True
         return ok
+
+    def _tris_per_face(self):
+        if self._face_size is None or self._face_size[0] is not self.faces:
+            self._face_size = (self.faces, (self.faces.tri >= 0).sum(1))
+        return self._face_size[1]
+
+    def _kernel_arrays(self):
+        """Faces and edges as the compiled kernels read them, kept until the scene changes."""
+        F, E = self.faces, self.edges
+        if self._kfaces is None or self._kfaces[0] is not F or self._kfaces[1] is not E:
+            self._kfaces = (F, E, (*_contiguous(F.normal, F.offset, F.lo, F.hi), np.ascontiguousarray(F.tri, np.int64), *_contiguous(self.tris)),
+                            _contiguous(E.p0, E.e, E.length, E.n0, E.t0, E.n))
+        return self._kfaces[2:]
 
     # ------------------------------------------------------------------ #
     def _reflection_sequences(self, tx):
@@ -1313,58 +1343,10 @@ class RayTracer:
             return None
         n_f, off_f, mat_f = self._face_geom(seqs.ravel()) if m else (np.zeros((0, 3)), np.zeros(0), np.zeros(0, int))
         n_f, off_f, mat_f = n_f.reshape(K, m, 3), off_f.reshape(K, m), mat_f.reshape(K, m)
-        IM = np.empty((K, m + 1, 3))
-        IM[:, 0] = tx
-        for j in range(m):
-            I = IM[:, j]
-            IM[:, j + 1] = I - 2 * (np.sum(I * n_f[:, j], 1) - off_f[:, j])[:, None] * n_f[:, j]
-        if m:
-            step = max(1, max_pairs // len(sel_all))
-            pk, pr = (np.concatenate(x) for x in zip(*(self._toward_faces(k0, k0 + step, IM[:, m], n_f[:, -1], off_f[:, -1], seqs[:, -1], rx[sel_all])
-                                                       for k0 in range(0, K, step))))
-            pr = sel_all[pr]
-        else:
-            pk, pr = np.zeros(len(sel_all), int), sel_all
-        target = rx[pr]
-        pts = np.zeros((len(pk), m, 3))
-        for j in range(m - 1, -1, -1):
-            I = IM[pk, j + 1]
-            nn = n_f[pk, j]
-            dvec = target - I
-            den = np.sum(dvec * nn, 1)
-            with np.errstate(divide="ignore", invalid="ignore"):
-                t = (off_f[pk, j] - np.sum(I * nn, 1)) / den
-            ok = np.isfinite(t) & (t > 1e-9) & (t < 1 - 1e-9)
-            P = I[ok] + t[ok, None] * dvec[ok]
-            inside = self._inside_face(seqs[pk[ok], j], P)
-            keep = np.nonzero(ok)[0][inside]
-            pk, pr, pts, target = pk[keep], pr[keep], pts[keep], P[inside]
-            pts[:, j] = target
-            if not len(pk):
-                return None
-        chain = np.concatenate([np.repeat(tx[None, None], len(pk), 0), pts, rx[pr][:, None]], 1)
-        # every segment free; reflection points must not hit the ground plane from below
-        segblk = self._blocked(chain[:, :-1].reshape(-1, 3), chain[:, 1:].reshape(-1, 3)).reshape(len(pk), m + 1)
-        X = None
-        if self.use_refraction and segblk.any():
-            # 2.5 refraction: a blocked segment survives when it crosses at most
-            # max_transmissions walls in total; each crossing is a thin slab
-            X, ok_t = self._crossings(chain[:, :-1], chain[:, 1:], segblk)
-            blk = ~ok_t
-        else:
-            blk = segblk.any(1)
-        above = np.all(chain[:, 1:-1, 2] >= self.scene.ground_z - 1e-6, axis=1)
-        good = ~blk & above
-        if not good.any():
+        pk, pr, chain, X = self._keep("bounces", self._sequence_points, np.asarray(tx, float), np.asarray(rx, float), seqs, sel_all, max_pairs)
+        if not len(pk):
             return None
-        pk, pr, chain = pk[good], pr[good], chain[good]
-        # restore the receiver-major order of the one-sequence tracer
-        order = np.lexsort((pr, pk))
-        pk, pr, chain = pk[order], pr[order], chain[order]
-        if X is not None:
-            X = X[good][order]
-            if not (X >= 0).any():
-                X = None
+        X = X if X.size else None
         trans = None if X is None else (lambda M_, j_, k_: self._apply_transmissions(M_, X[:, j_], k_, fc))
         S = len(pk)
         seg = np.diff(chain, axis=1)
@@ -1413,6 +1395,67 @@ class RayTracer:
                     inter=np.full((S, m), INTER_REFLECTION), ntrans=nt,
                     **({} if X is None else {"cross": X}))
 
+    def _sequence_points(self, tx, rx, seqs, sel_all, max_pairs: int = 200_000):
+        """The geometry of :meth:`_trace_sequences`, the same at every frequency: sequence, receiver
+        and points (both ends included) of every free path, and the walls it crosses (empty: none)."""
+        K, m = seqs.shape
+        none = (np.zeros(0, int), np.zeros(0, int), np.zeros((0, m + 2, 3)), np.zeros(0, int))
+        n_f, off_f, _ = self._face_geom(seqs.ravel()) if m else (np.zeros((0, 3)), np.zeros(0), None)
+        n_f, off_f = n_f.reshape(K, m, 3), off_f.reshape(K, m)
+        IM = np.empty((K, m + 1, 3))
+        IM[:, 0] = tx
+        for j in range(m):
+            I = IM[:, j]
+            IM[:, j + 1] = I - 2 * (np.sum(I * n_f[:, j], 1) - off_f[:, j])[:, None] * n_f[:, j]
+        if m:
+            step = max(1, (max_pairs if not _kernels_on() else 20 * max_pairs) // len(sel_all))
+            pk, pr = (np.concatenate(x) for x in zip(*(self._toward_faces(k0, k0 + step, IM[:, m], n_f[:, -1], off_f[:, -1], seqs[:, -1], rx[sel_all])
+                                                       for k0 in range(0, K, step))))
+            pr = sel_all[pr]
+        else:
+            pk, pr = np.zeros(len(sel_all), int), sel_all
+        target = rx[pr]
+        pts = np.zeros((len(pk), m, 3))
+        for j in range(m - 1, -1, -1):
+            I = IM[pk, j + 1]
+            nn = n_f[pk, j]
+            dvec = target - I
+            den = np.sum(dvec * nn, 1)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                t = (off_f[pk, j] - np.sum(I * nn, 1)) / den
+            ok = np.isfinite(t) & (t > 1e-9) & (t < 1 - 1e-9)
+            P = I[ok] + t[ok, None] * dvec[ok]
+            inside = self._inside_face(seqs[pk[ok], j], P)
+            keep = np.nonzero(ok)[0][inside]
+            pk, pr, pts, target = pk[keep], pr[keep], pts[keep], P[inside]
+            pts[:, j] = target
+            if not len(pk):
+                break
+        if not len(pk):
+            return none
+        chain = np.concatenate([np.repeat(tx[None, None], len(pk), 0), pts, rx[pr][:, None]], 1)
+        # every segment free; reflection points must not hit the ground plane from below
+        segblk = self._blocked(chain[:, :-1].reshape(-1, 3), chain[:, 1:].reshape(-1, 3)).reshape(len(pk), m + 1)
+        X = None
+        if self.use_refraction and segblk.any():
+            # 2.5 refraction: a blocked segment survives when it crosses at most
+            # max_transmissions walls in total; each crossing is a thin slab
+            X, ok_t = self._crossings(chain[:, :-1], chain[:, 1:], segblk)
+            blk = ~ok_t
+        else:
+            blk = segblk.any(1)
+        above = np.all(chain[:, 1:-1, 2] >= self.scene.ground_z - 1e-6, axis=1)
+        good = ~blk & above
+        pk, pr, chain = pk[good], pr[good], chain[good]
+        # restore the receiver-major order of the one-sequence tracer
+        order = np.lexsort((pr, pk))
+        pk, pr, chain = pk[order], pr[order], chain[order]
+        if X is not None:
+            X = X[good][order]
+            if not (X >= 0).any():
+                X = None
+        return pk, pr, chain, none[3] if X is None else X
+
     def _toward_faces(self, k0, k1, image, n, off, faces, rx, margin: float = 1e-5):
         """Pairs ``(k, r)`` of the rows ``k0 <= k < k1`` where the line from the
         mirror image ``image[k]`` to ``rx[r]`` crosses the plane of ``faces[k]``
@@ -1421,6 +1464,11 @@ class RayTracer:
         lo, hi = np.full((len(f), 3), -np.inf), np.full((len(f), 3), np.inf)
         w = f != GROUND
         lo[w], hi[w] = self.faces.lo[f[w]] - margin, self.faces.hi[f[w]] + margin
+        if _kernels_on():
+            from . import kernels
+            with kernels.threads_for(len(f) * len(rx) // 10):
+                k, r = np.nonzero(kernels.toward_faces_kernel(*_contiguous(image, n, off, lo, hi, rx)))
+            return k + k0, r
         h = np.sum(image * n, 1)
         with np.errstate(divide="ignore", invalid="ignore"):
             t = (off - h)[:, None] / (n @ rx.T - h[:, None])
@@ -1523,6 +1571,9 @@ class RayTracer:
 
     def _lit_edges(self, tx):
         """The edges within ``max_edge_distance`` that ``tx`` can see some part of."""
+        return self._keep("edges", self._find_lit_edges, np.asarray(tx, float))
+
+    def _find_lit_edges(self, tx):
         E = self.edges
         if not len(E.length):
             return np.zeros(0, int)
@@ -1581,19 +1632,46 @@ class RayTracer:
     def _diffraction(self, tx, rx, fc, edge_ids, max_pairs: int = 2_000_000):
         """Single UTD edge diffraction TX - edge - RX for all (edge, receiver)
         pairs at once (in chunks of ``max_pairs``)."""
-        E = self.edges
         edge_ids = np.asarray(edge_ids, dtype=int)
         if not len(edge_ids) or not len(rx):
             return []
-        k = 2 * np.pi * fc / SPEED_OF_LIGHT
-        lam = wavelength(fc)
+        pe, pr, Q, phi_p, phi = self._keep("bends", self._diffraction_points, np.asarray(tx, float), np.asarray(rx, float), edge_ids, max_pairs)
+        if not len(pe):
+            return []
+        si = Q - tx
+        sp = np.linalg.norm(si, axis=1)
+        ki = si / sp[:, None]
+        so = rx[pr] - Q
+        s = np.linalg.norm(so, axis=1)
+        ko = so / s[:, None]
+        th, ph = angles_of(ki)
+        M0 = np.stack([theta_hat(th, ph), phi_hat(ph)], -1)          # (S, 3, 2)
+        Md = self._utd_field(M0, ki, ko, pe, phi, phi_p, sp, s, fc)
+        th_r, ph_r = angles_of(-ko)
+        Rb = np.stack([theta_hat(th_r, ph_r), phi_hat(ph_r)], 1)
+        A = np.einsum("sri,sic->src", Rb, Md)
+        return [dict(rx=pr, a=A, delay=(s + sp) / SPEED_OF_LIGHT, dod=ki, doa=-ko,
+                     kind=np.full(len(pr), KIND_DIFFRACTION), order=np.ones(len(pr), int),
+                     points=Q[:, None], faces=pe[:, None].copy())]
+
+    def _diffraction_points(self, tx, rx, edge_ids, max_pairs: int = 2_000_000):
+        """The geometry of :meth:`_diffraction`, the same at every frequency: edge, receiver, point
+        on the edge and the angles of the arriving and the leaving ray of every free path."""
+        E = self.edges
         N = len(rx)
-        ec = max(1, max_pairs // N)
+        fast = _kernels_on()
+        ec = max(1, (10 * max_pairs if fast else max_pairs) // N)
         keep_e, keep_r, keep_q, keep_pp, keep_p = [], [], [], [], []
         for c0 in range(0, len(edge_ids), ec):
             ee = edge_ids[c0:c0 + ec]
-            pe = np.repeat(ee, N)
-            pr = np.tile(np.arange(N), len(ee))
+            if fast:
+                from . import kernels
+                with kernels.threads_for(len(ee) * N // 10):
+                    i, pr = np.nonzero(kernels.near_edges_kernel(*_contiguous(tx, rx), ee.astype(np.int64), *self._kernel_arrays()[1]))
+                pe = ee[i]
+            else:
+                pe = np.repeat(ee, N)
+                pr = np.tile(np.arange(N), len(ee))
             p0, ev, Le = E.p0[pe], E.e[pe], E.length[pe]
             # diffraction point: Keller's law of equal angles on the edge line
             s1 = np.sum((tx - p0) * ev, 1)
@@ -1623,37 +1701,22 @@ class RayTracer:
             idx = np.nonzero(inside)[0]
             keep_e.append(pe[idx]), keep_r.append(pr[idx]), keep_q.append(Q[idx])
             keep_pp.append(phi_p[idx]), keep_p.append(phi[idx])
+        none = (np.zeros(0, int), np.zeros(0, int), np.zeros((0, 3)), np.zeros(0), np.zeros(0))
         if not keep_e:
-            return []
+            return none
         pe, pr, Q = np.concatenate(keep_e), np.concatenate(keep_r), np.concatenate(keep_q)
         phi_p, phi = np.concatenate(keep_pp), np.concatenate(keep_p)
         if not len(pe):
-            return []
+            return none
         Qo = Q + 0.01 * E.out[pe]
         n_ = len(pe)
         blk = self._blocked(np.r_[np.repeat(tx[None], n_, 0), Qo], np.r_[Qo, rx[pr]])
         good = ~(blk[:n_] | blk[n_:])
-        if not good.any():
-            return []
         pe, pr, Q, phi_p, phi = pe[good], pr[good], Q[good], phi_p[good], phi[good]
         # edge-major order, receivers ascending (as the edge-by-edge tracer)
         order = np.lexsort((pr, np.searchsorted(np.sort(edge_ids), pe)))
         pe, pr, Q, phi_p, phi = pe[order], pr[order], Q[order], phi_p[order], phi[order]
-        si = Q - tx
-        sp = np.linalg.norm(si, axis=1)
-        ki = si / sp[:, None]
-        so = rx[pr] - Q
-        s = np.linalg.norm(so, axis=1)
-        ko = so / s[:, None]
-        th, ph = angles_of(ki)
-        M0 = np.stack([theta_hat(th, ph), phi_hat(ph)], -1)          # (S, 3, 2)
-        Md = self._utd_field(M0, ki, ko, pe, phi, phi_p, sp, s, fc)
-        th_r, ph_r = angles_of(-ko)
-        Rb = np.stack([theta_hat(th_r, ph_r), phi_hat(ph_r)], 1)
-        A = np.einsum("sri,sic->src", Rb, Md)
-        return [dict(rx=pr, a=A, delay=(s + sp) / SPEED_OF_LIGHT, dod=ki, doa=-ko,
-                     kind=np.full(len(pr), KIND_DIFFRACTION), order=np.ones(len(pr), int),
-                     points=Q[:, None], faces=pe[:, None].copy())]
+        return pe, pr, Q, phi_p, phi
 
     # ------------------------------------------------------------------ #
     # 2.5: reflections combined with one diffraction or one scattering
@@ -1836,15 +1899,7 @@ class RayTracer:
         """Compiled geometry test of edge candidates (the same tests as the
         array code below, which then runs only on the pairs that pass)."""
         from . import kernels
-        F, E = self.faces, self.edges
-        key = (id(F), id(E))
-        if getattr(self, "_kfaces", (None,))[0] != key:
-            c = np.ascontiguousarray
-            self._kfaces = (key, (c(F.normal, float), c(F.offset, float), c(F.lo, float), c(F.hi, float),
-                                  c(F.tri, np.int64), c(self.tris, float)),
-                            (c(E.p0, float), c(E.e, float), c(E.length, float), c(E.n0, float), c(E.t0, float),
-                             c(E.n, float)))
-        _, fa, ea = self._kfaces
+        fa, ea = self._kernel_arrays()
         return kernels.edge_pairs_kernel(np.asarray(tx, float), np.ascontiguousarray(rx, float),
                                          np.ascontiguousarray(cc, np.int64), bool(per_rx), *fa, *ea,
                                          bool(self.diffraction_lit_region), float(self.scene.ground_z),
@@ -1864,7 +1919,7 @@ class RayTracer:
         keep = []
         for c0 in range(0, len(cands), kc):
             cc = cands[c0:c0 + kc]
-            if point_kind == "edge" and _kernels_on():
+            if point_kind == "edge" and _kernels_on() and get_backend().name == "numpy":
                 mk = self._edge_prefilter(tx, rx, cc, per_rx)
                 kk, rr = np.nonzero(mk)
                 if not len(kk):
@@ -2071,29 +2126,32 @@ class RayTracer:
         """Tile centres, areas, unit normals and materials of all faces."""
         if getattr(self, "_tile_cache", None) is None:
             tris, mats, _, _ = self.scene.triangles()
-            cs, ar, nr, mt, tt = [], [], [], [], []
-            for ti_, (T, m) in enumerate(zip(tris, mats)):
-                e1, e2 = T[1] - T[0], T[2] - T[0]
-                nv = np.cross(e1, e2)
-                area = 0.5 * np.linalg.norm(nv)
-                if area < 1e-9:
-                    continue
-                kk = max(1, int(np.ceil(max(np.linalg.norm(e1), np.linalg.norm(e2), np.linalg.norm(T[2] - T[1]))
-                                        / self.tile_size)))
+            tris, mats = np.asarray(tris, float).reshape(-1, 3, 3), np.asarray(mats)
+            e1, e2 = tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]
+            nv = np.cross(e1, e2)
+
+            def size(v):
+                return np.array([math.sqrt(x.dot(x)) for x in v])
+            area = 0.5 * size(nv)
+            use = np.flatnonzero(area >= 1e-9)
+            longest = np.maximum(np.maximum(size(e1), size(e2)), size(tris[:, 2] - tris[:, 1]))
+            side = np.maximum(1, np.ceil(longest / self.tile_size)).astype(int)     # a triangle has side^2 tiles
+            start = np.cumsum(side[use] ** 2) - side[use] ** 2
+            self._tile_tri = np.repeat(use, side[use] ** 2)
+            c = np.empty((len(self._tile_tri), 3))
+            for kk in np.unique(side[use]):                     # all triangles of one size together
                 i, j = np.meshgrid(np.arange(kk), np.arange(kk), indexing="ij")
                 up = (i + j) < kk                               # upward sub-triangles
                 dn = (i + j) < kk - 1                           # downward sub-triangles
                 bu = np.c_[(i[up] + 1 / 3), (j[up] + 1 / 3)] / kk
                 bd = np.c_[(i[dn] + 2 / 3), (j[dn] + 2 / 3)] / kk
                 b = np.r_[bu, bd]
-                cs.append(T[0] + b[:, :1] * e1 + b[:, 1:] * e2)
-                ar.append(np.full(len(b), area / kk ** 2))
-                nr.append(np.repeat((nv / (2 * area))[None], len(b), 0))
-                mt.append(np.full(len(b), m))
-                tt.append(np.full(len(b), ti_))
-            self._tile_tri = np.concatenate(tt) if tt else np.zeros(0, int)
-            self._tile_cache = (np.concatenate(cs), np.concatenate(ar), np.concatenate(nr), np.concatenate(mt)) \
-                if cs else (np.zeros((0, 3)), np.zeros(0), np.zeros((0, 3)), np.zeros(0, int))
+                same = np.flatnonzero(side[use] == kk)
+                for part in np.array_split(same, max(1, len(same) * len(b) // 1_000_000)):
+                    t = use[part]
+                    c[start[part][:, None] + np.arange(len(b))] = tris[t, None, 0] + b[:, :1] * e1[t, None] + b[:, 1:] * e2[t, None]
+            tt = self._tile_tri
+            self._tile_cache = (c, (area / side ** 2)[tt], (nv / np.maximum(2 * area, 1e-300)[:, None])[tt], mats[tt].astype(int))
         return self._tile_cache
 
     def _coplanar_faces(self, max_pairs: int = 4_000_000):
@@ -2106,6 +2164,10 @@ class RayTracer:
             for sign in (1.0, -1.0):
                 a = np.searchsorted(nx, sign * F.normal[:, 0] - reach)
                 count = np.searchsorted(nx, sign * F.normal[:, 0] + reach, side="right") - a
+                if _kernels_on():
+                    from . import kernels
+                    pairs.append(kernels.coplanar_kernel(a, a + count, order, *_contiguous(F.normal, F.lo, F.hi), gap))
+                    continue
                 total, i = np.cumsum(count), 0
                 while i < len(count):
                     k = max(i + 1, int(np.searchsorted(total, (total[i - 1] if i else 0) + max_pairs, side="right")))
@@ -2122,7 +2184,7 @@ class RayTracer:
             self._coplanar = np.unique(np.concatenate(pairs), axis=0)
         return self._coplanar
 
-    def _tiles_covered(self, t, tol: float = 2e-3):
+    def _tiles_covered(self, t, tol: float = 2e-3, max_checks: int = 500_000):
         """True for the tiles ``t`` whose centre also lies on a coplanar face with a
         lower id, as where the walls of two buildings overlap: such a surface scatters once."""
         c = self._tiles()[0]
@@ -2131,11 +2193,17 @@ class RayTracer:
         pairs = self._coplanar_faces()
         first = np.searchsorted(pairs[:, 0], own)
         count = np.searchsorted(pairs[:, 0], own, side="right") - first
-        a = np.repeat(np.arange(len(t)), count)
-        f = pairs[np.repeat(first - np.cumsum(count) + count, count) + np.arange(len(a)), 1]
-        w = np.abs(np.sum(c[t[a]] * self.faces.normal[f], 1) - self.faces.offset[f]) < tol
-        a, f = a[w], f[w]
-        out[a[self._inside_face(f, c[t[a]])]] = True
+        some = np.flatnonzero(count)                             # tiles with a face to check, a part at a time
+        total, i = np.cumsum(count[some]), 0
+        while i < len(some):
+            k = max(i + 1, int(np.searchsorted(total, (total[i - 1] if i else 0) + max_checks, side="right")))
+            s, n = some[i:k], count[some[i:k]]
+            a = np.repeat(s, n)
+            f = pairs[np.repeat(first[s] - np.cumsum(n) + n, n) + np.arange(len(a)), 1]
+            w = np.abs(np.sum(c[t[a]] * self.faces.normal[f], 1) - self.faces.offset[f]) < tol
+            a, f = a[w], f[w]
+            out[a[self._inside_face(f, c[t[a]])]] = True
+            i = k
         return out
 
     def _scatter_tiles(self, tx):
@@ -2209,6 +2277,14 @@ class RayTracer:
         salt = np.asarray(tx, np.float32).tobytes() + int(self.seed or 0).to_bytes(8, "little", signed=True) + K.to_bytes(4, "little")
         off = np.array([int.from_bytes(hashlib.blake2b(salt + r.tobytes(), digest_size=8).digest(), "little") >> 11
                         for r in rx.astype(np.float32)], float) / 2.0 ** 53
+        if _kernels_on():
+            from . import kernels
+            with kernels.threads_for(len(rx) * T // 10):
+                t, wt, m = kernels.draw_tiles_kernel(*_contiguous(rx, off, ct_, n_tx, dens), K)
+            w = np.arange(K) < m[:, None]
+            n, t, wt = np.nonzero(w)[0], t[w], wt[w]
+            free = ~self._blocked(ct_[t] + 0.01 * n_tx[t], rx[n])
+            return lit[t[free]], n[free], wt[free]
         T_i, N_i, W_i = [], [], []
         B = max(1, int(2_000_000 // T))                                  # receivers at a time: (T, B) estimates
         for lo in range(0, len(rx), B):

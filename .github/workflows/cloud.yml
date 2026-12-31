@@ -2,9 +2,9 @@ name: cloud
 on:
   push:
     branches: [main]
-    paths: ["cloud/**", "desktop/propagon_desktop/**", ".github/workflows/cloud.yml"]
+    paths: ["cloud/**", "desktop/propagon_desktop/**", "bot/propagon_bot/**", ".github/workflows/cloud.yml"]
   pull_request:
-    paths: ["cloud/**", "desktop/propagon_desktop/**", ".github/workflows/cloud.yml"]
+    paths: ["cloud/**", "desktop/propagon_desktop/**", "bot/propagon_bot/**", ".github/workflows/cloud.yml"]
 permissions:
   contents: read
 jobs:

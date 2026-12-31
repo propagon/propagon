@@ -60,8 +60,9 @@ def test_empty_scene():
     assert np.isinf(t[0]) and i[0] == -1
 
 
-def test_torch_backend_matches_numpy(grid):
+def test_torch_backend_matches_numpy(grid, monkeypatch):
     pytest.importorskip("torch")
+    monkeypatch.setattr("propagon.rtcore.USE_KERNELS", False)         # numba would answer for PyTorch on the CPU
     a, b = _segments(240, 3000, 5)
     rng = np.random.default_rng(6)
     d = rng.normal(size=(3000, 3))

@@ -57,6 +57,50 @@ describe('own computer', () => {
       ['GET', `/map/${map}/map?worker=nb`], ['POST', `/map/${map}/finish`, { status: 'done' }]] as [string, string, unknown?][]) expect((await mine(tb, m, p, body)).status, `${m} ${p}`).toBe(409);
     expect((await a.get(`/runs/${run.id}`)).body).toMatchObject({ status: 'running', files: [] });
   });
+  it('ends a run whose notebook is gone when its owner stops it', async () => {
+    const b = await person(), exp = await study(b), t = await token(b), runs: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      runs.push((await b.post(`/experiments/${exp}/runs`)).body.id);
+      await claim(t, `nb${i}`);
+    }
+    expect((await b.post(`/experiments/${exp}/runs`)).status).toBe(429);
+    await b.post(`/runs/${runs[0]}/stop`); // the notebook is still there, and stops by itself
+    expect((await b.get(`/runs/${runs[0]}`)).body).toMatchObject({ status: 'running', lost: false });
+    await db.run("UPDATE runs SET lease_until = now() - interval '1 second' WHERE experiment_id = $1", exp);
+    expect((await b.get(`/runs/${runs[0]}`)).body.status).toBe('cancelled');
+    expect((await b.get(`/runs/${runs[1]}`)).body).toMatchObject({ status: 'running', lost: true });
+    await b.post(`/runs/${runs[1]}/stop`);
+    expect((await b.get(`/runs/${runs[1]}`)).body.status).toBe('cancelled');
+    expect((await claim(t, 'new')).id).toBe(runs[2]); // the one that was not stopped starts over
+    expect(await claim(t, 'new')).toEqual({});
+    expect((await b.post(`/experiments/${exp}/runs`)).status).toBe(201);
+  });
+  it('gives up a run that ended the notebook twice', async () => {
+    const b = await person(), exp = await study(b), t = await token(b), run = (await b.post(`/experiments/${exp}/runs`)).body.id;
+    const gone = (time: string) => db.run('UPDATE runs SET lease_until = now() - $2::interval WHERE id = $1', run, time);
+    for (const name of ['one', 'two']) {
+      expect((await claim(t, name)).id).toBe(run);
+      await gone('1 minute');
+    }
+    expect((await b.get(`/runs/${run}`)).body.status).toBe('running'); // a lost connection may come back
+    await gone('6 minutes');
+    expect((await b.get(`/runs/${run}`)).body).toMatchObject({ status: 'failed', error: expect.stringContaining('notebook stopped twice') });
+    const second = (await b.post(`/experiments/${exp}/runs`)).body.id;
+    for (const name of ['one', 'two']) {
+      expect((await claim(t, name)).id).toBe(second);
+      await db.run("UPDATE runs SET lease_until = now() - interval '1 second' WHERE id = $1", second);
+    }
+    expect(await claim(t, 'three')).toEqual({});
+    expect((await b.get(`/runs/${second}`)).body.status).toBe('failed');
+  });
+  it('answers odd input with a reason', async () => {
+    const b = await person();
+    for (const [m, p, body] of [['POST', '/experiments', { title: 'a\u0000b', kind: 'upload' }], ['GET', '/experiments?search=%00'], ['POST', '/maps?name=a.constructor', Buffer.from('x')],
+      ['POST', '/maps/place', { name: ' ', lat: 1, lon: 1, radius: 100 }], ['POST', '/experiments/setup-file', { title: 'Bot', text: '[scene]\nlocation = [41.8, -87.6]' }]] as [string, string, unknown?][]) {
+      const r = await b.call(m, p, body);
+      expect(r.status, `${m} ${p} ${JSON.stringify(r.body)}`).toBe(400);
+    }
+  });
   it('needs a valid token, and cannot change what everybody sees', async () => {
     const b = await person(), t = await token(b);
     expect((await mine(t, 'POST', '/hello', { catalog: {} })).status).toBe(403);

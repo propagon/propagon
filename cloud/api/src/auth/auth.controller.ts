@@ -9,7 +9,7 @@ import { COOKIE, Public, sessionOf } from './auth.guard.js';
 import { askGoogle, fromGoogle } from './google.js';
 import { AuthService, SESSION_DAYS } from './auth.service.js';
 
-const Trim = () => Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
+export const Trim = () => Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
 
 class SignUpDto {
   @Trim() @IsEmail({}, { message: 'Please enter a valid email address.' }) @MaxLength(254) email: string;

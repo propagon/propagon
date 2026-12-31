@@ -283,3 +283,21 @@ def test_a_drop_of_one_seed():
     s = pg.Simulation("UMi", fc=28e9, seed=1)
     c = s.run(pg.Transmitter(position=np.array([0, 0, 10.0])), pg.Receiver(position=np.array([50.0, 20, 1.5])))
     np.testing.assert_allclose(np.sort(np.abs(c.coeff).ravel())[-2:], [7.61971822e-07, 1.18004219e-05], rtol=1e-6)
+
+
+def test_site_from_a_scene_keeps_every_object():
+    from propagon.objects import SceneObject
+    from propagon.twin import SiteModel
+    s = pg.Scene()
+    s.add_object(SceneObject("box", footprint=[[0, 0], [4, 0], [4, 2], [0, 2]], height=1.5, base=0.5, scale=2.0,
+                             position=(5, 5, 1), orientation=(90, 0, 0)))          # its position is a corner
+    tip = dict(vertices=[[-2, -1, 0], [2, -1, 0], [2, 1, 0], [-2, 1, 0], [0, 0, 2]], faces=[[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]])
+    s.add_object(SceneObject("tent", position=(-8, 5, 0), **tip))
+    s.add_object(SceneObject("cart", position=(-8, 25, 0), velocity=(3, 0, 0), **tip))
+    site = SiteModel.from_scene(s)
+    assert list(site.things["object"]) == ["box", "cart"] and list(site.things["mesh"]) == ["tent"]
+    assert site.things["object"]["cart"]["velocity"] == [3, 0, 0]
+    for q in ("box", "cart"):
+        a, b = (z.objects[q].world_triangles().reshape(-1, 3) for z in (s, site.scene))
+        np.testing.assert_allclose([a.min(0), a.max(0)], [b.min(0), b.max(0)], atol=1e-9)
+    np.testing.assert_allclose(np.array(site.things["mesh"]["tent"]["vertices"]).max(0), [-6, 6, 2])
