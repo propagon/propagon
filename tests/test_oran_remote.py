@@ -55,7 +55,8 @@ def test_a_loop_through_the_network(transport):
         while ric.nodes and time.monotonic() < end:                   # the connection has ended with the emulation
             time.sleep(0.01)
         assert not ric.nodes
-    assert e.radio.ric.messages["to"] > 20 and e.radio.ric.messages["from"] > 4
+    # from the controller: the answer to the set-up, two subscriptions and every change of the shares; one change is enough if it fits at once
+    assert e.radio.ric.messages["to"] > 20 and e.radio.ric.messages["from"] >= 4
     done = [a for a in ric.actions if a.outcome == "done"]
     assert done and done[0].kind == "shares" and all(a.finished - a.time < 1.0 for a in done)
     rate = []
