@@ -19,6 +19,7 @@ def add_parser(sub):
     p.add_argument("text", nargs="*", help="words in the name, city or country")
     p.add_argument("--library", help="atlas-1, atlas-2, atlas-3 or community")
     p.add_argument("--community", action="store_true", help="also places that Propagon users published")
+    p.add_argument("--satellite", action="store_true", help="the sky files of the satellite library")
     p.add_argument("--continent")
     p.add_argument("--environment")
     p.add_argument("--carrier", type=float, help="GHz")
@@ -54,7 +55,8 @@ def add_parser(sub):
 
 def _table(rows):
     for r in rows:
-        users = r.get("users", (r.get("rx_sets") or {}).get("grid", ""))
+        sets = r.get("rx_sets") or {}
+        users = r.get("users", sets.get("grid", sets.get("street", "")))
         print(f"{r['name']:34s} {str(r.get('city', ''))[:22]:22s} {str(r.get('country', ''))[:18]:18s} "
               f"{str(r.get('environment', '')):12s} {users!s:>6s} users {r.get('bytes', 0) / 1e6:7.1f} MB")
     print(f"{len(rows)} places")
@@ -65,7 +67,7 @@ def run(a) -> int:
     from . import community, library
     try:
         if a.action == "search":
-            rows = library.search(" ".join(a.text) or None, library=a.library, community=a.community,
+            rows = library.search(" ".join(a.text) or None, library=a.library, community=a.community, satellite=a.satellite,
                                   continent=a.continent, environment=a.environment, carrier=a.carrier)
             if a.json:
                 print(json.dumps(rows, indent=1))

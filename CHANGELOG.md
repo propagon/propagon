@@ -1,9 +1,44 @@
 # Changelog
 
 ## Unreleased
+- New: parts of the first full draft of 3GPP's 6G radio study, TR 38.760-1 V1.0.0 (December 2026). The draft may still
+  change, and there is no 6G radio specification yet.
+  - The channel between a mast and a drone over a suburb (`scenarios.tr36777.SMaAV`), and drone detection there:
+    `ISACSimulation("SMa")`, `SensingConfig(scenario="SMa")`.
+  - `system.bs_array_38760`: the base station antennas from 700 MHz to 30 GHz (arrays of one panel).
+  - `PowerModel(ref_set=4)` and `category=2.1`: the power of a base station around 7 GHz, and `partial_sleep` for one
+    whose transceivers sleep in part.
+  - `XRTraffic("gaming")` and `XRTraffic("UL-video")`: immersive games and video sent by the users.
+  - Example `examples/94_sixg_study.py`.
+- New: phones can sense drones. `ISACSimulation` has the links between a UE on the ground and a UAV of TR 38.901 Clause 7.9;
+  they raised `NotImplementedError` before.
+- New: `ISACSimulation(background_drop="height")`, the rule of TR 38.901 V19.6.0 for the steep rays of the background. The
+  default stays the older rule, and earlier results stay the same.
+- Checked against the newest documents, with no change to the results: TR 38.901 V19.6.0 (same tables), Recommendations
+  ITU-R P.676-13 and P.835-7, and the tables Propagon uses from TS 38.211, 38.212 and 38.214 V20.0.0.
+- New: loss over short links from the newest ITU recommendations. `itu.p1238` (P.1238-13) covers offices, corridors,
+  factories and conference rooms from 0.3 to 300 GHz, with `itu.p1238_floor_loss` for the floors in between. `itu.p1411`
+  (P.1411-13) covers links up to about 1 km in a town. More functions are for known places: along a street, round a corner, over
+  the roofs, and between two devices near the ground or among houses. Example: `examples/95_short_links.py`.
+- New: error bars. `propagon.uncertainty` keeps two things apart: the spread between random runs, which more runs reduce, and
+  the error of a model against the real world, which they do not. `mean_interval`, `paired_difference`,
+  `proportion_interval`, `pooled_interval` and `rare_rate_interval` are for the first, `ModelError` for the second.
+- New: `CoverageMap.error_bars` and `RadioMap.error_bars` give a band for the level and the SINR at every point, the
+  probability of coverage, and the covered share with its interval. Maps of a 3GPP path loss take the shadow fading of their
+  scenario, and draw a random line of sight again. For ray-traced maps, and for links with `Paths.gain_interval`, the error has
+  to be given, for example from a comparison with measurements (`ModelError.from_comparison`): the ray tracer claims no
+  accuracy of its own. `uncertainty.measured_errors()` lists what was measured so far, two drives over farm land.
+- New: `bler_interval`, `throughput_interval` and `ber_interval` of link results. No error in 100 blocks is a rate of 0 to
+  3.7 %. `CodedLinkResult.as_dict()` also has `bler_low` and `bler_high`.
+- New: `KPIReport.intervals()` gives every network KPI with its interval over the user drops, and `table()` prints the main ones
+  when there are two drops or more. The KPIs themselves are the same as before.
+- New: `error_bars`, `error_sd_db`, `error_mean_db` and `error_corr_distance_m` in the `[coverage]` section of a setup file.
+- `tools/check_error_bars.py` counts how often the 95 % intervals hold the truth: in 92 to 99 % of the cases
+  (`docs/error-bars.json`). Its part for maps runs before every release.
 - Faster: scattering in large scenes. The ray tracer finds surfaces that lie on top of each other from pairs of coplanar
   faces, instead of comparing every tile with every face. In 1.2 km of Vienna with terrain (74,000 triangles, 1.8 million
   tiles) this step takes about 6 seconds for the first transmitter instead of about 5 minutes. The results are the same.
+  It works through the tiles in parts, so a 2.2 km piece of London (5.7 million tiles) fits in the memory of a normal computer.
 - Faster: ray tracing of whole cities, with the same paths: bit for bit in the parts of six library cities compared. With numba
   (`pip install "propagon[fast]"`) on 4 CPU cores, tracing and saving the file, six carriers and all users: Havana 31 s before
   and 9 s now, the City of London 116 s and 21 s, Goulburn 111 s and 45 s. In 1.7 km of dense blocks (4,592 buildings, 2,000
@@ -28,6 +63,20 @@
 - New: links on the ground of the Moon after Recommendation ITU-R P.2170-0 of September 2025 (`itu.p2170`, `itu.p2170_area`). One constant
   of the printed text does not fit its own formulas, probably because the radius of the Moon was put in place of a fixed
   reference radius. The default is the value that fits (our reading, not confirmed by the ITU); the printed one can be chosen.
+- New: satellites over real cities (`propagon.atlas.sky`). `atlas.city_sky` traces a place once from directions all over the
+  sky, and `atlas.Sky.fly` flies any satellite, constellation or high-altitude platform through it without tracing again: gain,
+  line of sight, delay, Doppler shift, delay spread and the full paths of every user over time. Line of sight is exact for
+  every direction, from the skyline stored for each user. `tools/build_sky.py` builds a library of such places
+  (`atlas.search(satellite=True)`, `propagon atlas search --satellite`). Clear sky, outdoors, without trees and vehicles.
+- New: satellite library `sat-1`: 101 places in 53 countries and territories at 2, 20 and 30 GHz, 120 street users each, 42 million paths,
+  2.3 GB. Against new traces of satellites in random directions, line of sight differs in at most 0.4 % of links. The gain differs
+  by 0.3 to 0.4 dB (median) for users who see the satellite and by about 2 dB for blocked ones, but by 3.5 dB between the towers of
+  the Chicago Loop, where one link in ten is off by more than 17 dB. Not compared with satellite measurements.
+- Fixed: reflections between two walls were missed when the transmitter is far outside the scene, as a satellite is. The
+  tracer sent its rays in all directions, and none met the scene. It now sends them at the scene when the transmitter is more
+  than three scene radii away. Channels of the `"satellite"` variant of `atlas.city_scenario` change.
+- New: `RayTracer(scattering_box=(x0, y0, x1, y1))` lets only surfaces inside a box scatter, which saves time in scenes that reach
+  far beyond their receivers. With `tiles_per_user`, the test for surfaces that lie on another one runs once per scene.
 - Fixed: walls of the generated offices and factory halls (`atlas.office_scene`, `factory_scene`, `indoor_scenario` and the
   catalog's indoor entries) weakened a wave twice, because each was a box of two surfaces and the ray tracer counts the wall's
   whole thickness at every surface. One wall also used up two of the wall crossings that a path may have. At 3.5 GHz a concrete wall

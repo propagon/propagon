@@ -13,6 +13,9 @@
 * 2.13 :mod:`propagon.atlas.city`: any place on Earth to a finished scenario
   (:func:`city_scenario`, :func:`build_cities`); :func:`remake_scenario` makes a
   stored place again with real building heights and the tracer of this version.
+* :mod:`propagon.atlas.sky`: satellites over real cities. The sky over a place
+  is traced once (:func:`city_sky`), and :class:`Sky` flies any satellite,
+  constellation or high-altitude platform through it.
 * 9.1 :mod:`propagon.atlas.community`: places that Propagon users publish on
   Zenodo, checked and listed (:func:`check_upload`, :func:`community_entry`,
   ``load("community/<name>")``; commands ``propagon atlas check`` and
@@ -28,4 +31,5 @@ from .dataset import Dataset, load_dataset, merge  # noqa: F401,E402
 from .library import download, library_index, make_library_index, search  # noqa: F401,E402
 from .special import (aerial_grids, add_traffic, factory_scene, free_route, indoor_scenario,  # noqa: F401,E402
                       office_scene, satellites)
+from .sky import CONSTELLATIONS, Flight, Sky, city_sky, example_constellation, sky_directions, sky_satellites, skyline  # noqa: F401,E402
 from .community import check_upload, community_entry, community_index  # noqa: F401,E402

@@ -6,7 +6,7 @@ import pytest
 
 from propagon.isac import ISACSimulation, SensingNode, SensingTarget
 from propagon.scenarios import get_scenario
-from propagon.scenarios.tr36777 import K_AERIAL_DB, RMaAV, UMaAV, UMiAV, aerial_scenario
+from propagon.scenarios.tr36777 import K_AERIAL_DB, RMaAV, SMaAV, UEAerial, UMaAV, UMiAV, aerial_scenario
 
 C = 299_792_458.0
 
@@ -78,6 +78,8 @@ def test_aerial_scenario():
     assert isinstance(aerial_scenario(get_scenario("RMa")), RMaAV)
     with pytest.raises(NotImplementedError):
         aerial_scenario(get_scenario("InH-Office-Open"))
+    sma = aerial_scenario(get_scenario("SMa-DenseVegetation"))
+    assert isinstance(sma, SMaAV) and sma.vegetation == get_scenario("SMa-DenseVegetation").vegetation
 
 
 def test_isac_uav_target_monostatic():
@@ -93,5 +95,7 @@ def test_isac_uav_target_monostatic():
     assert ch.doppler[k] == pytest.approx(2 * 20.0 * (180.0 / r) * fc / C, rel=1e-3)   # approaching: +2 v_r / lambda
     assert ch.info["links"][0]["los_tx"]
     assert isinstance(sim._aerial, UMaAV)
-    with pytest.raises(NotImplementedError):                                    # UE-UAV links: not modelled
-        sim.run(SensingNode([0.0, 0.0, 1.5], "ue"), None, [tg], background=False)
+    ue = sim.run(SensingNode([0.0, 0.0, 1.5], "ue"), None, [tg], background=False)   # UE-UAV: UMi-AV, h_BS 1.5 m
+    r = math.hypot(180.0, 123.5)
+    assert np.min(np.abs(ue.delays * C / 2 - r)) < 0.05
+    assert isinstance(sim._ue_aerial, UEAerial)
