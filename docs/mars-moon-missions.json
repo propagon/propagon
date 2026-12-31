@@ -355,5 +355,30 @@
    }
   ],
   "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-199/199D.pdf"
+ },
+ "relays": {
+  "phoenix": {
+   "actual_mbit_per_pass": 58.9,
+   "propagon_mbit_per_pass": 54.4,
+   "source": "https://descanso.jpl.nasa.gov/DPSummary/PhxArticle_--RC101013DocX_COMPRESSED_AcronFixBU.pdf",
+   "note": "actual: 6.84 Mbit or 13.13 % above the prediction for a mask of 15 degrees; the passes were chosen, at most two a day"
+  },
+  "curiosity": {
+   "expected_mbit_per_pass": [
+    30,
+    600
+   ],
+   "propagon_mbit_per_pass": [
+    210,
+    371
+   ],
+   "expected_mbit_per_day": [
+    100,
+    1150
+   ],
+   "propagon_mbit_per_day": 463,
+   "source": "https://descanso.jpl.nasa.gov/DPSummary/Descanso14_MSL_Telecom.pdf",
+   "note": "Propagon: mean and best pass, antennas of 3 and 0 dBi"
+  }
  }
 }

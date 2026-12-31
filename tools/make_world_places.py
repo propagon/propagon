@@ -43,7 +43,7 @@ def skylines():
     data = json.loads(FILE.read_text())
 
     def one(p):
-        p["skyline"] = [round(float(v), 1) for v in pp.skyline(p["world"], p["lat"], p["lon"], 2.0, 72, reach=1e3 * p["skyline_reach_km"] if "skyline_reach_km" in p else None)[1]]
+        p["skyline"] = [round(float(v), 1) for v in pp.skyline(p["world"], p["lat"], p["lon"], 2.0, 72)[1]]
         print(f"{p['id']:12s} {min(p['skyline']):5.1f} to {max(p['skyline']):5.1f} degrees", flush=True)
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(one, [p for p in data["places"] if "skyline" not in p]))

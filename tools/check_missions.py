@@ -4,6 +4,7 @@
     python tools/check_missions.py noise      # the Moon and the Sun in the 34 m dish DSS-13, which JPL measured
     python tools/check_missions.py heat       # the Moon, Mars and others as radio telescopes see them
     python tools/check_missions.py weather    # what the air over NASA's stations takes, measured there with radiometers
+    python tools/check_missions.py relays     # the data that Phoenix sent through an orbiter, and what JPL expected for Curiosity
 
 Each prints a table and, with ``--json FILE``, updates its entry in the file (``docs/mars-moon-missions.json``). The numbers of the missions are typed in
 from the public reports that each row names; only single values are used, not their tables. All of it runs in seconds, without downloads.
@@ -124,8 +125,23 @@ def weather():
     return dict(rows=out, source=IPN + "42-199/199D.pdf")
 
 
+def relays():
+    """Data that landers sent through relay satellites, against passes over the same place with the radio of the orbiter."""
+    mro, gale = ds.mars_orbiters("Mars Reconnaissance Orbiter"), ds.places("mars")["gale"]
+    phoenix = ds.RelayLink(power_w=10 ** 1.2, radio={128e3: ds.ELECTRA[128000]}).per_day(mro, 68.22, 234.25, days=40)       # 42 dBm EIRP, 128 kbit/s
+    rover = ds.RelayLink(power_w=8.5, tx_gain_dbi=3, losses_db=0.5, radio=ds.ELECTRA).per_day(mro, gale["lat"], gale["lon"], skyline=gale["skyline"], days=34)
+    out = dict(phoenix=dict(actual_mbit_per_pass=58.9, propagon_mbit_per_pass=round(phoenix["per_pass"] / 1e6, 1), source=DESCANSO + "PhxArticle_--RC101013DocX_COMPRESSED_AcronFixBU.pdf",
+                            note="actual: 6.84 Mbit or 13.13 % above the prediction for a mask of 15 degrees; the passes were chosen, at most two a day"),
+               curiosity=dict(expected_mbit_per_pass=[30, 600], propagon_mbit_per_pass=[round(rover["per_pass"] / 1e6), round(rover["best_pass"] / 1e6)],
+                              expected_mbit_per_day=[100, 1150], propagon_mbit_per_day=round(rover["volume"] / 1e6), source=DESCANSO + "Descanso14_MSL_Telecom.pdf",
+                              note="Propagon: mean and best pass, antennas of 3 and 0 dBi"))
+    for k, v in out.items():
+        print(k, {a: b for a, b in v.items() if a not in ("source", "note")})
+    return out
+
+
 def main():
-    parts = {f.__name__: f for f in (links, noise, heat, weather)}
+    parts = {f.__name__: f for f in (links, noise, heat, weather, relays)}
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("part", nargs="*", default=[], help=", ".join(parts))
     p.add_argument("--json", type=Path)

@@ -495,13 +495,13 @@ class RelayLink:
     def per_day(self, satellites: Constellation, lat: float, lon: float, skyline=None, min_elevation: float = 10.0, days: float = 20.0, step: float = 10.0,
                 start=None) -> dict:
         """Data that a place gets through relay satellites that pass over it, with the link following the distance: ``volume`` in bits per local day,
-        ``per_pass`` (mean) and ``best_pass`` in bits, ``passes`` per local day, ``minutes`` of contact per local day. With several satellites in view the
-        link takes the fastest. The arguments are those of :func:`contact`; ``height`` of this link is not used."""
+        ``per_pass`` (mean) and ``best_pass`` in bits, ``passes`` per local day, ``minutes`` of contact per local day, and ``rate``: bit/s every ``step``
+        seconds. With several satellites in view the link takes the fastest. The arguments are those of :func:`contact`; ``height`` of this link is not used."""
         rate = np.concatenate([np.where(up, self._rate(r)[1], 0.0).max(0) for _, r, up in _overhead(satellites, lat, lon, skyline, min_elevation, days, step, start)])
         edge = np.flatnonzero(np.diff(np.r_[False, rate > 0, False].astype(int)))
         each = np.array([rate[i:j].sum() * step for i, j in zip(edge[::2], edge[1::2])])
         return dict(volume=float(rate.sum() * step / days), per_pass=float(each.mean()) if len(each) else 0.0, best_pass=float(each.max(initial=0.0)),
-                    passes=len(each) / days, minutes=float((rate > 0).sum() * step / 60 / days))
+                    passes=len(each) / days, minutes=float((rate > 0).sum() * step / 60 / days), rate=rate)
 
 
 # ---- link budget -----------------------------------------------------------------------
