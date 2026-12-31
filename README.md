@@ -218,6 +218,7 @@ sim = pg.Simulation("M.2412-UMa_A", fc=4e9)                          # IMT-2020 
 cost = pg.COST2100Model("outdoor-nlos", bs=[[0, 0, 10], [80, 0, 10]], bs_common=0.3)
 hill = pg.PathProfile(km, metres)                                    # or .from_terrain(terrain, a, b)
 pg.itu.p1812(hill, 900e6, h_tx=30, h_rx=1.5).loss                    # also p452, p528, p1546, ...
+pg.itu.p1411(150, 28e9, los=False)                                   # short links in towns, p1238 indoors
 pg.longley_rice(hill, 900e6, h_tx=30, h_rx=1.5).loss
 walk = pg.TCSLModel("UMa", seed=1).channel(tx, rx, 28e9)             # measured statistics, moving user
 ```

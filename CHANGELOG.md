@@ -16,6 +16,10 @@
   default stays the older rule, and earlier results stay the same.
 - Checked against the newest documents, with no change to the results: TR 38.901 V19.6.0 (same tables), Recommendations
   ITU-R P.676-13 and P.835-7, and the tables Propagon uses from TS 38.211, 38.212 and 38.214 V20.0.0.
+- New: loss over short links from the newest ITU recommendations. `itu.p1238` (P.1238-13) covers offices, corridors,
+  factories and conference rooms from 0.3 to 300 GHz, with `itu.p1238_floor_loss` for the floors in between. `itu.p1411`
+  (P.1411-13) covers links up to about 1 km in a town. More functions are for known places: along a street, round a corner, over
+  the roofs, and between two devices near the ground or among houses. Example: `examples/91_short_links.py`.
 - Faster: scattering in large scenes. The ray tracer finds surfaces that lie on top of each other from pairs of coplanar
   faces, instead of comparing every tile with every face. In 1.2 km of Vienna with terrain (74,000 triangles, 1.8 million
   tiles) this step takes about 6 seconds for the first transmitter instead of about 5 minutes. The results are the same.
