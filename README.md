@@ -932,6 +932,19 @@ pg.export_ns3_qd(paths, "ns3", scenario="street")      # traces for the ns-3 QdC
 pg.export_ns3_qd(channels, "ns3", scenario="umi")      # 3GPP drops (omni arrays) too
 ```
 
+## Ready-made studies
+
+```bash
+propagon study list                          # eight common questions
+propagon study run sites                     # where should I put base stations? about 5 s
+propagon study new band                      # writes band.toml with every setting explained
+propagon study run band.toml --quick         # a first look; leave out --quick for the real answer
+```
+
+Each run writes a folder with `report.html` (the answer, charts, what it assumes and what it does not tell you), the
+numbers as CSV and JSON, and the setup that repeats it. In Python: `propagon.studies.run("band")`. How each study works
+and how to add your own: [docs/studies.md](docs/studies.md).
+
 ## IMT-2030 evaluation toolkit (v9.0)
 
 IMT-2030 is the ITU's name for 6G. In December 2026 the ITU-R published what a 6G radio technology must reach (Report

@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- New: ready-made studies (`propagon.studies`, command `propagon study`). A study answers one common question with a
+  complete simulation, from a setup file in which every setting is explained to a report with the answer, the charts, what
+  it assumes and what it does not tell you. There are eight: where to put base stations (`sites`), which band to use
+  (`band`), how far apart base stations can be (`spacing`), how many users a cell can serve (`users`), how many antennas
+  are worth it (`antennas`), whether a network outside is enough indoors (`indoor`), how much energy can be saved
+  (`night`), and whether a satellite reaches an ordinary phone (`satellite`). `@study` adds one of your own. See
+  `docs/studies.md`.
+- Faster: `propagon.system.SystemSimulation` takes about half the time with large antenna panels. It finds the strongest
+  direction of a channel without forming a large matrix product, and uses the faster of the two ways to compute the channel
+  of a slot. In four networks from 700 MHz to 28 GHz the delivered bits are the same.
 - Faster: scattering in large scenes. The ray tracer finds surfaces that lie on top of each other from pairs of coplanar
   faces, instead of comparing every tile with every face. In 1.2 km of Vienna with terrain (74,000 triangles, 1.8 million
   tiles) this step takes about 6 seconds for the first transmitter instead of about 5 minutes. The results are the same.
