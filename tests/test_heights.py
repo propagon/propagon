@@ -322,3 +322,10 @@ def test_a_data_set_file_not_read_is_tried_again_next_time(tmp_path, monkeypatch
     index = H._parquet_index("unit", keys, ["x0", "y0", "x1", "y1"], tmp_path)
     assert index == [["data/part.parquet", f.stat().st_size, [[1.0, 5.0, 2.5, 6.5]]]]
     assert H._parquet_index("unit", lambda: [], ["x0", "y0", "x1", "y1"], tmp_path) == index     # from the cache
+
+
+def test_the_building_that_covers_most_gives_the_height_not_a_shed_inside():
+    s = _scene([{}])
+    rings = [_square(0, 0, 1.5), _square(1, 0, 8)]              # a shed inside, and the block itself, drawn 1 m off
+    out = H._vector_heights(s, [0], rings, np.array([2.5, 22.0]), ["eubucco-0.1"] * 2)
+    assert out == {0: (22.0, "eubucco-0.1")}
