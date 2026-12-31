@@ -64,9 +64,9 @@ def _lines(kr, w, eps, edge, zs, zr, s, r):
         if r == s:
             d = zr - zs
             if d >= 0:
-                a, b = (high - au) * np.exp(-1j * k * d), ru * high * np.exp(1j * k * d)
+                a, b = (high - au) * np.exp(-1j * k * d), up[s] * high * np.exp(-1j * k * (2 * above - d)) if s > 0 else 0.0
             else:
-                b, a = (low - ad) * np.exp(1j * k * d), rd * low * np.exp(-1j * k * d)
+                b, a = (low - ad) * np.exp(1j * k * d), down[s] * low * np.exp(-1j * k * (2 * below + d)) if s < n - 1 else 0.0
             out += [a + b, (a - b) / zc]
         elif r < s:
             v = high * np.exp(-1j * k * above) * (1 + up[s])
