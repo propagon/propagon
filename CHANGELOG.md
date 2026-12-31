@@ -4,6 +4,17 @@
 - Faster: scattering in large scenes. The ray tracer finds surfaces that lie on top of each other from pairs of coplanar
   faces, instead of comparing every tile with every face. In 1.2 km of Vienna with terrain (74,000 triangles, 1.8 million
   tiles) this step takes about 6 seconds for the first transmitter instead of about 5 minutes. The results are the same.
+- Faster: ray tracing of whole cities, with the same paths: bit for bit in the parts of six library cities compared. With numba
+  (`pip install "propagon[fast]"`) on 4 CPU cores, tracing and saving the file, six carriers and all users: Havana 31 s before
+  and 9 s now, the City of London 116 s and 21 s, Goulburn 111 s and 45 s. In 1.7 km of dense blocks (4,592 buildings, 2,000
+  users, one transmitter) 53 s and 6 s. Drawing the scattering tiles, finding the edges and faces that reach a receiver
+  and testing points on faces with many triangles are compiled. The points of reflections and edges are worked out once
+  for all carriers of a file, and what depends on the transmitter alone once for all users. No GPU was used or timed.
+- Faster: with PyTorch on the CPU in double precision, the compiled ray queries are used when numba is installed. The rays
+  went through PyTorch before, which took several times longer. Without numba, rays now go through the CPU in smaller groups,
+  about 1.4 times faster.
+- Faster: `Scenario.save` compresses the arrays on several cores, 1.6 to 1.8 times faster on 4. The arrays in the file are the same.
+- `tools/retrace_library.py` says at the start when numba is missing.
 
 ## 9.3.1 - One city library of all 608 places, and live twin traffic on the streets
 City library 3 holds the 608 places of libraries 1 and 2, made again with 9.3.0: building heights from open data
