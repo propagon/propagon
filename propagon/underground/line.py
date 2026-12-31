@@ -54,20 +54,35 @@ class Rough:
         return (k * self.height) ** 2 * _mean_height(k * self.length, sine)
 
 
+@functools.lru_cache(maxsize=64)
+def _gauss(n):
+    return np.polynomial.legendre.leggauss(n)
+
+
+@functools.lru_cache(maxsize=64)
+def _height_series(kl):
+    """The mean height of :func:`_mean_height` as a series of Chebyshev over the sine."""
+    n = 128
+    s = (np.cos(np.pi * (np.arange(n) + 0.5) / n) + 1) / 2
+    return np.polynomial.chebyshev.chebfit(2 * s - 1, _height_exact(kl, s), n - 1)
+
+
 def _mean_height(kl, sine):
     """Mean of the upright wavenumber over ``k`` after scattering by bumps with a round Gaussian correlation."""
-    s = np.atleast_1d(np.asarray(sine, float))
+    return np.polynomial.chebyshev.chebval(2 * np.clip(np.asarray(sine, float), 0, 1) - 1, _height_series(float(kl)))
+
+
+def _height_exact(kl, s):
     along = np.sqrt(np.maximum(1 - s ** 2, 0.0))
-    q, wq = np.polynomial.legendre.leggauss(160)
+    q, wq = _gauss(160)
     q, wq = 3.0 * (q + 1), 3.0 * wq                                    # radius of the change of direction, in units of 1/length
-    a, wa = np.polynomial.legendre.leggauss(160)
+    a, wa = _gauss(160)
     a, wa = math.pi / 2 * (a + 1), wa / 2
     qq = q[:, None] / kl
     x = 2 * qq * np.cos(a)                                             # exp(-q^2) with q = kappa*l/2
     K2 = along[:, None, None] ** 2 + 2 * along[:, None, None] * x + 4 * qq ** 2
     up = np.sqrt(np.maximum(1 - K2, 0.0))
-    out = np.einsum("sqa,q,a->s", up, 2 * q * np.exp(-q ** 2) * wq, wa)
-    return out.reshape(np.shape(sine))
+    return np.einsum("sqa,q,a->s", up, 2 * q * np.exp(-q ** 2) * wq, wa)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -185,7 +200,7 @@ class _Rail:
 
     def grid(self, n, m, size=None):
         size = size or self.size
-        x, w = np.polynomial.legendre.leggauss(int(0.9 * (n + m)) + 24)
+        x, w = _gauss(int(0.9 * (n + m)) + 24)
         return size / 2 * (x + 1), size / 2 * w
 
     def _bare(self, t):
@@ -286,12 +301,10 @@ class _Any:
         T = np.diag(lam0) + 1j * loss * np.exp(-apart ** 2)
         if not (math.isfinite(piece.radius) or math.isfinite(piece.climb)):    # second order, as if the walls stood further out
             T += np.diag(0.75 * (1j * np.diag(loss)) ** 2 / lam0)
-        lam, V = np.linalg.eig(T)
-        order = np.argsort(lam.real)
-        V = V[:, order]
+        lam, V, W = _eig_parts(T)
         full = np.concatenate([turn[0] @ V[:n], turn[1] @ V[n:]])
-        back = np.linalg.inv(V) @ np.block([[turn[0].T, np.zeros((n, n))], [np.zeros((n, n)), turn[1].T]])
-        return lam[order], full, back
+        back = np.concatenate([W[:, :n] @ turn[0].T, W[:, n:] @ turn[1].T], axis=1)
+        return lam, full, back
 
     def _rough(self, m, k, rough):
         """Loss factor of bumps, with the angle at which each mode meets each part of the wall."""
@@ -312,6 +325,31 @@ class _Any:
         """Points and weights to integrate over the open part."""
         g = (self.v if which == "v" else self.h)._grid
         return g["y"], g["z"], g["mass"], g["U"][:-1, :self.n]
+
+
+def _eig_parts(T):
+    """Eigenvalues in rising order, eigenvectors and their inverse. Parts of the matrix that do not touch each other, such
+    as the even and odd waves of a tunnel with two equal sides, are solved on their own, which takes a fraction of the time."""
+    n = len(T)
+    size = np.abs(np.diag(T))
+    touch = np.abs(T) > 1e-9 * np.minimum(size[:, None], size[None])
+    touch |= touch.T
+    part, parts = np.full(n, -1), 0
+    for i in range(n):
+        if part[i] < 0:
+            new = np.zeros(n, bool)
+            new[i] = True
+            while new.any():
+                part[new] = parts
+                new = touch[new].any(0) & (part < 0)
+            parts += 1
+    lam, V, W = np.zeros(n, complex), np.zeros((n, n), complex), np.zeros((n, n), complex)
+    for p in range(parts):
+        i = np.nonzero(part == p)[0]
+        lam[i], v = np.linalg.eig(T[np.ix_(i, i)])
+        V[np.ix_(i, i)], W[np.ix_(i, i)] = v, np.linalg.inv(v)
+    order = np.argsort(lam.real)
+    return lam[order], V[:, order], W[order]
 
 
 def _beta(k, across, up):
@@ -417,7 +455,13 @@ class Line:
         s = piece.section
         if s.kind == "rectangle" and not s.boxes:
             return _wide(s, fc, near, self, piece)
-        return _any(s, self.modes)
+        # as in _wide: enough modes for the field at ``near`` m, by their usual number below a steepness (Weyl), up to ``modes``
+        k = 2 * np.pi * fc / _C
+        w = min(f.real for m in (piece.walls or self.walls, piece.floor or self.floor or piece.walls or self.walls) for f in _factors(m, fc))
+        s2 = 35 / (8.686 * w * (1 / s.width + 1 / s.height) * max(near, 1e-3))
+        s2 = max(min(s2, 1.0), 4.5 * max(s.width / abs(piece.radius), s.height / abs(piece.climb)))
+        n = int(1.1 * s.area * k * k * min(s2, 1.0) / (4 * np.pi)) + 24
+        return _any(s, min(self.modes, 20 * math.ceil(n / 20)))
 
     def solve(self, fc: float, tx=(0.0, 2.0), pol="v", x: float = 0.0, near: float = 25.0) -> "Field":
         """Field of a small antenna without gain at ``tx = (y, z)`` and ``x`` m into the line, sending ahead.

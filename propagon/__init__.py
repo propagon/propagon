@@ -63,6 +63,7 @@ from .dominant import DominantPathModel  # noqa: F401
 from .itu import PathProfile  # noqa: F401
 from .longley_rice import longley_rice, longley_rice_area  # noqa: F401
 from .tunnel import Tunnel  # noqa: F401
+from . import underground  # noqa: F401  (9.4)
 from . import config, export  # noqa: F401
 from .config import load_config, run_config, save_config  # noqa: F401
 from .export import export_ns3_qd, export_paths_csv, read_ns3_qd, read_paths_csv  # noqa: F401
