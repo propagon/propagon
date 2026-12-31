@@ -24,7 +24,8 @@ Two positions of the transmitter. The files put it at 51.5305, -0.13399 ("stated
 van had a mast of 17 m and "was parked on a raised structure". Such a structure, a road 9 m above the ground at Euston station,
 lies 60 m further west, and the strongest signals of all six frequencies were measured on it. "raised road" puts the van there: the
 mean of the three strongest places of each frequency, moved to the nearest spot at that height. Nothing else is taken from the
-measurements. The exact spot matters little: at five spots along that road, the same 600 places gave 11.5 to 12.3 dB.
+measurements, and neither the town nor the spot was chosen by the error of the ray tracer: five spots along that road gave 11.5 to
+12.3 dB at the same 600 places, the one used here 12.1 dB.
 """
 from __future__ import annotations
 

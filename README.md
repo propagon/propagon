@@ -366,10 +366,16 @@ Ofcom measured the signal of one transmitter, 25 m high, on the streets of centr
 | the same | on the raised road | 11.9 dB | 11.2 dB |
 | of these, places behind buildings (87 %) | | 11.2 dB, mean +1.1 dB | 10.8 dB, mean -8.2 dB |
 
-A positive mean is a signal predicted too strong. Whole blocks next to the transmitter were torn down after the measurements to make room
-for a new railway station. The map of today lacks them, and a survey of February 2015 still has them. The published position is a
-building 24 m high, while the van with the mast stood on a raised structure. All six frequencies were strongest on a raised road at Euston
-station, 60 m away, so the van most likely stood there. What to expect from this:
+A positive mean is a signal predicted too strong. Two things in the lower rows differ from today's map and from the data file. Neither was
+chosen by the error of the ray tracer:
+
+- The town. Whole blocks next to the transmitter were torn down after the measurements to make room for a new railway station. The map of
+  today lacks them, and a laser survey of February 2015 still has them.
+- The transmitter. The published position is a building 24 m high, while the van with the mast stood "on a raised structure". There is
+  one 60 m away, a raised road at Euston station, and all six frequencies were strongest on it. The spot on that road comes from the measured
+  levels alone. Five spots along the road gave 11.5 to 12.3 dB at the same 600 places, and the one used here is not the best (12.1 dB).
+
+What to expect from this:
 
 - On average the ray tracer is not better than the formula, and with the London of 2015 the difference is small enough to be chance.
   Behind buildings its mean is close to the measurement, while the formula is 8 dB too weak there, but its single places scatter more
