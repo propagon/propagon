@@ -2175,7 +2175,7 @@ class RayTracer:
             self._coplanar = np.unique(np.concatenate(pairs), axis=0)
         return self._coplanar
 
-    def _tiles_covered(self, t, tol: float = 2e-3):
+    def _tiles_covered(self, t, tol: float = 2e-3, max_checks: int = 500_000):
         """True for the tiles ``t`` whose centre also lies on a coplanar face with a
         lower id, as where the walls of two buildings overlap: such a surface scatters once."""
         c = self._tiles()[0]
@@ -2184,11 +2184,17 @@ class RayTracer:
         pairs = self._coplanar_faces()
         first = np.searchsorted(pairs[:, 0], own)
         count = np.searchsorted(pairs[:, 0], own, side="right") - first
-        a = np.repeat(np.arange(len(t)), count)
-        f = pairs[np.repeat(first - np.cumsum(count) + count, count) + np.arange(len(a)), 1]
-        w = np.abs(np.sum(c[t[a]] * self.faces.normal[f], 1) - self.faces.offset[f]) < tol
-        a, f = a[w], f[w]
-        out[a[self._inside_face(f, c[t[a]])]] = True
+        some = np.flatnonzero(count)                             # tiles with a face to check, a part at a time
+        total, i = np.cumsum(count[some]), 0
+        while i < len(some):
+            k = max(i + 1, int(np.searchsorted(total, (total[i - 1] if i else 0) + max_checks, side="right")))
+            s, n = some[i:k], count[some[i:k]]
+            a = np.repeat(s, n)
+            f = pairs[np.repeat(first[s] - np.cumsum(n) + n, n) + np.arange(len(a)), 1]
+            w = np.abs(np.sum(c[t[a]] * self.faces.normal[f], 1) - self.faces.offset[f]) < tol
+            a, f = a[w], f[w]
+            out[a[self._inside_face(f, c[t[a]])]] = True
+            i = k
         return out
 
     def _scatter_tiles(self, tx):
