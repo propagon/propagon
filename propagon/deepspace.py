@@ -586,7 +586,8 @@ class Link:
     receiver without air. ``losses_db``: circuits, pointing and receiver. ``elevation``: at the station, for air and noise, or ``None`` for a receiver in
     space; ``rain_db``: rain and clouds there.
     ``bits_db``: Eb/N0 that the code needs, or a name in :data:`CODES`; ``margin_db``: kept in reserve;
-    ``max_rate``: bit/s that the radio can send at most. ``burst_sfu``: a radio burst of the Sun.
+    ``max_rate``: bit/s that the radio can send at most. ``burst_sfu``: a radio burst of the Sun;
+    ``activity``: F10.7, 69 without spots (:func:`~propagon.spaceweather.solar_flux`).
 
     ``site``: one of :data:`STATIONS`, ``(latitude, longitude, height)`` or ``"any"`` of NASA's three. Then the elevation follows the turning of the Earth, the
     air is that over the station, and the link rests while the body stands lower than ``min_elevation``. ``weather``: the share of the time for which the link must hold (0.5 to 0.99), with the
@@ -605,6 +606,7 @@ class Link:
     margin_db: float = 3.0
     max_rate: float = math.inf
     burst_sfu: float = 0.0
+    activity: float = 69.0
     outage: float = 0.01
     place: tuple | None = None
     site: object = None
@@ -640,7 +642,7 @@ class Link:
         extra = self.rain_db + (0.0 if self.weather is None else weather_loss_db(self.fc, self.weather, self.site) / np.sin(np.radians(up_at)))
         air = _clear_air_db(self.fc, up_at, self.site) + extra
         noise, through = noise + 275 * (1 - 10 ** (-extra / 10)), 10 ** (-air / 10)
-        flux = sw.solar_flux(self.fc, distance=np.asarray(v.receiver_to_sun)) + self.burst_sfu
+        flux = sw.solar_flux(self.fc, np.asarray(v.receiver_to_sun), self.activity) + self.burst_sfu
         sun = through * np.vectorize(lambda s, q: sw.sun_noise(self.fc, gain, q, flux=s, diameter=size))(flux, angle)
         warm = through * _body_noise(self.body, self.fc, gain, size, times, r, np.asarray(v.far_to_sun), self.place)
         total = noise + sun + warm
@@ -700,6 +702,7 @@ class Uplink:
     margin_db: float = 3.0
     max_rate: float = math.inf
     burst_sfu: float = 0.0
+    activity: float = 69.0
     outage: float = 0.01
     site: object = None
     weather: float | None = None
@@ -729,7 +732,7 @@ class Uplink:
         if self.weather is not None:
             air = air + weather_loss_db(self.fc, self.weather, self.site) / np.sin(np.radians(up_at))
         away = np.asarray(v.far_to_sun)
-        flux = sw.solar_flux(self.fc, distance=away) + self.burst_sfu
+        flux = sw.solar_flux(self.fc, away, self.activity) + self.burst_sfu
         sun = np.vectorize(lambda s, q, a: sw.sun_noise(self.fc, self.rx_gain_dbi, q, flux=s, distance=a))(flux, far, away)
         warm = np.vectorize(lambda q: sw.disc_noise(self.fc, self.rx_gain_dbi, 0.0, disc_temperature("earth", self.fc), math.degrees(math.asin(6371e3 / q))))(r)
         return _finish(self, v, self.eirp_dbm() - 30 - self.losses_db + self.rx_gain_dbi - air, self.noise_k + sun + warm, high,

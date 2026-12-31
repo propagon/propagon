@@ -34,7 +34,8 @@ from .terrain import MapProjection, Terrain, coarser_copy, geotiff_info, goes_ar
 
 _C = 299792458.0
 __all__ = ["World", "EARTH", "MOON", "MARS", "HeightMap", "HEIGHT_MAPS", "fetch_heights", "fetch_profile", "skyline", "travel", "lunar_soil", "martian_soil", "rock",
-           "regolith", "mars_air", "mars_pressure", "mars_dust", "dust_cloud", "mars_zenith_loss_db", "lunar_temperature", "ground_temperature", "moon_brightness", "DISCS", "disc_temperature", "sky_temperature", "antenna_temperature"]
+           "regolith", "rock_roughness", "mars_air", "mars_pressure", "mars_dust", "dust_cloud", "mars_zenith_loss_db", "lunar_temperature", "ground_temperature",
+           "moon_brightness", "DISCS", "disc_temperature", "sky_temperature", "antenna_temperature"]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -365,6 +366,18 @@ def rock(world="moon", density: float = 3.0, loss_tangent: float | None = None, 
     else:
         solid = _SOLID ** density * complex(1, -(1 / 70.4 if loss_tangent is None else loss_tangent))
     return LayeredGround([(solid, None)], name or f"rock of {'the Moon' if w is MOON else w.name}")
+
+
+def rock_roughness(share: float) -> float:
+    """Standard deviation in m of the height of loose rocks, for ``roughness`` of :class:`~propagon.fullwave.TerrainWave`.
+
+    ``share``: part of the ground that rocks cover: 0.19 where Pathfinder landed on Mars, less than 0.01 in most places of the Moon.
+    Their sizes follow the curves of Golombek and Rapp (J. Geophys. Res. 102, 1997), made for the landing sites on Mars: rocks wider than
+    ``D`` metres cover ``share * exp(-(1.79 + 0.152 / share) * D)``. Each is taken as half a ball on the ground. For the Moon the
+    sizes are only a guess."""
+    if not 0 <= share < 1:
+        raise ValueError("share is a part of the ground, from 0 to 1")
+    return math.sqrt(share * (0.25 - share / 9)) / (1.79 + 0.152 / share) if share else 0.0
 
 
 def regolith(world):

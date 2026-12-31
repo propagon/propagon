@@ -446,3 +446,19 @@ def test_pressure_on_mars():
     # the mean over the year, in equal times, is the mean
     d = [pp.mars_pressure(0, s) for s in np.linspace(0, 360, 721)[:-1]]
     assert abs(np.mean(d) / 5.477 - 1) < 0.03
+
+
+def test_loose_rocks_as_roughness():
+    share, D = 0.19, np.linspace(0, 40, 400001)                      # Pathfinder; area by diameter, each rock half a ball
+    q = 1.79 + 0.152 / share
+    area = share * q * np.exp(-q * D) * D[1]
+    assert pp.rock_roughness(share) == pytest.approx(math.sqrt((D ** 2 / 8 * area).sum() - (D / 3 * area).sum() ** 2), rel=1e-3)
+    assert pp.rock_roughness(0) == 0 and pp.rock_roughness(0.005) < 0.002 < pp.rock_roughness(0.07) < pp.rock_roughness(0.19) == pytest.approx(0.08, abs=0.001)
+    with pytest.raises(ValueError):
+        pp.rock_roughness(1.2)
+    # over flat ground the mirrored wave of a link at 26 GHz disappears, at 0.4 GHz it stays
+    x, z = np.array([0, 100.0, 200, 300, 400]), np.zeros(5)
+    for fc, least, most in ((26e9, 0.0, 0.5), (0.4e9, 0.95, 1.05)):
+        swing = [np.ptp(fw.TerrainWave(x, z, fc, 10.0, ground=pp.martian_soil(), roughness=r).loss_db(np.linspace(100, 110, 200), 2.0)) for r in (0, pp.rock_roughness(0.07))]
+        assert least < swing[1] / swing[0] < most
+

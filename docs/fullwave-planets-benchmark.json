@@ -707,5 +707,115 @@
     "correlation": 0.91
    }
   }
+ },
+ "atlas": {
+  "1.8 GHz": {
+   "profiles": 123,
+   "in view, slopes up to 5 degrees": {
+    "places": 441,
+    "median_db": -0.66,
+    "mean_db": -0.04,
+    "rms_db": 3.47
+   },
+   "hidden, slopes up to 5 degrees": {
+    "places": 106,
+    "median_db": 0.51,
+    "mean_db": 0.34,
+    "rms_db": 3.63
+   },
+   "in view, slopes up to 7 degrees": {
+    "places": 746,
+    "median_db": -0.34,
+    "mean_db": 0.62,
+    "rms_db": 4.16
+   },
+   "hidden, slopes up to 7 degrees": {
+    "places": 477,
+    "median_db": 0.77,
+    "mean_db": 1.51,
+    "rms_db": 5.88
+   }
+  },
+  "1.8 GHz, every fifth height against all of them": {
+   "profiles": 15,
+   "in view, slopes up to 5 degrees": {
+    "places": 46,
+    "median_db": -1.21,
+    "mean_db": -0.25,
+    "rms_db": 5.49
+   },
+   "hidden, slopes up to 5 degrees": {
+    "places": 41,
+    "median_db": -1.19,
+    "mean_db": -1.5,
+    "rms_db": 2.86
+   },
+   "in view, slopes up to 7 degrees": {
+    "places": 72,
+    "median_db": -0.93,
+    "mean_db": -0.48,
+    "rms_db": 5.16
+   },
+   "hidden, slopes up to 7 degrees": {
+    "places": 97,
+    "median_db": -1.1,
+    "mean_db": -1.28,
+    "rms_db": 3.48
+   }
+  },
+  "5.855 GHz": {
+   "profiles": 123,
+   "in view, slopes up to 5 degrees": {
+    "places": 441,
+    "median_db": 0.04,
+    "mean_db": 1.13,
+    "rms_db": 5.24
+   },
+   "hidden, slopes up to 5 degrees": {
+    "places": 106,
+    "median_db": 1.11,
+    "mean_db": 1.82,
+    "rms_db": 6.91
+   },
+   "in view, slopes up to 7 degrees": {
+    "places": 746,
+    "median_db": 0.23,
+    "mean_db": 1.38,
+    "rms_db": 5.33
+   },
+   "hidden, slopes up to 7 degrees": {
+    "places": 477,
+    "median_db": 2.49,
+    "mean_db": 4.69,
+    "rms_db": 11.17
+   }
+  },
+  "5.855 GHz, every fifth height against all of them": {
+   "profiles": 15,
+   "in view, slopes up to 5 degrees": {
+    "places": 46,
+    "median_db": -1.13,
+    "mean_db": -0.52,
+    "rms_db": 6.86
+   },
+   "hidden, slopes up to 5 degrees": {
+    "places": 41,
+    "median_db": -1.41,
+    "mean_db": -3.18,
+    "rms_db": 5.12
+   },
+   "in view, slopes up to 7 degrees": {
+    "places": 72,
+    "median_db": -0.83,
+    "mean_db": -0.48,
+    "rms_db": 6.51
+   },
+   "hidden, slopes up to 7 degrees": {
+    "places": 97,
+    "median_db": -2.26,
+    "mean_db": -3.03,
+    "rms_db": 5.42
+   }
+  }
  }
 }

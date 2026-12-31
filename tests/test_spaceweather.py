@@ -111,3 +111,28 @@ def test_moon_noise_elsewhere_and_in_small_antennas():
     small = sw.moon_noise(8.475e9, 35.0, [0, 12], distance=[3.6e8, 4.05e8])                # a beam much wider than the Moon: gain x solid angle / 4 pi
     sky = 10 ** 3.5 * math.pi * (1737.4e3 / np.array([3.6e8, 4.05e8])) ** 2 / (4 * math.pi)
     assert small.shape == (2,) and small / sky == pytest.approx([225, 225], rel=0.06)
+
+
+def test_the_sun_with_spots():
+    # Yearly means in the maximum of cycle 22 at 1, 2, 3.75 and 9.4 GHz (Shimojo et al. 2017), F10.7 = 213 that year
+    got = [sw.solar_flux(f * 1e9, activity=213) for f in (1, 2, 3.75, 9.4)]
+    assert got == pytest.approx([142.2, 189.9, 206.2, 357.2], rel=0.08)
+    assert sw.solar_flux(2.8e9, activity=200) == pytest.approx(200) and sw.solar_flux(2.8e9, activity=50) == pytest.approx(69)
+    assert sw.solar_flux(8.42e9, 2 * ds.AU, 150) == pytest.approx(sw.solar_flux(8.42e9, activity=150) / 4)
+    noon, busy = sw.mars_ionosphere(0), sw.mars_ionosphere(0, activity=200)
+    assert (200 / 75) ** 0.26 < busy.density.max() / noon.density.max() < 1.05 * (200 / 75) ** 0.26              # the lower layer grows faster and adds a little
+    assert sw.mars_ionosphere(150).density.max() == sw.mars_ionosphere(150, activity=200).density.max()       # the night does not change
+    near = dict(tx_gain_dbi=46.7, station="34 m")
+    quiet, active = (ds.Link(activity=a, **near).budget("2025-12-25")["sun_noise_k"] for a in (69, 200))
+    assert active / quiet == pytest.approx(sw.solar_flux(8.42e9, activity=200) / sw.solar_flux(8.42e9), rel=1e-6)
+
+
+def test_scintillation_below_the_measured_bands():
+    # Radio telescopes find the peak at 40 solar radii at 327 MHz; Galileo's 2.3 GHz were lost from 2.9 degrees before to 5.8 degrees after a conjunction
+    edge = [max(a for a in np.arange(0.3, 20, 0.01) if sw.scintillation(f, a) > 0.999) for f in (327e6, 2.295e9, 7.18e9, 8.42e9, 32e9)]
+    assert edge[0] == pytest.approx(math.degrees(math.asin(40 * sw.SUN_RADIUS / sw.AU)), abs=0.4) and 2.9 < edge[1] < 5.8
+    assert all(np.diff(edge) < 0) and edge[3] == pytest.approx(1.35, abs=0.1)
+    f = np.geomspace(3e8, 3.2e10, 200)
+    for a in (1.0, 3.0, 8.0):
+        assert (np.diff(sw.scintillation(f, a)) <= 1e-9).all()
+

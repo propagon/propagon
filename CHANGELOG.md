@@ -29,6 +29,23 @@
 - New: links on the ground of the Moon after Recommendation ITU-R P.2170-0 of September 2025 (`itu.p2170`, `itu.p2170_area`). One constant
   of the printed text does not fit its own formulas, probably because the radius of the Moon was put in place of a fixed
   reference radius. The default is the value that fits (our reading, not confirmed by the ITU); the printed one can be chosen.
+- New: links to the Earth follow the station. `deepspace.Link(site="goldstone")` (eleven stations, or `"any"` of NASA's three) turns with
+  the Earth, `weather=0.9` takes the clouds and rain that hold for that share of the time as measured there, and `place` says where on the
+  Moon the far end stands. `deepspace.Uplink` is the way from the Earth. `deepspace.BANDS` and `allowed` list the bands for Mars and for the
+  Moon, whose links use 8.475 and 26.25 GHz. The received levels of three missions agree within 0.3 dB with JPL's own link tables
+  (`tools/check_missions.py`, `docs/mars-moon-missions.json`).
+- New: `RelayLink(radio=deepspace.ELECTRA)` runs at the rates and levels of the relay radio in orbit around Mars, and `per_day` counts the
+  data that a place gets through passing satellites, behind its hills.
+- New: the Moon and the planets as radio sources. `planets.moon_brightness` follows latitude and time of day, `spaceweather.moon_noise` gives the noise in a
+  dish: for a 34 m antenna 190 K at 8.4 GHz when it looks at the middle of the Moon (225 K before) and about 60 K at the pole. JPL measured 189.6 K.
+  `planets.disc_temperature` knows Mars, Venus, Jupiter, Saturn and the Earth. Between 1 and 100 GHz the Moon is within 4 % of 11 measurements.
+- New: air of Mars with carbon monoxide (lines at 115, 231 and 346 GHz) and `planets.mars_pressure` by height and season.
+- New: rock of the Moon and Mars (`planets.rock`), soil after Part C of Recommendation ITU-R P.2170-0 (`lunar_soil(model="itu")`,
+  `itu.p2170.regolith_permittivity`), and soil with the loss that the radiometer of Chang'E-2 found from 3 to 37 GHz (`model="radiometer"`), 2 to 3 times
+  that of the Apollo samples. Temperatures of the lunar ground use it above 2 GHz. `planets.rock_roughness` turns the share of ground covered by
+  rocks into a roughness.
+- New: `activity` (F10.7) of the Sun in `solar_flux`, `mars_ionosphere` and the links. Scintillation below 8.4 GHz follows observations at 327 MHz.
+- Fixed: height maps that end at 180 degrees or at a pole gave holes in skylines and terrain near there.
 - New: satellites over real cities (`propagon.atlas.sky`). `atlas.city_sky` traces a place once from directions all over the
   sky, and `atlas.Sky.fly` flies any satellite, constellation or high-altitude platform through it without tracing again: gain,
   line of sight, delay, Doppler shift, delay spread and the full paths of every user over time. Line of sight is exact for
