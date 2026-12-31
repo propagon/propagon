@@ -180,6 +180,22 @@ def rays():
     return out
 
 
+def curve():
+    """Level behind the start of a curve in an arched tunnel: its guided waves, against rays that share nothing with them but the
+    walls. Means over 8 m and most of the cross-section."""
+    from propagon.underground.scatter import Scatter
+    s, out = ug.arch(7.0, 5.0), {}
+    y, z = (v.ravel() for v in np.meshgrid(np.linspace(-2.45, 2.45, 8), np.linspace(0.75, 4.25, 8)))
+    y, z = y[s.contains(y, z)], z[s.contains(y, z)]
+    at = np.array([20.0, 50.0, 80.0, 115.0])[:, None, None] + np.linspace(-4, 4, 33)[:, None]
+    for radius in (80.0, 250.0):
+        f = ug.Line([ug.Piece(30, s), ug.Piece(120, s, radius=radius)], walls=5 - 0.2j).solve(1.5e9, tx=(0.6, 1.7))
+        waves = (np.abs(f.at(30 + at, y, z)) ** 2).sum(-1).mean((1, 2))
+        rays = sum(Scatter(f, 100000).gain(30 + at[:, ::4], y, z, p, which=0) for p in ((0, 1, 0), (0, 0, 1))).mean((1, 2))
+        out[f"radius {radius:.0f} m"] = {f"{x:.0f} m into it": round(float(10 * np.log10(v)), 2) for x, v in zip(at.mean((1, 2)), waves / rays)}
+    return out
+
+
 def train(h=0.05, count=110, few=7):
     """A metal train in a tunnel without wall losses, against finite differences on a grid of ``h`` metres."""
     from propagon.underground import line as ul
@@ -442,6 +458,7 @@ def plates():
 
 PARTS = dict(road=("road tunnel", road), delays=("delay spread (ns)", delays), sensors=("sensors in soil", sensors),
              soil=("soils in laboratories", soil), rays=("round tunnel, rays against modes", rays),
+             curve=("curves of an arched tunnel, waves over rays (dB)", curve),
              train=("train, against finite differences", train), scatter=("scattered waves against coupled waves", scatter),
              plates=("scattered waves between two plates, against exact solutions", plates),
              corners=("corners in a dam and two coal mines", corners), coal=("coal mine", coal), coils=("coils in sand", coils))

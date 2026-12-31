@@ -171,23 +171,25 @@ def test_very_uneven_walls_leave_the_direct_wave():
 
 
 # ---- scattered waves ------------------------------------------------------------------------
-def _after_a_bump(kh, kl, sine, n=200000, flat=0.1, sides=()):
-    """Where bumps send rays that come along x to a wall whose normal is y: directions, weights, and the share that is scattered."""
-    s, N = np.full(n, sine), np.tile(np.array([0.0, 1.0, 0.0])[:, None], n)
-    D, lost = np.tile(np.array([math.sqrt(1 - sine ** 2), -sine, 0.0])[:, None], n), 4 * s * ug.Rough(kh, kl).factor(1.0, s)
+def _after_a_bump(kh, kl, sine, n=200000, flat=0.1, sides=(), normal=(0, 1, 0), along=(1, 0, 0)):
+    """Where bumps send rays that come along x to a wall whose normal is y: directions (along the wall, up from it, beside),
+    weights, and the share that is scattered. Also for other walls."""
+    s, N, A = np.full(n, sine), *(np.tile(np.array(v, float)[:, None], n) for v in (normal, along))
+    D, lost = math.sqrt(1 - sine ** 2) * A - sine * N, 4 * s * ug.Rough(kh, kl).factor(1.0, s)
     table = np.repeat(us._balance(kh, kl)[:, None], n, 1)
-    r = us._Rays(None, D, None, np.ones(n), None, None, us._mixed(np.arange(n, dtype=np.uint64)))
-    d, w = us._turned(r.lot, D, N, s, lost, np.full(n, kh), kl, table, np.full(n, flat), 0.03, sides, 0.03)
-    return d, w, -math.expm1(-lost[0])
+    r = us._Rays(None, D, None, np.ones(n), None, None, None, us._mixed(np.arange(n, dtype=np.uint64)))
+    d, w = us._turned(r.lot, D, N, s, lost, np.full(n, kh), kl, table, np.full(n, flat), 0.03, sides, 0.03, np.full(n, 0.6 if sides else 0.0))
+    return np.stack([(d * A).sum(0), (d * N).sum(0), (d * np.cross(N.T, A.T).T).sum(0)]), w, -math.expm1(-lost[0])
 
 
 def test_directions_after_a_bump_are_drawn_without_bias():
     for kh, kl, s in ((0.1, 30.0, 0.2), (0.5, 3.0, 0.05), (5.0, 50.0, 0.2), (12.0, 100.0, 0.6)):
-        means = []
-        for flat, sides in ((0.0, ()), (0.3, ()), (0.1, (1,))):        # some directions are drawn more often and weighed less
-            d, w, _ = _after_a_bump(kh, kl, s, flat=flat, sides=sides)
+        means, x, y, z = [], (1, 0, 0), (0, 1, 0), (0, 0, 1)
+        for flat, sides, normal, along in ((0.0, (), y, x), (0.3, (), y, x),      # some directions are drawn more often and weighed less
+                                           (0.1, (1,), y, x), (0.1, (-1,), y, x), (0.0, (1, -1), z, x), (0.1, (1,), z, y), (0.1, (1, -1), x, z)):
+            d, w, _ = _after_a_bump(kh, kl, s, flat=flat, sides=sides, normal=normal, along=along)
             assert np.allclose((d ** 2).sum(0), 1) and d[1].min() >= 0
-            means.append([w.mean(), (w * d[0]).mean(), (w * d[1]).mean(), (w * (np.abs(d[1]) > 0.9)).mean()])
+            means.append([w.mean(), (w * d[0]).mean(), (w * d[1]).mean(), (w * (np.abs(d[1]) > 0.9)).mean(), (w * d[2] ** 2).mean()])
         assert np.allclose(means, means[0], atol=0.03)
         assert abs(means[0][0] - 1) < 0.02                             # all that is scattered goes somewhere
 
@@ -208,7 +210,7 @@ def test_bumps_scatter_the_same_there_and_back():
 
 def test_other_computers_get_the_same_scattered_waves():
     # the random numbers of a ray: first values of splitmix64.c for the seed 1234567
-    r = us._Rays(None, None, None, np.ones(2), None, None, np.array([5, 1234567], np.uint64))
+    r = us._Rays(None, None, None, np.ones(2), None, None, None, np.array([5, 1234567], np.uint64))
     first = np.array([r.lot(np.array([1]))[0] for _ in range(4)])
     want = [6457827717110365317, 3203168211198807973, 9817491932198370423, 4593380528125082431]
     assert np.array_equal(first, [(v >> 11) * 2.0 ** -53 for v in want]) and r.state[0] == 5
@@ -302,6 +304,32 @@ def test_uneven_walls_light_up_side_streets_and_send_late_echoes():
     assert late == pytest.approx(0.375 * f.scattered(20.0, 0, 1.2), rel=0.25)      # the same power, sorted by delay
     even = ug.Line(pieces, walls=10 - 0.5j, rough=ug.Rough(0.1)).solve(2.45e9, tx=(0, 1.2))
     assert even.scattered([5.0, 20.0]).tolist() == [0.0, 0.0]          # nothing is known about the length of the bumps
+
+
+def test_scouts_look_for_side_tunnels_and_change_nothing_else(monkeypatch):
+    room, rough, found = ug.rectangle(4, 3), ug.Rough(0.05, 0.5), []
+    line = ug.Line([ug.Piece(30, room), ug.Crossing(3.0), ug.Piece(30, room)], walls=EPS, rough=rough)
+    for n in (3, 12):
+        monkeypatch.setattr(us, "_SCOUTS", n)
+        f = line.solve(2e9, tx=(0, 1.5))
+        found.append((f.scatter.power, f.scatter.leaving[0, "left"]))
+    (a, few), (b, many) = found
+    assert np.allclose(a, b, rtol=1e-9, atol=0)                        # the main tunnel does not notice them
+    assert len(many) > 3 * len(few) and abs(10 * np.log10(many.w.sum() / few.w.sum())) < 1
+    # a side tunnel that has a crossing of its own right behind the opening
+    small = ug.rectangle(3, 3)
+    side = f.branch(0, "left", ug.Line([ug.Piece(1.0, small), ug.Crossing(3.0), ug.Piece(20, small)], EPS, rough=rough))
+    assert side.branch(0, "right").scattered(5.0, 0, 1.5) > 0
+
+
+def test_no_ray_gets_stuck_at_the_wall_of_a_curve(monkeypatch):
+    # close to the wall high up on the outer side: a ray that creeps along must reach the end, with steps that stay long
+    p, d = np.array([[18.267627944], [-0.698213965], [3.688924323]]), np.array([[0.999036949681], [-0.041563396521], [-0.014059600901]])
+    ray = us._Rays(p, d, np.array([[0.0], [1.0], [0.0]], complex), np.ones(1), np.zeros(1), *np.zeros((2, 1), bool), np.ones(1, np.uint64))
+    monkeypatch.setattr(us.Scatter, "_launch", lambda self, n: {0: ray})
+    f = ug.Line([ug.Piece(150, ug.ellipse(4.5, 3.8), radius=200.0)], walls=EPS, modes=80).solve(2.4e9, tx=(0, 2.0))
+    s = us.Scatter(f)
+    assert s.events < 100 and s.lost == 0 and s.power[0, :, -1].sum() > 0
 
 
 def test_scattered_waves_pass_trains_curves_and_ends():
@@ -644,6 +672,12 @@ def test_train_of_a_place():
     assert line.length == pytest.approx(p.line().length) and line.pieces[1].length == pytest.approx(204.73)
     with pytest.raises(ValueError):
         ug.place("lhc").line(train=(10, 0.0))
+
+
+def test_a_sharp_curve_asks_for_more_modes():
+    line = ug.Line([ug.Piece(100, ug.arch(7, 5), radius=-80.0)], walls=EPS, modes=60)
+    with pytest.warns(UserWarning, match="needs about 80 modes at 0.9 GHz"):
+        line.solve(9e8, tx=(0, 1.5))
 
 
 def test_mistakes_are_told():

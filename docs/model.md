@@ -1180,25 +1180,31 @@ fitted decay of the rays (0.00339 dB/m) matches the lowest mode. Straight rectan
 the others. Trains: the single-tap, single-frequency-network and head-switching profiles of TS 38.101-4 Annex B.3.
 
 **Tunnels of any shape (`propagon.underground`).** Waves in a tunnel many wavelengths wide nearly vanish on its walls. Their
-pictures across the tunnel solve `laplace(psi) + kt^2 psi = 0` with `psi = 0` on the wall, found with elements of high order. The
-walls take power through `Zs/Z0` and `Z0 Ys`, `1/sqrt(e - 1)` for a field along the wall and `e/sqrt(e - 1)` for one that stands
-upright on it, times the square of the slope of `psi` at the wall. On sloping walls the two mix, which turns the polarisation.
-A bend adds `k^2 (2 y/R - (y/R)^2)`, in the coordinates of the bend, and couples the waves. Where a train begins or ends, or a side
-street opens, the fields on both sides are matched over the opening. Bumps of height `h` and length `l` take
+pictures across the tunnel solve `laplace(psi) + kt^2 psi = 0` with `psi = 0` on the wall, found with elements of high order.
+The walls take power through `Zs/Z0` and `Z0 Ys`, `1/sqrt(e - 1)` for a field along the wall and `e/sqrt(e - 1)` for one that
+stands upright on it, times the square of the slope of `psi` at the wall. On sloping walls the two mix, which turns the
+polarisation. A bend adds `k^2 (2 y/R - (y/R)^2)`, in the coordinates of the bend, and couples the waves. The sharper it is and
+the higher the frequency, the more waves it takes; a warning says when `Line(..., modes=...)` is too small. Where a train begins
+or ends, or a side street opens, the fields on both sides are matched over the opening. Bumps of height `h` and length `l` take
 `exp(-2 (k h)^2 sin(a) m)` from a reflection at the grazing angle `a`, with `m` the mean of the sine over all directions into
 which they scatter. The likeness of two places on a wall falls as `exp(-distance / l)`, as in a scanned mine.
 
 **What uneven walls scatter (`propagon.underground.scatter`).** The power that bumps take from the guided waves goes on in other
-directions, turns into side tunnels and arrives late. It is followed by 24,000 rays, drawn by lot, always the same ones. The
-antenna gives them the power and the steepness of the waves that fit into the tunnel. At a wall a ray is scattered with the
-share `1 - exp(-4 (k h)^2 sin(a) m)`, else reflected as Fresnel says. A scattered ray changes its wavenumber along the wall by
-one draw from the spectrum of the bumps if they are low, and by many if they are high in wavelengths. How much goes from one
-direction to another is the same there and back. It follows the small-slope approximation for a single change. For many changes
-it lies between this and small mirrors (Kirchhoff's method), one third of the way in decibels. This third is the only number
-that is fitted, to exact solutions between two uneven plates. The field turns as on a small mirror that sends the ray this way.
-Rays drift outwards in bends, bounce off trains and enter side tunnels. Only mean powers come out, without phases, and only for
-walls with a length of their bumps. `Field.mean_loss`, `delay_spread` and `reach` include them, `Field.loss` and `gain` do not.
-Left out: what the antenna sends backwards, and what comes back out of a side tunnel.
+directions, turns into side tunnels and arrives late. It is followed by 24,000 rays. Each one draws its own lots, always the
+same ones, so that every computer gets the same result. With other lots the mean level at one place changes by 0.3 to 1.7 dB
+(standard deviation), most of it in side tunnels and far behind crossings, and a delay spread by up to 0.35 ns; `Line(...,
+rays=...)` sends more of them. The antenna gives them the power and the steepness of the waves that fit into the tunnel. At a
+wall a ray is scattered with the share `1 - exp(-4 (k h)^2 sin(a) m)`, else reflected as Fresnel says. A scattered ray changes
+its wavenumber along the wall by one draw from the spectrum of the bumps if they are low, and by many if they are high in
+wavelengths. How much goes from one direction to another is the same there and back. It follows the small-slope approximation
+for a single change. For many changes it lies between this and small mirrors (Kirchhoff's method), one third of the way in
+decibels. This third is the only number that is fitted, to exact solutions between two uneven plates. The field turns as on a
+small mirror that sends the ray this way. Rays drift outwards in bends, bounce off trains and enter side tunnels. None leaves
+the outer wall of a bend flatter than the lowest wave that creeps along it, `1.9 (k R)^(-1/3)`. Few find a way into a side
+tunnel. Thus eight scouts, each with an eighth of the power, go along with every ray that comes near a crossing, and only they
+are counted in the side tunnels. Only mean powers come out, without phases, and only for walls with a length of their bumps.
+`Field.mean_loss`, `delay_spread` and `reach` include them, `Field.loss` and `gain` do not. Left out: what the antenna sends
+backwards, and what comes back out of a side tunnel.
 
 **Close to the antenna (`propagon.underground.rays`).** Rays across the tunnel run like a ball on a billiard table with the shape
 of the cross-section, whatever their speed along it. All ways between two points over up to 14 reflections are found once, with
@@ -1222,19 +1228,21 @@ copies):
 |---|---|
 | Road tunnel, Massif Central, France, 2.5 km, 900 MHz; one free constant | 9.4 dB/km, measured 9.5; fades at 749, 1205, 1700 and 2179 m, measured 750, 1193, 1693 and 2167 m; means over 100 m differ by 2.2 dB (rms) |
 | The same at 2.1 GHz | means over 100 m differ by 3.9 dB (rms), half of them by less than 1.7 dB, near 1.7 km by up to 13 dB; 3.4 dB/km, measured 0.5 |
-| Iron mine, Kiruna, Sweden, 2.45 GHz, delay spread | 1.9 to 4.6 ns with smooth walls, 1.9 to 5.1 with walls as uneven as in the mine in Slovenia, measured 2.3 to 12 ns |
-| Mine, Litija, Slovenia, 4.0 GHz, delay spread, eight places up to 30 m | with the scanned bumps 1.3 to 2.0 ns beyond 10 m, measured 1.1 to 1.4; closer by 1.8 to 2.3 ns, measured 1.8 to 2.2; with smooth walls 1.6 to 3.1 ns. Late echoes at 35 m (3.6 ns measured, 1.2 computed) are not in the model |
+| Iron mine, Kiruna, Sweden, 2.45 GHz, delay spread | 1.9 to 4.6 ns with smooth walls, 2.3 to 4.2 with walls as uneven as in the mine in Slovenia, measured 2.3 to 12 ns |
+| Mine, Litija, Slovenia, 4.0 GHz, delay spread, eight places up to 30 m | with the scanned bumps 1.3 to 1.9 ns beyond 10 m, measured 1.1 to 1.4; closer by 1.8 to 2.1 ns, measured 1.8 to 2.2; with smooth walls 1.6 to 3.1 ns. Late echoes at 35 m (3.6 ns measured, 1.2 computed) are not in the model |
 | Basement tunnel, Linkoping, Sweden, 3.5 GHz, delay spread | 1.0 to 2.5 ns, measured 2.7 to 15.5 ns: its metal pipes and doors are not in the model |
 | Around a corner in a dam, 455 MHz to 5.8 GHz (doi:10.19150/trans.7324): loss from the main tunnel to one place in the side tunnel, 15 values | 7.9 dB (rms) with 70 m to the corner, 5.2 with 10 m; nothing is fitted |
-| The same in a coal mine, 90 m to the corner, 8 values | 8.7 dB (rms) with smooth walls, 7.3 with the bumps of the mine in Slovenia, 7.0 to 8.0 with lower ones; for an antenna along the side tunnel 7 to 9 dB (4 values). The paper does not say how uneven the walls are |
+| The same in a coal mine, 90 m to the corner, 8 values | 8.7 dB (rms) with smooth walls, 7.6 with the bumps of the mine in Slovenia, 7.5 and 8.0 with lower ones; for an antenna along the side tunnel 6 to 10 dB (4 values). The paper does not say how uneven the walls are |
 | The same in a small mine full of cables, rails and steel, 8 values | 15 dB (rms), and 24 dB for an antenna along the side tunnel (4 values): metal things in tunnels are not in the model |
 | Coal mine, India, 2.4 GHz, 1 to 20 m (arXiv:1501.05802) | 3.5 dB (rms), little better than free space (3.7 dB): the readings scatter by 2 to 8 dB |
 | Two coils of 10 cm in dry sand, 8 MHz, 0.4 to 2.2 m (arXiv:1503.02519); one free constant | 2.9 dB (rms) side by side, 3.4 face to face; the paper does not say how they stood |
 | Radios 15 and 30 cm deep in four fields in Tasmania, 433 MHz, 3 to 200 m (doi:10.3390/s19194232) | fall with distance within 2.1 dB (rms, one free constant per field and depth); 15 cm more soil cost 12 to 18 dB, computed 2 to 8 dB; levels of the fields and depths within 9.4 dB (rms, one free constant for all) |
 | Permittivity of 20 soils in laboratories, 0.3 to 19 GHz, 759 values (doi:10.5281/zenodo.25375861) | real part within 11 to 17 % (rms); loss factor 0.8 to 1.1 times the measured one (median of a band), two thirds of the values within a factor of 2.1 at 0.3 GHz, 1.5 at 1.4 GHz and 1.3 from 5 GHz |
 | 100 of these values, from 10 soils that the model was not made from, 0.3 to 5.8 GHz | real part within 12 to 19 % (rms); loss factor 1.0 to 1.4 times the measured one, two thirds within a factor of 1.3 to 1.8 |
+| Wavenumbers of the modes of a round tunnel against the zeros of the Bessel functions | the first 100 within 3e-10, all 300 within 1e-4 |
+| Level in curves of 80 and 250 m radius of an arched tunnel, 1.5 GHz, waves against rays, up to 115 m into the curve | within 0.8 dB |
 | Rays against modes in a round tunnel, 45 to 150 m | mean levels within 0.5 dB, the turned field within 0.9 dB |
-| Scattered waves against the theory of coupled waves, bumps of 2 cm over 0.25 to 2 m, 900 MHz, 6 to 150 m | levels within 1.8 dB, most within 1 dB |
+| Scattered waves against the theory of coupled waves, bumps of 2 cm over 0.25 to 2 m, 900 MHz, 6 to 150 m | levels within 1.2 dB, most within 0.5 dB |
 | The same for high bumps, in two dimensions: 25 cm over 2 m (0.9 and 2.4 GHz) and 5 cm over 0.5 m (0.9 GHz) on two plates 2.4 m apart, against exact solutions after 5 to 40 m | power that goes ahead 1.5 dB (rms), 1.0 dB too high on average, 4 dB at most. Such solutions were also used to set the law |
 | Train, finite differences on a grid of 5 cm | levels within 0.05 dB; field 6 to 23 % apart, less than half of that on a grid of 2.5 cm |
 
