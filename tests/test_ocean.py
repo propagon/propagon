@@ -167,11 +167,19 @@ def test_moving_surface_between_few_moments_and_far_away():
     first, weight = motion._sinc(np.linspace(8, 12, 33))
     got = (weight * np.exp(0.5j * np.pi * (first[:, None] + np.arange(weight.shape[1])))).sum(1)
     assert np.abs(got - np.exp(0.5j * np.pi * np.linspace(8, 12, 33))).max() < 1e-3
+    p = ocean.Sea(1500.0, 100, wind=1).paths(20, 30, 1000, most=10)                                                    # to a long wave a calm sea is flat
+    with np.errstate(divide="raise", invalid="raise"):
+        assert (motion._factors(p, np.array([20.0]), np.arange(0, 20, 0.5), motion._waves(p.sea, 1), 0.0) == 1).all()
+    with pytest.raises(ValueError, match="real samples"):
+        p.play(np.ones(100, complex), 8000.0)
 
 
 def test_waves_have_the_height_of_the_wind():
     assert ocean.significant_height(10) == pytest.approx(0.21 * 10.26 ** 2 / 9.80665, rel=0.02)       # Pierson and Moskowitz
     assert ocean.significant_height(10, 20e3) < 0.5 * ocean.significant_height(10)
+    assert ocean.significant_height(10, 1e3) == pytest.approx(1.6e-3 * math.sqrt(1e3 / 9.80665) * 10, rel=0.03)         # growth law of JONSWAP
+    assert ocean.significant_height(10, 108e3) == pytest.approx(ocean.significant_height(10, 1e6), rel=0.01)           # no longer way makes it higher
+    assert ocean.significant_height(10, 1e6) == ocean.significant_height(10)
     w = ocean.Waves(8, seed=1)
     z = w.elevation(np.arange(0, 600, 1.7), np.arange(0, 2000, 170.0))
     assert 4 * z.std() == pytest.approx(ocean.significant_height(8), rel=0.1)
