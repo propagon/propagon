@@ -327,8 +327,9 @@ paths.gain_interval(err)                                         # and for singl
 
 The ray tracer has no built-in accuracy: without a `ModelError` its maps refuse to give error bars.
 `un.measured_errors()` lists the errors that Propagon's own comparisons with measurements found, each with its source. So
-far these are two drives over farm land; no whole city yet. An error from one place says nothing about how much places
-differ, so give `place=` when you have measured several. In a setup file, `[coverage]` takes `error_bars = true` (3GPP
+far these are two drives over farm land, and one transmitter in central London: once with the map of the city libraries, and
+once with the town from a laser survey ("Ray tracing against a measured city" below). An error from one place says nothing
+about how much places differ, so give `place=` when you have measured several. In a setup file, `[coverage]` takes `error_bars = true` (3GPP
 path loss) or `error_sd_db`, `error_mean_db` and `error_corr_distance_m`.
 
 `tools/check_error_bars.py` counts how often the 95 % intervals hold the truth (`docs/error-bars.json`): 93 to 99.5 % for link
@@ -387,6 +388,44 @@ ai.sgcs(W_hat, csi["W"]); ai.beam_metrics(scores, bm["rsrp_dbm"][:, 0])   # SGCS
 ```bash
 propagon dataset beam -n 1000 --out beams.npz      # csi, csi-prediction, beam, beam-temporal, positioning
 ```
+
+## Ray tracing against a measured city
+
+Ofcom measured the signal of one transmitter, 25 m high, on the streets of central London in spring 2017, at six frequencies from
+449 MHz to 5.85 GHz. Traced with the settings of the city libraries, and with nothing adjusted to the measured levels, the errors 30 to
+1,000 m from the transmitter are (rms, some 12,000 values at 5,000 places):
+
+| town | transmitter | ray tracer | TR 38.901 UMa formula |
+|---|---|---|---|
+| city library: the map of today, heights from open data | as published | 15.4 dB | 12.0 dB |
+| the same | on the raised road | 15.0 dB | 12.0 dB |
+| London of 2015, from a laser survey | as published | 13.1 dB | 12.0 dB |
+| the same | on the raised road | 11.9 dB | 11.2 dB |
+| of these, places behind buildings (87 %) | | 11.2 dB, mean +1.1 dB | 10.8 dB, mean -8.2 dB |
+
+A positive mean is a signal predicted too strong. Two things in the lower rows differ from today's map and from the data file. Neither was
+chosen by the error of the ray tracer:
+
+- The town. Whole blocks next to the transmitter were torn down after the measurements to make room for a new railway station. The map of
+  today lacks them, and a laser survey of February 2015 still has them.
+- The transmitter. The published position is a building 24 m high, while the van with the mast stood "on a raised structure". There is
+  one 65 m away, a raised road at Euston station, and all six frequencies were strongest on it. The spot on that road comes from the measured
+  levels alone. Five spots along the road gave 11.5 to 12.3 dB at the same 600 places, and the one used here is not the best (12.1 dB).
+
+What to expect from this:
+
+- On average the ray tracer is not better than the formula, and with the London of 2015 the difference is small enough to be chance.
+  Behind buildings its mean is close to the measurement, while the formula is 8 dB too weak there, but its single places scatter more
+  (11.2 against 7.0 dB). Up to 300 m the scatter is 8 dB, beyond 700 m it is 13 dB.
+- The map matters most: with the town as it stood, the error falls by 2 to 3 dB. The scene has no trees. Nearly one value in ten comes from
+  a place that sees the transmitter in the scene, while the survey has something in the way, in 39 % of the cases a tree. There the
+  signal comes out 14 dB too strong.
+- For 10 % of the values the tracer finds no path at all, nearly always behind two or more roof edges: it follows waves around one edge
+  only. These values are not in the table. A third reflection did not change the result.
+- The formula is made for 0.5 to 100 GHz, thus 449 MHz lies just below its range. It uses the view of the transmitter in the same scene.
+- This is one transmitter in one town.
+
+Numbers per frequency and distance: `docs/city-measurements.json`. Check: `tools/check_city.py`, with the two open data sets it names.
 
 ## Absorbers, fast radio maps, compiled ray queries and images (2.13.1)
 

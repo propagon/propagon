@@ -42,7 +42,8 @@
   probability of coverage, and the covered share with its interval. Maps of a 3GPP path loss take the shadow fading of their
   scenario, and draw a random line of sight again. For ray-traced maps, and for links with `Paths.gain_interval`, the error has
   to be given, for example from a comparison with measurements (`ModelError.from_comparison`): the ray tracer claims no
-  accuracy of its own. `uncertainty.measured_errors()` lists what was measured so far, two drives over farm land.
+  accuracy of its own. `uncertainty.measured_errors()` lists what was measured so far: two drives over farm land, and one
+  transmitter in central London.
 - New: `bler_interval`, `throughput_interval` and `ber_interval` of link results. No error in 100 blocks is a rate of 0 to
   3.7 %. `CodedLinkResult.as_dict()` also has `bler_low` and `bler_high`.
 - New: `KPIReport.intervals()` gives every network KPI with its interval over the user drops, and `table()` prints the main ones
@@ -161,6 +162,9 @@
 - Fixed: the 3D viewer and the scene files left out a terrain that was added with `mesh=False` and showed flat ground. The
   viewer stopped with `max_paths=0`.
 - Fixed: `StreetNetwork.to_sumo` did not say that a network with traffic on the left needs netconvert's option `--lefthand`.
+- New: the ray tracer against a measured city (`docs/city-measurements.json`, `tools/check_city.py`). In central London, at six frequencies from
+  449 MHz to 5.85 GHz and with nothing adjusted, the error is 15.4 dB (rms) with the city library and 11.9 dB with the town as it stood
+  and the transmitter where it most likely was. The 3GPP urban macro formula gets 12.0 and 11.2 dB. The README says where the errors come from.
 
 ## 9.3.1 - One city library of all 608 places, and live twin traffic on the streets
 City library 3 holds the 608 places of libraries 1 and 2, made again with 9.3.0: building heights from open data
