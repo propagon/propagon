@@ -116,6 +116,13 @@ class _Fake(BaseHTTPRequestHandler):
             s["drafts"] += 1
             s["dep"] = dict(access_right="open", prereserve_doi={"doi": "10.5281/zenodo.900", "recid": 900})
             return self._send(201, dict(id=900, state="unsubmitted", submitted=False, metadata=s["dep"]))
+        if p.startswith("/api/deposit/depositions/800/actions/"):
+            r, act = s["pub"], p.rsplit("/", 1)[1]
+            s["acts"].append(act)
+            if act == "publish":
+                r["dep"] = r["new"]
+            r.update(state="inprogress" if act == "edit" else "done", new=dict(r["dep"]))
+            return self._send(201, dict(id=800, metadata=r["dep"]))
         if p == "/api/records/900/draft/files":
             for e in json.loads(self._body_raw):
                 s["pending"].add(e["key"])
@@ -144,6 +151,13 @@ class _Fake(BaseHTTPRequestHandler):
             return self._send(403)
         if p == "/api/records/900/draft":
             return self._send(200, s["doc"])
+        if p == "/api/deposit/depositions/800":
+            return self._send(200, dict(id=800, state=s["pub"]["state"], submitted=True, metadata=s["pub"]["new"]))
+        if p in ("/api/records/800", "/api/records/800/draft"):
+            md = s["pub"]["dep" if "draft" not in p else "new"]
+            return self._send(200, dict(metadata=dict(title=md["title"], description=md["description"], rights=[md["license"]],
+                                                      additional_descriptions=[{"description": md["method"]}]),
+                                        pids={"doi": {"identifier": md["doi"]}}, access={"record": "public"}))
         if p == "/api/files/bkt":
             return self._send(200, {"quota_size": s["quota"], "size": sum(len(v) for v in s["files"].values())})
         if p == "/api/records/900/draft/files":
@@ -162,6 +176,9 @@ class _Fake(BaseHTTPRequestHandler):
         if not self._auth():
             return self._send(403)
         body = self._body()
+        if p == "/api/deposit/depositions/800":
+            s["pub"]["new"] = json.loads(body)["metadata"]
+            return self._send(200, {})
         if p == "/api/deposit/depositions/900":
             md = json.loads(body)["metadata"]
             if "prereserve_doi" in md or isinstance(md.get("license"), dict):
@@ -293,6 +310,39 @@ def test_new_record_and_its_doi_in_the_index(server, tmp_path, capsys):
     assert (tmp_path / "a" / idx.name).read_bytes() == idx.read_bytes()
     zl.pack(str(idx), find, str(tmp_path / "b"), "sky-9", doi="10.5281/zenodo.900")
     assert (tmp_path / "b" / idx.name).read_text() == idx.read_text().replace("null", '"10.5281/zenodo.900"')
+
+
+def test_correct_changes_only_the_named_fields(server, tmp_path, capsys, monkeypatch):
+    state, api = server
+    monkeypatch.setenv("ZENODO_TOKEN", TOKEN)
+    old = dict(title="Library", description="old", method="made with 1.0", license="odc-odbl", doi="10.5281/zenodo.800")
+    state.update(acts=[], pub=dict(dep=old, new=dict(old), state="done"))
+    pub, meta = state["pub"], tmp_path / "m.json"
+
+    def run(*more, **fields):
+        meta.write_text(json.dumps(fields))
+        state["acts"].clear()
+        assert zl.main(["correct", "--api", api, "--record", "800", "--metadata", str(meta), *more]) == 0
+        return state["acts"], capsys.readouterr().out
+
+    text = dict(title="Library", description="new", method="made with 2.0")
+    acts, out = run(**text)
+    assert acts == ["edit"] and "changes additional_descriptions, description\n" in out and "not public yet" in out
+    assert pub["dep"] == old and pub["new"] == dict(old, **text)
+    acts, out = run("--publish", **text)                                        # goes on with the same edit
+    assert acts == ["publish"] and "is public" in out and pub["dep"] == dict(old, **text)
+    acts, out = run("--publish", **text)
+    assert acts == ["edit", "discard"] and "has these texts already" in out
+    pub.update(state="inprogress", new=dict(pub["dep"], title="Somebody's new title"))
+    with pytest.raises(SystemExit, match="open edit that also changes title"):  # not ours to throw away
+        run("--publish", description="newer")
+    assert not state["acts"] and pub["new"]["title"] == "Somebody's new title"
+    pub.update(state="done", new=dict(pub["dep"]))
+    fields = zl.deposit_metadata
+    monkeypatch.setattr(zl, "deposit_metadata", lambda md, m: dict(fields(md, m), license="cc-by-4.0"))
+    with pytest.raises(SystemExit, match="left as it is: rights would change too"):
+        run("--publish", description="newer")
+    assert state["acts"] == ["edit", "discard"] and pub["dep"] == dict(old, **text)
 
 
 def test_split_cuts_the_zips_that_the_draft_lacks(server, tmp_path, monkeypatch):

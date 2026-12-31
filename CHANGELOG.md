@@ -187,6 +187,9 @@
 - New: the ray tracer against a measured city (`docs/city-measurements.json`, `tools/check_city.py`). In central London, at six frequencies from
   449 MHz to 5.85 GHz and with nothing adjusted, the error is 15.4 dB (rms) with the city library and 11.9 dB with the town as it stood
   and the transmitter where it most likely was. The 3GPP urban macro formula gets 12.0 and 11.2 dB. The README says where the errors come from.
+- Corrected: the Zenodo page of the city library (10.5281/zenodo.25701175) named Propagon 2.18.0 as the version that made it. It was
+  9.3.0. The page also says now where building heights come from, and that the files of 508 of the 608 places record the
+  population. The files are the same. `tools/zenodo_library.py correct` changes the text of a published record like this.
 
 ## 9.3.1 - One city library of all 608 places, and live twin traffic on the streets
 City library 3 holds the 608 places of libraries 1 and 2, made again with 9.3.0: building heights from open data
