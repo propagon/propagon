@@ -126,20 +126,20 @@
  },
  "round tunnel, rays against modes": {
   "45 m": {
-   "upright_dB": -0.38,
-   "turned_dB": 0.83
+   "upright_dB": -0.34,
+   "turned_dB": 0.85
   },
   "70 m": {
-   "upright_dB": -0.28,
-   "turned_dB": -0.65
+   "upright_dB": -0.26,
+   "turned_dB": -0.61
   },
   "100 m": {
-   "upright_dB": -0.44,
-   "turned_dB": 0.03
+   "upright_dB": -0.41,
+   "turned_dB": 0.12
   },
   "150 m": {
    "upright_dB": -0.29,
-   "turned_dB": -0.13
+   "turned_dB": 0.09
   }
  },
  "train, against finite differences": {
