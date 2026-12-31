@@ -92,7 +92,10 @@ GROUPS = {
         "underground echoes": ("check_underground.py delays --json", "underground-benchmark"),
         "underground sensors": ("check_underground.py sensors --json", "underground-benchmark"),
         "underground rays": ("check_underground.py rays --json", "underground-benchmark"),
+        "underground curve": ("check_underground.py curve --json", "underground-benchmark"),
         "underground train": ("check_underground.py train --json", "underground-benchmark"),
+        "underground scatter": ("check_underground.py scatter --json", "underground-benchmark"),
+        "underground plates": ("check_underground.py plates --json", "underground-benchmark"),
     },
     "sea": {
         "sea sound": ("check_ocean.py sound --json", "ocean-benchmark"),
