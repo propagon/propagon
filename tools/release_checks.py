@@ -41,6 +41,7 @@ GROUPS = {
         "band beside": ("check_band.py beside --json", "fullwave-band-benchmark"),
         "band copies": ("check_band.py copies --json", "fullwave-band-benchmark"),
         "band antenna": ("check_band.py antenna --json", "fullwave-band-benchmark"),
+        "error bars": ("check_error_bars.py maps --json", "error-bars"),
     },
     "bodies": {
         "people spheres": ("check_people.py spheres --json", "fullwave-people-benchmark"),

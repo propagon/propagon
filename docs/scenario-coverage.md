@@ -1,7 +1,7 @@
 # Scenario coverage
 
 A dataset for every scenario of every channel model in Propagon: `propagon.multimodal.make_dataset(id)`.
-97 scenarios. Written by `python tools/build_coverage.py`; run it after adding a model.
+98 scenarios. Written by `python tools/build_coverage.py`; run it after adding a model.
 
 METIS is missing: its parameter tables (deliverable D1.4) are no longer published.
 
@@ -38,6 +38,7 @@ METIS is missing: its parameter tables (deliverable D1.4) are no longer publishe
 | `36.777/UMa-AV` | Drones above UMa | 3GPP TR 36.777 | stochastic | 2 GHz | channels |
 | `36.777/UMi-AV` | Drones above UMi | 3GPP TR 36.777 | stochastic | 2 GHz | channels |
 | `36.777/RMa-AV` | Drones above RMa | 3GPP TR 36.777 | stochastic | 2 GHz | channels |
+| `38.760/SMa-AV` | Drones above SMa (6G radio study) | 3GPP TR 38.760-1 V1.0.0 (draft) | stochastic | 4 GHz | channels |
 | `36.873/3D-UMa` | 3D urban macro | 3GPP TR 36.873 | stochastic | 2 GHz | channels |
 | `36.873/3D-UMi` | 3D urban micro | 3GPP TR 36.873 | stochastic | 2 GHz | channels |
 | `37.885/V2X-Urban` | Urban sidelink between vehicles | 3GPP TR 37.885 | stochastic | 5.9 GHz | channels |

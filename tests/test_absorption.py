@@ -1,4 +1,4 @@
-"""Gaseous absorption (ITU-R P.676-12 Annex 1) and sub-THz behaviour."""
+"""Gaseous absorption (ITU-R P.676-13 Annex 1) and sub-THz behaviour."""
 import warnings
 
 import numpy as np
