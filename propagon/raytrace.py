@@ -96,6 +96,8 @@ INTER_NONE, INTER_REFLECTION, INTER_DIFFRACTION, INTER_SCATTERING = 0, 1, 2, 3
 NO_FACE = -9          # "no reflection here" in mixed-path candidates
 ALL_FACES = 30_000    # up to this many pairs of an edge and a face, mixed paths try all of them
 EDGE_POINTS = (5, 64)                       # points looked at along an edge, the second number where the first saw nothing
+FAR = 3.0             # a transmitter this many scene radii away sends its rays at the scene only
+_R3 = 1.2207440846057596 ** -np.arange(1.0, 4.0)   # evenly spread points in a box: the additive sequence of the root of x^4 = x + 1
 ALL_PAIRS = 100_000   # up to this many pairs of faces, paths with two reflections try all of them
 
 
@@ -975,6 +977,8 @@ class RayTracer:
     diffraction_lit_region : (2.5) keep diffracted paths in the lit region of
         an edge (where the direct or reflected wave also arrives). ``False``
         keeps only diffraction into the shadow, as many ray tracers do.
+    scattering_box : ``(x0, y0, x1, y1)`` in metres: only tiles inside scatter. Saves time in a scene that
+        reaches far beyond its receivers, as for satellites (:mod:`propagon.atlas.sky`).
     scattering_pattern : (2.5) ``"lambertian"`` (default), ``"directive"``,
         ``"backscattering"``, a :mod:`propagon.scattering` pattern, or a dict
         ``{material name: pattern}``.
@@ -1001,7 +1005,7 @@ class RayTracer:
                  mixed: bool = False, diffraction_lit_region: bool = True,
                  scattering_pattern="lambertian", scattering_xpd: float = 0.0, mixed_rays: int = 96,
                  mixed_band: int = 360, volume_rays: int = 48, volume_walks: int = 4000, body_rays: int = 6,
-                 terrain_waves=False, tiles_per_user: int | None = None):
+                 terrain_waves=False, tiles_per_user: int | None = None, scattering_box=None):
         if not 0 <= max_depth <= 3:
             raise ValueError("max_depth must be between 0 and 3")
         self.scene = scene
@@ -1018,6 +1022,9 @@ class RayTracer:
         if tiles_per_user is not None and int(tiles_per_user) < 1:
             raise ValueError("tiles_per_user is a whole number of at least 1, or None")
         self.tiles_per_user = None if tiles_per_user is None else int(tiles_per_user)
+        self.scattering_box = None if scattering_box is None else [float(v) for v in scattering_box]
+        if self.scattering_box is not None and len(self.scattering_box) != 4:
+            raise ValueError("scattering_box is (x0, y0, x1, y1) in metres, or None")
         if wall_model not in ("half-space", "slab"):
             raise ValueError("wall_model is 'half-space' or 'slab'")
         self.wall_model = wall_model
@@ -1081,6 +1088,7 @@ class RayTracer:
             raise ValueError("this scene has a terrain without triangles: use RayTracer(scene, terrain_waves=True)")
         self._edge_fan_cache = None
         self._tile_cache = None
+        self._cover_cache = None                               # tiles that lie on another surface, all of them (tiles_per_user)
         self._coplanar = None                                  # pairs of faces that can lie on top of each other
         self._lit_cache = {}                                   # all lit tiles of the last transmitters (tiles_per_user)
         self._sides = {}
@@ -1255,7 +1263,7 @@ class RayTracer:
         ``walls`` walls. All rays of all transmitters share each closest-hit query,
         the step that runs on the compute backend."""
         M, R = len(txs), self.n_rays
-        src, o, d = np.repeat(np.arange(M), R), np.repeat(txs, R, 0), np.tile(_fibonacci_sphere(R), (M, 1))
+        src, o, d = np.repeat(np.arange(M), R), np.repeat(txs, R, 0), np.concatenate([self._launch_directions(tx, R) for tx in txs])
         hist, count, left = np.full((M * R, self.max_depth), NO_FACE), np.zeros(M * R, int), np.full(M * R, walls)
         while len(src):
             tg = np.full(len(src), np.inf)
@@ -1287,6 +1295,19 @@ class RayTracer:
             go = count < self.max_depth
             bounced = [x[go] for x in (src, o, d - 2 * np.sum(d * n, 1, keepdims=True) * n, hist, count, left)]
             src, o, d, hist, count, left = (np.concatenate(x) for x in zip(behind, bounced))
+
+    def _launch_directions(self, tx, n: int):
+        """Directions of ``n`` rays launched from ``tx``: evenly over the sphere, or, from far outside the
+        scene (a satellite, an aircraft), at points spread evenly over the box around its walls. Rays in all
+        directions would pass the scene there, and reflections between two walls stay unseen."""
+        F = self.faces
+        walls = ~self._ground_face if len(F.normal) else np.zeros(0, bool)
+        if walls.any():
+            lo, hi = F.lo[walls].min(0), F.hi[walls].max(0)
+            if np.linalg.norm(tx - 0.5 * (lo + hi)) > FAR * 0.5 * np.linalg.norm(hi - lo):
+                q = np.mod(0.5 + np.arange(1, n + 1)[:, None] * _R3, 1.0)
+                return _unit(lo + q * (hi - lo) - tx)
+        return _fibonacci_sphere(n)
 
     def _pairs_in_reach(self, tx, first=None):
         """Pairs of faces ``(K, 2)`` that can reflect a wave of ``tx`` one after
@@ -2124,7 +2145,9 @@ class RayTracer:
             def size(v):
                 return np.array([math.sqrt(x.dot(x)) for x in v])
             area = 0.5 * size(nv)
-            use = np.flatnonzero(area >= 1e-9)
+            use, box = np.flatnonzero(area >= 1e-9), self.scattering_box
+            if box is not None:                                 # triangles that reach into the box
+                use = use[np.all(tris[use, :, :2].max(1) >= box[:2], 1) & np.all(tris[use, :, :2].min(1) <= box[2:], 1)]
             longest = np.maximum(np.maximum(size(e1), size(e2)), size(tris[:, 2] - tris[:, 1]))
             side = np.maximum(1, np.ceil(longest / self.tile_size)).astype(int)     # a triangle has side^2 tiles
             start = np.cumsum(side[use] ** 2) - side[use] ** 2
@@ -2141,6 +2164,9 @@ class RayTracer:
                 for part in np.array_split(same, max(1, len(same) * len(b) // 1_000_000)):
                     t = use[part]
                     c[start[part][:, None] + np.arange(len(b))] = tris[t, None, 0] + b[:, :1] * e1[t, None] + b[:, 1:] * e2[t, None]
+            if box is not None:                                 # and of their tiles the ones inside
+                at = np.all((c[:, :2] >= box[:2]) & (c[:, :2] <= box[2:]), 1)
+                c, self._tile_tri = c[at], self._tile_tri[at]
             tt = self._tile_tri
             self._tile_cache = (c, (area / side ** 2)[tt], (nv / np.maximum(2 * area, 1e-300)[:, None])[tt], mats[tt].astype(int))
         return self._tile_cache
@@ -2233,7 +2259,9 @@ class RayTracer:
             ri = np.linalg.norm(v, axis=1)
             cos_i = np.abs(np.sum(v * nrm[keep], 1)) / np.maximum(ri, 1e-9)
             cand = keep[cos_i > 1e-3]
-            cand = cand[~self._tiles_covered(cand)]
+            if self._cover_cache is None:                                # the same for every transmitter
+                self._cover_cache = self._tiles_covered(np.arange(len(c)))
+            cand = cand[~self._cover_cache[cand]]
             n_tx = nrm[cand] * np.sign(np.sum((tx - c[cand]) * nrm[cand], 1))[:, None]
             lit = ~self._blocked(np.repeat(np.asarray(tx, float)[None], len(cand), 0), c[cand] + 0.01 * n_tx)
             out = cand[lit]
