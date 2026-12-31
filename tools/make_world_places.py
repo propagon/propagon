@@ -23,7 +23,7 @@ from propagon import planets as pp
 from propagon.orbit import ecef_to_enu, lunar_relays
 
 FILE = Path(pg.__file__).parent / "data" / "world_places.json"
-FINE = {"jezero", "gale", "apollo17", "haworth"}                                 # maps with a height every 1 to 1.5 m
+FINE = {"jezero", "gale", "apollo17"}                                            # maps with a height every 1 to 1.5 m
 SIZE, CELLS, MAST = 8000.0, 80, 10.0
 
 
@@ -43,7 +43,7 @@ def skylines():
     data = json.loads(FILE.read_text())
 
     def one(p):
-        p["skyline"] = [round(float(v), 1) for v in pp.skyline(p["world"], p["lat"], p["lon"], 2.0, 72, reach=1e3 * p["skyline_reach_km"] if "skyline_reach_km" in p else None)[1]]
+        p["skyline"] = [round(float(v), 1) for v in pp.skyline(p["world"], p["lat"], p["lon"], 2.0, 72)[1]]
         print(f"{p['id']:12s} {min(p['skyline']):5.1f} to {max(p['skyline']):5.1f} degrees", flush=True)
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(one, [p for p in data["places"] if "skyline" not in p]))

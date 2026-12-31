@@ -990,17 +990,57 @@ link = ds.Link("mars", fc=8.42e9, power_w=100, tx_gain_dbi=46.7, station="34 m")
 link.budget("2028-01-15")["data_rate"]; ds.remedies(link, "2028-03-19")  # bit/s, and what helps on a bad day
 ds.sky("moon", -89.45, -137.3, times, skyline=hills)                     # Earth and Sun over a place
 ds.mars_orbiters("stationary")                                           # relays, as an orbit.Constellation
+ds.Link("moon", power_w=5, tx_gain_dbi=30, site="any", weather=0.95, place=(-89.45, -137.3))    # stations that turn with the Earth, weather as measured
+ds.Uplink("mars", station="70 m", rx_gain_dbi=20).budget("2027-02-19")   # commands from the Earth
+ds.RelayLink(radio=ds.ELECTRA).per_day(ds.mars_orbiters(), -4.59, 137.44)     # bits per day through the relays that pass
 sw.mars_ionosphere(zenith_angle=30, storm=1.0).loss_db(5e6)              # day, night, solar storm; delay, hops of short waves
 sw.sun_noise(2.4e9, 3, flux=1e6); sw.scintillation(8.42e9, 2.0)          # bursts, flicker near the Sun
 sw.conjunction_fading(8.42e9, 2.0, seconds=60)                           # the flickering signal itself
+sw.mars_rotation(20e6, -54, 175); sw.mars_ionosphere(30).flicker(401e6, 10)      # magnetic rock turns the wave, clouds of electrons make it flicker
+ds.clock_rate("mars", "2027-02-19")                                      # microseconds a day that a clock there gains
+ds.navigation(18.56, 61.81, times, gain_dbi=15)["share"]                 # GPS and Galileo on the Moon: part of the time with 1, 2, 3, 4 satellites
+ds.landing("Perseverance").silence(401.6e6)                              # seconds in which the hot gas around a lander stops its radio
 ```
 
-Seen from the Earth, Mars is within 0.05 degrees and the Moon within 0.015 degrees of JPL's DE421. The absorption by solar storms
-is known only within a factor of about 4. Not modelled: charged dust, scintillation in the ionosphere of Mars, a map of its
-crustal magnetic field, damage to electronics. Checks: `tools/check_deepspace.py`. Example: `examples/93_mars_and_moon_links.py`.
+Seen from the Earth, Mars and the Moon are within 0.05 and 0.02 degrees of JPL's DE440. The received levels of MarCO, Mars Global Surveyor and
+Mars Odyssey agree within 0.3 dB with JPL's link tables. The noise of the Moon in a 34 m dish is within 1 % at 8.4 and 32 GHz and 7 % at 2.3 GHz of
+JPL's measurements, with which the side lobes of the dish were set (`tools/check_missions.py`, results in `docs/mars-moon-missions.json`). NASA's receiver on
+the Moon followed 1.7 GPS and Galileo satellites on average on three days in March 2025, and 1.8 are expected. On the way down through the air of Mars the signals of
+four landers went and came back within 7 seconds of the computed times. The absorption by solar storms
+is known only within a factor of about 4, and at 400 MHz it depends on how deep the particles reach. Near the Sun the data rates are upper limits for a receiver that never loses
+the phase; `proven` in the result of `budget` marks the days on which the receivers of real missions kept it. The flicker in the ionosphere of Mars is theory that nobody has measured there, and the map of its magnetic rock shows
+nothing smaller than 160 km. Not modelled: radio noise of charged dust, damage to electronics. Checks: `tools/check_deepspace.py`. Example: `examples/93_mars_and_moon_links.py`.
 
 On the ground: `ds.contact` counts the minutes per day in which a relay stands above the hills, `ds.RelayLink` gives the rate between ground
-and orbit, `propagon.surface.ground_lines` the loss over many lines of real terrain, and `propagon.itu.p2170` the ITU model for the Moon.
+and orbit, `propagon.surface.ground_lines` the loss over many lines of real terrain, `propagon.surface.echoes` what all the other hills in sight throw back, with its delays,
+and `propagon.itu.p2170` the ITU model for the Moon.
+
+Under the ground. `propagon.underground` covers tunnels, mines and lava tubes of any shape, and radio through soil and rock:
+
+```python
+from propagon import underground as ug
+bored = ug.circle(5.6, floor=0.9)                                        # a metro tunnel with a track bed
+line = ug.Line([ug.Piece(300, bored), ug.Piece(200, bored, radius=250),  # a bend, then a train
+                ug.Piece(120, bored, boxes=[ug.Box(0, 2.8, 3.6)]), ug.Piece(400, bored)])
+f = line.solve(900e6, tx=(1.9, 3.0))
+f.loss(700, 0.5, 1.5); f.delay_spread(700, 0.5, 1.5)                     # dB between antennas without gain; seconds
+f.reach(100, 0.5, 1.5)                                                   # metres until a radio that can lose 100 dB fails
+ug.place("mars-lava-tube").line()                                        # one of 19 ready-made places
+field = ug.Earth([(ug.soil(0.2, "loam"), None)])                         # a sensor 40 cm deep in moist soil
+field.loss(868e6, (0, 0, -0.4), [(30, 0, 3)])
+rock = ug.Earth([(ug.ohmic(10, 0.001), None)])                           # permittivity, conductivity in S/m
+ug.call(rock, ug.Loop((0, 0, 0), 20, 5), (0, 0, -700), power=100).best   # Hz, for a call through 700 m of it
+```
+
+Along 2.5 km of a road tunnel in France at 900 MHz, the loss per kilometre is 9.4 dB computed and 9.5 dB measured, and the four deepest
+fades are 1 to 12 m from the measured ones; at 2.1 GHz it is 3.4 dB against 0.5. The delay spread measured in a mine in Slovenia, 1.1
+to 2.2 ns up to 30 m from the antenna, lies between ours for uneven walls (1.2) and for smooth ones (1.6 to 3.1). In an iron mine in
+Sweden with rough walls (2 to 5 ns computed, 2 to 12 measured) and in a tunnel full of metal pipes and doors ours is too short. Radios
+15 and 30 cm deep in four fields in Tasmania (433 MHz, 3 to 200 m): the fall with distance fits within 2 dB, but 15 cm more soil cost 12
+to 18 dB where we compute 2 to 8, and from field to field the level is off by 9 dB (rms). Not covered: waves that come back from bends
+and trains, what uneven walls scatter, metal walls, crossings of tunnels with round roofs. Not compared with measurements yet: corners
+in mines and calls through rock.
+Checks: `tools/check_underground.py`, table in `docs/model.md`. Example: `examples/97_underground.py`.
 
 Under water and over the sea. `propagon.ocean` links submarines, ships, underwater vehicles, divers, sensors and the coast by sound,
 light, magnetic fields and radio, with measured depths and measured water of 28 places:

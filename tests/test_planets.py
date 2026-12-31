@@ -169,6 +169,32 @@ def test_a_map_in_degrees(tmp_path):
     assert len(x) == 46 and np.allclose(z, height(*pp.travel("moon", (20.2, 30.7), 40.0, x)), atol=1e-3)
 
 
+@pytest.mark.parametrize("keys", [{**SPHERE, 3075: 17, 3078: 0.0, 3088: 0.0}, {1024: 2, 2057: R}])
+def test_a_map_of_the_whole_world_has_no_edge_at_180_degrees(tmp_path, keys):
+    P = MapProjection(dict(keys=keys))
+    n, step = 720, 2 * math.pi * P.radius / 720                                                 # half a degree
+    lon, lat = np.meshgrid(-180 + (np.arange(n) + 0.5) / 2, 90 - (np.arange(n // 2) + 0.5) / 2)
+
+    def height(lat, lon):
+        return 1000 * np.sin(np.radians(3 * lat)) + 2000 * np.cos(np.radians(lat)) ** 2 * np.cos(np.radians(2 * lon + 30))
+    f = write_map(tmp_path / "world.tif", height(lat, lon), -n / 2 * step, n / 4 * step, step, keys, tile=48)
+    la, lo = np.array([10.0, -44.5, 80, 0, -3]), np.array([179.9, -179.95, 180.0, -180.0, 178.2])
+    assert np.allclose(sample_map(f, la, lo), height(la, lo), atol=0.2)                         # on both sides at once
+    for a, b in zip(la, lo):
+        assert np.allclose(sample_map(f, a, b), height(a, b), atol=0.2)
+    assert abs(float(sample_map(f, -90.0, 20.0)) - 1000) < 5 and abs(float(sample_map(f, 89.99, 100.0)) + 1000) < 5
+    x, z = pp.fetch_profile("moon", (-44.5, 175.0), (-44.0, -174.0), spacing=5000, source=str(f))
+    la, lo = pp.travel("moon", (-44.5, 175.0), math.degrees(math.atan2(math.sin(math.radians(11)) * math.cos(math.radians(-44)), math.cos(math.radians(-44.5)) * math.sin(
+        math.radians(-44)) - math.sin(math.radians(-44.5)) * math.cos(math.radians(-44)) * math.cos(math.radians(11)))), x)
+    assert lo.min() < -179 and lo.max() > 179 and np.allclose(z, height(la, lo), atol=0.2)
+    here, there = pp.skyline("moon", 0.0, 180.0, 10.0, 12, 60e3, str(f)), pp.skyline("moon", 0.0, 0.0, 10.0, 12, 60e3, str(f))
+    assert np.allclose(here[1], there[1], atol=0.01)                                            # the heights repeat after half a turn
+    band = write_map(tmp_path / "band.tif", height(lat, lon)[60:300], -n / 2 * step, 60 * P.radius * math.pi / 180, step, keys)
+    assert np.allclose(sample_map(band, 10.0, 179.9), height(10.0, 179.9), atol=0.2)
+    with pytest.raises(ValueError):
+        sample_map(band, 75.0, 179.9)
+
+
 def test_the_line_of_hills_around_a_place(tmp_path):
     P = MapProjection(dict(keys=MAPS["polar"]))
     here = PLACE["polar"]
@@ -233,6 +259,32 @@ def test_soils():
     assert mars.real == 3.6 and abs(mars.imag + 3.6 * 0.0087) < 1e-9 and len(pp.martian_soil(rock=3.0).permittivity(1e9)) == 2
 
 
+def test_three_sources_of_the_loss_of_lunar_soil():
+    def tan(fc, *a, **k):
+        e = pp.lunar_soil(*a, **k).permittivity(fc)[-1]
+        return -e.imag / e.real
+    assert 0.0032 < tan(500e6) < 0.0044                                                         # the radar of Chang'E-4 (arXiv:2203.02840)
+    high, plains = ([tan(f, model="radiometer", titanium=t) for f in (3e9, 7.8e9, 19.35e9, 37e9)] for t in (None, 6.7))
+    assert np.all(np.diff(high) > 0) and 0.006 < high[0] < high[-1] < 0.0125 and np.all(np.diff(plains) < 0) and 0.012 < plains[-1] < plains[0] < 0.016
+    assert tan(1e9, 19, model="itu") == pytest.approx(0.0115, abs=0.0005) and tan(37e9, 19, model="itu") > 0.4
+    assert len(pp.lunar_soil(model="itu", rock=5.0).permittivity(1e9)) == 18
+    with pytest.raises(ValueError):
+        pp.lunar_soil(model="cheese")
+
+
+def test_rock_of_a_lava_tube():
+    moon, mars = pp.rock("moon"), pp.rock("mars", density=3.2)
+    e, m = moon.permittivity(450e6)[0], mars.permittivity(675e6)[0]
+    assert e.real == pytest.approx(1.919 ** 3) and -e.imag / e.real == pytest.approx(0.0052, abs=1e-4)
+    # Perseverance's radar found 2.6 +- 0.3 dB/m at 675 MHz
+    assert 8.686 * math.pi * 675e6 / 299792458.0 * math.sqrt(m.real) * -m.imag / m.real == pytest.approx(2.6, abs=0.3)
+    te, tm = pg.get_material(moon.material("wall of a lava tube")).surface.ground.reflection(1e9, np.array([90.0]))
+    n = np.sqrt(moon.permittivity(1e9)[0])
+    assert te[0] == pytest.approx((1 - n) / (1 + n)) and abs(tm[0]) == pytest.approx(abs(te[0]))
+    with pytest.raises(ValueError):
+        pp.rock("earth")
+
+
 def test_regolith_is_a_material_for_rays():
     assert pg.get_material("lunar-regolith") is pp.regolith("moon") and pg.get_material("martian-regolith") is pp.regolith("mars")
     sc = pg.Scene()
@@ -262,6 +314,11 @@ def test_temperatures_of_the_ground_and_the_sky():
     hour, depth, T = pp.lunar_temperature(0.0)
     assert T.shape == (24, len(depth)) and 375 < T[12, 0] < 395 and 90 < T[5, 0] < 102        # noon, and before the sun rises
     assert np.ptp(T[:, -1]) < 0.5 and 245 < T[0, -1] < 265                                     # deep down day and night are the same
+    for lat, mean in ((60, (170.4, 190.9, 192.4, 195.7)), (-85, (99.4, 101.8, 103.3, 107.9)), (88, (77.5, 78.7, 80.2, 84.9))):      # after 700 lunar days in a row
+        T = pp.lunar_temperature(lat)[2].mean(0)
+        assert T[[0, 8, 16, 24]] == pytest.approx(mean, abs=0.15)
+        k = 3.4e-3 * (1 + 2.7 * (T[22] / 350) ** 3)
+        assert (T[23] - T[21]) / (depth[23] - depth[21]) == pytest.approx(0.018 / k, rel=0.03)      # the heat from inside passes
     day, night = (pp.ground_temperature(1.4e9, "moon", 0.0, h) for h in (12, 0))
     assert abs(day - night) < 12 and 230 < day < 262                                           # long waves come from there
     assert pp.ground_temperature(90e9, "moon", 0.0, 13) - pp.ground_temperature(90e9, "moon", 0.0, 5) > 50
@@ -270,6 +327,28 @@ def test_temperatures_of_the_ground_and_the_sky():
     assert abs(pp.sky_temperature(408e6) - 27.925) < 1e-3 and pp.sky_temperature(408e6, 90) > 50 and pp.sky_temperature(20e9) < 2.74
     half = pp.antenna_temperature(1.4e9, "moon", 0.5)
     assert abs(half - 0.5 * (day + pp.sky_temperature(1.4e9))) < 0.5
+
+
+def test_the_moon_as_radio_telescopes_see_it():
+    for fc, lat, hour, e in ((1.4e9, 0, 12, 90), (8.4e9, 40, 3, 50), (32e9, 70, 14, 30), (90e9, 20, 13, 70)):         # the table against the sum over the layers
+        assert pp.moon_brightness(fc, lat, hour, e) == pytest.approx(pp.ground_temperature(fc, "moon", lat, hour, elevation=e), abs=5)
+    r, turn = np.sqrt((np.arange(20) + 0.5) / 20)[:, None], (np.arange(40) + 0.5) / 40 * 2 * np.pi
+    x, y = r * np.cos(turn), r * np.sin(turn)
+    lat = np.arcsin(y)
+    lon, up = np.degrees(np.arcsin(np.clip(x / np.cos(lat), -1, 1))), np.degrees(np.arccos(r)) * np.ones(40)
+    # whole disc, mean over the month: Krotikov and Pelyushenko 1987 (Table 2 of arXiv:1312.5956), Zhang et al. 2012 at 1.4 GHz
+    for ghz, kelvin in ((100, 210), (75, 211), (37, 214), (19, 215), (9.4, 217), (3.1, 221), (1.5, 224), (1.0, 226), (1.4, 233)):
+        ours = np.mean([pp.moon_brightness(ghz * 1e9, np.degrees(lat), h + lon / 15, 90 - np.degrees(np.arcsin(r)) * np.ones(40)).mean() for h in range(0, 24, 2)])
+        assert ours == pytest.approx(kelvin, rel=0.06 if ghz == 1.4 else 0.03)
+
+
+def test_the_planets_as_radio_telescopes_see_them():
+    au = 1.495978707e11
+    assert 176 < pp.disc_temperature("mars", 8.42e9, 1.666 * au) < pp.disc_temperature("mars", 8.42e9) < pp.disc_temperature("mars", 8.42e9, 1.381 * au) < 197
+    assert pp.disc_temperature("venus", 8.42e9) == pytest.approx(625, abs=1) and pp.disc_temperature("jupiter", 93.3e9) == 173.5
+    assert pp.disc_temperature("mars", 32e9, np.array([1.4, 1.6]) * au).shape == (2,)
+    with pytest.raises(ValueError, match="no measured temperature"):
+        pp.disc_temperature("moon", 8.42e9)
 
 
 def test_satellites_around_the_moon_and_mars():
@@ -348,3 +427,100 @@ def test_dust_by_mass_and_the_whole_air():
     storm = pp.mars_zenith_loss_db(32e9, optical_depth=8.5, radius_um=4.1)
     assert 1e-5 < storm["gas"] < 1e-3 and 5e-4 < storm["dust"] < 2e-3
     assert pp.mars_zenith_loss_db(32e9, 30)["gas"] == pytest.approx(2 * pp.mars_zenith_loss_db(32e9)["gas"])
+
+
+def test_clouds_and_snow_of_mars():
+    q = pp.mars_clouds(32e9, water_ice=5, snow=1, frost=1)
+    assert q["water_ice"] == pytest.approx(6.5e-6, rel=0.02) and q["snow"] == pytest.approx(5.4e-4, rel=0.02)     # small spheres by hand: 3 k V Im((e - 1) / (e + 2))
+    assert q["frost"] == pytest.approx(20 * math.log10(math.e) * math.pi * 32e9 / C * math.sqrt(2.26) * 0.005, rel=1e-4)
+    low = pp.mars_clouds(32e9, elevation_deg=30)
+    assert low["snow"] == pytest.approx(2 * q["snow"]) and low["frost"] == 0
+
+
+def test_carbon_monoxide_on_mars():
+    # peak of the line at 115.27 GHz from the rate at which the molecule radiates: A = 7.203e-8 per s (Leiden database), g = 3 and 1
+    h, k, T, nu = 6.62607015e-34, 1.380649e-23, 210.0, 115.2712e9
+    share = 1 / sum((2 * J + 1) * math.exp(-h * 57.636e9 * J * (J + 1) / (k * T)) for J in range(50))
+    strength = (C / nu) ** 2 / (8 * math.pi) * 3 * 7.203e-8 * share * (1 - math.exp(-h * nu / (k * T)))
+    wide = 2.9e6 * 6.1 * (296 / T) ** 0.75
+    peak = 4342.9 * 610 * 580e-6 / (k * T) * strength / (math.pi * wide)
+    at = pp.mars_air().parts[0].parts
+    assert at(nu)["carbon_monoxide"] == pytest.approx(peak, rel=0.02)
+    assert at(230.538e9)["carbon_monoxide"] > 1 > 1e3 * at(240e9)["carbon_monoxide"] and at(32e9)["carbon_monoxide"] < 1e-8
+    assert 1.9 < pp.mars_zenith_loss_db(150e9, height=-4500)["gas"] / pp.mars_zenith_loss_db(150e9, height=-600)["gas"] < 2.2     # carbon dioxide: the square of the pressure
+
+
+def test_pressure_on_mars():
+    # Curiosity in Gale crater measured about 7.3 to 9.3 hPa over the year, InSight about 6.3 to 8 hPa
+    year = [pp.mars_pressure(-4500, s) for s in range(0, 360, 5)]
+    assert min(year) == pytest.approx(7.3, abs=0.3) and max(year) == pytest.approx(9.3, abs=0.3)
+    assert abs(5 * int(np.argmin(year)) - 150) <= 10 and abs(5 * int(np.argmax(year)) - 255) <= 10
+    assert pp.mars_pressure(-1200) == pytest.approx(6.1, abs=0.05) and pp.mars_pressure(0) == pytest.approx(5.477)
+    # the mean over the year, in equal times, is the mean
+    d = [pp.mars_pressure(0, s) for s in np.linspace(0, 360, 721)[:-1]]
+    assert abs(np.mean(d) / 5.477 - 1) < 0.03
+
+
+def test_loose_rocks_as_roughness():
+    share, D = 0.19, np.linspace(0, 40, 400001)                      # Pathfinder; area by diameter, each rock half a ball
+    q = 1.79 + 0.152 / share
+    area = share * q * np.exp(-q * D) * D[1]
+    assert pp.rock_roughness(share) == pytest.approx(math.sqrt((D ** 2 / 8 * area).sum() - (D / 3 * area).sum() ** 2), rel=1e-3)
+    assert pp.rock_roughness(0) == 0 and pp.rock_roughness(0.005) < 0.002 < pp.rock_roughness(0.07) < pp.rock_roughness(0.19) == pytest.approx(0.08, abs=0.001)
+    with pytest.raises(ValueError):
+        pp.rock_roughness(1.2)
+    # over flat ground the mirrored wave of a link at 26 GHz disappears, at 0.4 GHz it stays
+    x, z = np.array([0, 100.0, 200, 300, 400]), np.zeros(5)
+    for fc, least, most in ((26e9, 0.0, 0.5), (0.4e9, 0.95, 1.05)):
+        swing = [np.ptp(fw.TerrainWave(x, z, fc, 10.0, ground=pp.martian_soil(), roughness=r).loss_db(np.linspace(100, 110, 200), 2.0)) for r in (0, pp.rock_roughness(0.07))]
+        assert least < swing[1] / swing[0] < most
+
+
+def test_the_skyline_near_a_pole_reads_past_the_polar_map(monkeypatch):
+    """A ridge outside the fine map of the south pole hides more than the ground on it, as the review of our Moon paper found."""
+    read = []
+
+    def heights(source, lat, lon, cache_dir, spacing=None, inside=False):
+        lat, lon = np.broadcast_arrays(np.asarray(lat, float), np.asarray(lon, float))
+        read.append(source)
+        z = np.where(lat > -87.0, 6000.0, 0.0)                                              # high ground begins where the polar map ends
+        return np.where((source == "moon-south-5m") & (lat > -87.0) & inside, np.nan, z)
+    monkeypatch.setattr(pp, "_heights", heights)
+    monkeypatch.setattr(pp, "_info", lambda name: name)
+    monkeypatch.setattr(pp, "_covered", lambda info, lat, lon: (np.asarray(lat) < -87.0) if info == "moon-south-5m" else np.full(np.shape(lat), info == "moon-118m"))
+    up = pp.skyline("moon", -88.0, 0.0, height=2.0, azimuths=[0.0, 180.0])[1]
+    d = np.radians(1.0) * pp.MOON.radius                                                       # 30 km to the north, 5 degrees of latitude to the south
+    assert up[0] == pytest.approx(np.degrees(np.arctan2((pp.MOON.radius + 6000) * np.cos(d / pp.MOON.radius) - pp.MOON.radius - 2, (pp.MOON.radius + 6000) * np.sin(d / pp.MOON.radius))), abs=0.1)
+    assert up[1] < 0 and set(read) >= {"moon-south-5m", "moon-118m"}
+
+
+def test_the_magnetic_rock_of_mars(monkeypatch):
+    # the same model in the paper on the rover Zhurong (Du et al., Nature Astronomy 2023): 81 nT there with 55 nT flat, about 300 nT at InSight
+    level = lambda lat: 3393.5e3 - (3396.19e3 - 19.99e3 * np.sin(np.radians(lat)) ** 2)      # noqa: E731, the sphere of the model over height 0
+    b = 1e9 * pp.mars_field(25.066, 109.925, level(25.066))
+    assert np.linalg.norm(b) == pytest.approx(81, rel=0.04) and np.hypot(b[0], b[1]) == pytest.approx(55, rel=0.04)
+    assert 1e9 * np.linalg.norm(pp.mars_field(4.502, 135.623, level(4.502))) == pytest.approx(300, rel=0.06)
+    grid = pp.mars_field(np.array([-54.0, 40.0])[:, None], np.array([-185.0, 0.0, 175.0]), 150e3)
+    assert grid.shape == (2, 3, 3) and np.allclose(grid[:, 0], grid[:, 2])
+    assert np.linalg.norm(grid[0, 2]) > 6e-7 and np.linalg.norm(grid[1], axis=-1).max() < 5e-8     # strong in the south near 180 degrees, weak in the north
+    assert np.allclose(pp.mars_field(-54, 175), grid[0, 2])
+    # a magnet in the middle of Mars along its axis: 2 g cos and g sin
+    g, h = np.zeros((2, 5, 5))
+    g[1, 0] = 1e-7
+    monkeypatch.setattr(pp, "_mars_rock", lambda: (3.4e6, g, h))
+    r = 3396190 - 19990 * 0.25 + 2e5
+    assert np.allclose(pp.mars_field(30, 77, 2e5), 1e-7 * (3.4e6 / r) ** 3 * np.array([-math.cos(math.radians(30)), 0, -2 * 0.5]), atol=1e-14)
+    # a field without sources: from the difference of the potential it must have no curl; here the sum over a small closed way around a place
+    monkeypatch.undo()
+    lat, lon = -40.0 + 0.5 * np.array([-1, 1, 1, -1]), 170.0 + 0.5 * np.array([-1, -1, 1, 1])
+    side = np.linspace(0, 1, 41)
+    total = 0.0
+    for i in range(4):
+        j = (i + 1) % 4
+        la, lo = lat[i] + (lat[j] - lat[i]) * side, lon[i] + (lon[j] - lon[i]) * side
+        level_r = 3396190 - 19990 * np.sin(np.radians(la)) ** 2
+        f = pp.mars_field(la, lo, 3.55e6 - level_r)                                          # all points at the same distance from the middle
+        ds_ = np.stack([np.gradient(np.radians(la)) * 3.55e6, np.gradient(np.radians(lo)) * 3.55e6 * np.cos(np.radians(la))], -1)
+        w = np.r_[0.5, np.ones(39), 0.5]
+        total += np.sum(w * np.sum(f[:, :2] * ds_, -1))
+    assert abs(total) < 1e-4 * np.linalg.norm(f, axis=-1).max() * 4 * 59e3

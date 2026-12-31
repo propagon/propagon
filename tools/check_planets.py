@@ -6,17 +6,21 @@
     python tools/check_planets.py sites        # real hills of the Moon and Mars, against the formula of ITU-R P.526
     python tools/check_planets.py resolution   # how fine a height map must be
     python tools/check_planets.py coverage     # maps of 8 x 8 km around a mast at the south pole and in the Apollo 17 valley
+    python tools/check_planets.py echoes       # what the slopes throw back, against the wave over the ground
+    python tools/check_planets.py p2170        # the ITU model of the Moon against waves over real ground
     python tools/check_planets.py maps         # independent height maps of the same places
     python tools/check_planets.py warmth       # the Moon as radio telescopes see it
     python tools/check_planets.py air          # what the air and the dust of Mars take
     python tools/check_planets.py relays       # planned relay satellites over the south pole of the Moon
+    python tools/check_planets.py atlas --data pe_reference.json   # the reference calculation of LunarRF, an atlas of the south pole of the Moon
     python tools/check_planets.py apollo --data a17.json     # measured: the radio experiment of Apollo 17 (1972)
     python tools/check_planets.py denmark --data hills.json  # measured: 10 km of road in Denmark at 970 MHz
 
 Each prints a table and, with ``--json FILE``, updates its entry in the file; ``--web FILE`` does
-the same with the curves for the website. ``sites``, ``resolution``, ``coverage``, ``maps`` and
+the same with the curves for the website. ``sites``, ``resolution``, ``coverage``, ``echoes``, ``p2170``, ``maps`` and
 ``relays`` download parts of public height maps.
 
+``pe_reference.json`` is in the data that LunarRF publishes (arXiv:2610.34554, CC BY 4.0, folder figures/validation).
 The two sets of measurements are not part of the package, because the papers that print them do
 not allow copies. ``a17.json``: ``{"4.0V": [[distance in m, level in dB, 1.0], ...], ...}`` with the
 components V, H and E at 1.0, 2.1, 4.0, 8.1 and 16.0 MHz, read from the figures of arXiv:2611.38758
@@ -342,6 +346,54 @@ def resolution(ht=5.0, hr=1.5):
     return out
 
 
+def _steepest(x, z):
+    """Steepest slope in degrees between the start and each point."""
+    return np.degrees(np.arctan(np.maximum.accumulate(np.r_[0, np.abs(np.diff(z) / np.diff(x))])))
+
+
+def atlas(data, ht=4.0, hr=1.5):
+    """Another group's reference: the parabolic equation of LunarRF (arXiv:2610.34554) on 160 profiles near the south pole of the Moon, 4 m to 1.5 m, vertical.
+
+    It is used where they trust it, behind slopes of at most 5 or 7 degrees. They computed with heights every 20 m and published every fifth: the second
+    table shows how much that changes our own result, on profiles of the same kind from the 5 m map."""
+    soil, R = 3.7 * (1 - 0.01j), pp.MOON.radius
+    profiles, out = json.loads(Path(data).read_text())["profiles"], {}
+
+    def table(e, see, steep):
+        return {f"{k}, slopes up to {n} degrees": dict(places=int(m.sum()), median_db=round(float(np.median(e[m])), 2), mean_db=round(float(e[m].mean()), 2), rms_db=rms(e[m]))
+                for n in (5, 7) for k, q in (("in view", see), ("hidden", ~see)) for m in (q & (steep <= n),)}
+
+    for fc in (1.8e9, 5.855e9):
+        rows = []
+        for p in profiles:
+            x, z, steep = np.array(p["dist"]), np.array(p["terrain"], float), np.array(p["max_slope_deg"])
+            n = int((steep <= 7).sum())
+            if p["band"] == fc and n > 1:
+                w = fw.TerrainWave(x[:n + 12], z[:n + 12] - z[0], fc, ht, ground=soil, radius=R)
+                rows.append(np.c_[w.loss_db(x[1:n], hr) - np.array(p["pe"])[1:n], np.array(p["los"])[1:n], steep[1:n]])
+        a = np.concatenate(rows)
+        out[f"{fc / 1e9:g} GHz"] = dict(profiles=len(rows), **table(a[:, 0], a[:, 1] > 0, a[:, 2]))
+        rows = []
+        for lat, lon in ((-89.0, 100.0), (-88.6, -60.0), (-88.3, 20.0), (-88.0, 170.0)):
+            for az in np.arange(8) * 45.0:
+                x, z = pp.fetch_profile("moon", (lat, lon), azimuth=az, length=8000, spacing=20.0, source="moon-south-5m")
+                steep = _steepest(x, z)
+                n = int((steep <= 7).sum())
+                if n > 6:
+                    m, at = min(n + 60, len(x)), np.arange(5, n, 5)
+                    fine = fw.TerrainWave(x[:m], z[:m], fc, ht, ground=soil, radius=R)
+                    thin = fw.TerrainWave(x[:m:5], z[:m:5], fc, ht, ground=soil, radius=R)
+                    rows.append(np.c_[thin.loss_db(x[at], hr) - fine.loss_db(x[at], hr), fine.visible(x[at], hr + fine.surface(x[at])), steep[at]])
+        a = np.concatenate(rows)
+        out[f"{fc / 1e9:g} GHz, every fifth height against all of them"] = dict(profiles=len(rows), **table(a[:, 0], a[:, 1] > 0, a[:, 2]))
+    for k, v in out.items():
+        print(k, v["profiles"], "profiles")
+        for name, q in v.items():
+            if name != "profiles":
+                print("   ", f"{name:36s}", q)
+    return out
+
+
 def coverage(fc=2.4e9):
     """Received power from 1 W on a mast of 10 m, at 1.5 m above the ground, in 100 x 100 places with the average over 40 m."""
     grid, out = np.arange(-3960, 3961, 80.0), dict(fc_ghz=fc / 1e9, places=10000)
@@ -355,19 +407,76 @@ def coverage(fc=2.4e9):
     return out
 
 
+def echoes(fc=2.4e9, places=40):
+    """Echoes of the slopes against the wave over the ground, from a mast of 10 m to places 0.3 to 6 km away, at two places of the Moon and two of Mars."""
+    from propagon import surface
+    rows = []
+    for name, world, lat, lon in (("ridge near the lunar south pole", "moon", -89.45, -137.3), ("valley of Apollo 17", "moon", 20.19, 30.77),
+                                  ("Jezero crater", "mars", 18.4447, 77.4508), ("Gale crater", "mars", -4.7, 137.4)):
+        hills, rng, got = pp.fetch_heights(world, lat, lon, 20e3, spacing=40), np.random.default_rng(1), []
+        for _ in range(places):
+            r, a = 10 ** rng.uniform(np.log10(300), np.log10(6000)), rng.uniform(0, 2 * np.pi)
+            e = surface.echoes(hills, (0, 0, 10), (r * np.sin(a), r * np.cos(a), 1.5), fc)
+            got.append((e.direct_db, e.total_db, e.direct_db - e.loss_db, 1e6 * e.delay_spread(), e.ceiling_db()))
+        direct, total, gain, spread, ceiling = np.array(got).T
+        view, better = direct < 10, total > -direct
+        rows.append(dict(place=name, in_view=float(view.mean()), echoes_in_view_db=float(np.median(total[view])), spread_in_view_us=float(np.median(spread[view])),
+                         hidden_loss_db=float(np.median(direct[~view])), echoes_stronger=float(better[~view].mean()),
+                         gain_db=float(np.median(gain[better])) if better.any() else None, spread_us=float(np.median(spread[better])) if better.any() else None,
+                         ceiling_4g_db=float(np.median(ceiling[better])) if better.any() else None))
+        q = rows[-1]
+        print(f"{name}: {100 * q['in_view']:.0f} % in view, echoes there {q['echoes_in_view_db']:.0f} dB, spread {q['spread_in_view_us']:.3f} us | hidden: wave over the hill "
+              f"{-q['hidden_loss_db']:.0f} dB, echoes stronger at {100 * q['echoes_stronger']:.0f} %"
+              + (f", there {q['gain_db']:.0f} dB better with a spread of {q['spread_us']:.1f} us and a ceiling of {q['ceiling_4g_db']:.0f} dB for 4G" if better.any() else ""))
+    return dict(fc_ghz=fc / 1e9, places=places, rows=rows, note="no measurements exist to compare with; the strength of the echoes is known within 6 dB")
+
+
+def p2170():
+    """The ITU model of the Moon against the waves over real ground: 16 lines of 5 km at each of four places, a mast of 10 m and receivers of 1.5 m."""
+    from propagon import surface
+    from propagon.itu import p2170 as model
+    from propagon.itu import p2170_area
+    fcs, out, every = [433e6, 2.4e9], {}, []
+    for name, lat, lon, fine in (("ridge near the south pole", -89.45, -137.3, 5.0), ("high ground beside Haworth crater", -86.88, -21.0, 5.0), ("valley of Apollo 17", 20.19, 30.77, 10.0),
+                                 ("plain of Apollo 11", 0.674, 23.473, 10.0)):
+        lines = []
+        for k, (east, north) in enumerate(((0, 0), (2500, 0), (0, 2500), (-2500, -2500))):
+            at = [float(q) for q in pp.travel("moon", (lat, lon), np.degrees(np.arctan2(east, north)), np.hypot(east, north))]
+            lines += [pp.fetch_profile("moon", at, azimuth=turn + 45.0 * (k % 2), length=5000.0, spacing=fine) for turn in (0.0, 90.0, 180.0, 270.0)]
+        s = surface.ground_lines("moon", fc=fcs, step=50.0, first=500.0, profiles=lines)
+        rough, rows = float(np.median([model(x, z, 433e6, 10, 1.5).roughness for x, z in lines])), []
+        for f in fcs:
+            waves = s.excess(f)
+            for i, (x, z) in enumerate(lines):
+                for d in np.arange(750.0, 4800.0, 250.0):
+                    j, n = int(np.argmin(abs(s.distance - d))), int(round(d / x[1])) + 1
+                    rows.append((s.visible[i, j], waves[i, j], *(model(x[:n], z[:n], f, 10, 1.5, 3.0, heights=h).attenuation - waves[i, j] for h in ("ground", "terrain"))))
+        j = int(np.argmin(abs(s.distance - 2000)))
+        out[name] = dict(lines=len(lines), roughness_m=round(rough), in_view=round(float(s.visible.mean()), 2), area_2km_2p4ghz_db=dict(
+            waves=round(float(np.median(s.excess(2.4e9)[:, j - 2:j + 3])), 1),
+            **{k: round(p2170_area(2000.0, 2.4e9, 10, 1.5, roughness=rough, permittivity=3.0, printed=q).attenuation, 1) for k, q in (("older_sign", False), ("printed", True))}))
+        print(f"{name}: {out[name]}")
+        every += rows
+    e = np.array(every, float)
+    for name, q in (("in view", e[e[:, 0] == 1]), ("hidden", e[e[:, 0] == 0])):
+        out[name] = dict(places=len(q), **{k: dict(median_db=round(float(np.median(q[:, c])), 1), rms_db=round(float(np.sqrt(np.mean(q[:, c] ** 2))), 1)) for k, c in (("ground", 2), ("terrain", 3))})
+        print(f"{name}, model minus waves: {out[name]}")
+    return out
+
+
 def maps():
     """Heights of the same places from maps of different missions and methods."""
     out = {}
     for name, world, at, a, b, size, step in (
             ("Apollo 17 valley", "moon", (20.19, 30.77), "apollo17-1.5m", "moon-59m", 3000.0, 60.0),
-            ("Haworth crater", "moon", (-86.88, -21.0), "haworth-1m", "moon-south-5m", 1000.0, 20.0),
+            ("high ground beside Haworth crater", "moon", (-86.88, -21.0), "haworth-1m", "moon-south-5m", 1000.0, 20.0),
             ("Gale crater", "mars", (-4.59, 137.44), "gale-1m", "mars-200m", 4000.0, 200.0),
             ("Jezero crater", "mars", (18.4447, 77.4508), "jezero-1m", "mars-200m", 1500.0, 100.0),
             ("Valles Marineris", "mars", (-14.0, -59.0), "mars-200m", "mars-463m", 40000.0, 500.0)):
         x = [pp.fetch_profile(world, at, azimuth=az, length=size, spacing=step, source=s)[1] for az in (30.0, 210.0) for s in (a, b)]
         e = np.r_[x[0] - x[1], x[2] - x[3]]
         out[name] = dict(maps=[a, b], mean_m=round(float(e.mean()), 1), spread_m=round(float(e.std()), 1), heights_spread_m=round(float(np.r_[x[0], x[2]].std()), 1))
-        print(f"{name:20s}", out[name])
+        print(f"{name:34s}", out[name])
     # the line of hills around Apollo 17, from the fine map of its valley and from the global map alone
     a, b = (pp.skyline("moon", 20.19, 30.77, source=s)[1] for s in (None, "moon-59m"))
     out["hills around Apollo 17"] = dict(maps=["apollo17-1.5m", "moon-59m"], mean_deg=round(float((a - b).mean()), 2), spread_deg=round(float((a - b).std()), 2),
@@ -500,16 +609,16 @@ def denmark(data, ht=10.4, hr=2.4, fc=970e6):
 
 # --------------------------------------------------------------------------- #
 def main():
-    parts = {f.__name__: f for f in (exact, hills, joined, sites, resolution, coverage, maps, warmth, air, relays, apollo, denmark)}
+    parts = {f.__name__: f for f in (exact, hills, joined, sites, resolution, coverage, echoes, p2170, maps, warmth, air, relays, atlas, apollo, denmark)}
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("part", nargs="*", default=[], help=", ".join(parts))
-    p.add_argument("--data", type=Path, help="the file with the measurements of apollo or denmark")
+    p.add_argument("--data", type=Path, help="the file with the data of atlas, apollo or denmark")
     p.add_argument("--json", type=Path)
     p.add_argument("--web", type=Path)
     a = p.parse_args()
     warnings.simplefilter("ignore", UserWarning)
-    for name in a.part or [k for k in parts if k not in ("apollo", "denmark")]:
-        got = parts[name](a.data) if name in ("apollo", "denmark") else parts[name]()
+    for name in a.part or [k for k in parts if k not in ("atlas", "apollo", "denmark")]:
+        got = parts[name](a.data) if name in ("atlas", "apollo", "denmark") else parts[name]()
         web = got.pop("_web", None)
         for path, x in ((a.json, got), (a.web, web)):
             if path and x:
