@@ -56,6 +56,29 @@ def test_hills_and_heights():
     assert same[0] == pytest.approx(same[1])
 
 
+def test_heights_over_the_terrain_as_in_the_model_for_the_earth():
+    x = np.arange(0, 6001, 10.0)
+    for z in (60 * ((x - 3000) / 3000) ** 2, 80 * np.exp(-((x - 3000) / 300) ** 2) + 0.004 * x):       # in view, and behind a ridge
+        th, dl, he, dh = earth._profile_geometry(z, 10.0, 1 / MOON, (10.0, 2.0))
+        r = p2170(x, z, 450e6, 10, 2, heights="terrain")
+        assert r.horizons == pytest.approx(dl) and r.roughness == pytest.approx(dh)
+    # foot of the mast 30 m over the plain in front of it, the other end behind a ridge: the mast counts as higher
+    z = 30 * np.exp(-(x / 200) ** 2) + 80 * np.exp(-((x - 4500) / 200) ** 2)
+    assert p2170(x, z, 450e6, 10, 2, heights="terrain").attenuation < p2170(x, z, 450e6, 10, 2).attenuation - 2
+
+
+def test_sign_of_the_horizon_over_rough_ground():
+    ground = importlib.import_module("propagon.itu.p2170")
+    for dh in (30.0, 500.0, 3000.0):
+        he = (10.0, 2.0)
+        dl = [earth._smooth_horizon(h, dh, MOON) for h in he]
+        assert ground._angles(he, dl, dh) == pytest.approx([earth._smooth_angle(h, v, dh, MOON) for h, v in zip(he, dl)])
+        assert sum(ground._angles(he, dl, dh, printed=True)) < -sum(dl) / MOON < sum(ground._angles(he, dl, dh))      # as printed, eq. (A-16) always takes its other term
+    rough, printed = (p2170_area(2e3, 2.4e9, 10, 1.5, roughness=500, permittivity=3, printed=q).attenuation for q in (False, True))
+    assert rough > 50 and printed < 15
+    assert p2170_area(2e3, 2.4e9, 10, 1.5, roughness=1e-9) == p2170_area(2e3, 2.4e9, 10, 1.5, roughness=1e-9, printed=True)
+
+
 @pytest.mark.parametrize("change, words", [(dict(fc=1e6), "20 MHz"), (dict(h_tx=0.1), "0.5 m"), (dict(location=1), "share"), (dict(pol="up"), "vertical")])
 def test_limits(change, words):
     with pytest.raises(ValueError, match=words):

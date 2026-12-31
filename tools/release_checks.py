@@ -84,6 +84,8 @@ GROUPS = {
         "planets air": ("check_planets.py air --json", "fullwave-planets-benchmark"),
         "missions": ("check_missions.py --json", "mars-moon-missions"),
         "planets relays": ("check_planets.py relays --json", "fullwave-planets-benchmark"),
+        "planets echoes": ("check_planets.py echoes --json", "fullwave-planets-benchmark"),
+        "planets p2170": ("check_planets.py p2170 --json", "fullwave-planets-benchmark"),
         "land cover": ("check_landcover.py flat hills back screens --json", "fullwave-landcover-benchmark"),
     },
     "itu": {"itu": ("validate_itu.py --dir {tmp}/itu --json", "itu-validation")},

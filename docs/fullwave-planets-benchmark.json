@@ -429,7 +429,7 @@
    "spread_m": 4.6,
    "heights_spread_m": 7.6
   },
-  "Haworth crater": {
+  "high ground beside Haworth crater": {
    "maps": [
     "haworth-1m",
     "moon-south-5m"
@@ -480,40 +480,40 @@
  },
  "warmth": {
   "disk_at_1p4_ghz_k": {
-   "5 % iron and titanium": 230.6,
-   "8 % iron and titanium": 229.4,
-   "15 % iron and titanium": 226.6
+   "5 % iron and titanium": 224.9,
+   "8 % iron and titanium": 223.6,
+   "15 % iron and titanium": 221.0
   },
   "measured_k": [
    233,
    2
   ],
   "surface_noon_k": 385.2,
-  "surface_before_dawn_k": 93.8,
-  "at_1p3_m_k": 255.8,
+  "surface_before_dawn_k": 93.7,
+  "at_1p3_m_k": 254.3,
   "ground_seen_from_above_k": {
    "0.45 GHz": [
-    253.5,
-    253.3
+    252.1,
+    251.8
    ],
    "2.4 GHz": [
-    248.9,
-    246.9
+    247.3,
+    245.3
    ],
    "8.4 GHz": [
-    249.8,
-    240.8
+    248.3,
+    239.3
    ],
    "26 GHz": [
-    262.4,
-    225.9
+    261.4,
+    224.9
    ]
   },
   "whip_antenna_k": {
-   "0.45 GHz": 137.7,
-   "2.4 GHz": 125.9,
-   "8.4 GHz": 126.3,
-   "26 GHz": 132.6
+   "0.45 GHz": 137.0,
+   "2.4 GHz": 125.1,
+   "8.4 GHz": 125.5,
+   "26 GHz": 132.0
   }
  },
  "air": {
@@ -535,7 +535,7 @@
     "above_10_degrees_percent": 82.4,
     "in view from a ridge near Shackleton crater, percent": 86.6,
     "in view from the floor of Shackleton crater, percent": 77.1,
-    "in view from the floor of Haworth crater, percent": 83.8
+    "in view from the floor of Haworth crater, percent": 83.7
    },
    "LCNS": {
     "period_h": 24.0,
@@ -544,7 +544,7 @@
     "above_10_degrees_percent": 81.0,
     "in view from a ridge near Shackleton crater, percent": 85.7,
     "in view from the floor of Shackleton crater, percent": 73.7,
-    "in view from the floor of Haworth crater, percent": 82.5
+    "in view from the floor of Haworth crater, percent": 82.3
    },
    "LNSS": {
     "period_h": 13.2,
@@ -553,14 +553,14 @@
     "above_10_degrees_percent": 73.4,
     "in view from a ridge near Shackleton crater, percent": 78.7,
     "in view from the floor of Shackleton crater, percent": 66.9,
-    "in view from the floor of Haworth crater, percent": 75.0
+    "in view from the floor of Haworth crater, percent": 74.9
    },
    "polar": {
     "period_h": 6.0,
     "lowest_km": 2133,
     "highest_km": 2133,
     "above_10_degrees_percent": 30.0,
-    "in view from a ridge near Shackleton crater, percent": 35.8,
+    "in view from a ridge near Shackleton crater, percent": 35.7,
     "in view from the floor of Shackleton crater, percent": 24.0,
     "in view from the floor of Haworth crater, percent": 31.6
    },
@@ -841,7 +841,7 @@
     "hidden_loss_db": 24.718946659225388,
     "echoes_stronger": 0.28,
     "gain_db": 7.398379308636592,
-    "spread_us": 10.280247869376755,
+    "spread_us": 10.280247869376758,
     "ceiling_4g_db": 8.383556264815862
    },
    {
@@ -859,14 +859,78 @@
     "place": "Gale crater",
     "in_view": 0.475,
     "echoes_in_view_db": -33.68579947409421,
-    "spread_in_view_us": 0.018802598055832443,
+    "spread_in_view_us": 0.01880259805583244,
     "hidden_loss_db": 42.50792169943813,
     "echoes_stronger": 0.23809523809523808,
     "gain_db": 10.375631472623638,
-    "spread_us": 18.11090642208699,
+    "spread_us": 18.110906422086998,
     "ceiling_4g_db": 4.742071675887939
    }
   ],
   "note": "no measurements exist to compare with; the strength of the echoes is known within 6 dB"
+ },
+ "p2170": {
+  "ridge near the south pole": {
+   "lines": 16,
+   "roughness_m": 576,
+   "in_view": 0.18,
+   "area_2km_2p4ghz_db": {
+    "waves": 74.1,
+    "older_sign": 74.6,
+    "printed": 10.4
+   }
+  },
+  "high ground beside Haworth crater": {
+   "lines": 16,
+   "roughness_m": 285,
+   "in_view": 0.15,
+   "area_2km_2p4ghz_db": {
+    "waves": 78.9,
+    "older_sign": 54.6,
+    "printed": 10.0
+   }
+  },
+  "valley of Apollo 17": {
+   "lines": 16,
+   "roughness_m": 89,
+   "in_view": 0.46,
+   "area_2km_2p4ghz_db": {
+    "waves": 12.4,
+    "older_sign": 23.5,
+    "printed": 8.9
+   }
+  },
+  "plain of Apollo 11": {
+   "lines": 16,
+   "roughness_m": 37,
+   "in_view": 0.19,
+   "area_2km_2p4ghz_db": {
+    "waves": 23.0,
+    "older_sign": 11.8,
+    "printed": 7.8
+   }
+  },
+  "in view": {
+   "places": 510,
+   "ground": {
+    "median_db": 11.8,
+    "rms_db": 14.1
+   },
+   "terrain": {
+    "median_db": -0.1,
+    "rms_db": 5.2
+   }
+  },
+  "hidden": {
+   "places": 1666,
+   "ground": {
+    "median_db": -3.5,
+    "rms_db": 16.4
+   },
+   "terrain": {
+    "median_db": -4.8,
+    "rms_db": 16.4
+   }
+  }
  }
 }

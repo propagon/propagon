@@ -126,7 +126,8 @@ HEIGHT_MAPS = {
                            "ESA/DLR/FU Berlin, Mars Express HRSC; NASA/GSFC, Mars Orbiter Laser Altimeter; USGS"),
     "jezero-1m": HeightMap("mars", 1.0, _S3 + "mars2020_trn/HiRISE/JEZ_hirise_soc_006_DTM_MOLAtopography_DeltaGeoid_1m_Eqc_latTs0_lon0_blend40.tif",
                            "Perseverance's landing site in Jezero crater", "NASA/JPL-Caltech/University of Arizona, HiRISE; USGS"),
-    "gale-1m": HeightMap("mars", 1.0, _S3 + "MSL_Gale_DEM_Mosaic_1m_v3.tif", "Curiosity's part of Gale crater",
+    # Not 1 m everywhere: gaps between the images are filled with flat blocks of 20 m from coarser maps, and the ground jumps by up to 12 m at their edges.
+    "gale-1m": HeightMap("mars", 1.0, _S3 + "MSL_Gale_DEM_Mosaic_1m_v3.tif", "Curiosity's part of Gale crater, with blocks of 20 m where the 1 m images have gaps",
                          "NASA/JPL-Caltech/University of Arizona, HiRISE; USGS"),
 }
 _INFO: dict = {}

@@ -22,14 +22,23 @@
   `mars_orbiters()` gives the two relays at work at the end of 2026; Mars Odyssey, whose mission ended in December, is there by name.
 - New: what the Sun does to a link (`propagon.spaceweather`). Noise of the quiet Sun and of bursts, scintillation and fading near the
   Sun, and the ionosphere of Mars by day, at night and in a storm of energetic particles: delay, absorption, short waves
-  that hop over the horizon.
+  that hop over the horizon. The storm of September 2017 takes 10 dB from a wave of 20 MHz straight up, as the radar MARSIS measured, and 0.3 dB at 400 MHz (1.5 dB
+  at 10 degrees); how deep its particles reach is not known, and with it the loss at 400 MHz lies between 0.03 and 1.6 dB.
+- Near the Sun `deepspace.Link` keeps a reserve for the fades that depends on how long a block of the code lasts (`block_bits`, `spaceweather.fade_margin(span=)`): on 9 January 2026
+  the 34 m station still gets 57 kbit/s at 8.4 GHz, against 7.6 if every fade lasted longer than a block. This is an upper limit for a receiver that never loses the
+  phase. Real ones lost it: the spacecraft NEAR brought down 100 % of its frames at 2.3 degrees from the Sun, 54 % at 1.3 and 3 % at 1.1 degrees. `proven` in the
+  result tells on which days experience supports the rate. No link passes through the Sun itself (November 2038).
 - New: relays and masts on other worlds. `deepspace.contact` gives the minutes per day and the longest gap of relay satellites
   behind real hills, `stationary_view` the satellites that stand still over Mars, `RelayLink` the data rate between ground and orbit.
   `propagon.surface` solves many lines of real terrain and gives the path loss exponent, the spread and the share of places
   that a radio reaches. `planets.dust_cloud` and `mars_zenith_loss_db` compare dust margins and the whole air of Mars.
+- New: echoes of the hills (`surface.echoes`). Every piece of ground in sight of both antennas throws a little back. In view of a mast this hardly counts. Behind a hill at the
+  south pole of the Moon the echoes are stronger than the wave over the hill at 46 % of the places (2.4 GHz, 10 m mast), and arrive over 9 microseconds, longer than the guard
+  interval of 4G. Level, delay spread and a tapped delay line for link simulations. The strength of rough ground, from radar and laser echoes of the Moon, is known
+  within about 6 dB.
 - New: links on the ground of the Moon after Recommendation ITU-R P.2170-0 of September 2025 (`itu.p2170`, `itu.p2170_area`). One constant
   of the printed text does not fit its own formulas, probably because the radius of the Moon was put in place of a fixed
-  reference radius. The default is the value that fits (our reading, not confirmed by the ITU); the printed one can be chosen.
+  reference radius, and one sign makes hills lower the horizon. The defaults are the values that fit (our reading, not confirmed by the ITU); the printed ones can be chosen.
 - New: links to the Earth follow the station. `deepspace.Link(site="goldstone")` (eleven stations, or `"any"` of NASA's three) turns with
   the Earth, `weather=0.9` takes the clouds and rain that hold for that share of the time as measured there, and `place` says where on the
   Moon the far end stands. `deepspace.Uplink` is the way from the Earth. `deepspace.BANDS` and `allowed` list the bands for Mars and for the
@@ -61,6 +70,8 @@
   badly they fix the distance. The beams follow what NASA's receiver LuGRE measured on the Moon in March 2025. On its last three days, which had
   no part in the fit, it followed 1.7 satellites on average and the function expects 1.8; four or more at a time in 4 % of the time, as expected.
 - New: `activity` (F10.7) of the Sun in `solar_flux`, `mars_ionosphere` and the links. Scintillation below 8.4 GHz follows observations at 327 MHz.
+- Fixed: `planets.skyline` left out all ground beyond the map of the polar region (87 degrees south). From a ridge near the south pole of the Moon the Earth is in view for 51 % of the
+  year and not 59 % (10 m mast).
 - Fixed: height maps that end at 180 degrees or at a pole gave holes in skylines and terrain near there. The hills around Von Karman crater
   (`deepspace.places("moon")["change4"]`) now come from as far as those of the other places, up to 2 degrees higher in the east.
 - New: satellites over real cities (`propagon.atlas.sky`). `atlas.city_sky` traces a place once from directions all over the

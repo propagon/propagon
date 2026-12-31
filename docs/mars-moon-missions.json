@@ -137,7 +137,7 @@
     "body": "Moon",
     "ghz": 2.295,
     "measured_k": 135.9,
-    "propagon_k": 147.2,
+    "propagon_k": 145.2,
     "measured_limb_over_middle": 0.445,
     "propagon_limb_over_middle": 0.436,
     "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-166/166C.pdf"
@@ -146,7 +146,7 @@
     "body": "Moon",
     "ghz": 8.42,
     "measured_k": 189.1,
-    "propagon_k": 189.6,
+    "propagon_k": 188.1,
     "measured_limb_over_middle": 0.395,
     "propagon_limb_over_middle": 0.407,
     "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-166/166C.pdf"
@@ -155,7 +155,7 @@
     "body": "Moon",
     "ghz": 32.0,
     "measured_k": 165.7,
-    "propagon_k": 167.0,
+    "propagon_k": 166.3,
     "measured_limb_over_middle": 0.394,
     "propagon_limb_over_middle": 0.344,
     "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-166/166C.pdf"
@@ -178,59 +178,59 @@
    {
     "ghz": 100,
     "measured_k": 210,
-    "propagon_k": 205.6,
+    "propagon_k": 204.3,
     "source": "Krotikov and Pelyushenko 1987, in Table 2 of arXiv:1312.5956"
    },
    {
     "ghz": 75,
     "measured_k": 211,
-    "propagon_k": 207.9,
+    "propagon_k": 206.4,
     "source": "Krotikov and Pelyushenko 1987, in Table 2 of arXiv:1312.5956"
    },
    {
     "ghz": 37,
     "measured_k": 214,
-    "propagon_k": 212.9,
+    "propagon_k": 210.7,
     "source": "Krotikov and Pelyushenko 1987, in Table 2 of arXiv:1312.5956"
    },
    {
     "ghz": 19,
     "measured_k": 215,
-    "propagon_k": 216.4,
+    "propagon_k": 213.2,
     "source": "Krotikov and Pelyushenko 1987, in Table 2 of arXiv:1312.5956"
    },
    {
     "ghz": 9.4,
     "measured_k": 217,
-    "propagon_k": 219.3,
+    "propagon_k": 215.0,
     "source": "Krotikov and Pelyushenko 1987, in Table 2 of arXiv:1312.5956"
    },
    {
     "ghz": 3.1,
     "measured_k": 221,
-    "propagon_k": 223.0,
+    "propagon_k": 217.6,
     "source": "Krotikov and Pelyushenko 1987, in Table 2 of arXiv:1312.5956"
    },
    {
     "ghz": 1.5,
     "measured_k": 224,
-    "propagon_k": 225.5,
+    "propagon_k": 219.8,
     "source": "Krotikov and Pelyushenko 1987, in Table 2 of arXiv:1312.5956"
    },
    {
     "ghz": 1.4,
     "measured_k": 233,
-    "propagon_k": 225.7,
+    "propagon_k": 220.1,
     "source": "Zhang et al. 2012, in arXiv:1312.5956"
    },
    {
     "ghz": 1.0,
     "measured_k": 226,
-    "propagon_k": 227.0,
+    "propagon_k": 221.2,
     "source": "Krotikov and Pelyushenko 1987, in Table 2 of arXiv:1312.5956"
    }
   ],
-  "largest_percent": 3.1
+  "largest_percent": 5.5
  },
  "weather": {
   "rows": [
@@ -593,5 +593,65 @@
   },
   "source": "own evaluation of the LuGRE data, doi 10.5281/zenodo.16411687 (CC BY 4.0)",
   "note": "mean number of satellites, then the share of the time with at least 1, 2, 3 and 4; beams and losses fitted to 3 and 4 March 2025, tested on 14 to 16 March"
+ },
+ "conjunction": {
+  "rows": [
+   {
+    "angle_deg": 3.4,
+    "bit_per_s": 1104.0,
+    "margin_db": 6.0,
+    "received": 1.0,
+    "index": 0.09,
+    "level_allows": 0.999,
+    "proven": true
+   },
+   {
+    "angle_deg": 3.0,
+    "bit_per_s": 1104.0,
+    "margin_db": 6.0,
+    "received": 1.0,
+    "index": 0.13,
+    "level_allows": 0.999,
+    "proven": true
+   },
+   {
+    "angle_deg": 2.3,
+    "bit_per_s": 1104.0,
+    "margin_db": 6.0,
+    "received": 0.997,
+    "index": 0.26,
+    "level_allows": 0.999,
+    "proven": true
+   },
+   {
+    "angle_deg": 1.3,
+    "bit_per_s": 39.4,
+    "margin_db": 19.0,
+    "received": 0.54,
+    "index": 1.0,
+    "level_allows": 0.999,
+    "proven": false
+   },
+   {
+    "angle_deg": 1.1,
+    "bit_per_s": 1104.0,
+    "margin_db": 6.0,
+    "received": 0.03,
+    "index": 1.0,
+    "level_allows": 0.999,
+    "proven": false
+   },
+   {
+    "angle_deg": 1.1,
+    "bit_per_s": 39.4,
+    "margin_db": 19.0,
+    "received": 0.0,
+    "index": 1.0,
+    "level_allows": 0.999,
+    "proven": false
+   }
+  ],
+  "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-147/147C.pdf",
+  "note": "below an index of 0.3 the level decides. Above it the receiver of 1997 lost the phase of the carrier, whatever the level, and our rates are an upper limit"
  }
 }

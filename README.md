@@ -930,11 +930,13 @@ Seen from the Earth, Mars and the Moon are within 0.05 and 0.02 degrees of JPL's
 Mars Odyssey agree within 0.3 dB with JPL's link tables. The noise of the Moon in a 34 m dish is within 1 % at 8.4 and 32 GHz and 8 % at 2.3 GHz of
 JPL's measurements, with which the side lobes of the dish were set (`tools/check_missions.py`, results in `docs/mars-moon-missions.json`). NASA's receiver on
 the Moon followed 1.7 GPS and Galileo satellites on average on three days in March 2025, and 1.8 are expected. The absorption by solar storms
-is known only within a factor of about 4. The flicker in the ionosphere of Mars is theory that nobody has measured there, and the map of its magnetic rock shows
+is known only within a factor of about 4, and at 400 MHz it depends on how deep the particles reach. Near the Sun the data rates are upper limits for a receiver that never loses
+the phase; `proven` in the result of `budget` marks the days on which the receivers of real missions kept it. The flicker in the ionosphere of Mars is theory that nobody has measured there, and the map of its magnetic rock shows
 nothing smaller than 160 km. Not modelled: radio noise of charged dust, damage to electronics. Checks: `tools/check_deepspace.py`. Example: `examples/93_mars_and_moon_links.py`.
 
 On the ground: `ds.contact` counts the minutes per day in which a relay stands above the hills, `ds.RelayLink` gives the rate between ground
-and orbit, `propagon.surface.ground_lines` the loss over many lines of real terrain, and `propagon.itu.p2170` the ITU model for the Moon.
+and orbit, `propagon.surface.ground_lines` the loss over many lines of real terrain, `propagon.surface.echoes` what all the other hills in sight throw back, with its delays,
+and `propagon.itu.p2170` the ITU model for the Moon.
 
 Farm land (v9.2). Height maps show no trees, hedges and houses. `LandWave` takes them along, from your own list or from an
 open map of tree heights:

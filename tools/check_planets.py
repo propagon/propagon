@@ -6,6 +6,8 @@
     python tools/check_planets.py sites        # real hills of the Moon and Mars, against the formula of ITU-R P.526
     python tools/check_planets.py resolution   # how fine a height map must be
     python tools/check_planets.py coverage     # maps of 8 x 8 km around a mast at the south pole and in the Apollo 17 valley
+    python tools/check_planets.py echoes       # what the slopes throw back, against the wave over the ground
+    python tools/check_planets.py p2170        # the ITU model of the Moon against waves over real ground
     python tools/check_planets.py maps         # independent height maps of the same places
     python tools/check_planets.py warmth       # the Moon as radio telescopes see it
     python tools/check_planets.py air          # what the air and the dust of Mars take
@@ -15,7 +17,7 @@
     python tools/check_planets.py denmark --data hills.json  # measured: 10 km of road in Denmark at 970 MHz
 
 Each prints a table and, with ``--json FILE``, updates its entry in the file; ``--web FILE`` does
-the same with the curves for the website. ``sites``, ``resolution``, ``coverage``, ``maps`` and
+the same with the curves for the website. ``sites``, ``resolution``, ``coverage``, ``echoes``, ``p2170``, ``maps`` and
 ``relays`` download parts of public height maps.
 
 ``pe_reference.json`` is in the data that LunarRF publishes (arXiv:2610.34554, CC BY 4.0, folder figures/validation).
@@ -429,19 +431,52 @@ def echoes(fc=2.4e9, places=40):
     return dict(fc_ghz=fc / 1e9, places=places, rows=rows, note="no measurements exist to compare with; the strength of the echoes is known within 6 dB")
 
 
+def p2170():
+    """The ITU model of the Moon against the waves over real ground: 16 lines of 5 km at each of four places, a mast of 10 m and receivers of 1.5 m."""
+    from propagon import surface
+    from propagon.itu import p2170 as model
+    from propagon.itu import p2170_area
+    fcs, out, every = [433e6, 2.4e9], {}, []
+    for name, lat, lon, fine in (("ridge near the south pole", -89.45, -137.3, 5.0), ("high ground beside Haworth crater", -86.88, -21.0, 5.0), ("valley of Apollo 17", 20.19, 30.77, 10.0),
+                                 ("plain of Apollo 11", 0.674, 23.473, 10.0)):
+        lines = []
+        for k, (east, north) in enumerate(((0, 0), (2500, 0), (0, 2500), (-2500, -2500))):
+            at = [float(q) for q in pp.travel("moon", (lat, lon), np.degrees(np.arctan2(east, north)), np.hypot(east, north))]
+            lines += [pp.fetch_profile("moon", at, azimuth=turn + 45.0 * (k % 2), length=5000.0, spacing=fine) for turn in (0.0, 90.0, 180.0, 270.0)]
+        s = surface.ground_lines("moon", fc=fcs, step=50.0, first=500.0, profiles=lines)
+        rough, rows = float(np.median([model(x, z, 433e6, 10, 1.5).roughness for x, z in lines])), []
+        for f in fcs:
+            waves = s.excess(f)
+            for i, (x, z) in enumerate(lines):
+                for d in np.arange(750.0, 4800.0, 250.0):
+                    j, n = int(np.argmin(abs(s.distance - d))), int(round(d / x[1])) + 1
+                    rows.append((s.visible[i, j], waves[i, j], *(model(x[:n], z[:n], f, 10, 1.5, 3.0, heights=h).attenuation - waves[i, j] for h in ("ground", "terrain"))))
+        j = int(np.argmin(abs(s.distance - 2000)))
+        out[name] = dict(lines=len(lines), roughness_m=round(rough), in_view=round(float(s.visible.mean()), 2), area_2km_2p4ghz_db=dict(
+            waves=round(float(np.median(s.excess(2.4e9)[:, j - 2:j + 3])), 1),
+            **{k: round(p2170_area(2000.0, 2.4e9, 10, 1.5, roughness=rough, permittivity=3.0, printed=q).attenuation, 1) for k, q in (("older_sign", False), ("printed", True))}))
+        print(f"{name}: {out[name]}")
+        every += rows
+    e = np.array(every, float)
+    for name, q in (("in view", e[e[:, 0] == 1]), ("hidden", e[e[:, 0] == 0])):
+        out[name] = dict(places=len(q), **{k: dict(median_db=round(float(np.median(q[:, c])), 1), rms_db=round(float(np.sqrt(np.mean(q[:, c] ** 2))), 1)) for k, c in (("ground", 2), ("terrain", 3))})
+        print(f"{name}, model minus waves: {out[name]}")
+    return out
+
+
 def maps():
     """Heights of the same places from maps of different missions and methods."""
     out = {}
     for name, world, at, a, b, size, step in (
             ("Apollo 17 valley", "moon", (20.19, 30.77), "apollo17-1.5m", "moon-59m", 3000.0, 60.0),
-            ("Haworth crater", "moon", (-86.88, -21.0), "haworth-1m", "moon-south-5m", 1000.0, 20.0),
+            ("high ground beside Haworth crater", "moon", (-86.88, -21.0), "haworth-1m", "moon-south-5m", 1000.0, 20.0),
             ("Gale crater", "mars", (-4.59, 137.44), "gale-1m", "mars-200m", 4000.0, 200.0),
             ("Jezero crater", "mars", (18.4447, 77.4508), "jezero-1m", "mars-200m", 1500.0, 100.0),
             ("Valles Marineris", "mars", (-14.0, -59.0), "mars-200m", "mars-463m", 40000.0, 500.0)):
         x = [pp.fetch_profile(world, at, azimuth=az, length=size, spacing=step, source=s)[1] for az in (30.0, 210.0) for s in (a, b)]
         e = np.r_[x[0] - x[1], x[2] - x[3]]
         out[name] = dict(maps=[a, b], mean_m=round(float(e.mean()), 1), spread_m=round(float(e.std()), 1), heights_spread_m=round(float(np.r_[x[0], x[2]].std()), 1))
-        print(f"{name:20s}", out[name])
+        print(f"{name:34s}", out[name])
     # the line of hills around Apollo 17, from the fine map of its valley and from the global map alone
     a, b = (pp.skyline("moon", 20.19, 30.77, source=s)[1] for s in (None, "moon-59m"))
     out["hills around Apollo 17"] = dict(maps=["apollo17-1.5m", "moon-59m"], mean_deg=round(float((a - b).mean()), 2), spread_deg=round(float((a - b).std()), 2),
@@ -574,7 +609,7 @@ def denmark(data, ht=10.4, hr=2.4, fc=970e6):
 
 # --------------------------------------------------------------------------- #
 def main():
-    parts = {f.__name__: f for f in (exact, hills, joined, sites, resolution, coverage, echoes, maps, warmth, air, relays, atlas, apollo, denmark)}
+    parts = {f.__name__: f for f in (exact, hills, joined, sites, resolution, coverage, echoes, p2170, maps, warmth, air, relays, atlas, apollo, denmark)}
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("part", nargs="*", default=[], help=", ".join(parts))
     p.add_argument("--data", type=Path, help="the file with the data of atlas, apollo or denmark")

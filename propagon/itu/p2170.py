@@ -12,13 +12,19 @@
     regolith_permittivity(2.1e9, regolith_density(0.3))       # loose ground 30 cm below the surface, Part C
     rock_permittivity(450e6, density=3.0, temperature=250)    # solid rock
 
-The model is that of Longley and Rice for the Earth (:mod:`propagon.longley_rice`) without air. Five places of the printed text do not fit
+The model is that of Longley and Rice for the Earth (:mod:`propagon.longley_rice`) without air. Six places of the printed text do not fit
 the rest, the model that it comes from, or measurements, and are choices here:
 
 * the constant A of the distance over a round world is printed as 63.798. The function G(x) of the same text and the model for the Earth both
   need 8.686 / 0.05751 = 151.03, which is the default; ``constant=63.798`` follows the print. Our reading, not confirmed by the ITU: the
   constant holds a fixed reference radius, that of the Earth, and somebody put in the radius of the Moon. (4 R / 3)^(2/3) 47.713^(1/3) / 1000
   is 151.0 for the Earth and 63.5 for the Moon.
+* the angle up to the horizon over rough ground, eq. (A-13), has the other sign before the roughness than the model for the Earth. As printed, hills would lower the
+  horizon below that of a smooth Moon, and eq. (A-16) then always takes its second term, thus eq. (A-13) would never have an effect. The default of
+  :func:`p2170_area` is the sign of the older model; ``printed=True`` follows the print. Near the south pole the real ground speaks for the older one: 10 m masts at two
+  places there have a median loss of 74 and 79 dB over free space at 2 km and 2.4 GHz (:class:`~propagon.fullwave.TerrainWave`, 16 lines each). The older sign gives
+  75 and 55 dB, the print 10 dB for both. In smoother areas they differ less: 23 dB in the plain of Apollo 11 against 12 and 8 dB, 12 dB in the valley of Apollo 17 against 24
+  and 9 dB. Our reading, not confirmed by the ITU.
 * ``location``: the text adds sigma times the inverse of the complementary normal distribution, which gives *less* loss for a larger share of
   the places. Here the loss that is not exceeded grows with the share, as the words say.
 * Part B leaves out how to get the roughness from the line, and its step 4 gives a length of zero behind a single ridge. The ten steps of
@@ -31,8 +37,11 @@ the rest, the model that it comes from, or measurements, and are choices here:
   8 GHz the two agree within a factor of 3. The functions here follow the print.
 
 The loss over a line is a median over many similar lines. At places in view over rough ground it is often much too high, because the text uses
-the height of the antenna over the ground at its foot. ``heights="terrain"`` counts it over a straight line fitted to the ground, as the model
-for the Earth does; that is not in the Recommendation. For one given line, :class:`propagon.fullwave.TerrainWave` is the better tool."""
+the height of the antenna over the ground at its foot. ``heights="terrain"`` takes horizons and heights as the model for the Earth does: over a straight line
+fitted to the ground, the whole line in view and the part in front of each antenna behind a hill. That is not in the Recommendation. Against
+:class:`propagon.fullwave.TerrainWave` along 64 lines of real ground (0.75 to 4.75 km, 10 m mast, 433 MHz and 2.4 GHz) the text is 12 dB too high at places in view
+(median; rms 14 dB) and ``"terrain"`` right in the middle (rms 5 dB). At hidden places both are 4 to 5 dB too low, with an rms of 16 dB (``tools/check_planets.py p2170``).
+For one given line, :class:`~propagon.fullwave.TerrainWave` is the better tool."""
 from __future__ import annotations
 
 import cmath
@@ -209,8 +218,22 @@ def p2170(x, z, fc: float, h_tx: float, h_rx: float, permittivity: complex = 2.0
         raise ValueError("P.2170 is for lines of 0.1 to 500 km with points at most 100 m apart")
     e, fixed = _inputs(fc, hg, permittivity, pol, location, fixed)
     ends = z[0] + hg[0], z[-1] + hg[1]
+    if heights == "terrain":
+        from ..longley_rice import _profile_geometry
+        angles, dl, he, dh = _profile_geometry(z, step, 1 / MOON_RADIUS, hg)
+    else:
+        dl, angles, dh = _horizons(x, z, d, ends, hg)
+        he = _raised(hg, fixed, dh)
+    k = 2 * math.pi * fc / C
+    psi = abs(ends[1] - ends[0]) / math.hypot(d, ends[1] - ends[0])
+    median, mode = _attenuation(d, k, he, hg, dl, angles, _impedance(e, psi, pol), dh, constant)
+    return _finish(d, fc, median, mode, dh, dl, location)
+
+
+def _horizons(x, z, d, ends, hg):
+    """Distances and angles of the two horizons as in step 4 of Part B, and the roughness for long lines as in the ten steps of Part A."""
     dl, angles = [], []
-    for y, s, other, here in ((z[1:-1], x[1:-1], ends[1], ends[0]), (z[1:-1], d - x[1:-1], ends[0], ends[1])):
+    for y, s, here in ((z[1:-1], x[1:-1], ends[0]), (z[1:-1], d - x[1:-1], ends[1])):
         a = (y - here) / s - s / (2 * MOON_RADIUS)
         i = int(np.argmax(a))
         dl.append(float(s[i]))
@@ -223,45 +246,29 @@ def p2170(x, z, fc: float, h_tx: float, h_rx: float, permittivity: complex = 2.0
     left = left[drop:len(left) - drop]
     length = d - sum(cut)
     dh = float(left[-1] - left[0]) / (1 - 0.8 * math.exp(-length / 5e4))
-    if dh < 1e-6:                                                                    # smooth
-        dh = 0.0
-    if heights == "ground":
-        he = _raised(hg, fixed, dh)
-    else:
-        he = [h + max(float(q) - float(np.polyval(line, p)), 0.0) for h, q, p in zip(hg, (z[0], z[-1]), (0.0, d))]
-        if sum(dl) > 1.5 * d:                                                         # well in view: horizons of the smoothed ground
-            smooth = lambda h: math.sqrt(2 * h * MOON_RADIUS) * math.exp(-0.07 * math.sqrt(dh / max(h, 5.0)))  # noqa: E731
-            dl = [smooth(h) for h in he]
-            if sum(dl) <= d:
-                he = [h * (d / sum(dl)) ** 2 for h in he]
-                dl = [smooth(h) for h in he]
-            angles = _angles(he, dl, dh)
-    k = 2 * math.pi * fc / C
-    psi = abs(ends[1] - ends[0]) / math.hypot(d, ends[1] - ends[0])
-    median, mode = _attenuation(d, k, he, hg, dl, angles, _impedance(e, psi, pol), dh, constant)
-    return _finish(d, fc, median, mode, dh, dl, location)
+    return dl, angles, dh if dh >= 1e-6 else 0.0                                     # 0: smooth
 
 
-def _angles(he, dl, dh):
-    """Eq. (A-13)."""
+def _angles(he, dl, dh, printed=False):
+    """Eq. (A-13), with the sign of the model for the Earth or as printed: see the top of this module."""
     s = [math.sqrt(2 * h * MOON_RADIUS) for h in he]
-    return [(0.65 * dh * (a / b - 1) - 2 * h) / a for h, a, b in zip(he, s, dl)]
+    return [((-0.65 if printed else 0.65) * dh * (a / b - 1) - 2 * h) / a for h, a, b in zip(he, s, dl)]
 
 
 def p2170_area(distance: float, fc: float, h_tx: float, h_rx: float, roughness: float = 3000.0, permittivity: complex = 2.0, pol: str = "vertical",
-               location: float = 0.5, fixed=False, constant: float = 151.03) -> LunarLoss:
+               location: float = 0.5, fixed=False, constant: float = 151.03, printed: bool = False) -> LunarLoss:
     """Loss between two antennas ``distance`` m apart on the Moon, from the ``roughness`` of the area in m (Part A, point to area).
 
     ``roughness``: the span between the lowest and highest tenth of the ground around a fitted line, for long lines. Table 2 of the
-    Recommendation gives up to 1,500 m for smooth land, 3,000 m on average, more than 5,000 m for the most rugged. For 0.5 to 500 km; the other
-    arguments are those of :func:`p2170`."""
+    Recommendation gives up to 1,500 m for smooth land, 3,000 m on average, more than 5,000 m for the most rugged. ``printed=True``: with the sign of
+    eq. (A-13) as printed (see the top of this module). For 0.5 to 500 km; the other arguments are those of :func:`p2170`."""
     if not 500 <= distance <= 500e3:
         raise ValueError("P.2170 is for 0.5 to 500 km here")
     hg, dh = (float(h_tx), float(h_rx)), float(roughness)
     e, fixed = _inputs(fc, hg, permittivity, pol, location, fixed)
     he = _raised(hg, fixed, dh)
     dl = [math.sqrt(2 * h * MOON_RADIUS) * math.exp(-0.07 * math.sqrt(dh / max(h, 5.0))) for h in he]
-    median, mode = _attenuation(float(distance), 2 * math.pi * fc / C, he, hg, dl, _angles(he, dl, dh), _impedance(e, 0.0, pol), dh, constant)
+    median, mode = _attenuation(float(distance), 2 * math.pi * fc / C, he, hg, dl, _angles(he, dl, dh, printed), _impedance(e, 0.0, pol), dh, constant)
     return _finish(float(distance), fc, median, mode, dh, dl, location)
 
 
