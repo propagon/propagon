@@ -55,7 +55,7 @@ TRACER_KEYS = ("max_depth", "los", "reflection", "diffraction", "penetration", "
                "roughness", "max_edge_distance", "scattering", "scattering_coefficient", "tile_size",
                "max_tiles", "seed", "wall_model", "engine", "refraction", "max_transmissions", "mixed",
                "diffraction_lit_region", "scattering_pattern", "scattering_xpd", "mixed_rays", "mixed_band",
-               "tiles_per_user")
+               "tiles_per_user", "volume_rays", "volume_walks", "body_rays", "terrain_waves")
 
 _TRACER_ATTR = {"los": "use_los", "reflection": "use_reflection", "diffraction": "use_diffraction",
                 "penetration": "use_penetration", "ground": "use_ground", "scattering": "use_scattering",
@@ -291,14 +291,15 @@ def scene_arrays(scene) -> tuple[dict, dict]:
         arr["mesh/face_kind"] = cat.astype(np.int8)
         arr["mesh/face_building"] = bidx.astype(np.int32)
     man = dict(materials=[material_record(m) for m in mats], ground_material=gi, ground_z=scene.ground_z,
-               origin=list(scene.origin) if scene.origin is not None else None,
+               ground_plane=bool(getattr(scene, "ground_plane", True)), origin=list(scene.origin) if scene.origin is not None else None,
                n_buildings=len(B), n_triangles=int(len(tris)), objects=objs,
                building_names=[b.name for b in B] if any(b.name for b in B) else None,
                building_height_source=[b.height_source for b in B] if any(b.height_source for b in B) else None,
                building_ids=[b.osm_id for b in B] if any(b.osm_id for b in B) else None,
                terrain=None if terrain is None else dict(
                    material=mi(terrain.material), origin=list(terrain.origin) if terrain.origin else None,
-                   elevation_at_origin=terrain.elevation_at_origin, source=terrain.source))
+                   elevation_at_origin=terrain.elevation_at_origin, source=terrain.source, radius=terrain.radius, curve=terrain.curve,
+                   mesh=bool(getattr(scene, "terrain_mesh", True))))
     man["materials"] = [material_record(m) for m in mats]
     return arr, man
 
@@ -311,6 +312,7 @@ def scene_from_arrays(get, man):
     mats = [material_from_record(r) for r in man["materials"]]
     sc = Scene(origin=man.get("origin"), ground_z=man.get("ground_z", 0.0),
                ground_material=mats[man["ground_material"]])
+    sc.ground_plane = bool(man.get("ground_plane", True))              # not in files before 9.3.2
     if man.get("n_buildings"):
         xy, st = get("scene/building_xy"), get("scene/building_start").astype(np.intp)
         base, h = get("scene/building_base"), get("scene/building_height")
@@ -324,10 +326,13 @@ def scene_from_arrays(get, man):
                                      height_source=src[i] or ""))
     t = man.get("terrain")
     if t is not None:
+        from ..materials import MATERIALS
+        tm = mats[t["material"]]
         ter = Terrain(get("scene/terrain_x"), get("scene/terrain_y"), get("scene/terrain_z").astype(float),
-                      origin=tuple(t["origin"]) if t.get("origin") else None, material=mats[t["material"]].name,
-                      elevation_at_origin=t.get("elevation_at_origin", 0.0), source=t.get("source", ""))
-        ter.add_to(sc)
+                      origin=tuple(t["origin"]) if t.get("origin") else None, material=tm.name if MATERIALS.get(tm.name) == tm else tm,
+                      elevation_at_origin=t.get("elevation_at_origin", 0.0), source=t.get("source", ""),
+                      radius=t.get("radius"), curve=t.get("curve"))              # these and "mesh": not in files before 9.3.2
+        ter.add_to(sc, mesh=t.get("mesh", True))
         sc.ground_z = man.get("ground_z", sc.ground_z)
     if man.get("_has_mesh"):
         T, M = get("scene/mesh_triangles"), get("scene/mesh_material")
@@ -674,13 +679,26 @@ class Scenario:
     def retrace(self, fc, tx_set: str | None = None, rx_set: str | None = None, **tracer_override):
         """Trace (again) with the stored scene and settings, at any carrier or a list of
         carriers (traced together, sharing the geometry), and store the result. Without
-        sets, every stored pair is traced."""
+        sets, every stored pair is traced. Settings in ``tracer_override`` become those of
+        the scenario when all of its links are traced again; a warning tells when some
+        links keep paths of the old settings."""
         pairs = sorted({(l["tx_set"], l["rx_set"]) for l in self.links}) if tx_set is None else [(tx_set, rx_set)]
         rt = self.make_tracer(**tracer_override)
         prune = _pruning(self.meta)
+        if getattr(rt, "tiles_per_user", None) and self.meta.get("pruning"):
+            prune["keep_scattered_power"] = True                # as trace_scenario
         fcs = [float(f) for f in np.atleast_1d(np.asarray(fc, float))]
-        # the same tracing as trace_scenario: no self links within one set, same pruning
-        got = {(ts, rs): _trace_pair(self, rt, ts, rs, fcs, prune) for ts, rs in pairs}
+        # the same tracing as trace_scenario: no self links within one set, same pruning, same groups of receivers
+        got = {(ts, rs): _trace_pair(self, rt, ts, rs, fcs, prune, int(self.meta.get("rx_chunk") or 500)) for ts, rs in pairs}
+        if tracer_override:
+            old = [l for l in self.links if (l["tx_set"], l["rx_set"]) not in got or not np.isclose(l["fc"], fcs, rtol=1e-6, atol=0).any()]
+            if old:
+                import warnings
+                warnings.warn(f"{len(old)} links keep the paths of the settings before: the scenario still names those", stacklevel=2)
+            else:
+                self.tracer = tracer_settings(rt)
+                if prune["keep_scattered_power"]:
+                    self.meta["pruning"]["keep_scattered_power"] = True
         for f in fcs:                                    # links stored in the order of one carrier at a time
             for ts, rs in pairs:
                 self.add_flat(ts, rs, f, got[ts, rs][f])

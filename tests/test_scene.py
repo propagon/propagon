@@ -235,3 +235,54 @@ def test_overpass_post_retries_busy_servers(monkeypatch):
             S.overpass_post("q", url=base + "/busy", mirrors=(), retries=2, backoff=0)
     finally:
         srv.shutdown()
+
+
+def _osm(ways, relations=()):
+    """An OSM document from ways ``(points in metres, tags)`` and relations ``(numbers of the outer ways, tags)``."""
+    ids, out = {}, []
+    for k, (pts, tags) in enumerate(ways):
+        for p in pts:
+            if tuple(p) not in ids:
+                ids[tuple(p)] = len(ids) + 1
+                la, lo = S.latlon_from_enu(np.array([float(p[0])]), np.array([float(p[1])]), (48.0, 11.0))
+                out.append(dict(type="node", id=ids[tuple(p)], lat=float(la[0]), lon=float(lo[0])))
+        out.append(dict(type="way", id=1000 + k, nodes=[ids[tuple(p)] for p in pts], tags=tags))
+    for k, (outer, tags) in enumerate(relations):
+        out.append(dict(type="relation", id=5000 + k, tags=dict(type="multipolygon", **tags),
+                        members=[dict(type="way", ref=1000 + w, role="outer") for w in outer]))
+    return pg.from_osm(json.dumps(dict(elements=out)), origin=(48.0, 11.0))
+
+
+def _area(b):
+    x, y = b.footprint.T
+    return 0.5 * abs(np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y))
+
+
+def test_osm_outline_cut_into_several_ways_is_one_building():
+    a, b, c, d = (0, 0), (40, 0), (40, 20), (0, 20)
+    tags = {"building": "yes", "height": "20"}
+    for ways in ([[a, (20, 0), b, c], [a, d, (20, 20), c]], [[a, b], [c, b], [c, d], [d, a]]):
+        s = _osm([(w, {}) for w in ways], [(range(len(ways)), tags)])
+        assert [round(_area(x)) for x in s.buildings] == [800] and s.buildings[0].height == 20
+    with pytest.raises(ValueError, match="no buildings"):             # an outline with a gap
+        _osm([([a, b], {}), ([b, c], {})], [([0, 1], tags)])
+
+
+def test_osm_building_parts_replace_their_own_outline_only():
+    sq = lambda x, y, w: [(x, y), (x + w, y), (x + w, y + w), (x, y + w), (x, y)]      # noqa: E731
+    bent = [(0, 0), (60, 0), (60, 10), (10, 10), (10, 60), (0, 60), (0, 0)]
+    part, house = {"building:part": "yes", "height": "20"}, {"building": "yes", "height": "15"}
+    s = _osm([(bent, part), (sq(25, 25, 20), house)])                 # a house in the bend of a part of another one
+    assert sorted(x.height for x in s.buildings) == [15, 20]
+    s = _osm([(bent, part), (bent, house)])                           # the outline of the part
+    assert [x.height for x in s.buildings] == [20]
+    s = _osm([(sq(0, 0, 40), house), (sq(15, 15, 5), part)])          # a small tower on a building
+    assert sorted(x.height for x in s.buildings) == [15, 20]
+
+
+def test_geojson_raised_part_of_unknown_height_stays():
+    f = dict(type="Feature", properties=dict(min_height=30), geometry=dict(type="Polygon", coordinates=[
+        [[11.0, 48.0], [11.001, 48.0], [11.001, 48.001], [11.0, 48.0]]]))
+    with pytest.warns(UserWarning, match="no height"):
+        s = pg.from_geojson(dict(type="FeatureCollection", features=[f]))
+    assert (s.buildings[0].base, s.buildings[0].height, s.buildings[0].height_source) == (30, 10, "assumed")

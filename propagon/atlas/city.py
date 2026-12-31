@@ -121,6 +121,7 @@ def place_base_stations(scene, n: int = 3, method: str = "roof", mast: float = 3
             cand, score = np.array(cand), np.array(score)
             # stable: roofs of equal height keep the map's order, so every computer picks the same ones
             order = np.argsort(-score, kind="stable")[:max(4 * n, int(0.3 * len(score)))]
+            order = order[scene.inside(cand[order]) < 0]              # not where a taller building stands over the roof
             sel = order[_spread(cand[order], n, score[order])]
             out = list(cand[sel])
     if len(out) < n:
