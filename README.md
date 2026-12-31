@@ -374,8 +374,9 @@ station, 60 m away, so the van most likely stood there. What to expect from this
 - On average the ray tracer is not better than the formula, and with the London of 2015 the difference is small enough to be chance.
   Behind buildings its mean is close to the measurement, while the formula is 8 dB too weak there, but its single places scatter more
   (11.2 against 7.0 dB). Up to 300 m the scatter is 8 dB, beyond 700 m it is 13 dB.
-- The map matters most: with the town as it stood, the error falls by 2 to 3 dB. The scene has no trees. One value in ten comes from a place in view of
-  the transmitter in the scene, with something in the way in the survey, in 39 % of the cases a tree. There the signal comes out 14 dB too strong.
+- The map matters most: with the town as it stood, the error falls by 2 to 3 dB. The scene has no trees. Nearly one value in ten comes from
+  a place that sees the transmitter in the scene, while the survey has something in the way, in 39 % of the cases a tree. There the
+  signal comes out 14 dB too strong.
 - For 10 % of the values the tracer finds no path at all, nearly always behind two or more roof edges: it follows waves around one edge
   only. These values are not in the table. A third reflection did not change the result.
 - The formula is made for 0.5 to 100 GHz, thus 449 MHz lies just below its range. It uses the view of the transmitter in the same scene.

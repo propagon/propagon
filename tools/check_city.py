@@ -267,7 +267,7 @@ def compare(g):
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("ofcom"), a.add_argument("lidar"), a.add_argument("--json")
-    a.add_argument("--position", help="only this position of the transmitter: stated, 'raised road', or metres east and north of the stated one, as =-47,-33")
+    a.add_argument("--position", help="only this position of the transmitter: stated, 'raised road', or metres east and north of the stated one, as in --position=-47,-33")
     a.add_argument("--places", type=int, help="only this many places, drawn at random")
     a.add_argument("--each", help="folder for tables with the errors of every value, for maps")
     a = a.parse_args()
