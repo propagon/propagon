@@ -924,6 +924,9 @@ Seen from the Earth, Mars is within 0.05 degrees and the Moon within 0.015 degre
 is known only within a factor of about 4. Not modelled: charged dust, scintillation in the ionosphere of Mars, a map of its
 crustal magnetic field, damage to electronics. Checks: `tools/check_deepspace.py`. Example: `examples/93_mars_and_moon_links.py`.
 
+On the ground: `ds.contact` counts the minutes per day in which a relay stands above the hills, `ds.RelayLink` gives the rate between ground
+and orbit, `propagon.surface.ground_lines` the loss over many lines of real terrain, and `propagon.itu.p2170` the ITU model for the Moon.
+
 Farm land (v9.2). Height maps show no trees, hedges and houses. `LandWave` takes them along, from your own list or from an
 open map of tree heights:
 
