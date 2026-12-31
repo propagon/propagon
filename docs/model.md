@@ -1214,6 +1214,8 @@ copies):
 | Rays against modes in a round tunnel, 45 to 150 m | mean levels within 0.5 dB, the turned field within 0.9 dB |
 | Train, finite differences on a grid of 5 cm | levels within 0.05 dB; field 6 to 23 % apart, less than half of that on a grid of 2.5 cm |
 
+Not compared with measurements yet: corners in mines, sensors in the soil and calls through rock.
+
 **Measurement-based model.** `TCSLModel` also covers:
 
 | Item | UMa | RMa | Factory (InF) |
