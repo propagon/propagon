@@ -36,11 +36,11 @@ flux, fc = sw.BURSTS["2006-12-06"]
 print(f"antenna of 3 dBi at {fc / 1e9:.1f} GHz on the Moon: {sw.sun_noise(fc, 3, flux=flux):.0f} K more noise in the burst of 6 December 2006")
 
 # 6. The Earth and relays in the sky of a place ----------------------------------
-times = np.datetime64("2027-01-01") + np.arange(0, 60 * 24, 6).astype("timedelta64[h]")
+times = np.datetime64("2027-01-01") + np.arange(0, 365 * 24, 6).astype("timedelta64[h]")
 for key in ("apollo17", "malapert", "southridge", "change4"):
     p = ds.places("moon")[key]
     s = ds.sky("moon", p["lat"], p["lon"], list(times), skyline=p["skyline"])
-    print(f"   {p['name']:26s} sees the Earth {100 * s['visible'].mean():3.0f} % of the time")
+    print(f"   {p['name']:26s} sees the Earth {100 * s['visible'].mean():3.0f} % of the year")
 
 # 7. Relays around Mars, behind the hills of Gale crater --------------------------
 from propagon.orbit import Constellation  # noqa: E402
