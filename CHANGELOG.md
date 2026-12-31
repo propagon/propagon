@@ -52,6 +52,9 @@
 - Fixed: the 3D viewer and the scene files left out a terrain that was added with `mesh=False` and showed flat ground. The
   viewer stopped with `max_paths=0`.
 - Fixed: `StreetNetwork.to_sumo` did not say that a network with traffic on the left needs netconvert's option `--lefthand`.
+- New: the ray tracer against a measured city (`docs/city-measurements.json`, `tools/check_city.py`). In central London, at six frequencies from
+  449 MHz to 5.85 GHz and with nothing adjusted, the error is 15.4 dB (rms) with the building heights of the city library and
+  13.1 dB with measured ones. The 3GPP urban macro formula gets 12.0 and 12.2 dB. The README says where the errors come from.
 
 ## 9.3.1 - One city library of all 608 places, and live twin traffic on the streets
 City library 3 holds the 608 places of libraries 1 and 2, made again with 9.3.0: building heights from open data

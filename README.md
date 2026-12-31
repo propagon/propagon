@@ -352,6 +352,30 @@ ai.sgcs(W_hat, csi["W"]); ai.beam_metrics(scores, bm["rsrp_dbm"][:, 0])   # SGCS
 propagon dataset beam -n 1000 --out beams.npz      # csi, csi-prediction, beam, beam-temporal, positioning
 ```
 
+## Ray tracing against a measured city
+
+Ofcom measured the signal of one transmitter, 25 m high, on the streets of central London in 2017 at six frequencies from 449 MHz to
+5.85 GHz. Traced with the settings of the city libraries and with nothing adjusted to the measurements, the errors 30 to 1,000 m from
+the transmitter are (rms, some 11,600 to 12,000 values at 4,500 places):
+
+| | ray tracer | TR 38.901 UMa formula |
+|---|---|---|
+| building heights as in the city library | 15.4 dB | 12.0 dB |
+| building heights from a laser survey | 13.1 dB | 12.2 dB |
+| the same, places behind buildings (88 %) | 11.5 dB, mean +1.1 dB | 11.4 dB, mean -8.7 dB |
+
+A positive mean is a signal predicted too strong. What to expect from this:
+
+- On average over all places the ray tracer is not better than the formula. Behind buildings its mean is close to the
+  measurement, while the formula is 9 dB too weak there, but its single places scatter more (11.5 against 7.4 dB). Up to 300 m
+  the scatter is 7 dB, beyond 700 m it is 14 dB.
+- The map matters most. About one place in ten is in view of the transmitter on the map while the laser survey has something in the way
+  that the map lacks, probably often trees. There the signal comes out 20 dB too strong.
+- For 9 % of the values the tracer finds no path at all. They are not in the table. A third reflection did not change the result.
+- This is one transmitter in one town, and the laser survey was flown up to four years after the measurements.
+
+Numbers per frequency and distance: `docs/city-measurements.json`. Check: `tools/check_city.py`, with the two open data sets it names.
+
 ## Absorbers, fast radio maps, compiled ray queries and images (2.13.1)
 
 A perfect absorber material, a shoot-and-bounce radio map mode, compiled ray queries on all CPU

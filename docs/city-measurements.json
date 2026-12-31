@@ -1,0 +1,401 @@
+{
+ "measurements": "Ofcom, central London, 2017, 449 to 5850 MHz",
+ "heights": "Environment Agency LIDAR Composite 2022, 1 m",
+ "adjusted_to_the_measurements": "nothing",
+ "heights_of_the_map_minus_laser": {
+  "height": {
+   "n": 725,
+   "mean_db": -1.5,
+   "spread_db": 7.3,
+   "rms_db": 7.4
+  },
+  "levels": {
+   "n": 1794,
+   "mean_db": -2.3,
+   "spread_db": 3.8,
+   "rms_db": 4.4
+  },
+  "place-median": {
+   "n": 2287,
+   "mean_db": -2.0,
+   "spread_db": 5.5,
+   "rms_db": 5.9
+  }
+ },
+ "map heights": {
+  "places": 4657,
+  "without_a_path": 0.053,
+  "errors": {
+   "all": {
+    "propagon": {
+     "n": 12048,
+     "mean_db": 2.8,
+     "spread_db": 15.1,
+     "rms_db": 15.4
+    },
+    "TR 38.901 UMa": {
+     "n": 12048,
+     "mean_db": -4.5,
+     "spread_db": 11.1,
+     "rms_db": 12.0
+    }
+   },
+   "blocked": {
+    "propagon": {
+     "n": 10073,
+     "mean_db": -0.2,
+     "spread_db": 14.0,
+     "rms_db": 14.0
+    },
+    "TR 38.901 UMa": {
+     "n": 10073,
+     "mean_db": -8.0,
+     "spread_db": 7.6,
+     "rms_db": 11.0
+    }
+   },
+   "in view": {
+    "propagon": {
+     "n": 127,
+     "mean_db": 12.2,
+     "spread_db": 7.5,
+     "rms_db": 14.3
+    },
+    "TR 38.901 UMa": {
+     "n": 127,
+     "mean_db": 8.7,
+     "spread_db": 8.3,
+     "rms_db": 12.0
+    }
+   },
+   "in view on the map alone": {
+    "propagon": {
+     "n": 1846,
+     "mean_db": 18.8,
+     "spread_db": 9.9,
+     "rms_db": 21.2
+    },
+    "TR 38.901 UMa": {
+     "n": 1846,
+     "mean_db": 13.4,
+     "spread_db": 9.5,
+     "rms_db": 16.4
+    }
+   },
+   "blocked, 30 to 300 m": {
+    "propagon": {
+     "n": 1216,
+     "mean_db": -1.7,
+     "spread_db": 7.9,
+     "rms_db": 8.0
+    },
+    "TR 38.901 UMa": {
+     "n": 1216,
+     "mean_db": -13.6,
+     "spread_db": 5.2,
+     "rms_db": 14.5
+    }
+   },
+   "blocked, 300 to 700 m": {
+    "propagon": {
+     "n": 4515,
+     "mean_db": 2.9,
+     "spread_db": 10.8,
+     "rms_db": 11.2
+    },
+    "TR 38.901 UMa": {
+     "n": 4515,
+     "mean_db": -9.5,
+     "spread_db": 7.0,
+     "rms_db": 11.9
+    }
+   },
+   "blocked, 700 to 1000 m": {
+    "propagon": {
+     "n": 4342,
+     "mean_db": -3.0,
+     "spread_db": 17.3,
+     "rms_db": 17.6
+    },
+    "TR 38.901 UMa": {
+     "n": 4342,
+     "mean_db": -4.7,
+     "spread_db": 7.2,
+     "rms_db": 8.6
+    }
+   },
+   "blocked, 449.425 MHz": {
+    "propagon": {
+     "n": 882,
+     "mean_db": -6.1,
+     "spread_db": 12.2,
+     "rms_db": 13.6
+    },
+    "TR 38.901 UMa": {
+     "n": 882,
+     "mean_db": -15.1,
+     "spread_db": 6.1,
+     "rms_db": 16.3
+    }
+   },
+   "blocked, 915.95 MHz": {
+    "propagon": {
+     "n": 1576,
+     "mean_db": -5.3,
+     "spread_db": 12.5,
+     "rms_db": 13.6
+    },
+    "TR 38.901 UMa": {
+     "n": 1576,
+     "mean_db": -13.3,
+     "spread_db": 5.5,
+     "rms_db": 14.4
+    }
+   },
+   "blocked, 1802.5 MHz": {
+    "propagon": {
+     "n": 1832,
+     "mean_db": 1.9,
+     "spread_db": 13.7,
+     "rms_db": 13.8
+    },
+    "TR 38.901 UMa": {
+     "n": 1832,
+     "mean_db": -5.2,
+     "spread_db": 6.4,
+     "rms_db": 8.2
+    }
+   },
+   "blocked, 2695 MHz": {
+    "propagon": {
+     "n": 2037,
+     "mean_db": 2.3,
+     "spread_db": 14.5,
+     "rms_db": 14.7
+    },
+    "TR 38.901 UMa": {
+     "n": 2037,
+     "mean_db": -4.9,
+     "spread_db": 6.9,
+     "rms_db": 8.5
+    }
+   },
+   "blocked, 3602.5 MHz": {
+    "propagon": {
+     "n": 1823,
+     "mean_db": 0.8,
+     "spread_db": 13.6,
+     "rms_db": 13.7
+    },
+    "TR 38.901 UMa": {
+     "n": 1823,
+     "mean_db": -8.1,
+     "spread_db": 6.8,
+     "rms_db": 10.5
+    }
+   },
+   "blocked, 5850 MHz": {
+    "propagon": {
+     "n": 1923,
+     "mean_db": 0.9,
+     "spread_db": 14.4,
+     "rms_db": 14.4
+    },
+    "TR 38.901 UMa": {
+     "n": 1923,
+     "mean_db": -6.1,
+     "spread_db": 7.6,
+     "rms_db": 9.7
+    }
+   }
+  }
+ },
+ "laser heights": {
+  "places": 4464,
+  "without_a_path": 0.088,
+  "errors": {
+   "all": {
+    "propagon": {
+     "n": 11601,
+     "mean_db": 3.3,
+     "spread_db": 12.7,
+     "rms_db": 13.1
+    },
+    "TR 38.901 UMa": {
+     "n": 11601,
+     "mean_db": -6.0,
+     "spread_db": 10.6,
+     "rms_db": 12.2
+    }
+   },
+   "blocked": {
+    "propagon": {
+     "n": 10257,
+     "mean_db": 1.1,
+     "spread_db": 11.5,
+     "rms_db": 11.5
+    },
+    "TR 38.901 UMa": {
+     "n": 10257,
+     "mean_db": -8.7,
+     "spread_db": 7.4,
+     "rms_db": 11.4
+    }
+   },
+   "in view": {
+    "propagon": {
+     "n": 127,
+     "mean_db": 12.2,
+     "spread_db": 7.5,
+     "rms_db": 14.3
+    },
+    "TR 38.901 UMa": {
+     "n": 127,
+     "mean_db": 8.7,
+     "spread_db": 8.3,
+     "rms_db": 12.0
+    }
+   },
+   "in view on the map alone": {
+    "propagon": {
+     "n": 1215,
+     "mean_db": 20.5,
+     "spread_db": 9.4,
+     "rms_db": 22.5
+    },
+    "TR 38.901 UMa": {
+     "n": 1215,
+     "mean_db": 14.7,
+     "spread_db": 9.3,
+     "rms_db": 17.4
+    }
+   },
+   "blocked, 30 to 300 m": {
+    "propagon": {
+     "n": 1543,
+     "mean_db": 0.1,
+     "spread_db": 7.0,
+     "rms_db": 7.0
+    },
+    "TR 38.901 UMa": {
+     "n": 1543,
+     "mean_db": -13.4,
+     "spread_db": 5.3,
+     "rms_db": 14.4
+    }
+   },
+   "blocked, 300 to 700 m": {
+    "propagon": {
+     "n": 4686,
+     "mean_db": 1.4,
+     "spread_db": 10.6,
+     "rms_db": 10.7
+    },
+    "TR 38.901 UMa": {
+     "n": 4686,
+     "mean_db": -9.9,
+     "spread_db": 7.1,
+     "rms_db": 12.2
+    }
+   },
+   "blocked, 700 to 1000 m": {
+    "propagon": {
+     "n": 4028,
+     "mean_db": 1.2,
+     "spread_db": 13.6,
+     "rms_db": 13.6
+    },
+    "TR 38.901 UMa": {
+     "n": 4028,
+     "mean_db": -5.4,
+     "spread_db": 7.0,
+     "rms_db": 8.9
+    }
+   },
+   "blocked, 449.425 MHz": {
+    "propagon": {
+     "n": 929,
+     "mean_db": -5.0,
+     "spread_db": 10.1,
+     "rms_db": 11.2
+    },
+    "TR 38.901 UMa": {
+     "n": 929,
+     "mean_db": -15.6,
+     "spread_db": 6.1,
+     "rms_db": 16.7
+    }
+   },
+   "blocked, 915.95 MHz": {
+    "propagon": {
+     "n": 1609,
+     "mean_db": -3.8,
+     "spread_db": 10.2,
+     "rms_db": 10.9
+    },
+    "TR 38.901 UMa": {
+     "n": 1609,
+     "mean_db": -13.5,
+     "spread_db": 5.5,
+     "rms_db": 14.6
+    }
+   },
+   "blocked, 1802.5 MHz": {
+    "propagon": {
+     "n": 1827,
+     "mean_db": 3.5,
+     "spread_db": 11.0,
+     "rms_db": 11.5
+    },
+    "TR 38.901 UMa": {
+     "n": 1827,
+     "mean_db": -6.0,
+     "spread_db": 6.1,
+     "rms_db": 8.6
+    }
+   },
+   "blocked, 2695 MHz": {
+    "propagon": {
+     "n": 2067,
+     "mean_db": 3.8,
+     "spread_db": 11.3,
+     "rms_db": 11.9
+    },
+    "TR 38.901 UMa": {
+     "n": 2067,
+     "mean_db": -5.8,
+     "spread_db": 6.6,
+     "rms_db": 8.8
+    }
+   },
+   "blocked, 3602.5 MHz": {
+    "propagon": {
+     "n": 1881,
+     "mean_db": 2.0,
+     "spread_db": 11.2,
+     "rms_db": 11.4
+    },
+    "TR 38.901 UMa": {
+     "n": 1881,
+     "mean_db": -8.9,
+     "spread_db": 6.9,
+     "rms_db": 11.2
+    }
+   },
+   "blocked, 5850 MHz": {
+    "propagon": {
+     "n": 1944,
+     "mean_db": 2.2,
+     "spread_db": 11.6,
+     "rms_db": 11.8
+    },
+    "TR 38.901 UMa": {
+     "n": 1944,
+     "mean_db": -6.7,
+     "spread_db": 7.5,
+     "rms_db": 10.1
+    }
+   }
+  }
+ }
+}
