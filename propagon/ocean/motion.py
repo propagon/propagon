@@ -54,14 +54,14 @@ class _Surface:
 
 
 def _factors(paths, f, times, waves, direction, strength=None):
-    """Factor of the surface on every path (times, paths, frequencies). ``strength``: gains of the paths; those 40 dB below the strongest keep
-    their factor over a flat sea, which saves most of the time."""
+    """Factor of the surface on every path (times, paths, frequencies). ``strength``: of the paths, over that of the strongest one; those 40 dB
+    below it keep their factor over a flat sea, which saves most of the time."""
     out = np.ones((len(times), len(paths), len(f)), complex)
     k = 2 * np.pi * f / paths.sea.surface_speed
     surface = _Surface(waves, direction, paths.distance, 2 * k.max())                    # shorter waves send no sound on
     parts, base, lift, bent, place, total = [], [], [], [], [], 0
     for p in range(len(paths)):
-        if strength is not None and abs(strength[p]) < 0.01 * np.abs(strength).max():
+        if strength is not None and strength[p] < 0.01:
             continue
         n = int(paths.tops[p])
         for m in range(n):
@@ -162,45 +162,51 @@ def play(paths, signal, rate: float, fc: float | None = None, seed=0, source_vel
     comes out, from the moment the first path arrives, with the tail of the last one.
 
     Every path has its own delay, its loss over the frequency and its own stretch in time from the motion of the ends. The moving surface acts
-    as at the middle frequency ``fc`` (default: where the power of the signal lies). Noise is not added, see :func:`propagon.ocean.noise_samples`."""
+    as at the middle frequency ``fc`` (default: where the power of the signal lies). Paths that bring less than a hundred millionth of the power
+    of the strongest one are left out. Noise is not added, see :func:`propagon.ocean.noise_samples`."""
     x = np.asarray(signal, float)
-    n = len(x)
-    tau = paths.delay - paths.delay.min(initial=np.inf)
-    shift = paths.doppler(source_velocity, receiver_velocity)
-    tail = int(math.ceil(tau.max(initial=0.0) * rate + np.abs(shift).max(initial=0.0) * n)) + 64
-    size = 2 ** int(math.ceil(math.log2(n + tail + 128)))
+    n, begin = len(x), paths.delay.min(initial=np.inf)
+    size = 2 ** int(math.ceil(math.log2(n + 4096)))
     spec, freq = np.fft.rfft(x, size), np.fft.rfftfreq(size, 1 / rate)
+    power = np.abs(spec) ** 2
     if fc is None:
-        fc = float((np.abs(spec) ** 2 * freq).sum() / max((np.abs(spec) ** 2).sum(), 1e-300))
-    total = n + tail
-    t = np.arange(total) / rate
-    waves = _waves(paths.sea, seed)
-    level = paths.gains(np.array([fc]), waves=False)[0]
-    slow = None
-    if waves is not None and len(paths):                                                   # ten steps per turn of the fastest strong path
-        sines = np.sqrt(np.nansum(np.sin(paths.top_angles) ** 2, 1))
-        fast = np.where(np.abs(level) > 0.03 * np.abs(level).max(), sines, 0).max()
-        swing = 2 * fc / paths.sea.surface_speed * fast * math.sqrt(float(np.sum((waves.amplitude * waves.omega) ** 2)) / 2)
-        often = max(10 * swing, 20)
-        coarse = np.arange(-4, math.ceil(t[-1] * often) + 6)
-        slow = _factors(paths, np.array([fc]), coarse / often, waves, direction, strength=level)[..., 0]
-        first, weight = _sinc(np.arange(4, len(coarse) - 5, 1 / 16))                       # sixteen times finer, then straight lines
-        slow = np.einsum("ij,ijk->ik", weight, slow[first[:, None] + np.arange(weight.shape[1])])
-        coarse = np.arange(len(slow)) / 16 / often
+        fc = float((power * freq).sum() / max(power.sum(), 1e-300))
     knots = np.geomspace(max(freq[1], 10.0), freq[-1], 200)
     gains = paths.gains(knots, waves=False)                                                # (frequencies, paths)
-    y, over = np.zeros(total), 4
-    for p in range(len(paths)):
-        g = np.interp(freq, knots, gains[:, p].real) + 1j * np.interp(freq, knots, gains[:, p].imag)
-        fine = np.zeros(over * size // 2 + 1, complex)
-        fine[:len(spec)] = spec * g
-        fine[len(spec) - 1] *= 0.5
-        z = np.fft.ifft(np.concatenate([2 * fine, np.zeros(over * size // 2 - 1)]) * over) if slow is not None else np.fft.irfft(fine, over * size) * over
-        at = (t * (1 + shift[p]) - tau[p]) * rate * over
-        inside = np.nonzero((at >= 0) & (at < (n + 64) * over))[0]
-        i = np.floor(at[inside]).astype(int)
-        u = at[inside] - i                                                                 # a cubic through four samples
-        v = ((u + 1) * (u - 1) * (u - 2) / 2 * z[i] - (u + 1) * u * (u - 2) / 2 * z[i + 1] - u * (u - 1) * (u - 2) / 6 * z[i - 1]
-             + (u + 1) * u * (u - 1) / 6 * z[i + 2])
-        y[inside] += v if slow is None else (v * np.interp(t[inside], coarse, slow[:, p])).real
+    share = np.bincount(np.minimum(np.searchsorted(knots, freq), 199), power, 200) @ np.abs(gains) ** 2
+    use = np.nonzero(share > 1e-8 * share.max(initial=0))[0]
+    paths, gains = paths._pick(use), gains[:, use]
+    tau, shift = paths.delay - begin, paths.doppler(source_velocity, receiver_velocity)
+    y, over = np.zeros(n + int(math.ceil(tau.max(initial=0.0) * rate + np.abs(shift).max(initial=0.0) * n)) + 64), 4
+    waves = _waves(paths.sea, seed) if len(paths) else None
+    if waves is not None:                                                                  # ten steps per turn of the fastest strong path
+        level = np.abs(paths.gains(np.array([fc]), waves=False)[0])
+        level = level / level.max()
+        fast = np.where(level > 0.03, np.sqrt(np.nansum(np.sin(paths.top_angles) ** 2, 1)), 0).max()
+        often = max(20 * fc / paths.sea.surface_speed * fast * math.sqrt(float(np.sum((waves.amplitude * waves.omega) ** 2)) / 2), 20)
+    late, start = np.argsort(tau), 0
+    while start < len(late):                                                               # paths that arrive together: the waves of that time
+        group = late[start:][tau[late[start:]] <= tau[late[start]] + n / rate]
+        start += len(group)
+        if waves is not None:
+            t0, span = tau[group[0]], tau[group[-1]] - tau[group[0]] + 1.01 * n / rate + 0.01
+            coarse = np.arange(-4, math.ceil(span * often) + 6)
+            slow = _factors(paths._pick(group), np.array([fc]), t0 + coarse / often, waves, direction, strength=level[group])[..., 0]
+            first, weight = _sinc(np.arange(4, len(coarse) - 5, 1 / 16))                   # sixteen times finer, then straight lines
+            slow = np.einsum("ij,ijk->ik", weight, slow[first[:, None] + np.arange(weight.shape[1])])
+            coarse = t0 + np.arange(len(slow)) / 16 / often
+        for q, p in enumerate(group):
+            fine = np.zeros(over * size, complex)
+            fine[:len(spec)] = spec * (np.interp(freq, knots, gains[:, p].real) + 1j * np.interp(freq, knots, gains[:, p].imag))
+            fine[len(spec) - 1] *= 0.5
+            z = np.fft.ifft(fine) * 2 * over                                               # the real part is the sound, without its delay
+            t = np.arange(int(tau[p] * rate / (1 + shift[p])), min(int((tau[p] * rate + n + 64) / (1 + shift[p])) + 2, len(y)))
+            at = (t * (1 + shift[p]) - tau[p] * rate) * over
+            inside = (at >= 0) & (at < (n + 64) * over)
+            t, at = t[inside], at[inside]
+            i = np.floor(at).astype(int)
+            u = at - i                                                                     # a cubic through four samples
+            v = ((u + 1) * (u - 1) * (u - 2) / 2 * z[i] - (u + 1) * u * (u - 2) / 2 * z[i + 1] - u * (u - 1) * (u - 2) / 6 * z[i - 1]
+                 + (u + 1) * u * (u - 1) / 6 * z[i + 2])
+            y[t] += v.real if waves is None else (v * np.interp(t / rate, coarse, slow[:, q])).real
     return y
