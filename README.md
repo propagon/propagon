@@ -354,25 +354,32 @@ propagon dataset beam -n 1000 --out beams.npz      # csi, csi-prediction, beam, 
 
 ## Ray tracing against a measured city
 
-Ofcom measured the signal of one transmitter, 25 m high, on the streets of central London in 2017 at six frequencies from 449 MHz to
-5.85 GHz. Traced with the settings of the city libraries and with nothing adjusted to the measurements, the errors 30 to 1,000 m from
-the transmitter are (rms, some 11,600 to 12,000 values at 4,500 places):
+Ofcom measured the signal of one transmitter, 25 m high, on the streets of central London in spring 2017, at six frequencies from
+449 MHz to 5.85 GHz. Traced with the settings of the city libraries, and with nothing adjusted to the measured levels, the errors 30 to
+1,000 m from the transmitter are (rms, some 12,000 values at 5,000 places):
 
-| | ray tracer | TR 38.901 UMa formula |
-|---|---|---|
-| building heights as in the city library | 15.4 dB | 12.0 dB |
-| building heights from a laser survey | 13.1 dB | 12.2 dB |
-| the same, places behind buildings (88 %) | 11.5 dB, mean +1.1 dB | 11.4 dB, mean -8.7 dB |
+| town | transmitter | ray tracer | TR 38.901 UMa formula |
+|---|---|---|---|
+| city library: the map of today, heights from open data | as published | 15.4 dB | 12.0 dB |
+| the same | on the raised road | 15.0 dB | 12.0 dB |
+| London of 2015, from a laser survey | as published | 13.1 dB | 12.0 dB |
+| the same | on the raised road | 11.9 dB | 11.2 dB |
+| of these, places behind buildings (87 %) | | 11.2 dB, mean +1.1 dB | 10.8 dB, mean -8.2 dB |
 
-A positive mean is a signal predicted too strong. What to expect from this:
+A positive mean is a signal predicted too strong. Whole blocks next to the transmitter were torn down after the measurements to make room
+for a new railway station. The map of today lacks them, and a survey of February 2015 still has them. The published position is a
+building 24 m high, while the van with the mast stood on a raised structure. All six frequencies were strongest on a raised road at Euston
+station, 60 m away, so the van most likely stood there. What to expect from this:
 
-- On average over all places the ray tracer is not better than the formula. Behind buildings its mean is close to the
-  measurement, while the formula is 9 dB too weak there, but its single places scatter more (11.5 against 7.4 dB). Up to 300 m
-  the scatter is 7 dB, beyond 700 m it is 14 dB.
-- The map matters most. About one place in ten is in view of the transmitter on the map while the laser survey has something in the way
-  that the map lacks, probably often trees. There the signal comes out 20 dB too strong.
-- For 9 % of the values the tracer finds no path at all. They are not in the table. A third reflection did not change the result.
-- This is one transmitter in one town, and the laser survey was flown up to four years after the measurements.
+- On average the ray tracer is not better than the formula, and with the London of 2015 the difference is small enough to be chance.
+  Behind buildings its mean is close to the measurement, while the formula is 8 dB too weak there, but its single places scatter more
+  (11.2 against 7.0 dB). Up to 300 m the scatter is 8 dB, beyond 700 m it is 13 dB.
+- The map matters most: with the town as it stood, the error falls by 2 to 3 dB. The scene has no trees. One value in ten comes from a place in view of
+  the transmitter in the scene, with something in the way in the survey, in 39 % of the cases a tree. There the signal comes out 14 dB too strong.
+- For 10 % of the values the tracer finds no path at all, nearly always behind two or more roof edges: it follows waves around one edge
+  only. These values are not in the table. A third reflection did not change the result.
+- The formula is made for 0.5 to 100 GHz, thus 449 MHz lies just below its range. It uses the view of the transmitter in the same scene.
+- This is one transmitter in one town.
 
 Numbers per frequency and distance: `docs/city-measurements.json`. Check: `tools/check_city.py`, with the two open data sets it names.
 
