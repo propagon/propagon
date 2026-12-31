@@ -688,12 +688,14 @@ class Field:
         share of the waves that the modes do not carry."""
         part, (ya, za, d) = self.parts[0], self._tx
         s, x = part.piece.section, np.maximum(x - self.x0, 1e-3)
-        table, grid = self._mirrors(), np.linspace(0.0, 1.0, 2001)
+        table = {name: (t, np.append(np.diff(t), 0.0)) for name, t in self._mirrors().items()}
         fc = self.fc if self._base is None else self._base.fc
 
         def mirror(sine, floor):
-            pair = (table["v", "floor"], table["h", "floor"]) if floor else (table["h", "side"], table["v", "side"])
-            return [np.interp(sine, grid, t.real) + 1j * np.interp(sine, grid, t.imag) for t in pair]
+            at = np.clip(sine, 0.0, 1.0) * 2000                        # the tables are even
+            i = at.astype(np.intp)
+            at -= i
+            return [t[i] + at * d[i] for t, d in ((table["v", "floor"], table["h", "floor"]) if floor else (table["h", "side"], table["v", "side"]))]
         # as many bounces as it takes until 30 dB are lost
         chord = np.pi * s.area / (2 * (s.width + s.height))
         weakest = float(self.line._weakest(part.piece, fc, np.array([0.1]))[0])

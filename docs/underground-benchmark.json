@@ -104,8 +104,8 @@
    18.4
   ],
   "Kiruna, smooth": [
-   3.2,
-   12.9
+   1.9,
+   4.6
   ],
   "Kiruna, measured": [
    2.3,
@@ -127,11 +127,11 @@
  "round tunnel, rays against modes": {
   "45 m": {
    "upright_dB": -0.38,
-   "turned_dB": 0.84
+   "turned_dB": 0.83
   },
   "70 m": {
    "upright_dB": -0.28,
-   "turned_dB": -0.66
+   "turned_dB": -0.65
   },
   "100 m": {
    "upright_dB": -0.44,
@@ -139,7 +139,7 @@
   },
   "150 m": {
    "upright_dB": -0.29,
-   "turned_dB": -0.09
+   "turned_dB": -0.13
   }
  },
  "train, against finite differences": {

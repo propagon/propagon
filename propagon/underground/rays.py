@@ -184,8 +184,9 @@ class Billiard:
             i, w, s, D, sine, a = i[keep], w[keep], s[keep], D[keep], sine[keep], a[keep]
             # Where a wall focuses, waves do not let a bundle of rays get as narrow as rays would: at a focus line the field is
             # that of the Airy function, and at a focus point no more than what all directions of the circle bring together.
-            kt = np.maximum(k * sine, 1e-9)
-            least = np.maximum(1.59 * (ways["slope"][w] ** 2 / kt) ** (1 / 3), 2 * np.pi / (kt * ways["room"][w] ** 2))
+            kt, room = np.maximum(k * sine, 1e-9), ways["room"][w]
+            least = np.maximum(1.59 * (ways["slope"][w] ** 2 / kt) ** (1 / 3), 2 * np.pi / (kt * room ** 2))
+            least = np.where(room < np.pi, least, np.minimum(least, s))        # this limits a focus and weakens no other wave
             direct = ways["leg"][w] == 0
             a = a * np.where(direct, 1.0, np.sqrt(s / np.maximum(np.maximum(ways["wide"][w], least), 1e-9))) * 1j ** ways["turns"][w]
             E = np.outer(a, np.asarray(direction, float))

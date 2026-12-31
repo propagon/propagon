@@ -127,6 +127,18 @@ def test_close_to_the_antenna_in_any_shape():
     assert abs(power[0][1] - power[1][1]) < 1.0 and abs(power[0][0] - power[1][0]) < 2.5     # upright, and turned by the walls
 
 
+def test_floor_of_a_wide_cave_is_a_two_ray_path():
+    """Far from walls and roof only the direct wave and the one over the floor count, also right in the middle."""
+    f = ug.Line([ug.ellipse(200, 150, 30)], walls=7 - 0.1j, rough=ug.Rough(0.5, 5.0, 0.0)).solve(450e6, tx=(0.0, 2.0))
+    x = np.array([60.0, 120.0, 200.0])
+    r = np.hypot(x[:, None], [1.0, 3.0])
+    sine = 3.0 / r[:, 1]
+    n = np.sqrt(7 - 0.1j - 1 + sine ** 2) / (7 - 0.1j)
+    two = np.abs(np.exp(-1j * f.k * r[:, 0]) / r[:, 0] + (sine - n) / (sine + n) * np.exp(-1j * f.k * r[:, 1]) / r[:, 1]) / (2 * f.k)
+    for y in (0.0, 0.5, 4.0):
+        assert np.max(np.abs(-f.loss(x, y, 1.0) - 20 * np.log10(two))) < 0.4
+
+
 def test_shapes_solved_with_elements_agree_with_rectangles():
     # an arch with nearly full walls is a rectangle, solved in another way
     x, y = np.meshgrid(np.linspace(150, 170, 21), np.linspace(-2, 2, 5))
