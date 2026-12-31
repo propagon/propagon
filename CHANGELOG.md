@@ -19,6 +19,7 @@
 - New: links from Mars and the Moon to the Earth (`propagon.deepspace`). Where the planets and the Moon stand, light time, Doppler,
   solar conjunctions, the Earth and the Sun in the sky of a place behind its hills, link budgets to the large ground stations,
   relays around Mars and on the orbit of the Earth, what helps on a bad day (`remedies`), and 24 places with their skylines.
+  `mars_orbiters()` gives the two relays at work at the end of 2026; Mars Odyssey, whose mission ended in December, is there by name.
 - New: what the Sun does to a link (`propagon.spaceweather`). Noise of the quiet Sun and of bursts, scintillation and fading near the
   Sun, and the ionosphere of Mars by day, at night and in a storm of energetic particles: delay, absorption, short waves
   that hop over the horizon.

@@ -63,7 +63,8 @@ def test_stationary_satellites_of_mars_hold_their_place():
     c = ds.mars_orbiters("stationary")
     lat, lon, _ = c.ground_track(["2027-01-01", "2027-01-11"])
     assert abs(lat).max() < 1e-6 and abs(lon[:, 1] - lon[:, 0]).max() < 0.2
-    assert len(ds.mars_orbiters().ground_track(["2027-01-01"])[0]) == 3
+    assert ds.mars_orbiters().names == ["Mars Reconnaissance Orbiter", "Trace Gas Orbiter"]
+    assert len(ds.mars_orbiters(("Mars Reconnaissance Orbiter", "Mars Odyssey", "Trace Gas Orbiter")).ground_track(["2027-01-01"])[0]) == 3
     with pytest.raises(ValueError, match="separately"):
         ds.mars_orbiters(("stationary", "Mars Odyssey"))
 
