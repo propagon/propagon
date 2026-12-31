@@ -12,14 +12,17 @@
     f.loss(700, 0.0, 1.5)                              # path loss in dB between antennas without gain
     ug.attenuation(ug.circle(5.6, floor=0.9), 900e6)   # dB per metre, far from the antenna
 
-The field is a sum of waves guided by the tunnel, exact in angle and with absolute level: nothing is fitted.
-Walls take power from every mode through their Fresnel reflection at small angles. On sloping parts of a wall they also turn
-the field, thus an upright antenna gives some level field in an arch. In a curve the modes couple to each other and press
-against the outer wall. Where the shape changes, for example at the end of a train, the field is matched over the opening.
+Far from the antenna the field is a sum of waves guided by the tunnel, exact in angle and with absolute level: nothing is
+fitted. Walls take power from every mode through their Fresnel reflection at small angles. On sloping parts of a wall they
+also turn the field, thus an upright antenna gives some level field in an arch. In a curve the modes couple to each other and
+press against the outer wall. Where the shape changes, for example at the end of a train, the field is matched over the
+opening. Close to the antenna, and at high frequencies, rays over the walls carry the waves that are steeper than all modes
+(:mod:`propagon.underground.rays`); in rectangular tunnels these are the images of the antenna.
 
-Limits: waves that come back from the end of a train or from a bend are left out, and so are waves steeper than those of the
-highest mode (:attr:`Field.near` says from which distance this does not matter). The tunnel should be at least
-three wavelengths wide. ``exp(+j w t)``, losses are a negative imaginary part.
+Limits: waves that come back from the end of a train or from a bend are left out, and so is what uneven walls scatter: bumps
+only take power away. If the antenna stands in a bend or beside a train, waves steeper than those of the highest mode are
+missing close to it (:attr:`Field.near` says up to which distance this matters). The tunnel should be at least three
+wavelengths wide. ``exp(+j w t)``, losses are a negative imaginary part.
 """
 from __future__ import annotations
 
@@ -30,11 +33,13 @@ import math
 
 import numpy as np
 
-from .shapes import Box, Modes, Shape, _is_metal, rectangle
+from .rays import Billiard
+from .shapes import Shape, _is_metal, rectangle
 
 __all__ = ["Piece", "Crossing", "Line", "Field", "Rough", "attenuation", "crossing_matrices"]
 
 _C = 299792458.0
+_BOUNCES = 14                                                          # of the rays close to the antenna
 
 
 @dataclasses.dataclass(frozen=True)
@@ -474,6 +479,11 @@ class Line:
         weak = np.nonzero(2 * sine * rough.factor(2 * np.pi * fc / _C, sine) > 1.2)[0]     # reflection below 0.3
         return min(piece.section.width, piece.section.height) / sine[weak[0]] if len(weak) else 0.0
 
+    def _faded(self, piece, fc, sine, loss=15.0):
+        """Distance (m) from which waves at angles with this ``sine`` to the tunnel have lost at least ``loss`` dB."""
+        s = piece.section
+        return float(loss / (8.686 * self._weakest(piece, fc, np.array([sine]))[0] * sine ** 2 * (1 / s.width + 1 / s.height)))
+
     def _weakest(self, piece, fc, sine):
         """Loss factor of the wall and the field that lose least, with the bumps, at grazing angles with this ``sine``."""
         walls = piece.walls or self.walls
@@ -499,7 +509,11 @@ class Line:
         b = self._basis(piece, fc, near)
         if not (piece.section.boxes or math.isfinite(piece.radius) or math.isfinite(piece.climb)):
             f._tx, f._bumpy = (y0, z0, d), self._bumpy(piece, fc)
-            f._close = max(near if isinstance(b, _Wide) else 0.0, f._bumpy)
+            f._close = f._mixed = max(near if isinstance(b, _Wide) else 0.0, f._bumpy)
+            if not isinstance(b, _Wide) and b.v.kt[b.n - 1] < 0.95 * k:
+                f._top = float(b.v.kt[b.n - 1])                        # rays serve where waves steeper than all modes matter
+                f._close = max(f._close, 37 * k / f._top ** 2)
+                f._mixed = max(f._close, self._faded(piece, fc, f._top / k))
         lam = _C / fc
         if isinstance(b, _Wide):
             state = {}
@@ -552,7 +566,8 @@ class Field:
         self.line, self.fc, self.x0, self.k = line, fc, x0, k
         self.parts, self._cache = [], {}
         self._base, self._ops, self._from, self._first = None, {}, None, None
-        self._tx, self._close, self._bumpy = None, 0.0, 0.0            # images of the antenna in the walls serve up to this distance
+        # images of the antenna in the walls, or rays, serve up to the distance _close; rays and modes share the field up to _mixed
+        self._tx, self._close, self._mixed, self._bumpy, self._top = None, 0.0, 0.0, 0.0, None
 
     # ---- solving ----------------------------------------------------------------
     def _keep(self, key, make):
@@ -643,7 +658,7 @@ class Field:
         b = part.basis
         if not isinstance(b, _Wide):
             y, z, w, U = b.nodes("v")
-            E = self._images(np.full(len(y), x), y, z)
+            E = self._rays(np.full(len(y), x), y, z)
             return np.concatenate([U.T @ (w * E[:, 1]), U.T @ (w * E[:, 0])])
         out = {}
         for q in part.state:
@@ -654,23 +669,64 @@ class Field:
             out[q] = Z.amplitudes(Y.amplitudes(E, y, wy).T, z, wz).T
         return out
 
+    def _mirrors(self):
+        """Reflection of the first piece's walls over the sine of the grazing angle: at ``(q, wall)`` for the field ``q``."""
+        def make():
+            sine, piece = np.linspace(0.0, 1.0, 2001), self.parts[0].piece
+            walls, rough = piece.walls or self.line.walls, piece.rough or self.line.rough
+            out = {}
+            for q in "hv":
+                for name, m, across, low in (("side", walls, q == "h", False), ("floor", piece.floor or self.line.floor or walls, q == "v", True), ("roof", walls, q == "v", False)):
+                    e = _permittivity(m, self.fc)
+                    w = (e if across else 1.0) / np.sqrt(e - 1 + sine ** 2) * sine
+                    out[q, name] = -(1 - w) / (1 + w) * (np.exp(-2 * sine * rough.factor(self.k, sine, low)) if rough else 1.0)
+            return out
+        return self._keep("mirrors", make)
+
+    def _rays(self, x, y, z, steep: bool = False):
+        """Direct wave and rays over the walls of a tunnel of any other shape: ``(n, 2)`` like :meth:`at`. ``steep``: only the
+        share of the waves that the modes do not carry."""
+        part, (ya, za, d) = self.parts[0], self._tx
+        s, x = part.piece.section, np.maximum(x - self.x0, 1e-3)
+        table, grid = self._mirrors(), np.linspace(0.0, 1.0, 2001)
+        fc = self.fc if self._base is None else self._base.fc
+
+        def mirror(sine, floor):
+            pair = (table["v", "floor"], table["h", "floor"]) if floor else (table["h", "side"], table["v", "side"])
+            return [np.interp(sine, grid, t.real) + 1j * np.interp(sine, grid, t.imag) for t in pair]
+        # as many bounces as it takes until 30 dB are lost
+        chord = np.pi * s.area / (2 * (s.width + s.height))
+        weakest = float(self.line._weakest(part.piece, fc, np.array([0.1]))[0])
+        out, inside = np.zeros((len(x), 2), complex), np.nonzero(s.contains(y, z))[0]
+        if not len(inside):
+            return out
+        need = np.clip(np.ceil(np.sqrt(30 * x[inside] / (11 * weakest * chord))) + 2, 3, _BOUNCES).astype(int)
+        for n in np.unique(np.digitize(need, (4, 6, 9), right=True)):      # near points need few bounces
+            bounces = (4, 6, 9, _BOUNCES)[n]
+            i = inside[np.digitize(need, (4, 6, 9), right=True) == n]
+            across, which = np.unique(np.c_[y[i], z[i]], axis=0, return_inverse=True)
+            which = which.ravel()
+            order = np.argsort(which, kind="stable")
+            for j in range(0, len(across), 100):
+                yz = across[j:j + 100]
+                t = order[np.searchsorted(which[order], j):np.searchsorted(which[order], j + 100)]
+                make = functools.partial(_billiard(s, ya, za, bounces).ways, *yz.T)
+                ways = self._keep(("ways", bounces, yz.tobytes()), make) if len(across) <= 100 else make()
+                out[i[t]] = Billiard.field(ways, which[t] - j, x[i[t]], self.k, d, mirror, (lambda q: 1 - self._share(self.k * q)) if steep else None)
+        return out
+
+    def _share(self, kt):
+        """Share of the waves with this wavenumber across the tunnel that the modes carry where rays carry the rest."""
+        t = np.clip((kt / self._top - 0.65) / 0.35, 0.0, 1.0)
+        return 0.5 + 0.5 * np.cos(np.pi * t)
+
     def _images(self, x, y, z):
         """Direct wave and its images in flat walls around the tunnel, up to those 50 dB down: ``(n, 2)`` like :meth:`at`."""
         part, (ya, za, d) = self.parts[0], self._tx
         s, line, k = part.piece.section, self.line, self.k
         W, H, x = s.width, s.height, np.maximum(x - self.x0, 1e-3)
 
-        def mirrors():
-            sine, piece = np.linspace(0.0, 1.0, 2001), part.piece
-            walls, rough = piece.walls or line.walls, piece.rough or line.rough
-            out = {}
-            for q in "hv":
-                for name, m, across, low in (("side", walls, q == "h", False), ("floor", piece.floor or line.floor or walls, q == "v", True), ("roof", walls, q == "v", False)):
-                    e = _permittivity(m, self.fc)
-                    w = (e if across else 1.0) / np.sqrt(e - 1 + sine ** 2) * sine
-                    out[q, name] = -(1 - w) / (1 + w) * (np.exp(-2 * sine * rough.factor(k, sine, low)) if rough else 1.0)
-            return out
-        tab = self._keep("mirrors", mirrors)
+        tab = self._mirrors()
         far, n = float(x.max()), 1
         fc = self.fc if self._base is None else self._base.fc
         while n < 60:
@@ -804,11 +860,25 @@ class Field:
         which = np.clip(np.searchsorted([p.start for p in self.parts], x, side="right") - 1, 0, None)
         for i in np.unique(which):
             s = np.nonzero(which == i)[0]
-            close = x[s] - self.x0 < self._close if i == 0 else np.zeros(len(s), bool)
-            for t, read in ((s[close], self._images), (s[~close], functools.partial(self._read, self.parts[i]))):
-                if len(t):
-                    out[t] = read(x[t], y[t], z[t])
+            if i or not self._tx:
+                out[s] = self._read(self.parts[i], x[s], y[s], z[s])
+                continue
+            way, wide = x[s] - self.x0, isinstance(self.parts[0].basis, _Wide)
+            zone = np.where(way < self._close, 0, np.where(way < self._mixed, 1, 2))
+            for j in np.unique(zone):
+                t = s[zone == j]
+                if j == 0:
+                    out[t] = self._images(x[t], y[t], z[t]) if wide else self._rays(x[t], y[t], z[t])
+                elif j == 1:
+                    out[t] = self._read(self._keep_share(), x[t], y[t], z[t]) + self._rays(x[t], y[t], z[t], True)
+                else:
+                    out[t] = self._read(self.parts[0], x[t], y[t], z[t])
         return out.reshape(shape + (2,))
+
+    def _keep_share(self):
+        """The first part with the modes that rays do not replace."""
+        p = self.parts[0]
+        return dataclasses.replace(p, state=p.state * self._share(np.sqrt(np.maximum(p.ops[0].real, 0.0))))
 
     def _read(self, p, x, y, z):
         k, out = self.k, np.zeros((len(x), 2), complex)
@@ -923,18 +993,21 @@ class Field:
     @property
     def near(self) -> float:
         """Distance (m) from which waves steeper than the highest mode followed have lost 15 dB on the walls, for the first
-        piece. Straight rectangular tunnels are right from the antenna on: up to 25 m its images in the walls are used."""
+        piece. Zero if it is straight and without boxes: there its images in the walls, or rays, serve close to the antenna."""
         p = self.parts[0]
         s = p.piece.section
-        if self._tx and isinstance(p.basis, _Wide):
+        if self._tx:
             return 0.0
         if isinstance(p.basis, _Wide):
             sine = min(p.basis.size[0] * np.pi / s.width, p.basis.size[1] * np.pi / s.height) / self.k
         else:
             sine = p.basis.v.kt[p.basis.n - 1] / self.k
-        if sine >= 0.95:
-            return 0.0
-        return float(15 / (8.686 * self.line._weakest(p.piece, self.fc, np.array([sine]))[0] * sine ** 2 * (1 / s.width + 1 / s.height)))
+        return 0.0 if sine >= 0.95 else self.line._faded(p.piece, self.fc, sine)
+
+
+@functools.lru_cache(maxsize=32)
+def _billiard(shape, y0, z0, bounces):
+    return Billiard(shape, y0, z0, bounces)
 
 
 def _plane(k, lam):

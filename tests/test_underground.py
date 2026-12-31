@@ -74,6 +74,49 @@ def test_images_near_the_antenna_join_the_modes():
         assert np.linalg.norm(a - b) < limit * np.linalg.norm(b)
 
 
+def test_rays_find_all_images_of_a_rectangle():
+    # on a billiard table with four right angles the ways are those to the mirror images
+    from propagon.underground.rays import Billiard
+    w, h, (y0, z0) = 5.0, 3.5, (0.7, 2.4)
+    for y, z in ((0.7, 2.4), (-1.1, 1.5)):                             # the first point is that of the antenna: ways into the corners and back
+        ways = Billiard(ug.rectangle(w, h), y0, z0, bounces=6).ways(y, z)
+        m = np.arange(-9, 10)
+        across = [np.concatenate([2 * m * s + a - b, 2 * m * s - a - b]) for s, a, b in ((w, y0 + w / 2, y + w / 2), (h, z0, z))]
+        count = np.r_[abs(2 * m), abs(2 * m - 1)]
+        length, bounces = np.hypot(across[0][:, None], across[1]), count[:, None] + count
+        assert np.allclose(np.sort(ways["length"]), np.sort(length[bounces <= 6]), atol=1e-6)
+        assert np.allclose(ways["wide"], ways["length"], atol=1e-6)    # flat walls do not focus
+
+
+def test_rays_focus_as_curved_walls_do():
+    # Round pipe of radius 2 m, two points 0.5 m left and right of its middle: over either wall it is 1.5 + 2.5 m, and by the
+    # equation of a mirror a bundle of rays has the width a + b - 2 a b / R there
+    from propagon.underground.rays import Billiard
+    ways = Billiard(ug.circle(4.0), 0.5, 2.0, bounces=1).ways(-0.5, 2.0)
+    side = np.abs(ways["length"] - 4.0) < 1e-6
+    assert side.sum() == 2 and np.allclose(ways["wide"][side], 4.0 - 2 * 1.5 * 2.5 / 2.0, atol=1e-6)
+    top = np.abs(ways["length"] - 2 * math.hypot(0.5, 2.0)) < 1e-6      # and over the top and the bottom
+    assert top.sum() == 2 and len(ways["leg"]) == 5
+
+
+def test_close_to_the_antenna_in_any_shape():
+    # beside the antenna steep waves count that no mode carries: against the images in a rectangle
+    y, z = np.meshgrid(np.linspace(-2.7, 2.7, 8), np.linspace(0.3, 3.7, 6))
+    for pol in "vh":
+        a = ug.Line([ug.arch(6, 4.0, 3.9999)], walls=EPS, modes=120).solve(2.4e9, tx=(1, 2.5), pol=pol)
+        b = ug.Line([ug.rectangle(6, 4)], walls=EPS).solve(2.4e9, tx=(1, 2.5), pol=pol)
+        for x, limit in ((2.0, 0.03), (15.0, 0.03), (a._close + 5, 0.25), (a._close + 60, 0.25)):
+            p, q = a.gain(x, y, z, pol), b.gain(x, y, z, pol)
+            assert np.linalg.norm(p - q) < limit * np.linalg.norm(q)
+        assert a.near == 0
+    # in a round tunnel rays and modes are two separate calculations
+    f = ug.Line([ug.circle(5.0, floor=0.8)], walls=EPS, modes=120).solve(900e6, tx=(1, 2.5))
+    inside = f.line.pieces[0].section.contains(y, z)
+    y, z, x = y[inside], z[inside], np.full(inside.sum(), 60.0)
+    power = [10 * np.log10(np.mean(np.abs(e) ** 2, 0)) for e in (f._rays(x, y, z), f._read(f.parts[0], x, y, z))]
+    assert abs(power[0][1] - power[1][1]) < 1.0 and abs(power[0][0] - power[1][0]) < 2.5     # upright, and turned by the walls
+
+
 def test_shapes_solved_with_elements_agree_with_rectangles():
     # an arch with nearly full walls is a rectangle, solved in another way
     x, y = np.meshgrid(np.linspace(150, 170, 21), np.linspace(-2, 2, 5))
