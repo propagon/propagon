@@ -58,7 +58,7 @@ TX and RX positions and orientations.
 
 ## Gaseous absorption and sub-THz (v0.4)
 
-Specific attenuation follows Recommendation ITU-R P.676-12 Annex 1: the sum of 44 oxygen and
+Specific attenuation follows Recommendation ITU-R P.676-13 Annex 1 (the same equations and lines as P.676-12): the sum of 44 oxygen and
 35 water-vapour resonance lines with Van Vleck-Weisskopf line shapes, plus the dry-air
 continuum. The line tables are bundled as data (`propagon/data/p676_lines.json`); the code is
 our own. Each path n is attenuated by gamma * c * tau_n, with tau_n its absolute delay, which is
@@ -215,7 +215,7 @@ tables below 6 GHz and the Ka-band tables from 6 GHz.
 **Large-scale model (Sec. 6.6).** LOS probability of Table 6.6.1-1. Path loss
 PL = FSPL(d) + CL + SF + PL_g + PL_s with FSPL = 32.45 + 20 lg f[GHz] + 20 lg d[m], the clutter
 loss CL (NLOS only) and shadow-fading std of Tables 6.6.2-1..3. Gaseous absorption on the slant
-path, PL_g = A_zenith(f) / sin(elevation) (eq. 6.6-8); A_zenith integrates the ITU-R P.676-12
+path, PL_g = A_zenith(f) / sin(elevation) (eq. 6.6-8); A_zenith integrates the ITU-R P.676-13
 Annex 1 line-by-line absorption through the ITU-R P.835 mean annual global reference
 atmosphere (sea level, 7.5 g/m^3) and matches the full P.676 method to about 1 %. NTN
 scenarios switch off the per-metre absorption used by the terrestrial scenarios.
@@ -340,6 +340,20 @@ sqrt(4 pi sigma_M / lambda^2) (eq. 7.9.4-14).
 `doppler`, and `component` (target index, or -1 for the background) for each path. It also
 has `power_db(component)`, `frequency_response()` and `range_doppler()`.
 
+**Drones (UAV targets).** A link between a TRP and a UAV uses the aerial models of TR 36.777 Annex B
+(UMa-AV, UMi-AV, RMa-AV). A link between a UE on the ground and a UAV uses UMi-AV with the UE in the place
+of the TRP, at 1.5 m (Table 7.9.3-1 Case 7); in RMa its LOS probability above 10 m is that of RMa-AV. Over
+suburbs, `ISACSimulation("SMa", ...)` follows the draft TR 38.760-1 V1.0.0 (December 2026) Clause A.9: SMa up
+to 10 m, the formulas of RMa-AV above, and the monostatic background of RMa. The draft may still change, and it
+covers drones only: other targets and the bistatic background in SMa are ordinary SMa links.
+
+**Steep rays of the background.** Step 4 of Sec. 7.9.4.2 leaves out rays that arrive from above. Up to
+V19.5.0 the limit belongs to the scenario (50 degrees in UMi, 80 in UMa, 90 in RMa). V19.6.0 takes it from the
+height of the sensing node: 50 degrees from 10 m, 80 from 25 m, 90 from 35 m, none below 10 m. The default
+`background_drop="scenario"` keeps the older rule, which is closer to the companies' curves;
+`"height"` is the new one. A TRP at its usual height gets the same background from both. Seen from a
+UE, the median background at 6 GHz is 1 dB stronger in UMa and 3 dB stronger in RMa with the new rule.
+
 **Calibration (Sec. 7.9.6).** `isac_calibration.run_isac_calibration(case, mode, fc, full=)`
 reproduces the 3GPP large-scale and full calibrations:
 - Cases: human in UMa, UMi, InH and InF-SH, and AGV in InF-SH.
@@ -368,7 +382,7 @@ Known differences:
 - In some TRP-UE sheets the companies' ASD and ASA look swapped relative to ours (STX = TRP).
 
 **Not modelled.**
-- UAV targets and aerial UEs (TR 36.777).
+- Aerial UEs as sensing nodes, and links between two UAVs.
 - Highway, Urban grid and HST (TR 37.885 / 38.802 links).
 - Spatial consistency between sensing links (Sec. 7.9.5.1).
 - Low-power clusters (Sec. 7.9.5.5), which need 360 single-ray clusters.
@@ -1130,6 +1144,28 @@ Against ITU's validation files: P.1812 within 5e-8 dB (63 cases), P.452 within 0
 against the tables of the Recommendation: median difference 0.09 dB and 95 % below 0.6 dB over 21,200 points;
 close to the radio horizon single points differ by up to 37 dB. ITU-R does not allow its digital maps and
 curves to be redistributed, so they are fetched from itu.int on first use.
+
+**ITU-R models for short links (`propagon.itu.short_range`).** Written from the text of P.1238-13 (indoors) and P.1411-13
+(outdoors, up to about 1 km), both of September 2025. `p1238` and `p1411` need only the kind of place, the distance and the
+frequency (0.3 to 300 GHz indoors, 0.45 to 300 GHz in a town). The other functions use what is known of the place:
+
+| Function | Section | Range |
+|---|---|---|
+| `p1238(d, fc, environment, los)` | P.1238-13 Tables 2 and 3 | office, corridor, factory, conference room |
+| `p1238_floor_loss`, `p1238_power_law` | P.1238-13 eq. (2), Table 5 | floors in between, 0.9 to 5.8 GHz |
+| `p1411(d, fc, environment, los, above_roof)` | P.1411-13 Tables 4 and 8 | towns with high or low buildings, houses |
+| `p1411_los` | 4.1.2 | along a street, with a breakpoint up to 15 GHz |
+| `p1411_corner` | 4.1.3 | round a corner, 0.8 to 38 GHz |
+| `p1411_over_roofs`, `p1411_over_roofs_suburban` | 4.2.2 | mast above the roofs, 0.8 to 26 and 38 GHz |
+| `p1411_low_terminals`, `p1411_street_grid`, `p1411_residential` | 4.3 | two devices near the ground, 0.3 to 26 GHz |
+
+The losses are medians. `rng=` in `p1238` and `p1411` draws random locations, which without line of sight never lose less
+than free space. Four places of P.1411-13 needed a reading. Equation (14) has lost its minus sign, which P.1411-8 still has.
+"log" in equation (30) is read as log10. Equation (82) gives the visible distance among houses in kilometres, although the text says
+metres: with metres one could see 4 cm. Equation (65) takes the line-of-sight loss of Sec. 4.1.2, as (69) does, where its text says 4.1.1.
+ITU has no validation files for these two Recommendations that we know of. The checks are Table 9 and Figure 6 of P.1411-13, free
+space close by, no jumps between the regions, and the COST 231 model, whose equations are the same in part. Not included: delay
+and angular spreads, and the exponents for particular narrow antennas (P.1238-13 Table 4). Example: `examples/95_short_links.py`.
 
 **Longley-Rice (`propagon.longley_rice`).** Adapted from NTIA's public-domain implementation, whose authorship is acknowledged
 in the file. 6,000 random links, point-to-point and area mode, agree within 1e-5 dB.
