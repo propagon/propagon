@@ -93,6 +93,8 @@ GROUPS = {
         "underground sensors": ("check_underground.py sensors --json", "underground-benchmark"),
         "underground rays": ("check_underground.py rays --json", "underground-benchmark"),
         "underground train": ("check_underground.py train --json", "underground-benchmark"),
+        "underground scatter": ("check_underground.py scatter --json", "underground-benchmark"),
+        "underground plates": ("check_underground.py plates --json", "underground-benchmark"),
     },
     "itu": {"itu": ("validate_itu.py --dir {tmp}/itu --json", "itu-validation")},
     "sionna": {

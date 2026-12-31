@@ -11,6 +11,7 @@ from propagon import underground as ug
 from propagon.tunnel import Tunnel
 from propagon.underground import earth as ue
 from propagon.underground import line as ul
+from propagon.underground import scatter as us
 
 C = 299792458.0
 EPS = 5 - 0.2j
@@ -151,9 +152,10 @@ def test_shapes_solved_with_elements_agree_with_rectangles():
 def test_rough_factor_is_the_mean_over_all_scattered_directions():
     rng = np.random.default_rng(0)
     kl, s = 30.0, np.array([0.05, 0.2, 0.5])
-    q = rng.normal(size=(400000, 2)) * math.sqrt(2) / kl
-    mc = [np.sqrt(np.maximum(1 - (math.sqrt(1 - v * v) + q[:, 0]) ** 2 - q[:, 1] ** 2, 0)).mean() for v in s]
+    q, a = np.sqrt(1 / rng.random(400000) ** 2 - 1) / kl, 2 * np.pi * rng.random(400000)      # spectrum of an exponential correlation
+    mc = [np.sqrt(np.maximum(1 - (math.sqrt(1 - v * v) + q * np.cos(a)) ** 2 - (q * np.sin(a)) ** 2, 0)).mean() for v in s]
     assert np.allclose(ul._mean_height(kl, s), mc, rtol=0.01)
+    assert np.allclose(us._mean_up(np.full(3, 1 / kl), s), mc, rtol=0.01)
     long, short = ug.Rough(0.05), ug.Rough(0.05, 0.3)
     assert short.factor(50.0, 0.02) > 3 * long.factor(50.0, 0.02)      # short bumps hurt waves that graze the wall
 
@@ -166,6 +168,140 @@ def test_very_uneven_walls_leave_the_direct_wave():
     assert np.max(np.abs(f.loss(x, 0, 1.4) - free)) < 0.1
     even = ug.Line([ug.rectangle(2.4, 2.4)], walls=EPS, rough=ug.Rough(0.24, 1.0, floor=0.0)).solve(6.5e9, tx=(0, 1.4))
     assert np.max(np.abs(even.loss(x, 0, 1.4) - free)) > 1.0           # an even floor still reflects
+
+
+# ---- scattered waves ------------------------------------------------------------------------
+def _after_a_bump(kh, kl, sine, n=200000, flat=0.1, sides=()):
+    """Where bumps send rays that come along x to a wall whose normal is y: directions, weights, and the share that is scattered."""
+    s, N = np.full(n, sine), np.tile(np.array([0.0, 1.0, 0.0])[:, None], n)
+    D, lost = np.tile(np.array([math.sqrt(1 - sine ** 2), -sine, 0.0])[:, None], n), 4 * s * ug.Rough(kh, kl).factor(1.0, s)
+    table = np.repeat(us._balance(kh, kl)[:, None], n, 1)
+    d, w = us._turned(np.random.default_rng(0), D, N, s, lost, np.full(n, kh), kl, table, np.full(n, flat), 0.03, sides, 0.03)
+    return d, w, -math.expm1(-lost[0])
+
+
+def test_directions_after_a_bump_are_drawn_without_bias():
+    for kh, kl, s in ((0.1, 30.0, 0.2), (0.5, 3.0, 0.05), (5.0, 50.0, 0.2), (12.0, 100.0, 0.6)):
+        means = []
+        for flat, sides in ((0.0, ()), (0.3, ()), (0.1, (1,))):        # some directions are drawn more often and weighed less
+            d, w, _ = _after_a_bump(kh, kl, s, flat=flat, sides=sides)
+            assert np.allclose((d ** 2).sum(0), 1) and d[1].min() >= 0
+            means.append([w.mean(), (w * d[0]).mean(), (w * d[1]).mean(), (w * (np.abs(d[1]) > 0.9)).mean()])
+        assert np.allclose(means, means[0], atol=0.03)
+        assert abs(means[0][0] - 1) < 0.02                             # all that is scattered goes somewhere
+
+
+def test_bumps_scatter_the_same_there_and_back():
+    for kh, kl in ((0.3, 3.0), (3.0, 20.0), (12.0, 100.0)):
+        got = []
+        for s, to in ((0.25, 0.7), (0.7, 0.25)):
+            d, w, share = _after_a_bump(kh, kl, s)
+            got.append(share * (w * (np.abs(d[1] - to) < 0.04)).mean() / to)      # power per area of wavenumbers along the wall
+        assert got[0] == pytest.approx(got[1], rel=0.05)
+    # many orders of scattering at once, from a table
+    for g, x in ((1e-4, 0.5), (0.3, 2.0), (4.0, 1.0), (60.0, 200.0)):
+        n = np.arange(1, 200)
+        v = np.exp(n * math.log(g) - g - np.cumsum(np.log(n))) * n / (n * n + x * x) ** 1.5 / (2 * np.pi)
+        assert np.allclose(us._spectrum(np.array([g]), np.array([x])), [[v[0]], [v[1:].sum()]], rtol=0.01)
+
+
+def test_rays_without_bumps_carry_the_level_of_the_guided_waves():
+    r, c, even = ug.rectangle(5, 3), ug.circle(5.6, floor=0.9), ug.Rough(1e-4, 1.0)
+    for line, tx, places in ((ug.Line([ug.Piece(200, r)], EPS, rough=even), (1.2, 0.8), (12, 60, 150)),
+                             (ug.Line([ug.Piece(200, c)], EPS, rough=even), (1.0, 1.5), (12, 60, 150)),
+                             (ug.Line([ug.Piece(40, r), ug.Piece(160, r, radius=200.0)], EPS, rough=even), (0, 1.5), (60, 100, 150))):
+        f = line.solve(900e6, tx=tx)
+        y, z = (v.ravel() for v in np.meshgrid(np.linspace(-2.6, 2.6, 14), np.linspace(0.1, 4.6, 12)))
+        ok = line.pieces[0].section.contains(y, z)
+        y, z = y[ok], z[ok]
+        for x in places:
+            at = x * np.linspace(0.96, 1.04, 7)[:, None]
+            wave = (np.abs(f.at(at, y, z)) ** 2).sum(-1).mean()
+            rays = sum(f.scatter.gain(at, y, z, p, which=0).mean() for p in ((0, 1, 0), (0, 0, 1)))
+            assert abs(10 * np.log10(rays / wave)) < 2.0
+
+
+def _coupled(W, H, k, h, length, tx):
+    """Power that low bumps move between the waves of a rectangular tunnel, to first order: wavenumbers, matrix per metre, start."""
+    m, n = (v.ravel() for v in np.meshgrid(np.arange(1, 40), np.arange(1, 40), indexing="ij"))
+    ok = (m * np.pi / W) ** 2 + (n * np.pi / H) ** 2 < 0.98 * k * k
+    m, n = m[ok], n[ok]
+    ky, kz = m * np.pi / W, n * np.pi / H
+    b = np.sqrt(k * k - ky ** 2 - kz ** 2)
+    q = np.linspace(-1.6 * k, 1.6 * k, 801)
+
+    def part(a, c, size):                                              # integral of sin(a pi z / size) sin(c pi z / size) exp(j q z)
+        out = 0
+        for sign, d in ((0.25, a - c), (0.25, c - a), (-0.25, a + c), (-0.25, -a - c)):
+            p = d * np.pi / size + q
+            p = np.where(np.abs(p) < 1e-9, 1e-9, p)
+            out = out + sign * (np.exp(1j * p * size) - 1) / (1j * p)
+        return np.abs(out) ** 2
+
+    def walls(up, size, along, wide):                                  # two walls ``size`` apart; bumps with an exponential correlation
+        out = np.zeros((len(m), len(m)))
+        for a in range(1, along.max() + 1):
+            for c in range(a, along.max() + 1):
+                i, j = np.nonzero(((along[:, None] == a) & (along == c)) | ((along[:, None] == c) & (along == a)))
+                S = 2 * np.pi * (h * length) ** 2 / (1 + length ** 2 * ((b[i] - b[j])[:, None] ** 2 + q ** 2)) ** 1.5
+                out[i, j] = (S * part(a, c, wide)).sum(1) * (q[1] - q[0]) / (2 * np.pi)
+        return out * 8 / (size * wide) ** 2 * np.outer(up ** 2 / b, up ** 2 / b)
+    P = walls(ky, W, n, H) + walls(kz, H, m, W)
+    start = (2 / math.sqrt(W * H) * np.sin(ky * (tx[0] + W / 2)) * np.sin(kz * tx[1])) ** 2 * np.pi / k / b
+    return ky / k, kz / k, b / k, P, start
+
+
+def test_scattered_waves_against_the_theory_of_coupled_waves():
+    W, H, fc, tx, eps = 2.7, 2.0, 900e6, (0.4, 1.2), 5 - 0.3j
+    k, rough = 2 * np.pi * fc / C, ug.Rough(0.02, 1.0)
+    sy, sz, sx, P, start = _coupled(W, H, k, 0.02, 1.0, tx)
+    # what bumps take from the lowest waves is what they give to all others; a few percent go backwards
+    low = np.argsort(sy ** 2 + sz ** 2)[:10]
+    taken = sum(4 * s * rough.factor(k, s) * s / size for s, size in ((sy, W), (sz, H))) / sx
+    assert np.all(np.abs(P.sum(0)[low] / taken[low] - 0.965) < 0.03)
+    wall = sum(-2 * np.log(np.abs((1 - w) / (1 + w))) * s / size for s, size, w in (
+        (sy, W, sy / np.sqrt(eps - 1 + sy ** 2)), (sz, H, eps * sz / np.sqrt(eps - 1 + sz ** 2)))) / sx
+    lam, V = np.linalg.eig(P - np.diag(P.sum(0) + wall))
+    first = np.linalg.solve(V, start)
+    f = ug.Line([ug.Piece(400, ug.rectangle(W, H))], walls=eps, rough=rough).solve(fc, tx=tx)
+    s = f.scatter
+    for x in (12.0, 50.0, 100.0):
+        i = np.searchsorted(s.edges, x) - 1
+        x = (s.edges[i] + s.edges[i + 1]) / 2
+        all_ = (V @ (np.exp(lam * x) * first)).real
+        theory = ((all_ - np.exp(-(P.sum(0) + wall) * x) * start) / sx).sum() * np.pi / k ** 2 / (W * H)
+        assert abs(10 * np.log10(s.power[1, :, i].sum() / theory)) < 1.5
+
+
+def test_uneven_walls_light_up_side_streets_and_send_late_echoes():
+    mine, rough = ug.rectangle(5.75, 2.8), ug.Rough(0.1, 1.0)
+    pieces = [ug.Piece(60, mine), ug.Crossing(5.25), ug.Piece(60, mine)]
+    f = ug.Line(pieces, walls=10 - 0.5j, rough=rough).solve(2.45e9, tx=(0, 1.2))
+    side = f.branch(0, "left")
+    assert side.mean_loss(8.0, 0, 1.2, scatter=False) - side.mean_loss(8.0, 0, 1.2) > 10
+    assert side.scattered(8.0, 0, 1.2) > 3 * side.scattered(30.0, 0, 1.2) > 0
+    assert 0 < side.reach(125.0, 0, 1.2) < side.reach(135.0, 0, 1.2)
+    wide = dict(bandwidth=500e6, longest=3e-7)
+    assert f.delay_spread(20.0, 0, 1.2, **wide) > 1.5 * f.delay_spread(20.0, 0, 1.2, scatter=False, **wide)
+    late = f.delays(20.0, 0, 1.2, **wide)[1].sum() - f.delays(20.0, 0, 1.2, scatter=False, **wide)[1].sum()
+    assert late == pytest.approx(0.375 * f.scattered(20.0, 0, 1.2), rel=0.25)      # the same power, sorted by delay
+    even = ug.Line(pieces, walls=10 - 0.5j, rough=ug.Rough(0.1)).solve(2.45e9, tx=(0, 1.2))
+    assert even.scattered([5.0, 20.0]).tolist() == [0.0, 0.0]          # nothing is known about the length of the bumps
+
+
+def test_scattered_waves_pass_trains_curves_and_ends():
+    s = ug.circle(5.6, floor=0.9)
+    line = ug.Line([ug.Piece(40, s), ug.Piece(60, s, boxes=[ug.Box(0, 2.8, 3.6)]), ug.Piece(100, s, radius=250.0)], walls=EPS, rough=ug.Rough(0.05, 1.0), modes=80)
+    f = line.solve(450e6, tx=(1.5, 3.8))
+    p = f.scattered(np.array([5.0, 30.0, 60.0, 95.0, 150.0, 199.0]), 1.8, 2.0)
+    assert np.all(p > 0) and p[0] > p[2] > p[4]
+    assert f.scattered(60.0, 0.0, 1.0) == 0.0                          # inside the train
+    again = line.solve(450e6, tx=(1.5, 3.8)).scattered(60.0, 1.8, 2.0)
+    assert again == p[2]                                               # always the same lots
+    room = ug.rectangle(4, 3)
+    end = ug.Line([ug.Piece(30, room), ug.Crossing(3.0, True, True, ahead=False)], walls=EPS, rough=ug.Rough(0.05, 0.5)).solve(2e9, tx=(0, 1.5))
+    a, b = (end.branch(0, side).scattered(5.0, 0.3, 1.4) for side in ("left", "right"))
+    assert a > 0 and abs(10 * np.log10(a / b)) < 1.5                   # both sides are alike
 
 
 # ---- curves, trains, junctions ------------------------------------------------------------------
@@ -439,6 +575,14 @@ def test_radiating_cable():
 
 
 # ---- the Moon, Mars and other places ------------------------------------------------------------------
+def test_rock_of_the_moon_and_mars_is_that_of_the_planets():
+    from propagon import planets
+    for world in ("moon", "mars"):
+        rock = ug.place(f"{world}-lava-tube").rock
+        for fc in (1e8, 4.5e8, 2.4e9, 5.9e9, 2.6e10):
+            assert np.allclose(rock(fc) if callable(rock) else rock, planets.rock(world).permittivity(fc), rtol=1e-3)
+
+
 def test_roof_of_a_lava_tube():
     moon, mars = ug.place("moon-lava-tube"), ug.place("mars-lava-tube")
     # ITU-R P.2170 gives a loss tangent of 0.0052 at 450 MHz for rock of 3 g/cm3; radar at Jezero 2.6 dB/m at 675 MHz
@@ -446,7 +590,7 @@ def test_roof_of_a_lava_tube():
     assert ug.loss_per_metre(moon.rock, 2.4e9) == pytest.approx(3.4, abs=0.1)
     assert ug.loss_per_metre(mars.rock, 675e6) == pytest.approx(2.3, abs=0.4)
     assert ug.roof_loss(450e6, moon.rock, 40) == pytest.approx(24.7, abs=0.3)
-    assert ug.roof_loss(450e6, moon.rock, 80) - ug.roof_loss(450e6, moon.rock, 40) == pytest.approx(40 * 0.566, abs=0.1)
+    assert ug.roof_loss(450e6, moon.rock, 80) - ug.roof_loss(450e6, moon.rock, 40) == pytest.approx(40 * ug.loss_per_metre(moon.rock, 450e6), abs=0.1)
 
 
 def test_all_places_can_be_solved():

@@ -6,11 +6,15 @@
     python tools/check_underground.py soil       # soils measured in laboratories; downloads 250 kB from Zenodo
     python tools/check_underground.py rays       # rays against modes in a round tunnel
     python tools/check_underground.py train      # a train, against finite differences
+    python tools/check_underground.py scatter    # what uneven walls scatter, against the theory of coupled waves
+    python tools/check_underground.py plates     # the same for high bumps, against exact solutions in two dimensions
+    python tools/check_underground.py corners    # around corners in a dam and two coal mines; downloads the text of the paper
     python tools/check_underground.py coal coils --data papers.json    # a coal mine in India, coils in a tank of sand
 
 Each prints its results and, with ``--json FILE``, updates its entry in the file. The measured values of the first three are
 in docs/underground-measurements.json with their sources. The soils come from doi:10.5281/zenodo.25375861 (Jin, 2026, CC BY
-4.0), a collection from Curtis (1995), Hallikainen (1985), Lundien (1971), Bobrov (2022) and their co-authors. The values for
+4.0), a collection from Curtis (1995), Hallikainen (1985), Lundien (1971), Bobrov (2022) and their co-authors. The corners were
+measured by Jacksha and Zhou (2016), doi:10.19150/trans.7324; PubMed Central offers the text for reading by programs. The values for
 the last two are not part of the package, because the papers that print them do not allow copies. ``papers.json``: ``{"coal":
 [dBm at 1, 2, ... 20 m], "coils": [dBm at 0.2, 0.4, ... 2.2 m]}``, from table 4 of arXiv:1501.05802 and from figure 11 of
 arXiv:1503.02519."""
@@ -66,16 +70,17 @@ def delays():
     """RMS delay spreads (ns)."""
     data, out = measured(), {}
     m = data["mine in Slovenia"]
-    rock = ug.place("sitarjevec").rock
+    line = ug.place("sitarjevec").line()
     for fc in (3.9936e9, 6.4896e9):
-        for name, rough in (("uneven as scanned", ug.Rough(0.2, 1.0)), ("smooth", None)):
-            f = ug.Line([ug.rectangle(2.4, 2.4)], walls=rock, rough=rough).solve(fc, tx=(0, 1.4), near=3.0)
-            t = [float(f.delay_spread(x, 0.0, 1.4, bandwidth=499.2e6, floor=20.0)) * 1e9 for x in m["m"]]
-            out[f"Slovenia {fc / 1e9:.1f} GHz, {name}"] = [round(v, 2) for v in t]
+        for name, rough in (("uneven as scanned", line.rough), ("smooth", None)):
+            f = ug.Line([ug.rectangle(2.4, 2.4)], walls=line.walls, rough=rough).solve(fc, tx=(0, 1.4), near=3.0)
+            t = f.delay_spread(np.array(m["m"], float), 0.0, 1.4, bandwidth=499.2e6, longest=3e-7, floor=20.0) * 1e9
+            out[f"Slovenia {fc / 1e9:.1f} GHz, {name}"] = [round(float(v), 2) for v in t]
         out[f"Slovenia {fc / 1e9:.1f} GHz, measured"] = m[f"{fc / 1e9} GHz"]
     span = lambda v: [round(float(min(v)) * 1e9, 2), round(float(max(v)) * 1e9, 2)]  # noqa: E731
-    f = ug.Line([ug.arch(7.1, 4.67)]).solve(2.45e9, tx=(0.5, 1.5))
-    out["Kiruna, smooth"] = span([f.delay_spread(x, 0.5, 1.5, bandwidth=500e6, longest=2e-7, floor=25.0) for x in (3, 5, 8, 12, 16, 20, 25)])
+    for name, rough in (("smooth", None), ("as uneven as the mine in Slovenia", line.rough)):
+        f = ug.Line([ug.arch(7.1, 4.67)], rough=rough).solve(2.45e9, tx=(0.5, 1.5))
+        out[f"Kiruna, {name}"] = span(f.delay_spread(np.array([3.0, 5, 8, 12, 16, 20, 25]), 0.5, 1.5, bandwidth=500e6, longest=2e-7, floor=25.0))
     out["Kiruna, measured"] = data["iron mine in Sweden"]["ns"]
     f = ug.Line([ug.rectangle(2.9, 2.8)]).solve(3.5e9, tx=(0.45, 1.3))
     out["Linkoping, without pipes and doors"] = span([f.delay_spread(x, 0.4, 1.3, bandwidth=2e9, longest=2e-7, floor=25.0) for x in (1, 2, 4, 9, 16, 25)])
@@ -248,9 +253,198 @@ def train(h=0.05, count=110, few=7):
     return out
 
 
+def corners():
+    """From the main tunnel into a side tunnel, 455 to 5800 MHz: loss (dB) between the mean levels over the last 3 m before the corner
+    and over 2 m around the place in the side tunnel. Nothing is fitted. The unevenness of the coal mine is not published: that of the
+    scanned mine in Slovenia, and two others."""
+    url = "https://pmc-oa-opendata.s3.amazonaws.com/PMC5472338.1/PMC5472338.1.txt"
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "python"}), timeout=60) as r:
+        text = r.read().decode("utf-8")
+    tables, out = [], {}
+    for t in range(1, 5):                                              # 1, 2: loss with the antenna far and near; 3, 4: the places
+        part, rows = text.split(f"\nTable {t} ")[1].split("\nTable ")[0].split("\nDisclaimer")[0], {}
+        for line in part.split("\n"):
+            cells = [c.strip() for c in line.split("\t")]
+            if cells[0] in ("Coulee Dam", "SRCM", "Coal mine"):
+                name = cells[0]
+            elif len([c for c in cells if c]) == 13:
+                rows[name] = [None if c == "No data" else float(c) for c in cells[1:13]]
+        tables.append(rows)
+    coal, scan = ug.ohmic(10, 0.01), ug.place("sitarjevec").line().rough
+    cases = [("Coulee Dam", 0, 70.0, 1.8, 1.5, 2.1, "concrete", None), ("Coulee Dam", 1, 10.0, 1.8, 1.5, 2.1, "concrete", None)]
+    cases += [("Coal mine", 0, 90.0, 5.75, 5.25, 2.8, coal, r) for r in (None, scan, ug.Rough(0.1, 1.0), ug.Rough(0.05, 1.0))]
+    cases += [("SRCM", 0, 70.0, 2.7, 2.7, 1.8, "concrete", ug.Rough(0.05, 1.0))]
+    for name, near, far, wide, side, high, walls, rough in cases:
+        error, along = [], []
+        for i, fc in enumerate((455e6, 915e6, 2450e6, 5800e6)):
+            r = ug.rectangle(wide, high)
+            line = ug.Line([ug.Piece(far - side / 2, r), ug.Crossing(side), ug.Piece(60, r)], walls=walls, rough=rough)
+            for j, pol in enumerate("vh"):
+                f = line.solve(fc, tx=(0.0, 1.2), pol=pol)
+                b = f.branch(0, "left")
+
+                def level(field, a, z, w, q=pol):
+                    x, y, up = np.meshgrid(np.linspace(a, z, 13), np.linspace(-0.42, 0.42, 11) * w, np.linspace(0.12, high - 0.12, 8), indexing="ij")
+                    wave = 0.0 if q == "x" else np.mean(np.abs(field.gain(x, y, up, q)) ** 2)
+                    return 10 * np.log10(wave + np.mean(field.scattered(x, y, up, q)) + 1e-30)
+                start = level(f, far - side / 2 - 3, far - side / 2, wide)
+                for k, q, into in ((3 * i + j, pol, error), (3 * i + 2, "x", along)):
+                    loss, at = tables[near][name][k], tables[near + 2][name][k]
+                    if loss is not None and (q != "x" or (pol == "h" and rough)):
+                        u = at - wide / 2
+                        into.append(start - level(b, max(u - 1, 0.2), u + 1, side, q) - loss)
+        what = "smooth" if rough is None else f"walls uneven by {rough.height:g} m over {rough.length:g} m"
+        for more, e in (("", error), (", antenna along the side tunnel", along)):
+            if e:
+                out[f"{name}, {far:g} m to the corner, {what}{more}"] = dict(
+                    mean_dB=round(float(np.mean(e)), 1), rms_dB=round(float(np.sqrt(np.mean(np.square(e)))), 1), values=len(e))
+    return out
+
+
+def scatter():
+    """What low bumps scatter in a straight rectangular tunnel: rays against the equations for the power that the waves of the
+    tunnel exchange (first order, forwards only). Level over the cross-section (dB)."""
+    W, H, fc, h, tx, eps, out = 2.7, 2.0, 900e6, 0.02, (0.4, 1.2), 5 - 0.3j, {}
+    k = 2 * np.pi * fc / C
+    m, n = (v.ravel() for v in np.meshgrid(np.arange(1, 40), np.arange(1, 40), indexing="ij"))
+    ok = (m * np.pi / W) ** 2 + (n * np.pi / H) ** 2 < 0.98 * k * k
+    m, n = m[ok], n[ok]
+    ky, kz = m * np.pi / W, n * np.pi / H
+    b = np.sqrt(k * k - ky ** 2 - kz ** 2)
+    q = np.linspace(-1.6 * k, 1.6 * k, 1601)
+
+    def walls(up, size, along, wide, length):
+        """Two walls, ``size`` apart and ``wide`` across, whose bumps have an exponential correlation."""
+        out = np.zeros((len(m), len(m)))
+        for a in range(1, along.max() + 1):
+            for c in range(a, along.max() + 1):
+                overlap = 0                                            # integral of sin(a pi z / wide) sin(c pi z / wide) exp(j q z)
+                for sign, d in ((0.25, a - c), (0.25, c - a), (-0.25, a + c), (-0.25, -a - c)):
+                    p = d * np.pi / wide + q
+                    p = np.where(np.abs(p) < 1e-9, 1e-9, p)
+                    overlap = overlap + sign * (np.exp(1j * p * wide) - 1) / (1j * p)
+                i, j = np.nonzero(((along[:, None] == a) & (along == c)) | ((along[:, None] == c) & (along == a)))
+                S = 2 * np.pi * (h * length) ** 2 / (1 + length ** 2 * ((b[i] - b[j])[:, None] ** 2 + q ** 2)) ** 1.5
+                out[i, j] = (S * np.abs(overlap) ** 2).sum(1) * (q[1] - q[0]) / (2 * np.pi)
+        return out * 8 / (size * wide) ** 2 * np.outer(up ** 2 / b, up ** 2 / b)
+    sy, sz, sx = ky / k, kz / k, b / k
+    wall = sum(-2 * np.log(np.abs((1 - w) / (1 + w))) * s / size for s, size, w in (
+        (sy, W, sy / np.sqrt(eps - 1 + sy ** 2)), (sz, H, eps * sz / np.sqrt(eps - 1 + sz ** 2)))) / sx
+    start = (2 / math.sqrt(W * H) * np.sin(ky * (tx[0] + W / 2)) * np.sin(kz * tx[1])) ** 2 * np.pi / k / b
+    for length in (0.25, 0.5, 2.0):
+        P = walls(ky, W, n, H, length) + walls(kz, H, m, W, length)
+        lam, V = np.linalg.eig(P - np.diag(P.sum(0) + wall))
+        first = np.linalg.solve(V, start)
+        s = ug.Line([ug.Piece(400, ug.rectangle(W, H))], walls=eps, rough=ug.Rough(h, length)).solve(fc, tx=tx).scatter
+        rows = []
+        for x in (6, 12, 25, 50, 100, 150):
+            i = np.searchsorted(s.edges, x) - 1
+            x = (s.edges[i] + s.edges[i + 1]) / 2
+            theory = (((V @ (np.exp(lam * x) * first)).real - np.exp(-(P.sum(0) + wall) * x) * start) / sx).sum() * np.pi / k ** 2 / (W * H)
+            rows.append([round(10 * math.log10(v), 1) for v in (float(theory), float(s.power[1, :, i].sum()))])
+        out[f"bumps of 2 cm over {length:g} m, at 6, 12, 25, 50, 100, 150 m"] = dict(theory_dB=[r[0] for r in rows], rays_dB=[r[1] for r in rows])
+    return out
+
+
+def _staircase(k, H, h, length, ends, runs, damp, seed=1):
+    """Waves between two uneven plates on which the field is zero, solved exactly for a staircase: at every step the waves on both
+    sides are joined, with all that go back and forth. Returns their steepness and the power ``(ends, waves out, waves in)`` that
+    goes ahead, the mean over ``runs`` drawn walls. ``damp``: exponent of the power lost per bounce over the sine."""
+    N, rng = int(k * H / np.pi), np.random.default_rng(seed)
+    m, dx = np.arange(1, int(1.35 * k * H / np.pi) + 7), np.pi / k / 8
+    rho, eye, odd = math.exp(-2 * dx / length), np.eye(len(m)), np.where((m[:, None] + m) % 2, -1, 1)
+    low, high = h * rng.normal(size=(2, runs))
+
+    def along(L):
+        q = k * k - (np.pi * m / L[:, None]) ** 2
+        return np.where(q > 0, 1, -1j) * np.sqrt(np.abs(q))
+    L = np.maximum(H + high - low, 0.2 * H)
+    b = first = along(L)
+    T, back = np.repeat(np.eye(len(m), N, dtype=complex)[None], runs, 0), np.zeros((runs, len(m), len(m)), complex)
+    out, x, upper = [], 0.0, False
+    while len(out) < len(ends):
+        s = np.minimum(np.pi * m / k / L[:, None], 0.999)
+        go = np.exp(-1j * b * dx - damp * dx / 2 * s * s / np.sqrt(1 - s * s) / L[:, None])
+        T, back, x, upper = go[:, :, None] * T, go[:, :, None] * back * go[:, None], x + dx, not upper
+        if x >= ends[len(out)]:
+            there = first.real[:, None, :N] > 0
+            out.append((b.real[:, :, None] * np.abs(T) ** 2 * there / np.where(there, first.real[:, None, :N], 1)).mean(0)[:N])
+        if upper:
+            high = rho * high + math.sqrt(1 - rho * rho) * h * rng.normal(size=runs)
+        else:
+            low = rho * low + math.sqrt(1 - rho * rho) * h * rng.normal(size=runs)
+        new = np.maximum(H + high - low, 0.2 * H)
+        wider = new >= L
+        small, large = np.minimum(L, new), np.maximum(L, new)
+        p, q, w = np.pi * m[:, None] / large[:, None, None], np.pi * m / small[:, None, None], small[:, None, None]
+        O = (np.sinc((p - q) * w / np.pi) - np.sinc((p + q) * w / np.pi)) * np.sqrt(w / large[:, None, None]) * (odd if upper else 1)
+        c = along(new)
+        bs, bl = np.where(wider[:, None], b, c), np.where(wider[:, None], c, b)
+        turn = 2 * np.linalg.inv(np.swapaxes(O, 1, 2) @ (bl[:, :, None] * O) + bs[:, :, None] * eye)
+        rs, to = turn * bs[:, None] - eye, turn @ (np.swapaxes(O, 1, 2) * bl[:, None])
+        ts, rl, w = O @ (rs + eye), O @ to - eye, wider[:, None, None]
+        r1, t1, t2, r2 = np.where(w, rs, rl), np.where(w, ts, to), np.where(w, to, ts), np.where(w, rl, rs)
+        X = t1 @ np.linalg.solve(eye - back @ r1, np.concatenate([T, back @ t2], 2))
+        T, back, b, L = X[:, :, :N], r2 + X[:, :, N:], c, new
+    return np.arange(1, N + 1) * np.pi / k / H, np.array(out)
+
+
+def plates():
+    """High bumps: the power that goes ahead between two uneven plates 2.4 m apart, all waves together, after one wave came in (dB). An
+    exact solution against rays with the law of scattering of propagon.underground, written for two dimensions."""
+    from propagon.underground.scatter import _shares
+    H, damp, out = 2.4, 4.0, {}
+    for fc, h, length, runs, ends in ((900e6, 0.05, 0.5, 8, (5, 10, 20, 40)), (900e6, 0.25, 2.0, 40, (5, 10, 20, 40)), (2.4e9, 0.25, 2.0, 12, (5, 10, 20))):
+        k = 2 * np.pi * fc / C
+        kh, wide = k * h, 1 / (k * length)
+        a, exact = _staircase(k, H, h, length, ends, runs, damp)
+        N, K = len(a), np.sqrt(1 - a * a)
+        size = np.r_[a / K, a / K] * a[0]                              # wavenumbers along the plates that belong to each wave, ahead and back
+        b, change = np.r_[a, a][:, None], np.r_[K, -K][:, None] - K
+        line = lambda n: n * wide / np.pi / ((n * wide) ** 2 + change ** 2)      # noqa: E731
+        lost = (4 * a * b * kh ** 2 * line(1) * size[:, None]).sum(0)
+        g, term = (kh * (a + b)) ** 2, 0.0
+        one, many = _shares(a, b, change)
+        S, w = one * g * np.exp(-g) * line(1), g * np.exp(-g)
+        for n in range(2, int(g.max() + 10 * math.sqrt(g.max())) + 20):
+            w = w * g / n
+            term = term + w * line(n)
+        S, A = (S + many * term) * size[:, None], np.ones(N)
+        for _ in range(500):
+            A = np.sqrt(A * -np.expm1(-lost) / (S * np.r_[A, A][:, None]).sum(0))
+        chance = np.cumsum(S * np.r_[A, A][:, None] * A, 0)
+        for start in (0, 3, 7):
+            rows = []
+            for i, end in enumerate(ends):                             # rays between plates that end there
+                rng, n = np.random.default_rng(1), 20000
+                m, z, x, way, w, got = np.full(n, start), rng.random(n) * H, np.zeros(n), np.where(rng.random(n) < 0.5, 1, -1), np.ones(n), 0.0
+                ahead = np.ones(n)
+                while len(m):
+                    t = np.where(way > 0, H - z, z) * K[m] / a[m]
+                    x, z = x + ahead * t, np.where(way > 0, H, 0.0)
+                    got += w[x >= end].sum()
+                    r, old = rng.random(len(m)), a[m]
+                    j = np.nonzero(r < chance[-1, m])[0]
+                    to = np.minimum((chance[:, m[j]] < r[j]).sum(0), 2 * N - 1)
+                    here = (x > 0) & (x < end)
+                    ahead[j], m[j] = np.where(to < N, ahead[j], -ahead[j]), to % N
+                    w = w * np.exp(-damp * (old + a[m]) / 2)
+                    weak = w < 1e-3
+                    here &= ~weak | (rng.random(len(m)) < 0.1)
+                    m, z, x, way, w, ahead = m[here], z[here], x[here], -way[here], np.where(weak, 10 * w, w)[here], ahead[here]
+                rows.append([round(10 * math.log10(v), 1) for v in (float(exact[i][:, start].sum()), got / n)])
+            out[f"{fc / 1e9:g} GHz, bumps of {100 * h:g} cm over {length:g} m, wave {start + 1}, after {', '.join(map(str, ends))} m"] = dict(
+                exact_dB=[r[0] for r in rows], rays_dB=[r[1] for r in rows])
+    e = np.concatenate([np.subtract(v["rays_dB"], v["exact_dB"]) for v in out.values()])
+    out["all"] = dict(mean_dB=round(float(e.mean()), 1), rms_dB=round(float(np.sqrt((e ** 2).mean())), 1), worst_dB=round(float(np.abs(e).max()), 1))
+    return out
+
+
 PARTS = dict(road=("road tunnel", road), delays=("delay spread (ns)", delays), sensors=("sensors in soil", sensors),
              soil=("soils in laboratories", soil), rays=("round tunnel, rays against modes", rays),
-             train=("train, against finite differences", train), coal=("coal mine", coal), coils=("coils in sand", coils))
+             train=("train, against finite differences", train), scatter=("scattered waves against coupled waves", scatter),
+             plates=("scattered waves between two plates, against exact solutions", plates),
+             corners=("corners in a dam and two coal mines", corners), coal=("coal mine", coal), coils=("coils in sand", coils))
 
 
 if __name__ == "__main__":
@@ -259,7 +453,7 @@ if __name__ == "__main__":
     p.add_argument("--data", type=pathlib.Path, help="the file with the measurements for coal and coils")
     p.add_argument("--json", type=pathlib.Path)
     a = p.parse_args()
-    for part in a.part or [k for k in PARTS if k != "soil" and (a.data or k not in ("coal", "coils"))]:
+    for part in a.part or [k for k in PARTS if k not in ("soil", "corners") and (a.data or k not in ("coal", "coils"))]:
         name, f = PARTS[part]
         got = f(json.loads(a.data.read_text())[part]) if part in ("coal", "coils") else f()
         print(name)

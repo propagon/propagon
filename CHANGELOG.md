@@ -146,7 +146,13 @@
   side streets, trains that stand in the tunnel, and uneven walls. The loss has an absolute level at every point, with the delay
   spread and the response of a wideband signal. 2.5 km of a road tunnel in France at 900 MHz: the loss per kilometre is 9.4 dB
   computed and 9.5 dB measured, and the four deepest fades are 1 to 12 m from the measured ones. Not covered: waves that come
-  back from bends and trains, and what uneven walls scatter. Corners are not compared with measurements yet.
+  back from bends and trains.
+- New: what uneven walls of a tunnel scatter (`propagon.underground.scatter`), followed as rays with a power. It lights up side
+  tunnels and arrives late: `Field.scattered`, and part of `mean_loss`, `delay_spread` and `reach` for walls whose `Rough` has a
+  `length`. The bumps now have an exponential correlation, as in a scanned mine. As much
+  goes from one direction to another as back, and between two uneven plates the power agrees with exact solutions within 1.5 dB
+  (rms). Loss around corners in a dam and a coal mine: 5 to 9 dB (rms) from the measured one, with nothing fitted to it; 15 dB in
+  a small mine full of cables and rails.
 - New: radio through soil and rock (`underground.Earth`): buried sensors, layers, coils and wires at any depth, from audio to
   microwave frequencies, exact for flat layers. Soil after Mironov et al. (2009), checked against 759 laboratory values from 0.3 to
   19 GHz, or after Recommendation ITU-R P.527-6, whose formula fails for sand, loose soil and dry clay below about 1 GHz. Natural
