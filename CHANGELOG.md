@@ -1,6 +1,21 @@
 # Changelog
 
 ## Unreleased
+- New: error bars. `propagon.uncertainty` keeps two things apart: the spread between random runs, which more runs reduce, and
+  the error of a model against the real world, which they do not. `mean_interval`, `paired_difference`,
+  `proportion_interval`, `pooled_interval` and `rare_rate_interval` are for the first, `ModelError` for the second.
+- New: `CoverageMap.error_bars` and `RadioMap.error_bars` give a band for the level and the SINR at every point, the
+  probability of coverage, and the covered share with its interval. Maps of a 3GPP path loss take the shadow fading of their
+  scenario, and draw a random line of sight again. For ray-traced maps, and for links with `Paths.gain_interval`, the error has
+  to be given, for example from a comparison with measurements (`ModelError.from_comparison`): the ray tracer claims no
+  accuracy of its own. `uncertainty.measured_errors()` lists what was measured so far, two drives over farm land.
+- New: `bler_interval`, `throughput_interval` and `ber_interval` of link results. No error in 100 blocks is a rate of 0 to
+  3.7 %. `CodedLinkResult.as_dict()` also has `bler_low` and `bler_high`.
+- New: `KPIReport.intervals()` gives every network KPI with its interval over the user drops, and `table()` prints the main ones
+  when there are two drops or more. The KPIs themselves are the same as before.
+- New: `error_bars`, `error_sd_db`, `error_mean_db` and `error_corr_distance_m` in the `[coverage]` section of a setup file.
+- `tools/check_error_bars.py` counts how often the 95 % intervals hold the truth: in 92 to 99 % of the cases
+  (`docs/error-bars.json`). Its part for maps runs before every release.
 - Faster: scattering in large scenes. The ray tracer finds surfaces that lie on top of each other from pairs of coplanar
   faces, instead of comparing every tile with every face. In 1.2 km of Vienna with terrain (74,000 triangles, 1.8 million
   tiles) this step takes about 6 seconds for the first transmitter instead of about 5 minutes. The results are the same.

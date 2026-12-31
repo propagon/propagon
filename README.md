@@ -299,6 +299,41 @@ plan = pg.plan_sites(pg.roof_candidates(scene), x, y, n_sites=3, fc=28e9, scene=
                      objective="coverage", rx_dbm=-70)                         # greedy rooftop sites
 ```
 
+## Error bars (which number is how uncertain)
+
+Two different things make a simulated number uncertain, and they are kept apart:
+
+* **Random runs.** Another seed gives another number. More runs make the interval narrower.
+* **Model error.** The real level at a place differs from the predicted one. More runs do not help.
+
+```python
+from propagon import uncertainty as un
+
+r = run_coded(carrier, n_blocks=100); r.bler_interval()          # no error in 100 blocks: a rate of 0 to 3.7 %, not "0"
+kpis(run_drops(net, n_drops=8)).intervals()["se_avg"]            # value, low, high; kpis(...).table() prints them too
+un.mean_interval(one_value_per_seed)                             # any number of your own, from whole independent runs
+un.paired_difference(a, b)                                       # two variants run with the same seeds
+
+cov = pg.coverage_map(sites, x, y, method="3gpp", scenario="UMa")
+bars = cov.error_bars()                                          # shadow fading (and line of sight) of the scenario
+bars.low_dbm, bars.high_dbm, bars.probability(rx_dbm=-100)       # per point
+bars.coverage(rx_dbm=-100)                                       # share of the area, with its interval
+
+err = pg.ModelError.from_comparison(predicted_dbm, measured_dbm, los=los, positions=xy, place=city)
+pg.coverage_map(sites, x, y, scene=scene).error_bars(err)        # ray tracing: the error comes from measurements
+paths.gain_interval(err)                                         # and for single links
+```
+
+The ray tracer has no built-in accuracy: without a `ModelError` its maps refuse to give error bars.
+`un.measured_errors()` lists the errors that Propagon's own comparisons with measurements found, each with its source. So
+far these are two drives over farm land; no whole city yet. An error from one place says nothing about how much places
+differ, so give `place=` when you have measured several. In a setup file, `[coverage]` takes `error_bars = true` (3GPP
+path loss) or `error_sd_db`, `error_mean_db` and `error_corr_distance_m`.
+
+`tools/check_error_bars.py` counts how often the 95 % intervals hold the truth (`docs/error-bars.json`): 93 to 99.5 % for link
+error rates, 92 to 98 % for network KPIs over 3 to 10 drops, 95 % for the levels and 92 to 95 % for the shares of 3GPP maps.
+The truth is there the simulator run for long, or the 3GPP model with its shadowing, not a real network.
+
 ## Hybrid channels (2.0, module 5)
 
 ```python
