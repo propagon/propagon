@@ -1,6 +1,21 @@
 # Changelog
 
 ## Unreleased
+- New: ready-made studies (`propagon.studies`, command `propagon study`). A study answers one common question with a
+  complete simulation, from a setup file in which every setting is explained to a report with the answer, the charts, what
+  it assumes and what it does not tell you. There are eight: where to put base stations (`sites`), which band to use
+  (`band`), how far apart base stations can be (`spacing`), how many users a cell can serve (`users`), how many antennas
+  are worth it (`antennas`), whether a network outside is enough indoors (`indoor`), how much energy can be saved
+  (`night`), and whether a satellite reaches an ordinary phone (`satellite`). `@study` adds one of your own. See
+  `docs/studies.md`.
+- New: channel models of your own without changing Propagon (`propagon.models`). `@channel_model` turns formulas or measured
+  statistics into a scenario with a name: one method is enough, and a standard model fills in the rest. `@path_model` puts
+  your own program in the place of the ray tracer. Both work in links, networks, coverage maps, setup files and studies
+  (setting `channel_model`). `propagon model new` writes a model to start from, and `propagon model check` finds mistakes
+  such as wrong units. See `docs/own-models.md`.
+- Faster: `propagon.system.SystemSimulation` takes about half the time with large antenna panels. It finds the strongest
+  direction of a channel without forming a large matrix product, and uses the faster of the two ways to compute the channel
+  of a slot. In four networks from 700 MHz to 28 GHz the delivered bits are the same.
 - New: parts of the first full draft of 3GPP's 6G radio study, TR 38.760-1 V1.0.0 (December 2026). The draft may still
   change, and there is no 6G radio specification yet.
   - The channel between a mast and a drone over a suburb (`scenarios.tr36777.SMaAV`), and drone detection there:
