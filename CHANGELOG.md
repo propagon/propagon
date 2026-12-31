@@ -76,7 +76,7 @@
   at 10 degrees); how deep its particles reach is not known, and with it the loss at 400 MHz lies between 0.03 and 1.6 dB.
 - Near the Sun `deepspace.Link` keeps a reserve for the fades that depends on how long a block of the code lasts (`block_bits`, `spaceweather.fade_margin(span=)`): on 9 January 2026
   the 34 m station still gets 57 kbit/s at 8.4 GHz, against 7.6 if every fade lasted longer than a block. This is an upper limit for a receiver that never loses the
-  phase. Real ones lost it: the spacecraft NEAR brought down 100 % of its frames at 2.3 degrees from the Sun, 54 % at 1.3 and 3 % at 1.1 degrees. `proven` in the
+  phase. Real ones lost it: of the frames of the spacecraft NEAR 99.7 % arrived at 2.3 degrees from the Sun, 54 % at 1.3 and 3 % at 1.1 degrees. `proven` in the
   result tells on which days experience supports the rate. No link passes through the Sun itself (November 2038).
 - New: relays and masts on other worlds. `deepspace.contact` gives the minutes per day and the longest gap of relay satellites
   behind real hills, `stationary_view` the satellites that stand still over Mars, `RelayLink` the data rate between ground and orbit.
@@ -98,7 +98,7 @@
 - New: `RelayLink(radio=deepspace.ELECTRA)` runs at the rates and levels of the relay radio in orbit around Mars, and `per_day` counts the
   data that a place gets through passing satellites, behind its hills. For the lander Phoenix it gives 54 Mbit per pass; 59 were sent.
 - New: the Moon and the planets as radio sources. `planets.moon_brightness` follows latitude and time of day, `spaceweather.moon_noise` gives the noise in a
-  dish: for a 34 m antenna 190 K at 8.4 GHz when it looks at the middle of the Moon (225 K before) and about 57 K at the pole. JPL measured 189 K; the side lobes
+  dish: for a 34 m antenna 188 K at 8.4 GHz when it looks at the middle of the Moon and about 57 K at the pole. JPL measured 189 K; the side lobes
   of the dish were set with the same measurements.
   `planets.disc_temperature` knows Mars, Venus, Jupiter, Saturn and the Earth. Between 1 and 100 GHz the Moon is within 3 % of eight measurements and 6 % of a ninth.
 - Fixed: `planets.lunar_temperature` stopped after 6 lunar days, and the ground below 10 cm still remembered its start value: away from the equator it was too warm,
