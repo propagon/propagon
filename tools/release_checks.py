@@ -87,6 +87,7 @@ GROUPS = {
         "land cover": ("check_landcover.py flat hills back screens --json", "fullwave-landcover-benchmark"),
         "underground road": ("check_underground.py road --json", "underground-benchmark"),
         "underground echoes": ("check_underground.py delays --json", "underground-benchmark"),
+        "underground sensors": ("check_underground.py sensors --json", "underground-benchmark"),
         "underground rays": ("check_underground.py rays --json", "underground-benchmark"),
         "underground train": ("check_underground.py train --json", "underground-benchmark"),
     },

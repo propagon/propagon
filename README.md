@@ -983,9 +983,11 @@ ug.call(rock, ug.Loop((0, 0, 0), 20, 5), (0, 0, -700), power=100).best   # Hz, f
 Along 2.5 km of a road tunnel in France at 900 MHz, the loss per kilometre is 9.4 dB computed and 9.5 dB measured, and the four deepest
 fades are 1 to 12 m from the measured ones; at 2.1 GHz it is 3.4 dB against 0.5. The delay spread measured in a mine in Slovenia, 1.1
 to 2.2 ns up to 30 m from the antenna, lies between ours for uneven walls (1.2) and for smooth ones (1.6 to 3.1). In an iron mine in
-Sweden with rough walls (2 to 5 ns computed, 2 to 12 measured) and in a tunnel full of metal pipes and doors ours is too short. Not
-covered: waves that come back from bends and trains, what uneven walls scatter, metal walls, crossings of tunnels with round roofs. Not
-compared with measurements yet: corners in mines, sensors in the soil and calls through rock.
+Sweden with rough walls (2 to 5 ns computed, 2 to 12 measured) and in a tunnel full of metal pipes and doors ours is too short. Radios
+15 and 30 cm deep in four fields in Tasmania (433 MHz, 3 to 200 m): the fall with distance fits within 2 dB, but 15 cm more soil cost 12
+to 18 dB where we compute 2 to 8, and from field to field the level is off by 9 dB (rms). Not covered: waves that come back from bends
+and trains, what uneven walls scatter, metal walls, crossings of tunnels with round roofs. Not compared with measurements yet: corners
+in mines and calls through rock.
 Checks: `tools/check_underground.py`, table in `docs/model.md`. Example: `examples/97_underground.py`.
 
 Farm land (v9.2). Height maps show no trees, hedges and houses. `LandWave` takes them along, from your own list or from an

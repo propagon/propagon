@@ -163,5 +163,128 @@
  "coils in sand": {
   "face to face, rms_dB": 3.4,
   "side by side, rms_dB": 2.85
+ },
+ "sensors in soil": {
+  "beach sand, Kingston": {
+   "from_15_to_30_cm_dB": [
+    12.1,
+    3.9
+   ],
+   "loss_of_the_soils_dB_per_m": [
+    9.4,
+    12.1
+   ],
+   "above_the_mean_dB": [
+    -2.9,
+    -12.3
+   ]
+  },
+  "sandy topsoil on clay, Cambridge": {
+   "from_15_to_30_cm_dB": [
+    15.1,
+    1.8
+   ],
+   "loss_of_the_soils_dB_per_m": [
+    30.1,
+    43.1
+   ],
+   "above_the_mean_dB": [
+    4.1,
+    -8.7
+   ]
+  },
+  "loose clay loam, Saltwater River": {
+   "from_15_to_30_cm_dB": [
+    17.5,
+    8.3
+   ],
+   "loss_of_the_soils_dB_per_m": [
+    60.8,
+    95.3
+   ],
+   "above_the_mean_dB": [
+    18.3,
+    8.9
+   ]
+  },
+  "red clay loam, Campbell Town": {
+   "from_15_to_30_cm_dB": [
+    12.1,
+    8.3
+   ],
+   "loss_of_the_soils_dB_per_m": [
+    51.1,
+    54.4
+   ],
+   "above_the_mean_dB": [
+    -1.7,
+    -5.7
+   ]
+  },
+  "over distance": {
+   "rms_dB": 2.09,
+   "places": 48
+  },
+  "from field to field": {
+   "rms_dB": 9.35
+  }
+ },
+ "soils in laboratories": {
+  "0.3 to 0.35 GHz": {
+   "values": 77,
+   "soils": 7,
+   "real_part_rms_percent": 11.3,
+   "loss_factor_over_measured": 1.07,
+   "two_thirds_within_a_factor": 2.06
+  },
+  "1 to 1.55 GHz": {
+   "values": 218,
+   "soils": 20,
+   "real_part_rms_percent": 11.6,
+   "loss_factor_over_measured": 0.79,
+   "two_thirds_within_a_factor": 1.51
+  },
+  "5 to 5.8 GHz": {
+   "values": 164,
+   "soils": 12,
+   "real_part_rms_percent": 12.3,
+   "loss_factor_over_measured": 1.14,
+   "two_thirds_within_a_factor": 1.28
+  },
+  "8 to 11 GHz": {
+   "values": 150,
+   "soils": 9,
+   "real_part_rms_percent": 11.7,
+   "loss_factor_over_measured": 1.05,
+   "two_thirds_within_a_factor": 1.18
+  },
+  "18 to 19 GHz": {
+   "values": 150,
+   "soils": 9,
+   "real_part_rms_percent": 16.7,
+   "loss_factor_over_measured": 1.0,
+   "two_thirds_within_a_factor": 1.12
+  },
+  "0.3 to 0.35 GHz, soils not used for the model": {
+   "values": 12,
+   "soils": 2,
+   "real_part_rms_percent": 14.5,
+   "loss_factor_over_measured": 1.25,
+   "two_thirds_within_a_factor": 1.77
+  },
+  "1 to 1.55 GHz, soils not used for the model": {
+   "values": 71,
+   "soils": 10,
+   "real_part_rms_percent": 11.8,
+   "loss_factor_over_measured": 0.99,
+   "two_thirds_within_a_factor": 1.63
+  },
+  "5 to 5.8 GHz, soils not used for the model": {
+   "values": 17,
+   "soils": 3,
+   "real_part_rms_percent": 18.9,
+   "loss_factor_over_measured": 1.36,
+   "two_thirds_within_a_factor": 1.26
+  }
  }
 }

@@ -337,19 +337,45 @@ def test_loop_under_ground_as_wait_wrote_it():
     assert abs(H[0, 2]) == pytest.approx(abs(2 * ref), rel=1e-3) or abs(H[0, 2]) == pytest.approx(abs(ref), rel=1e-3)
 
 
-def test_soil_follows_the_recommendation():
-    # read from figures 14 to 16 of ITU-R P.527-6
-    dry, wet = ug.soil(0.07, "silty loam", 23), ug.soil(0.5, "silty loam", 23)
-    assert 3 < dry(1e9).real < 6 and wet(1e9).real > 25
-    assert wet(20e9).real < wet(1e9).real and -wet(20e9).imag > -dry(20e9).imag
-    f = ug.soil(0.2, "loam")
-    assert ug.loss_per_metre(f, 868e6) > 2 * ug.loss_per_metre(f, 100e6)
-    with pytest.raises(ValueError, match="room"):
-        ug.soil(0.9)
-    with pytest.raises(ValueError, match="more than 0"):
-        ug.soil(0.0)
-    with pytest.raises(ValueError):
-        ug.soil(0.2, "chalk")
+def test_soil_follows_measurements():
+    fc = np.array([1e8, 433e6, 868e6, 2.4e9])
+    for kind in [*ug.SOILS, (98, 2)]:
+        for v in (0.05, 0.1, 0.2, 0.35):
+            e = ug.soil(v, kind)(fc)
+            assert np.all(e.imag < 0)
+            if kind != "silty clay":                                   # Topp, Davis and Annan (1980), fitted to measured soils
+                assert e[2].real == pytest.approx(3.03 + 9.3 * v + 146 * v ** 2 - 76.7 * v ** 3, rel=0.16)
+    # the equations of CMEM 5.1 (ECMWF) worked out one by one in real numbers
+    for clay, v, f, e in ((13.42, 0.2, 1.4e9, 10.5147 - 1.1065j), (47.38, 0.05, 433e6, 3.0231 - 0.3621j), (47.38, 0.35, 433e6, 16.4379 - 5.4788j), (2.0, 0.1, 868e6, 6.1590 - 0.4997j)):
+        assert ug.soil(v, (50, clay))(f) == pytest.approx(e, rel=2e-4)
+    dry, wet = ug.soil(0.07), ug.soil(0.35)
+    assert ug.loss_per_metre(wet, 868e6) > 2 * ug.loss_per_metre(dry, 868e6) and wet(20e9).real < wet(1e9).real
+    assert ug.loss_per_metre(ug.soil(0.3, "silty clay"), 433e6) > 1.4 * ug.loss_per_metre(ug.soil(0.3, "loam"), 433e6)
+    salt = ug.soil(0.2, (98, 2), conductivity=0.1)
+    assert -salt(1e6).imag == pytest.approx(0.1 / (2 * np.pi * 1e6 * ug.EPS0), rel=0.05)
+    assert ug.loss_per_metre(salt, 433e6) > 2 * ug.loss_per_metre(ug.soil(0.2, (98, 2)), 433e6)
+    for wrong, text in ((dict(moisture=0.9), "room"), (dict(moisture=0.0), "more than 0"), (dict(kind="chalk"), "chalk"), (dict(kind=(80, 30)), "percent"),
+                        (dict(temperature=5.0), "20 to 22"), (dict(temperature=-5.0, model="itu"), "thawed"), (dict(model="p527"), "model is")):
+        with pytest.raises(ValueError, match=text):
+            ug.soil(**wrong)
+
+
+def test_soil_after_the_recommendation():
+    # ITU-R P.527-6 at 28 GHz, 23 Celsius, half water: the example of MathWorks' earthSurfacePermittivity
+    for kind, e, s in (("sandy loam", 15.281, 18.2), ("loam", 14.563, 16.998), ("silty loam", 13.965, 16.011), ("silty clay", 12.861, 14.647)):
+        got = ug.soil(0.5, kind, 23.0, model="itu")(28e9)
+        assert got.real == pytest.approx(e, abs=6e-4) and -got.imag * 2 * np.pi * 28e9 * ug.EPS0 == pytest.approx(s, abs=6e-4)
+    # figures 14 and 15 at 100 MHz
+    assert ug.soil(0.5, "silty loam", 23.0, model="itu")(1e8) == pytest.approx(29.4 - 7.8j, rel=0.01)
+    assert ug.soil(0.5, "silty clay", 23.0, model="itu")(1e8) == pytest.approx(23.1 - 2.1j, rel=0.01)
+    for kind in ug.SOILS:                                              # both rest on measurements around 5 GHz
+        a, b = (ug.loss_per_metre(ug.soil(0.25, kind, model=m), 5e9) for m in ("mironov", "itu"))
+        assert a == pytest.approx(b, rel=0.25)
+    for soil in (dict(moisture=0.05, kind="silty clay"), dict(kind=(98, 2)), dict(density=0.9)):
+        with pytest.raises(ValueError, match="impossible"):            # water that amplifies, or with a negative permittivity
+            ug.soil(**soil, model="itu")(433e6)
+    a, b = (ug.soil(0.2, (98, 2), conductivity=s, model="itu")(433e6) for s in (0.05, 0.0))
+    assert a - b == pytest.approx(-0.05j / (2 * np.pi * 433e6 * ug.EPS0)) and b.imag < 0
 
 
 def test_skin_depth_and_noise_under_ground():

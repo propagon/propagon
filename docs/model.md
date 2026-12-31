@@ -1194,9 +1194,13 @@ the width of the bundle after each curved wall, and serve at every distance. Mod
 wavenumber across the tunnel: every wave is counted once.
 
 **Soil and rock (`propagon.underground.Earth`).** Electric and magnetic dipoles, coils and wires above, in and below flat
-layers, by Sommerfeld integrals along a path that avoids the poles; no approximation for depth or distance. A coil under
-ground loses power into the rock around it, which `Earth.ohms` adds to its resistance. The quality of a call through rock
-compares the magnetic field with natural noise (P.372-15), weakened on its way down, and with the noise of the receiver.
+layers, by Sommerfeld integrals along a path that avoids the poles; no approximation for depth or distance. Moist soil follows
+Mironov, Kosolapova and Fomin (2009): the refractive index of the dry soil plus that of the water bound to its grains and of the
+free water, each with its relaxation and its ions, set by the share of clay. Recommendation ITU-R P.527-6 can be chosen instead.
+Below about 1 GHz its formula goes wrong for some soils: water in sand then amplifies, and dry clay gets a negative
+permittivity. Such cases raise an error. A coil under ground loses power into the rock around it, which `Earth.ohms` adds to its
+resistance. The quality of a call through rock compares the magnetic field with natural noise (P.372-15), weakened on its way
+down, and with the noise of the receiver.
 
 **Checks of the underground model** (`tools/check_underground.py`, results in `docs/underground-benchmark.json`, measured values
 with their sources in `docs/underground-measurements.json`, except those of the coal mine and the coils, whose papers do not allow
@@ -1211,10 +1215,13 @@ copies):
 | Basement tunnel, Linkoping, Sweden, 3.5 GHz, delay spread | 1.0 to 2.5 ns, measured 2.7 to 15.5 ns: its metal pipes and doors are not in the model |
 | Coal mine, India, 2.4 GHz, 1 to 20 m (arXiv:1501.05802) | 4.0 dB (rms), no better than free space (3.7 dB): the readings scatter by 2 to 8 dB |
 | Two coils of 10 cm in dry sand, 8 MHz, 0.4 to 2.2 m (arXiv:1503.02519); one free constant | 2.9 dB (rms) side by side, 3.4 face to face; the paper does not say how they stood |
+| Radios 15 and 30 cm deep in four fields in Tasmania, 433 MHz, 3 to 200 m (doi:10.3390/s19194232) | fall with distance within 2.1 dB (rms, one free constant per field and depth); 15 cm more soil cost 12 to 18 dB, computed 2 to 8 dB; levels of the fields and depths within 9.4 dB (rms, one free constant for all) |
+| Permittivity of 20 soils in laboratories, 0.3 to 19 GHz, 759 values (doi:10.5281/zenodo.25375861) | real part within 11 to 17 % (rms); loss factor 0.8 to 1.1 times the measured one (median of a band), two thirds of the values within a factor of 2.1 at 0.3 GHz, 1.5 at 1.4 GHz and 1.3 from 5 GHz |
+| 100 of these values, from 10 soils that the model was not made from, 0.3 to 5.8 GHz | real part within 12 to 19 % (rms); loss factor 1.0 to 1.4 times the measured one, two thirds within a factor of 1.3 to 1.8 |
 | Rays against modes in a round tunnel, 45 to 150 m | mean levels within 0.5 dB, the turned field within 0.9 dB |
 | Train, finite differences on a grid of 5 cm | levels within 0.05 dB; field 6 to 23 % apart, less than half of that on a grid of 2.5 cm |
 
-Not compared with measurements yet: corners in mines, sensors in the soil and calls through rock.
+Not compared with measurements yet: corners in mines and calls through rock.
 
 **Measurement-based model.** `TCSLModel` also covers:
 

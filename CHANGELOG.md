@@ -93,9 +93,11 @@
   computed and 9.5 dB measured, and the four deepest fades are 1 to 12 m from the measured ones. Not covered: waves that come
   back from bends and trains, and what uneven walls scatter. Corners are not compared with measurements yet.
 - New: radio through soil and rock (`underground.Earth`): buried sensors, layers, coils and wires at any depth, from audio to
-  microwave frequencies, exact for flat layers. Soil after Recommendation ITU-R P.527-6, natural noise after P.372-15, calls
-  through hundreds of metres of rock (`underground.call`), and cables that leak along a tunnel (`underground.Cable`). Not compared
-  with measurements in the field yet.
+  microwave frequencies, exact for flat layers. Soil after Mironov et al. (2009), checked against 759 laboratory values from 0.3 to
+  19 GHz, or after Recommendation ITU-R P.527-6, whose formula fails for sand, loose soil and dry clay below about 1 GHz. Natural
+  noise after P.372-15, calls through hundreds of metres of rock (`underground.call`), and cables that leak along a tunnel
+  (`underground.Cable`). Radios in four fields in Tasmania: the fall with distance fits within 2 dB; 15 cm more soil cost 12 to
+  18 dB, computed 2 to 8. Calls through rock are not compared with measurements yet.
 - New: 19 ready-made places under the ground (`underground.places`): metro, rail, road and accelerator tunnels, mines, caves, a
   field, a street, a glacier, three rescue calls, and lava tubes and settlements on the Moon and Mars. Each one says which
   of its sizes are published and which are assumed.

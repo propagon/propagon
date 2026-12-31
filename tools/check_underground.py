@@ -2,18 +2,25 @@
 
     python tools/check_underground.py road       # 2.5 km of a road tunnel in France at 900 and 2100 MHz
     python tools/check_underground.py delays     # echoes in two mines and a basement
+    python tools/check_underground.py sensors    # radios 15 and 30 cm deep in four fields in Tasmania
+    python tools/check_underground.py soil       # soils measured in laboratories; downloads 250 kB from Zenodo
     python tools/check_underground.py rays       # rays against modes in a round tunnel
     python tools/check_underground.py train      # a train, against finite differences
     python tools/check_underground.py coal coils --data papers.json    # a coal mine in India, coils in a tank of sand
 
-Each prints its results and, with ``--json FILE``, updates its entry in the file. The measured values of the first two are
-in docs/underground-measurements.json with their sources. Those of the last two are not part of the package, because the
-papers that print them do not allow copies. ``papers.json``: ``{"coal": [dBm at 1, 2, ... 20 m], "coils": [dBm at 0.2, 0.4,
-... 2.2 m]}``, from table 4 of arXiv:1501.05802 and from figure 11 of arXiv:1503.02519."""
+Each prints its results and, with ``--json FILE``, updates its entry in the file. The measured values of the first three are
+in docs/underground-measurements.json with their sources. The soils come from doi:10.5281/zenodo.25375861 (Jin, 2026, CC BY
+4.0), a collection from Curtis (1995), Hallikainen (1985), Lundien (1971), Bobrov (2022) and their co-authors. The values for
+the last two are not part of the package, because the papers that print them do not allow copies. ``papers.json``: ``{"coal":
+[dBm at 1, 2, ... 20 m], "coils": [dBm at 0.2, 0.4, ... 2.2 m]}``, from table 4 of arXiv:1501.05802 and from figure 11 of
+arXiv:1503.02519."""
 import argparse
+import csv
+import io
 import json
 import math
 import pathlib
+import urllib.request
 
 import numpy as np
 import scipy.sparse as sp
@@ -73,6 +80,64 @@ def delays():
     f = ug.Line([ug.rectangle(2.9, 2.8)]).solve(3.5e9, tx=(0.45, 1.3))
     out["Linkoping, without pipes and doors"] = span([f.delay_spread(x, 0.4, 1.3, bandwidth=2e9, longest=2e-7, floor=25.0) for x in (1, 2, 4, 9, 16, 25)])
     out["Linkoping, measured"] = data["basement tunnel in Sweden"]["ns"]
+    return out
+
+
+def soil():
+    """Permittivity of soils from 0.3 to 19 GHz, measured in laboratories. Left out: values that the collection itself marks as
+    unclear (sample, band or scale), repeated ones, and soils with less than 3 % of water."""
+    url = "https://zenodo.org/records/25375861/files/Soil_Dielectric_Dataset.csv?download=1"
+    ask = urllib.request.Request(url, headers={"User-Agent": "python"})
+    with urllib.request.urlopen(ask, timeout=60) as r:
+        table = list(csv.DictReader(io.StringIO(r.read().decode("utf-8-sig"))))
+    doubt = {"check_scale", "check_38_4", "sample_id_conflict", "verify_extended_band", "verify_series", "single_component"}
+    rows = set()
+    for q in table:
+        need = [q[k] for k in ("clay_pct", "frequency_GHz", "vwc_m3_m3", "epsilon_real", "epsilon_imag")]
+        if all(need) and not doubt & set(q["qc_flags"].split("|")):
+            clay, f, water, re, im = map(float, need)
+            if water >= 0.03 and im > 0:
+                new = not q["citation"].startswith(("Curtis", "Hallikainen"))      # soils that the model was made from
+                rows.add((q["soil_id"], clay, round(f, 2), round(water, 3), round(re, 2), round(im, 2), new))
+    out = {}
+    for name, some in (("", rows), (", soils not used for the model", {r for r in rows if r[6]})):
+        for lo, hi in ((0.3, 0.35), (1.0, 1.55), (5.0, 5.8), (8.0, 11.0), (18.0, 19.0)):
+            d = sorted(r for r in some if lo <= r[2] <= hi)
+            if not d:
+                continue
+            e = np.array([complex(ug.soil(r[3], (0, r[1]), density=1.0)(r[2] * 1e9)) for r in d])
+            re, im = np.array([r[4] for r in d]), np.array([r[5] for r in d])
+            ratio = np.log(-e.imag / im)
+            out[f"{lo:g} to {hi:g} GHz{name}"] = dict(
+                values=len(d), soils=len({r[0] for r in d}), real_part_rms_percent=round(100 * float(np.sqrt(np.mean((e.real / re - 1) ** 2))), 1),
+                loss_factor_over_measured=round(float(np.exp(np.median(ratio))), 2),
+                two_thirds_within_a_factor=round(float(np.exp((np.percentile(ratio, 84) - np.percentile(ratio, 16)) / 2)), 2))
+    return out
+
+
+def sensors():
+    """Radios in the soil of four fields. The gain of the antennas in soil is not known: the fall with distance is compared with
+    one free constant per field and depth, the levels of the fields with one for all."""
+    fields, out, rest, level = measured()["sensors in four soils"]["fields"], {}, [], {}
+    for name, d in fields.items():
+        top, under = (ug.soil(w, (sand, clay), density=rho) for sand, clay, w, rho in d["soil"])
+        ground, off = ug.Earth([(top, d["border"]), (under, None)]), {}
+        for deep in ("15 cm", "30 cm"):
+            at, dbm = (np.array(d[deep][k], float) for k in ("m", "dBm"))
+            loss = ground.loss(433e6, (0, 0, -int(deep[:2]) / 100), np.c_[at, 0 * at, 0 * at + 1.6])
+            off[deep] = dbm + loss
+            rest.append(off[deep] - off[deep].mean())
+            level[name, deep] = float(off[deep].mean())
+        both, i, j = np.intersect1d(d["15 cm"]["m"], d["30 cm"]["m"], return_indices=True)
+        more = float(np.mean(np.array(d["15 cm"]["dBm"])[i] - np.array(d["30 cm"]["dBm"])[j]))
+        out[name] = dict(from_15_to_30_cm_dB=[round(more, 1), round(more - float(np.mean(off["15 cm"][i] - off["30 cm"][j])), 1)],
+                         loss_of_the_soils_dB_per_m=[round(ug.loss_per_metre(m, 433e6), 1) for m in (top, under)])
+    rest = np.concatenate(rest)
+    v = np.array(list(level.values()))
+    for name in out:
+        out[name]["above_the_mean_dB"] = [round(level[name, k] - float(v.mean()), 1) for k in ("15 cm", "30 cm")]
+    out["over distance"] = dict(rms_dB=round(float(np.sqrt(np.mean(rest ** 2))), 2), places=len(rest))
+    out["from field to field"] = dict(rms_dB=round(float(v.std()), 2))
     return out
 
 
@@ -183,7 +248,8 @@ def train(h=0.05, count=110, few=7):
     return out
 
 
-PARTS = dict(road=("road tunnel", road), delays=("delay spread (ns)", delays), rays=("round tunnel, rays against modes", rays),
+PARTS = dict(road=("road tunnel", road), delays=("delay spread (ns)", delays), sensors=("sensors in soil", sensors),
+             soil=("soils in laboratories", soil), rays=("round tunnel, rays against modes", rays),
              train=("train, against finite differences", train), coal=("coal mine", coal), coils=("coils in sand", coils))
 
 
@@ -193,7 +259,7 @@ if __name__ == "__main__":
     p.add_argument("--data", type=pathlib.Path, help="the file with the measurements for coal and coils")
     p.add_argument("--json", type=pathlib.Path)
     a = p.parse_args()
-    for part in a.part or [k for k in PARTS if a.data or k not in ("coal", "coils")]:
+    for part in a.part or [k for k in PARTS if k != "soil" and (a.data or k not in ("coal", "coils"))]:
         name, f = PARTS[part]
         got = f(json.loads(a.data.read_text())[part]) if part in ("coal", "coils") else f()
         print(name)
