@@ -394,3 +394,36 @@ def test_navigation_over_days_and_places():
     # names of two-line element sets
     assert ds._sends("GPS BIIF-1  (PRN 25)") == ("L1", "L5") and ds._sends("GPS BIIR-2  (PRN 13)") == ("L1",) and ds._sends("GSAT0210 (GALILEO 13)") == ("E1", "E5a")
     assert ds._sends("STARLINK-1007") == ()
+
+
+def test_landing_on_mars():
+    path = ds.landing("Pathfinder")                                  # JPL's reconstruction: 7.4 km/s at 50 s and 56 km, 7.0 km/s at 60 s and 48 km, 15.9 g at 78 s, parachute at 170 s
+    i = np.searchsorted(path.time, 60)
+    assert path.speed[i] == pytest.approx(7000, rel=0.03) and path.height[i] == pytest.approx(48e3, abs=2e3)
+    assert path.braking.max() == pytest.approx(15.9, rel=0.12) and path.time[path.braking.argmax()] == pytest.approx(78, abs=6) and path.time[-1] == pytest.approx(170, abs=5)
+    # the formula by hand: speed in km/s and density in g/cm3 give electrons per cm3
+    assert path.electrons("back")[i] == pytest.approx(1.83e15 * (path.density[i] * 1e-3) ** 0.95 * (path.speed[i] * 1e-3) ** 10.37)
+    assert path.electrons()[i] ** 2 == pytest.approx(path.electrons("front")[i] * path.electrons("back")[i])
+    # measured by JPL: seconds after the entry
+    for name, fc, start, end in (("Pathfinder", 8.43e9, 49, 80), ("Phoenix", 401.6e6, 60, 110), ("Curiosity", 401.6e6, 30, 95), ("Perseverance", 401.6e6, 48, 110)):
+        q = ds.landing(name).silence(fc)
+        back, side = q["back"] or q["side"], q["side"]
+        assert side[0] - 1 <= start <= back[0] + 5 and back[1] - 1 <= end <= side[1] + 8, name
+    for name, lasted in (("Schiaparelli", 57), ("InSight", 52)):
+        start, end = ds.landing(name).silence(401.6e6)["back"]
+        assert end - start == pytest.approx(lasted, abs=7)
+    for name in ("Opportunity", "Curiosity"):                         # they sent tones at 8.4 GHz all the way down
+        assert ds.landing(name).silence(8.43e9) == {"back": None, "side": None}
+
+
+def test_landing_with_other_numbers():
+    base, thin, thick = (ds.landing(air=a) for a in (1.0, 0.5, 2.0))
+    assert thin.silence(401.6e6)["back"][0] > base.silence(401.6e6)["back"][0] > thick.silence(401.6e6)["back"][0]
+    assert ds.landing(ballistic=400).silence(401.6e6)["back"][1] > base.silence(401.6e6)["back"][1]                # a heavy one stays fast for longer
+    assert ds.landing(speed=7000).critical_frequency("back") > 3 * base.critical_frequency("back")
+    fc = base.critical_frequency("side")
+    assert base.silence(1.01 * fc)["side"] is None and base.silence(0.99 * fc)["side"] is not None
+    with pytest.raises(ValueError):
+        ds.landing(angle=8)
+    with pytest.raises(KeyError):
+        ds.landing("Beagle 2")

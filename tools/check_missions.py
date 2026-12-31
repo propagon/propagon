@@ -10,6 +10,7 @@
     python tools/check_missions.py flicker    # the theory of flicker in the ionosphere of Mars against waves sent through random screens
     python tools/check_missions.py navigation # GPS and Galileo on the Moon, as NASA's receiver LuGRE heard them in March 2025
     python tools/check_missions.py conjunction # telemetry of the spacecraft NEAR near the Sun in 1997, and where our rates are only an upper limit
+    python tools/check_missions.py landing    # when the hot gas around seven landers stopped their radio on the way down to Mars
 
 Each prints a table and, with ``--json FILE``, updates its entry in the file (``docs/mars-moon-missions.json``). The numbers of the missions are typed in
 from the public reports that each row names; only single values are used, not their tables. All of it runs in about half a minute, without downloads.
@@ -262,8 +263,25 @@ def conjunction():
     return dict(rows=out, source=source, note="below an index of 0.3 the level decides. Above it the receiver of 1997 lost the phase of the carrier, whatever the level, and our rates are an upper limit")
 
 
+def landing():
+    """The radio of seven landers in the air of Mars: when it faded or broke off, in seconds after the entry, and when the gas around them should stop it."""
+    out, relay = [], 401.6e6
+    for name, fc, seen, lasted, what, source in (
+            ("Pathfinder", 8.43e9, (49, 80), 31, "lost", "42-150/150C.pdf"), ("Opportunity", 8.43e9, None, 0, "nothing lost", "42-233/42-233B.pdf"),
+            ("Phoenix", relay, (60, 110), 50, "10 to 22 dB weaker, never lost", "42-179/179A.pdf"), ("Curiosity", relay, (30, 95), 65, "lost from 40 to 80 s", "42-197/197A.pdf"),
+            ("Curiosity", 8.43e9, None, 0, "nothing lost", "42-197/197A.pdf"), ("Schiaparelli", relay, None, 57, "lost", "42-233/42-233B.pdf"),
+            ("InSight", relay, None, 52, "weaker, then lost", "42-233/42-233B.pdf"), ("Perseverance", relay, (48, 110), 62, "lost from about 60 to 90 s", "42-233/42-233B.pdf")):
+        way = ds.landing(name)
+        ours = {k: None if v is None else [round(x) for x in v] for k, v in way.silence(fc).items()}
+        out.append(dict(lander=name, ghz=round(fc / 1e9, 2), measured_s=seen, lasted_s=lasted, signal=what, back_s=ours["back"], side_s=ours["side"],
+                        critical_ghz={k: round(way.critical_frequency(k) / 1e9, 1) for k in ("back", "side")}, braking_g=round(float(way.braking.max()), 1), source=IPN + source))
+        text = {k: "passes" if v is None else f"{v[0]} to {v[1]} s ({v[1] - v[0]} s)" for k, v in ours.items()}
+        print(f"{name:13s} {fc / 1e9:4.1f} GHz  measured {'' if seen is None else f'{seen[0]} to {seen[1]} s, '}{lasted} s, {what};  Propagon: to the back {text['back']}, to the side {text['side']}")
+    return dict(rows=out, note="entry data from NASA's Planetary Mission Entry Vehicles Quick Reference Guide 4.1; the formula for the electrons is JPL's, and nothing was fitted to these landings")
+
+
 def main():
-    parts = {f.__name__: f for f in (links, noise, heat, weather, relays, clocks, rock, flicker, navigation, conjunction)}
+    parts = {f.__name__: f for f in (links, noise, heat, weather, relays, clocks, rock, flicker, navigation, conjunction, landing)}
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("part", nargs="*", default=[], help=", ".join(parts))
     p.add_argument("--json", type=Path)

@@ -999,12 +999,14 @@ sw.conjunction_fading(8.42e9, 2.0, seconds=60)                           # the f
 sw.mars_rotation(20e6, -54, 175); sw.mars_ionosphere(30).flicker(401e6, 10)      # magnetic rock turns the wave, clouds of electrons make it flicker
 ds.clock_rate("mars", "2027-02-19")                                      # microseconds a day that a clock there gains
 ds.navigation(18.56, 61.81, times, gain_dbi=15)["share"]                 # GPS and Galileo on the Moon: part of the time with 1, 2, 3, 4 satellites
+ds.landing("Perseverance").silence(401.6e6)                              # seconds in which the hot gas around a lander stops its radio
 ```
 
 Seen from the Earth, Mars and the Moon are within 0.05 and 0.02 degrees of JPL's DE440. The received levels of MarCO, Mars Global Surveyor and
 Mars Odyssey agree within 0.3 dB with JPL's link tables. The noise of the Moon in a 34 m dish is within 1 % at 8.4 and 32 GHz and 7 % at 2.3 GHz of
 JPL's measurements, with which the side lobes of the dish were set (`tools/check_missions.py`, results in `docs/mars-moon-missions.json`). NASA's receiver on
-the Moon followed 1.7 GPS and Galileo satellites on average on three days in March 2025, and 1.8 are expected. The absorption by solar storms
+the Moon followed 1.7 GPS and Galileo satellites on average on three days in March 2025, and 1.8 are expected. On the way down through the air of Mars the signals of
+four landers went and came back within 7 seconds of the computed times. The absorption by solar storms
 is known only within a factor of about 4, and at 400 MHz it depends on how deep the particles reach. Near the Sun the data rates are upper limits for a receiver that never loses
 the phase; `proven` in the result of `budget` marks the days on which the receivers of real missions kept it. The flicker in the ionosphere of Mars is theory that nobody has measured there, and the map of its magnetic rock shows
 nothing smaller than 160 km. Not modelled: radio noise of charged dust, damage to electronics. Checks: `tools/check_deepspace.py`. Example: `examples/93_mars_and_moon_links.py`.

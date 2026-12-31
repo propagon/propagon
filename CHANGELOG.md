@@ -121,6 +121,10 @@
 - New: GPS and Galileo on the Moon. `deepspace.navigation` tells which satellites a receiver there hears past the edge of the Earth, how strong, and how
   badly they fix the distance. The beams follow what NASA's receiver LuGRE measured on the Moon in March 2025. On its last three days, which had
   no part in the fit, it followed 1.7 satellites on average and the function expects 1.8; four or more at a time in 4 % of the time, as expected.
+- New: the way down to Mars (`deepspace.landing`). The hot gas around a spacecraft that enters the air at 5 to 7 km/s stops the relay radio for about a minute.
+  `landing("Perseverance").silence(401.6e6)` gives the seconds after the entry for a receiver behind the spacecraft and to its side, for seven real landers
+  or your own numbers. Compared with JPL's measurements, the times at which the signals of Pathfinder, Phoenix, Curiosity and Perseverance went and came back are met within 7 seconds, and how long
+  Schiaparelli and InSight were silent within 6 seconds. The formula for the electrons is JPL's, good to a factor of ten; nothing was fitted. It does not tell how deep a signal falls.
 - New: `activity` (F10.7) of the Sun in `solar_flux`, `mars_ionosphere` and the links. Scintillation below 8.4 GHz follows observations at 327 MHz.
 - Fixed: `planets.skyline` left out all ground beyond the map of the polar region (87 degrees south). From a ridge near the south pole of the Moon the Earth is in view for 51 % of the
   year and not 59 % (10 m mast).
