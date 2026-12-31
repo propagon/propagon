@@ -130,6 +130,31 @@ def test_satellite_library_stays_apart_from_the_cities(monkeypatch):
     assert library.is_library_name("x-sky") and library._entry("x-sky")[1]["library"] == "sat-1"
 
 
+def test_refresh_asks_for_the_index_of_the_cities(monkeypatch, tmp_path):
+    docs = [dict(library="atlas-3", index_url=(tmp_path / "cities.json").as_uri(), scenarios={}),
+            dict(library="sat-1", kind="satellite", index_url=(tmp_path / "missing.json").as_uri(), scenarios={})]
+    (tmp_path / "cities.json").write_text(json.dumps(dict(library="atlas-4", scenarios={"y": dict(city="Y")})))
+    monkeypatch.setenv(library.ENV_CACHE, str(tmp_path / "cache"))
+    (tmp_path / "cache").mkdir()
+    monkeypatch.setattr(library, "_INDEX", None)
+    monkeypatch.setattr(library, "_bundled_indexes", lambda: docs)
+    assert "y" in library.library_index(refresh=True)["scenarios"]
+    monkeypatch.setattr(library, "_INDEX", None)
+
+
+def test_bundled_satellite_library_index():
+    lib = {d["library"]: d for d in library.library_index()["libraries"]}["sat-1"]
+    assert lib["license"] == "ODbL-1.0" and lib["base_url"].endswith("/releases/download/sat-1") and lib["attribution"]
+    hits = atlas.search(satellite=True)
+    assert len(hits) == lib["n_scenarios"] > 90 and sum(h["bytes"] for h in hits) == lib["total_bytes"]
+    for h in hits:
+        assert len(h["sha256"]) == 64 and h["bytes"] > 0 and h["carriers_ghz"] == [2.0, 20.0, 30.0]
+        los = [h["los_by_elevation"][k] for k in ("10", "50", "90")]
+        assert los[0] < los[1] < los[2], h["name"]
+        assert los[2] == 1.0 or h["name"] == "katowice-sky"     # there, two users stand under a raised part of a building
+    assert len(atlas.search()) == 608                       # the cities are still found as before
+
+
 def test_place_list():
     from importlib import resources
     p = json.loads(resources.files("propagon.atlas").joinpath("data/sky_places.json").read_text(encoding="utf-8"))

@@ -285,7 +285,7 @@ class Bot:
         from propagon.atlas import library
         found = library.search(rest) if rest else []
         if not found:
-            n = len(library.library_index()["scenarios"])
+            n = len(library.search())
             self.say(m, f"The library has {n} ray-traced places, free to download. Give a city or a country, for example "
                         "<code>/city tokyo</code>" if not rest else f"No place matches “{esc(cut(rest, 60))}”. Try a country, or "
                         f"see all places on {link('atlas/')}")

@@ -73,7 +73,7 @@ def library_index(refresh: bool = False, url: str | None = None) -> dict:
     docs = _bundled_indexes()
     cached = cache_dir() / "index.json"
     if refresh:
-        src = url or next((d.get("index_url") for d in reversed(docs) if d.get("index_url")), None)
+        src = url or next((d["index_url"] for d in reversed(docs) if d.get("index_url") and d.get("kind") != "satellite"), None)
         if src is None:
             raise ValueError("no index URL known; pass url=")
         with urllib.request.urlopen(src, timeout=60) as r:
