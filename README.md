@@ -972,6 +972,7 @@ line = ug.Line([ug.Piece(300, bored), ug.Piece(200, bored, radius=250),  # a ben
                 ug.Piece(120, bored, boxes=[ug.Box(0, 2.8, 3.6)]), ug.Piece(400, bored)])
 f = line.solve(900e6, tx=(1.9, 3.0))
 f.loss(700, 0.5, 1.5); f.delay_spread(700, 0.5, 1.5)                     # dB between antennas without gain; seconds
+f.reach(100, 0.5, 1.5)                                                   # metres until a radio that can lose 100 dB fails
 ug.place("mars-lava-tube").line()                                        # one of 19 ready-made places
 field = ug.Earth([(ug.soil(0.2, "loam"), None)])                         # a sensor 40 cm deep in moist soil
 field.loss(868e6, (0, 0, -0.4), [(30, 0, 3)])
@@ -980,9 +981,10 @@ ug.call(rock, ug.Loop((0, 0, 0), 20, 5), (0, 0, -700), power=100).best   # Hz, f
 ```
 
 Along 2.5 km of a road tunnel in France at 900 MHz, the loss per kilometre is 9.4 dB computed and 9.5 dB measured, and the four deepest
-fades are 1 to 14 m from the measured ones. Delay spreads in an iron mine in Sweden and in a mine in Slovenia fit the measured ones. In a
-tunnel full of metal pipes and doors, which the model does not have, the measured ones are longer. Not covered: waves that come
-back from bends and trains, what uneven walls scatter, metal walls, crossings of tunnels with round roofs.
+fades are 1 to 12 m from the measured ones; at 2.1 GHz it is 3.4 dB against 0.5. The delay spread measured in a mine in Slovenia, 1.1
+to 2.2 ns up to 30 m from the antenna, lies between ours for uneven walls (1.2) and for smooth ones (1.6 to 3.1). In an iron mine in
+Sweden with rough walls (2 to 5 ns computed, 2 to 12 measured) and in a tunnel full of metal pipes and doors ours is too short. Not
+covered: waves that come back from bends and trains, what uneven walls scatter, metal walls, crossings of tunnels with round roofs.
 Checks: `tools/check_underground.py`, table in `docs/model.md`. Example: `examples/97_underground.py`.
 
 Farm land (v9.2). Height maps show no trees, hedges and houses. `LandWave` takes them along, from your own list or from an

@@ -1199,16 +1199,18 @@ ground loses power into the rock around it, which `Earth.ohms` adds to its resis
 compares the magnetic field with natural noise (P.372-15), weakened on its way down, and with the noise of the receiver.
 
 **Checks of the underground model** (`tools/check_underground.py`, results in `docs/underground-benchmark.json`, measured values
-with their sources in `docs/underground-measurements.json`):
+with their sources in `docs/underground-measurements.json`, except those of the coal mine and the coils, whose papers do not allow
+copies):
 
 | Against | Result |
 |---|---|
 | Road tunnel, Massif Central, France, 2.5 km, 900 MHz; one free constant | 9.4 dB/km, measured 9.5; fades at 749, 1205, 1700 and 2179 m, measured 750, 1193, 1693 and 2167 m; means over 100 m differ by 2.2 dB (rms) |
-| The same at 2.1 GHz | means over 100 m differ by 3.9 dB (rms), half of them by less than 1.6 dB, near 1.7 km by up to 13 dB |
+| The same at 2.1 GHz | means over 100 m differ by 3.9 dB (rms), half of them by less than 1.7 dB, near 1.7 km by up to 13 dB; 3.4 dB/km, measured 0.5 |
 | Iron mine, Kiruna, Sweden, 2.45 GHz, delay spread | 1.9 to 4.6 ns with smooth walls, measured 2.3 to 12 ns: its walls are rough, and what they scatter is not in the model |
 | Mine, Litija, Slovenia, 4.0 GHz, delay spread up to 30 m | 1.2 ns with the scanned bumps (the pulse itself), 1.6 to 3.1 ns with smooth walls, measured 1.1 to 2.2 ns. Late echoes from side galleries are not in the model |
 | Basement tunnel, Linkoping, Sweden, 3.5 GHz, delay spread | 1.0 to 2.5 ns, measured 2.7 to 15.5 ns: its metal pipes and doors are not in the model |
-| Coal mine, India, 2.4 GHz, 1 to 20 m | 4.0 dB (rms), no better than free space (3.7 dB): the readings scatter by 2 to 8 dB |
+| Coal mine, India, 2.4 GHz, 1 to 20 m (arXiv:1501.05802) | 4.0 dB (rms), no better than free space (3.7 dB): the readings scatter by 2 to 8 dB |
+| Two coils of 10 cm in dry sand, 8 MHz, 0.4 to 2.2 m (arXiv:1503.02519); one free constant | 2.9 dB (rms) side by side, 3.4 face to face; the paper does not say how they stood |
 | Rays against modes in a round tunnel, 45 to 150 m | mean levels within 0.5 dB, the turned field within 0.9 dB |
 | Train, finite differences on a grid of 5 cm | levels within 0.05 dB; field 6 to 23 % apart, less than half of that on a grid of 2.5 cm |
 

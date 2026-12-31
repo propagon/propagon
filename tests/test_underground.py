@@ -344,8 +344,10 @@ def test_soil_follows_the_recommendation():
     assert wet(20e9).real < wet(1e9).real and -wet(20e9).imag > -dry(20e9).imag
     f = ug.soil(0.2, "loam")
     assert ug.loss_per_metre(f, 868e6) > 2 * ug.loss_per_metre(f, 100e6)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="room"):
         ug.soil(0.9)
+    with pytest.raises(ValueError, match="more than 0"):
+        ug.soil(0.0)
     with pytest.raises(ValueError):
         ug.soil(0.2, "chalk")
 

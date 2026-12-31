@@ -47,7 +47,9 @@ def soil(moisture: float = 0.2, kind="loam", temperature: float = 15.0, grains: 
     if density is not None:
         rb = density
     mv = float(moisture)
-    if not 0 < mv <= 1 - rb / rs + 0.12:
+    if mv <= 0:
+        raise ValueError("moisture is the water in a litre of soil and more than 0: bone-dry soil holds about 0.03")
+    if mv > 1 - rb / rs + 0.12:
         raise ValueError(f"this soil has room for at most {1 - rb / rs:.2f} litres of water per litre")
     a = 0.65                                                           # eq. (64)
     solid = (1.01 + 0.44 * rs) ** 2 - 0.062

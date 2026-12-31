@@ -1,11 +1,11 @@
 {
  "road tunnel": {
   "900 MHz": {
-   "rms_100m_dB": 2.2,
-   "half_within_dB": 1.1,
+   "rms_100m_dB": 2.23,
+   "half_within_dB": 1.11,
    "slope_dB_per_km": [
-    -9.5,
-    -9.4
+    -9.451,
+    -9.421
    ],
    "fades_m": [
     [
@@ -27,37 +27,37 @@
    ]
   },
   "2100 MHz": {
-   "rms_100m_dB": 3.9,
-   "half_within_dB": 1.6,
+   "rms_100m_dB": 3.87,
+   "half_within_dB": 1.65,
    "slope_dB_per_km": [
-    -0.5,
-    -3.4
+    -0.463,
+    -3.43
    ]
   },
   "place": "Road tunnel in the Massif Central, France"
  },
  "delay spread (ns)": {
   "Slovenia 4.0 GHz, uneven as scanned": [
-   1.2,
-   1.2,
-   1.2,
-   1.2,
-   1.2,
-   1.2,
-   1.2,
-   1.2,
-   1.2
+   1.16,
+   1.16,
+   1.16,
+   1.16,
+   1.16,
+   1.16,
+   1.16,
+   1.16,
+   1.16
   ],
   "Slovenia 4.0 GHz, smooth": [
-   3.1,
+   3.13,
    2.3,
-   2.3,
-   2.7,
-   2.2,
-   1.9,
+   2.33,
+   2.74,
+   2.22,
+   1.92,
    2.1,
-   1.6,
-   2.0
+   1.59,
+   2.03
   ],
   "Slovenia 4.0 GHz, measured": [
    1.9,
@@ -71,26 +71,26 @@
    3.6
   ],
   "Slovenia 6.5 GHz, uneven as scanned": [
-   1.2,
-   1.2,
-   1.2,
-   1.2,
-   1.2,
-   1.2,
-   1.2,
-   1.2,
-   1.2
+   1.16,
+   1.16,
+   1.16,
+   1.16,
+   1.16,
+   1.16,
+   1.16,
+   1.16,
+   1.16
   ],
   "Slovenia 6.5 GHz, smooth": [
-   3.3,
-   2.7,
-   1.9,
-   1.8,
-   1.9,
-   3.9,
-   1.4,
+   3.29,
+   2.73,
+   1.85,
+   1.79,
+   1.94,
+   3.91,
+   1.45,
    3.1,
-   1.5
+   1.51
   ],
   "Slovenia 6.5 GHz, measured": [
    2.1,
@@ -104,25 +104,21 @@
    18.4
   ],
   "Kiruna, smooth": [
-   1.9,
-   4.6
+   1.88,
+   4.58
   ],
   "Kiruna, measured": [
    2.3,
    12
   ],
   "Linkoping, without pipes and doors": [
-   1.0,
-   2.5
+   1.02,
+   2.49
   ],
   "Linkoping, measured": [
    2.7,
    15.5
   ]
- },
- "coal mine": {
-  "rms_dB": 4.0,
-  "free_space_rms_dB": 3.7
  },
  "round tunnel, rays against modes": {
   "45 m": {
@@ -159,5 +155,13 @@
    "level_dB": -0.04,
    "field_error": 0.225
   }
+ },
+ "coal mine": {
+  "rms_dB": 4.04,
+  "free_space_rms_dB": 3.68
+ },
+ "coils in sand": {
+  "face to face, rms_dB": 3.4,
+  "side by side, rms_dB": 2.85
  }
 }

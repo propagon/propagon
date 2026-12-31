@@ -85,6 +85,10 @@ GROUPS = {
         "planets air": ("check_planets.py air --json", "fullwave-planets-benchmark"),
         "planets relays": ("check_planets.py relays --json", "fullwave-planets-benchmark"),
         "land cover": ("check_landcover.py flat hills back screens --json", "fullwave-landcover-benchmark"),
+        "underground road": ("check_underground.py road --json", "underground-benchmark"),
+        "underground echoes": ("check_underground.py delays --json", "underground-benchmark"),
+        "underground rays": ("check_underground.py rays --json", "underground-benchmark"),
+        "underground train": ("check_underground.py train --json", "underground-benchmark"),
     },
     "itu": {"itu": ("validate_itu.py --dir {tmp}/itu --json", "itu-validation")},
     "sionna": {

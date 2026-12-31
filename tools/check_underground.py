@@ -1,8 +1,16 @@
-"""propagon.underground against measurements and separate calculations. Writes docs/underground-benchmark.json.
+"""propagon.underground against measurements and separate calculations. Needs scipy.
 
-    python tools/check_underground.py          # about a minute, needs scipy
+    python tools/check_underground.py road       # 2.5 km of a road tunnel in France at 900 and 2100 MHz
+    python tools/check_underground.py delays     # echoes in two mines and a basement
+    python tools/check_underground.py rays       # rays against modes in a round tunnel
+    python tools/check_underground.py train      # a train, against finite differences
+    python tools/check_underground.py coal coils --data papers.json    # a coal mine in India, coils in a tank of sand
 
-The measured values are in docs/underground-measurements.json with their sources."""
+Each prints its results and, with ``--json FILE``, updates its entry in the file. The measured values of the first two are
+in docs/underground-measurements.json with their sources. Those of the last two are not part of the package, because the
+papers that print them do not allow copies. ``papers.json``: ``{"coal": [dBm at 1, 2, ... 20 m], "coils": [dBm at 0.2, 0.4,
+... 2.2 m]}``, from table 4 of arXiv:1501.05802 and from figure 11 of arXiv:1503.02519."""
+import argparse
 import json
 import math
 import pathlib
@@ -18,9 +26,13 @@ C = 299792458.0
 db = lambda p: float(10 * np.log10(np.mean(np.abs(p) ** 2)))  # noqa: E731
 
 
-def road(data):
+def measured():
+    return json.loads((DOCS / "underground-measurements.json").read_text(encoding="utf-8"))
+
+
+def road():
     """2.5 km of a road tunnel. Only one constant is free: the power and the gains, which are not published."""
-    out = {}
+    data, out = measured()["road tunnel"], {}
     place = ug.place("massif-central")
     for fc in (900e6, 2.1e9):
         m = data[f"{fc / 1e6:.0f} MHz"]
@@ -33,8 +45,8 @@ def road(data):
         diff = np.array([10 * np.log10(np.mean(10 ** (level[b] / 10)) / np.mean(10 ** (same[b] / 10))) for b in bins])
         diff -= np.median(diff)
         far = at > 300
-        r = dict(rms_100m_dB=round(float(np.sqrt(np.mean(diff ** 2))), 1), half_within_dB=round(float(np.median(np.abs(diff))), 1),
-                 slope_dB_per_km=[round(1000 * float(np.polyfit(at[far], v[far], 1)[0]), 1) for v in (level, same)])
+        r = dict(rms_100m_dB=round(float(np.sqrt(np.mean(diff ** 2))), 2), half_within_dB=round(float(np.median(np.abs(diff))), 2),
+                 slope_dB_per_km=[round(1000 * float(np.polyfit(at[far], v[far], 1)[0]), 3) for v in (level, same)])
         if fc < 1e9:                                                   # places of the deepest fades, measured and computed
             r["fades_m"] = [[round(float(p[(p > a) & (p < b)][np.argmin(v[(p > a) & (p < b)])])) for p, v in ((at, level), (x, ours))]
                             for a, b in ((650, 850), (1100, 1300), (1600, 1800), (2050, 2300))]
@@ -43,17 +55,18 @@ def road(data):
     return out
 
 
-def delays(data):
+def delays():
     """RMS delay spreads (ns)."""
-    m, out = data["mine in Slovenia"], {}
+    data, out = measured(), {}
+    m = data["mine in Slovenia"]
     rock = ug.place("sitarjevec").rock
     for fc in (3.9936e9, 6.4896e9):
         for name, rough in (("uneven as scanned", ug.Rough(0.2, 1.0)), ("smooth", None)):
             f = ug.Line([ug.rectangle(2.4, 2.4)], walls=rock, rough=rough).solve(fc, tx=(0, 1.4), near=3.0)
             t = [float(f.delay_spread(x, 0.0, 1.4, bandwidth=499.2e6, floor=20.0)) * 1e9 for x in m["m"]]
-            out[f"Slovenia {fc / 1e9:.1f} GHz, {name}"] = [round(v, 1) for v in t]
+            out[f"Slovenia {fc / 1e9:.1f} GHz, {name}"] = [round(v, 2) for v in t]
         out[f"Slovenia {fc / 1e9:.1f} GHz, measured"] = m[f"{fc / 1e9} GHz"]
-    span = lambda v: [round(float(min(v)) * 1e9, 1), round(float(max(v)) * 1e9, 1)]  # noqa: E731
+    span = lambda v: [round(float(min(v)) * 1e9, 2), round(float(max(v)) * 1e9, 2)]  # noqa: E731
     f = ug.Line([ug.arch(7.1, 4.67)]).solve(2.45e9, tx=(0.5, 1.5))
     out["Kiruna, smooth"] = span([f.delay_spread(x, 0.5, 1.5, bandwidth=500e6, longest=2e-7, floor=25.0) for x in (3, 5, 8, 12, 16, 20, 25)])
     out["Kiruna, measured"] = data["iron mine in Sweden"]["ns"]
@@ -63,15 +76,26 @@ def delays(data):
     return out
 
 
-def coal(data):
-    """1 to 20 m in a gate road, one free constant."""
-    x, level = np.arange(1.0, 21.0), np.array(data["dBm"])
+def coal(level):
+    """2.4 GHz, 1 to 20 m beside the belt of a gate road 4.2 m wide and 3.6 m high, antennas 1 m high. One free constant."""
+    x, level = np.arange(1.0, 21.0), np.array(level)
     f = ug.Line([ug.rectangle(4.2, 3.6)], walls=10 - 0.5j, rough=ug.Rough(0.1, 1.0)).solve(2.4e9, tx=(-0.6, 1.0))
     d = level + f.mean_loss(x, -0.6, 1.0, window=0.5)
-    return dict(rms_dB=round(float(np.std(d)), 1), free_space_rms_dB=round(float(np.std(level + 20 * np.log10(x))), 1))
+    return dict(rms_dB=round(float(np.std(d)), 2), free_space_rms_dB=round(float(np.std(level + 20 * np.log10(x))), 2))
 
 
-def round_tunnel():
+def coils(level):
+    """8 MHz between two coils of 8 turns on frames of 10 cm in dry sand, 0.4 to 2.2 m. One free constant. Which way the coils
+    face is not said: both cases."""
+    x, level, out = np.arange(0.2, 2.3, 0.2), np.array(level), {}
+    sand, r = ug.Earth([(ug.ohmic(2.6, 1e-4), None)]), 0.1 / math.sqrt(math.pi)
+    for name, axis in (("face to face", (1, 0, 0)), ("side by side", (0, 0, 1))):
+        loss = [sand.coil_loss(8e6, *(ug.Loop((d, 0, -0.4), r, 8, axis=axis) for d in (0.0, float(at)))) for at in x]
+        out[name + ", rms_dB"] = round(float(np.std((level + loss)[1:])), 2)
+    return out
+
+
+def rays():
     """Rays and modes describe the same round tunnel in two ways that share nothing but the walls."""
     rng, out = np.random.default_rng(1), {}
     s = ug.circle(5.6, floor=0.9)
@@ -159,12 +183,22 @@ def train(h=0.05, count=110, few=7):
     return out
 
 
+PARTS = dict(road=("road tunnel", road), delays=("delay spread (ns)", delays), rays=("round tunnel, rays against modes", rays),
+             train=("train, against finite differences", train), coal=("coal mine", coal), coils=("coils in sand", coils))
+
+
 if __name__ == "__main__":
-    data = json.loads((DOCS / "underground-measurements.json").read_text())
-    out = {"road tunnel": road(data["road tunnel"]), "delay spread (ns)": delays(data), "coal mine": coal(data["coal mine in India"]),
-           "round tunnel, rays against modes": round_tunnel(), "train, against finite differences": train()}
-    for name, r in out.items():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("part", nargs="*", help=", ".join(PARTS))
+    p.add_argument("--data", type=pathlib.Path, help="the file with the measurements for coal and coils")
+    p.add_argument("--json", type=pathlib.Path)
+    a = p.parse_args()
+    for part in a.part or [k for k in PARTS if a.data or k not in ("coal", "coils")]:
+        name, f = PARTS[part]
+        got = f(json.loads(a.data.read_text())[part]) if part in ("coal", "coils") else f()
         print(name)
-        for key, v in r.items():
+        for key, v in got.items():
             print("  ", key, v)
-    (DOCS / "underground-benchmark.json").write_text(json.dumps(out, indent=1) + "\n")
+        if a.json:
+            old = json.loads(a.json.read_text()) if a.json.exists() else {}
+            a.json.write_text(json.dumps(old | {name: got}, indent=1) + "\n")
