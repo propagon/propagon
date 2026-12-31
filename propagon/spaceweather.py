@@ -158,7 +158,7 @@ def _index(fit, angle):
 def scintillation(fc, sun_angle):
     """Scintillation index m (rms of the power over its mean) of a link that passes ``sun_angle`` degrees from the Sun.
 
-    0: steady, 1: the deep fading of a channel without a direct wave. JPL's curves, fitted to eight solar conjunctions at
+    0: steady, 1: the deep fading of a channel without a direct wave. JPL's curves, fitted to solar conjunctions at
     8.4 and 32 GHz; between and beyond these two bands the index is interpolated in the logarithm of the frequency, which
     is our own choice. Beyond 4 degrees it falls with the power -1.6 of the angle. A storm of the Sun can double it."""
     f = np.log(np.clip(np.asarray(fc, float), 1e9, 5e10))
@@ -352,8 +352,8 @@ def mars_ionosphere(zenith_angle: float = 45.0, time: str = "morning", season: s
 
     ``zenith_angle``: of the Sun in degrees, 0 at noon under the Sun, above about 100 night. ``time``: ``"morning"`` or
     ``"evening"``; ``season``: ``"near"`` or ``"far"`` from the Sun. Two layers by the theory of Chapman with the peaks that MAVEN
-    measured. At night a thin layer of 5e9 electrons per m3 at 160 km, the mean of the Viking orbiters where they found one (Zhang et al.
-    1990); in 60 % of the cases they found none.
+    measured. At night a thin layer of 5e9 electrons per m3 at 160 km, about what the Viking orbiters measured (Zhang et al.
+    1990). The real one changes from night to night and is often too weak to be seen.
 
     ``storm``: energetic particles from the Sun. 1 stands for September 2017, when the radar of Mars Express at 3 to 5 MHz was blind
     for 10 days: a layer of 1e10 electrons per m3 at 90 km that reaches down to 60 km (Sanchez-Cano et al., J. Geophys. Res. Space

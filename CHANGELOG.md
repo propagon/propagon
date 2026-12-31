@@ -4,6 +4,12 @@
 - Faster: scattering in large scenes. The ray tracer finds surfaces that lie on top of each other from pairs of coplanar
   faces, instead of comparing every tile with every face. In 1.2 km of Vienna with terrain (74,000 triangles, 1.8 million
   tiles) this step takes about 6 seconds for the first transmitter instead of about 5 minutes. The results are the same.
+- New: links from Mars and the Moon to the Earth (`propagon.deepspace`). Where the planets and the Moon stand, light time, Doppler,
+  solar conjunctions, the Earth and the Sun in the sky of a place behind its hills, link budgets to the large ground stations,
+  relays around Mars and on the orbit of the Earth, what helps on a bad day (`remedies`), and 24 places with their skylines.
+- New: what the Sun does to a link (`propagon.spaceweather`). Noise of the quiet Sun and of bursts, scintillation and fading near the
+  Sun, and the ionosphere of Mars by day, at night and in a storm of energetic particles: delay, absorption, short waves
+  that hop over the horizon.
 
 ## 9.3.1 - One city library of all 608 places, and live twin traffic on the streets
 City library 3 holds the 608 places of libraries 1 and 2, made again with 9.3.0: building heights from open data

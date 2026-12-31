@@ -1,0 +1,43 @@
+"""Links from Mars and the Moon to the Earth, and what the Sun does to them.
+
+When does the Sun stand in the way, how fast is a link on a bad day, what helps, and
+which radios does a solar storm on Mars stop? Runs in seconds, without downloads.
+python examples/93_mars_and_moon_links.py
+"""
+import numpy as np
+
+from propagon import deepspace as ds
+from propagon import spaceweather as sw
+
+# 1. Mars as seen from the Earth ------------------------------------------------
+for day in ("2026-01-09", "2027-02-19"):
+    v = ds.view("mars", day)
+    print(f"{day}: {v.distance / 1e9:5.0f} million km, {v.light_time / 60:4.1f} minutes one way, {v.sun_angle:5.1f} degrees from the Sun")
+for c in ds.conjunctions("2026-01-01", "2032-01-01"):
+    print(f"   Sun in the way for {c['days']:.0f} days around {c['closest']:%d %B %Y}, closest {c['angle']:.2f} degrees")
+
+# 2. The data rate, and what helps near the Sun ----------------------------------
+orbiter = ds.Link("mars", fc=8.42e9, power_w=100, tx_gain_dbi=46.7, station="34 m")
+print(f"far from the Sun: {orbiter.budget('2026-02-15')['data_rate'] / 1e6:.1f} Mbit/s; on 9 January 2026:")
+for r in ds.remedies(orbiter, "2026-01-09"):
+    print(f"   {r['name']:32s} {r['data_rate'] / 1e3:8.1f} kbit/s")
+
+# 3. The flickering signal itself, for a receiver of your own --------------------
+h = sw.conjunction_fading(8.42e9, sun_angle=1.8, seconds=60, seed=1)
+print(f"1.8 degrees from the Sun: index {sw.scintillation(8.42e9, 1.8):.2f}, the signal falls {-20 * np.log10(np.abs(h).min()):.0f} dB in one minute")
+
+# 4. A solar storm on Mars -------------------------------------------------------
+quiet, storm = sw.mars_ionosphere(zenith_angle=150), sw.mars_ionosphere(zenith_angle=150, storm=1)
+for f in (5e6, 20e6, 400e6):
+    print(f"   night, {f / 1e6:3.0f} MHz: {quiet.loss_db(f):6.3f} dB on a quiet night, {storm.loss_db(f):6.3f} dB in a storm like September 2017")
+
+# 5. A burst of the Sun in a small antenna ---------------------------------------
+flux, fc = sw.BURSTS["2006-12-06"]
+print(f"antenna of 3 dBi at {fc / 1e9:.1f} GHz on the Moon: {sw.sun_noise(fc, 3, flux=flux):.0f} K more noise in the burst of 6 December 2006")
+
+# 6. The Earth and relays in the sky of a place ----------------------------------
+times = np.datetime64("2027-01-01") + np.arange(0, 60 * 24, 6).astype("timedelta64[h]")
+for key in ("apollo17", "malapert", "southridge", "change4"):
+    p = ds.places("moon")[key]
+    s = ds.sky("moon", p["lat"], p["lon"], list(times), skyline=p["skyline"])
+    print(f"   {p['name']:26s} sees the Earth {100 * s['visible'].mean():3.0f} % of the time")

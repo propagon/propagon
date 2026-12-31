@@ -16,7 +16,7 @@ Positions of the planets come from the approximate elements of JPL (Standish and
 valid from 1800 to 2050), the Moon's from a short series fitted to JPL's ephemeris DE421
 (``tools/fit_moon.py``), and the way Mars and the Moon turn from the constants of the
 International Astronomical Union in NASA's file pck00011.tpc. This is meant for radio links:
-the direction of Mars is good to about 0.03 degrees and its distance to 0.02 %. Do not steer a
+the direction of Mars is good to about 0.05 degrees and its distance to 0.1 %. Do not steer a
 spacecraft with it. Times are UTC, and the 69 seconds to the time scale of the ephemerides are included.
 """
 from __future__ import annotations
@@ -34,7 +34,7 @@ from .orbit import Constellation, _utc, gmst, julian_date
 from .planets import MARS, MOON, _world
 
 __all__ = ["AU", "SUN_RADIUS", "STATIONS", "MARS_ORBITERS", "View", "Link", "position", "view", "conjunctions", "sky", "station_sky", "sun_height",
-           "mars_season", "mars_orbiters", "relay_view", "dish_gain", "noise_free_delay", "remedies"]
+           "mars_season", "mars_orbiters", "relay_view", "dish_gain", "noise_free_delay", "remedies", "places"]
 
 C = 299792458.0
 AU = 1.495978707e11
@@ -462,3 +462,13 @@ def remedies(link: Link, time) -> list:
         if best is None or q["data_rate"] > best["data_rate"]:
             best = q
     return out + [best]
+
+
+# ---- places ----------------------------------------------------------------------------
+def places(world=None) -> dict:
+    """Landing places and other places of Mars and the Moon by name (``"jezero"``, ``"apollo17"``, ...): ``world``, ``name``, ``lat``,
+    ``lon``, ``what`` and ``skyline``, the ``(azimuths, elevations)`` of the hills around it for :func:`sky`."""
+    rows = json.loads((Path(__file__).parent / "data" / "world_places.json").read_text())["places"]
+    want = None if world is None else _world(world).name.lower()
+    return {r["id"]: {**{k: r[k] for k in ("world", "name", "lat", "lon", "what")}, "skyline": (np.arange(72) * 5.0, np.array(r["skyline"]))}
+            for r in rows if want in (None, r["world"])}

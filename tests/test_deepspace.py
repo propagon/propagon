@@ -100,3 +100,11 @@ def test_relay_goes_around_the_sun():
     a, b = ds.relay_view("2026-01-09", 60)
     assert a.distance == pytest.approx(ds.AU, rel=0.02) and min(a.sun_angle, b.sun_angle) > 25
     assert math.isclose(a.sun_angle, 60, abs_tol=1.5)
+
+
+def test_places_and_their_hills():
+    mars, moon = ds.places("mars"), ds.places("moon")
+    assert len(mars) == len(moon) == 12 and set(ds.places()) == set(mars) | set(moon)
+    t = days("2027-01-01", 120, 0.5)
+    seen = {k: ds.sky("moon", p["lat"], p["lon"], t, skyline=p["skyline"])["visible"].mean() for k, p in moon.items()}
+    assert seen["apollo11"] == 1 and seen["change4"] == 0 and seen["malapert"] > seen["southridge"] > 0.2

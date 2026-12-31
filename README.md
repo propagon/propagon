@@ -905,6 +905,25 @@ height map. The solver compiles with
 Checks: `tools/check_planets.py`, results in `docs/fullwave-planets-benchmark.json`.
 Example: `examples/87_moon_and_mars.py`.
 
+Links from Mars and the Moon to the Earth, and what the Sun does to them. `propagon.deepspace` knows where the planets, the
+ground stations and the hills around 24 places are; `propagon.spaceweather` holds the Sun and the ionospheres:
+
+```python
+from propagon import deepspace as ds, spaceweather as sw
+ds.conjunctions("2027-01-01", "2032-01-01")                              # when the Sun stands between the Earth and Mars
+link = ds.Link("mars", fc=8.42e9, power_w=100, tx_gain_dbi=46.7, station="34 m")
+link.budget("2028-01-15")["data_rate"]; ds.remedies(link, "2028-03-19")  # bit/s, and what helps on a bad day
+ds.sky("moon", -89.45, -137.3, times, skyline=hills)                     # Earth and Sun over a place
+ds.mars_orbiters("stationary")                                           # relays, as an orbit.Constellation
+sw.mars_ionosphere(zenith_angle=30, storm=1.0).loss_db(5e6)              # day, night, solar storm; delay, hops of short waves
+sw.sun_noise(2.4e9, 3, flux=1e6); sw.scintillation(8.42e9, 2.0)          # bursts, flicker near the Sun
+sw.conjunction_fading(8.42e9, 2.0, seconds=60)                           # the flickering signal itself
+```
+
+Seen from the Earth, Mars is within 0.05 degrees and the Moon within 0.015 degrees of JPL's DE421. The absorption by solar storms
+is known only within a factor of about 4. Not modelled: charged dust, scintillation in the ionosphere of Mars, a map of its
+crustal magnetic field, damage to electronics. Checks: `tools/check_deepspace.py`. Example: `examples/93_mars_and_moon_links.py`.
+
 Farm land (v9.2). Height maps show no trees, hedges and houses. `LandWave` takes them along, from your own list or from an
 open map of tree heights:
 
