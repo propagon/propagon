@@ -585,8 +585,9 @@ class Landing:
 
     def electrons(self, direction="side") -> np.ndarray:
         """Electrons per m3 in the hot gas around the spacecraft at each ``time``: on the way of a wave that leaves to the ``"side"`` or straight to the
-        ``"back"``, or before the heat shield (``"front"``). JPL's formula for Mars, good to a factor of ten (IPN Progress Report 42-150C, equations 18 and
-        19); to the side the geometric mean of front and back, which is the curve that JPL drew for Perseverance (42-233B)."""
+        ``"back"``, or before the heat shield (``"front"``). JPL's formula for Mars (IPN Progress Report 42-150C, equations 18 and 19); to the side the
+        geometric mean of front and back, which is the curve that JPL drew for Perseverance (42-233B). It was fitted in 1964 for 4.3 to 9.1 km/s and for an air with
+        a third of the carbon dioxide that Mars has; JPL still used it for Curiosity and Perseverance and calls it good to a factor of ten."""
         front, back = (n * 1e6 * (self.density / 1e3) ** 0.95 * (self.speed / 1e3) ** k for n, k in ((1.5e10, 11.8), (1.83e9, 10.37)))
         return {"front": front, "side": np.sqrt(front * back), "back": back}[direction]
 
