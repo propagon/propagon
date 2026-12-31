@@ -8,7 +8,7 @@ import numpy as np
 from .band import reached
 from .core import Setting, SettingError, crossing, fmt, lines, study, table
 from .estimate import mean
-from .radio import BAND, BAND_ASSUMPTIONS, BAND_LIMITS, PLACE, PLACES, SLOTS, hexagons, rates
+from .radio import BAND, BAND_ASSUMPTIONS, BAND_LIMITS, CHANNEL, PLACE, PLACES, SLOTS, channel, channel_text, hexagons, rates
 
 
 def per_cell(p, d):
@@ -18,18 +18,19 @@ def per_cell(p, d):
 
 def one(job):
     p, d, direction, seed = job
-    return rates(hexagons(p, p["place"], d), p, direction, per_cell(p, d), p["slots"], seed)
+    return rates(hexagons(p, p["place"], d, channel(p)), p, direction, per_cell(p, d), p["slots"], seed)
 
 
 @study("spacing", "How far apart can base stations be?",
        "Simulates the same network with its sites closer together and further apart, and finds where too few users get the rate you need.",
-       [PLACE, Setting("spacings_m", [250.0, 500.0, 750.0, 1000.0, 1500.0], "Distances between neighbouring sites to try, rising", "m", 50, 10000),
+       [PLACE, CHANNEL, Setting("spacings_m", [250.0, 500.0, 750.0, 1000.0, 1500.0], "Distances between neighbouring sites to try, rising", "m", 50, 10000),
         Setting("active_users_per_km2", 20.0, "Users that send or receive at the same moment, in one square kilometre", lo=0.01, hi=2000),
         Setting("target_down_mbps", 10.0, "Rate a user needs in the downlink", "Mbit/s", 0.01, 10000),
         Setting("target_up_mbps", 1.0, "Rate a user needs in the uplink", "Mbit/s", 0.01, 10000),
         Setting("target_share", 90.0, "Share of the users that should get both rates", "%", 1, 100), SLOTS, *BAND[1:]],
        quick=dict(slots=60, spacings_m=[300.0, 600.0, 1200.0]), repeats=8, memory=1.5, minutes=5)
 def spacing(p, ctx):
+    channel(p)
     ds = p["spacings_m"]
     if sorted(set(ds)) != ds or len(ds) < 2:
         raise SettingError("spacings_m must have at least two distances, from the smallest up")
@@ -78,5 +79,5 @@ def spacing(p, ctx):
                               [[d, sites(d), per_cell(p, d), a, b, c] for d, a, b, c in zip(ds, both, down, up)])],
                 assumptions=[f"The network covers {PLACES[p['place']]['name']}, in a regular pattern of hexagons with three sectors per site.",
                              "The number of users per square kilometre stays the same, so a larger cell shares its capacity among more of them.",
-                             "The tilt of the antennas follows the distance between the sites.", *BAND_ASSUMPTIONS],
+                             "The tilt of the antennas follows the distance between the sites.", channel_text(p), *BAND_ASSUMPTIONS],
                 limits=list(BAND_LIMITS), data=dict(spacing_m=x, limited_by=weak, distances_m=ds, both=both, down=down, up=up))

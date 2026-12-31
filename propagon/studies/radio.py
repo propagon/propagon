@@ -16,6 +16,7 @@ PLACES = {
     "countryside": dict(scenario="RMa", h_bs=35.0, name="the countryside, with masts of 35 m",
                         rule=dict(indoor=0.5, in_car=1.0, high_loss=0.0, floors=(1, 1), min_distance=10.0, d_in_max=10.0)),
 }
+CHANNEL = Setting("channel_model", "", "Channel model: the name of one of your own (docs/own-models.md) or of any scenario. Empty: that of TR 38.901 for the place")
 PLACE = Setting("place", "city", "Kind of place", options=tuple(PLACES))
 SLOTS = Setting("slots", 120, "Length of one simulation, in slots of 0.125 to 0.5 ms", lo=40, hi=20000)
 
@@ -47,7 +48,6 @@ BANDS = (
 SHARE = {("fdd", "DL"): 1.0, ("fdd", "UL"): 1.0, ("tdd", "DL"): (3 * 14 + 10) / 70, ("tdd", "UL"): (14 + 2) / 70}
 
 BAND_ASSUMPTIONS = (
-    "Path loss, walls and fading are those of 3GPP TR 38.901, and the users are placed as in Report ITU-R M.2412. No map is used.",
     "In TDD the downlink has 74 % and the uplink 23 % of the time (slots DDDSU). In FDD each direction has its own spectrum.",
     "Every cell sends all the time, so interference is that of the busy hour.",
     "One user at a time gets a piece of spectrum. Serving several users on the same piece can raise the downlink rates of large panels: "
@@ -57,6 +57,32 @@ BAND_LIMITS = (
     "Hills, large open squares or one tall building can change the result at a real site. The study sites uses a map.",
     "Prices, licences and which phones know a band are not part of it.",
 )
+
+
+def channel(p) -> str:
+    """The scenario of the network: the channel model of the settings, or that of the place."""
+    from ..scenarios import get_scenario
+    name = p.get("channel_model")
+    if not name:
+        return PLACES[p["place"]]["scenario"]
+    try:
+        if name.lower().endswith((".json", ".conf")):
+            raise ValueError("a file of parameters cannot be used here")
+        get_scenario(name)
+    except ValueError as e:
+        raise SettingError(f"channel_model {name}: {str(e).split(';')[0]}. A model of your own needs its file: --models FILE") from None
+    return name
+
+
+def channel_text(p) -> str:
+    """What the report says about the channel."""
+    name = channel(p)
+    if not p.get("channel_model"):
+        return "Path loss, walls and fading are those of 3GPP TR 38.901, and the users are placed as in Report ITU-R M.2412. No map is used."
+    from ..scenarios import get_scenario
+    source = getattr(get_scenario(name), "source", "")
+    return (f"Path loss and fading are those of the channel model {name}" + (f" ({source})" if source else "") +
+            ". What it does not say comes from the standard model it is based on. The users are placed as in Report ITU-R M.2412. No map is used.")
 
 
 def panel(b: dict, tilt: float):
@@ -79,11 +105,11 @@ def down_tilt(h_bs: float, spacing: float) -> float:
     return min(105.0, max(92.0, 90.0 + math.degrees(math.atan2(h_bs - 1.5, spacing / 3 * 1.33))))
 
 
-def hexagons(b: dict, place: str, spacing: float, **rule):
+def hexagons(b: dict, place: str, spacing: float, scenario: str | None = None, **rule):
     """Seven sites with three sectors each, repeated around the edge."""
     from ..system import DropRule, Network
     q = PLACES[place]
-    net = Network.hexagonal(isd=spacing, n_rings=1, wrap_around=True, h_bs=q["h_bs"], scenario=q["scenario"],
+    net = Network.hexagonal(isd=spacing, n_rings=1, wrap_around=True, h_bs=q["h_bs"], scenario=scenario or q["scenario"],
                             fc=b["frequency_ghz"] * 1e9, bandwidth=b["bandwidth_mhz"] * 1e6, power_dbm=b["power_dbm"],
                             antenna=panel(b, down_tilt(q["h_bs"], spacing)), ue_rule=DropRule(**{**q["rule"], **rule}))
     return equip(net, b)

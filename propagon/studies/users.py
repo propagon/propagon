@@ -7,14 +7,14 @@ import numpy as np
 
 from .core import Setting, SettingError, crossing, fmt, lines, study, table
 from .estimate import mean
-from .radio import BAND, PLACE, PLACES, SHARE, equip, hexagons, phone, subcarrier
+from .radio import BAND, CHANNEL, PLACE, PLACES, SHARE, channel, channel_text, equip, hexagons, phone, subcarrier
 
 
 def one(job):
     """Users of one repeat at several loads. The users of a small load are among those of a large one."""
     from ..system import XRTraffic, kpis, run_loads
     p, loads, seed = job
-    net = equip(hexagons(p, p["place"], p["spacing_m"], speed_kmh=(3.0, 3.0, 30.0)), p)
+    net = equip(hexagons(p, p["place"], p["spacing_m"], channel(p), speed_kmh=(3.0, 3.0, 30.0)), p)
     scs = subcarrier(p)
     share = SHARE[p["duplex"], "DL"]                     # the simulated slots are all downlink: the stream is scaled up instead
     res = run_loads(net, loads, n_drops=1, seed=seed, n_slots=int(p["seconds"] * scs / 15e3 * 1000), scs=scs, samples_per_rbg=1,
@@ -30,7 +30,7 @@ def one(job):
 
 @study("users", "How many users can one cell serve?",
        "Gives every user the same stream and adds users until too many of them get their data late.",
-       [PLACE, Setting("spacing_m", 500.0, "Distance between neighbouring sites", "m", 50, 10000),
+       [PLACE, CHANNEL, Setting("spacing_m", 500.0, "Distance between neighbouring sites", "m", 50, 10000),
         Setting("stream_mbps", 25.0, "Rate of the stream of one user", "Mbit/s", 0.05, 500),
         Setting("frames_per_second", 60.0, "Frames of the stream per second", lo=5, hi=240),
         Setting("delay_ms", 15.0, "A frame that needs longer than this is late", "ms", 3, 1000),
@@ -39,6 +39,7 @@ def one(job):
         Setting("seconds", 0.25, "Length of one simulation", "s", 0.1, 60), *BAND[1:]],
        quick=dict(seconds=0.15, users_per_cell=[2, 6, 12]), memory=2.0, minutes=3)
 def users(p, ctx):
+    channel(p)
     loads = p["users_per_cell"]
     if sorted(set(loads)) != loads or len(loads) < 2:
         raise SettingError("users_per_cell must have at least two numbers, from the smallest up")
@@ -75,6 +76,7 @@ def users(p, ctx):
                 tables=[table("Every number of users", ["Users per cell", "Satisfied (%)", "Resources in use (%)", "Data of the cell (Mbit/s)"],
                               [[n, a, b, n * p["stream_mbps"]] for n, a, b in zip(loads, ok, used)])],
                 assumptions=[f"The network covers {PLACES[p['place']]['name']}, {fmt(p['spacing_m'])} m apart, with three sectors each. Neighbouring cells carry the same load.",
+                             channel_text(p),
                              "Every user gets the same downlink stream, with frames of varying size and arrival as 3GPP TR 38.838 describes for gaming and virtual reality.",
                              "A user is satisfied when 99 % of the frames arrive in time (TR 38.838).",
                              "In TDD, the downlink has 74 % of the time. The simulation gives it all the time and a stream that is larger by the same factor, so the "

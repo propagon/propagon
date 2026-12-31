@@ -5,7 +5,7 @@ import numpy as np
 
 from .core import Rows, Setting, bars, fmt, lines, study, table
 from .estimate import difference, mean
-from .radio import PLACE, PLACES, SHARE, down_tilt, panel, phone, subcarrier
+from .radio import CHANNEL, PLACE, PLACES, SHARE, channel, channel_text, down_tilt, panel, phone, subcarrier
 
 
 def one(job):
@@ -14,7 +14,7 @@ def one(job):
     q = PLACES[p["place"]]
     b = dict(a, frequency_ghz=p["frequency_ghz"], bandwidth_mhz=20.0)                  # 20 MHz are simulated, see the assumptions
     psd = 10 * np.log10(20.0 / p["bandwidth_mhz"])
-    net = Network.hexagonal(isd=p["spacing_m"], n_rings=1, wrap_around=True, h_bs=q["h_bs"], scenario=q["scenario"], fc=p["frequency_ghz"] * 1e9,
+    net = Network.hexagonal(isd=p["spacing_m"], n_rings=1, wrap_around=True, h_bs=q["h_bs"], scenario=channel(p), fc=p["frequency_ghz"] * 1e9,
                             bandwidth=20e6, power_dbm=p["power_dbm"] + psd, antenna=panel(b, down_tilt(q["h_bs"], p["spacing_m"])),
                             ue_rule=DropRule(**q["rule"]))
     net.ue_noise_figure_db = 7.0
@@ -34,7 +34,7 @@ PANELS = (dict(name="4", rows=8, columns=2, port_rows=1, port_columns=2), dict(n
 
 @study("antennas", "How many antennas does a base station need?",
        "Gives the same network larger and larger antenna panels, serves several users at once with them, and shows what each step brings.",
-       [PLACE, Setting("spacing_m", 500.0, "Distance between neighbouring sites", "m", 50, 10000),
+       [PLACE, CHANNEL, Setting("spacing_m", 500.0, "Distance between neighbouring sites", "m", 50, 10000),
         Setting("active_users", 8, "Users of a cell that receive at the same moment", lo=1, hi=60),
         Setting("frequency_ghz", 3.5, "Carrier frequency", "GHz", 0.5, 10), Setting("bandwidth_mhz", 100.0, "Bandwidth", "MHz", 20, 400),
         Setting("power_dbm", 53.0, "Transmit power of a sector, the same for every panel", "dBm", 0, 65),
@@ -47,6 +47,7 @@ PANELS = (dict(name="4", rows=8, columns=2, port_rows=1, port_columns=2), dict(n
               Setting("port_columns", 8, "Groups of columns with their own transceiver. Transceivers: port_rows x port_columns x 2", lo=1, hi=32)), PANELS)],
        quick=dict(slots=40, active_users=5), memory=2.0, minutes=3)
 def antennas(p, ctx):
+    channel(p)
     a = p["panels"]
     trx = [2 * q["port_rows"] * q["port_columns"] for q in a]
     res = iter(ctx.map(one, [(p, q, s) for q in a for s in ctx.seeds], text="Simulating the network",
@@ -80,7 +81,7 @@ def antennas(p, ctx):
                 assumptions=[f"The network covers {PLACES[p['place']]['name']}, {fmt(p['spacing_m'])} m apart, with three sectors each. {p['active_users']} users per cell always have data waiting.",
                              "Every panel sends the same total power. The base station learns the channels from sounding signals of the phones, with their noise and delay (TDD, slots DDDSU).",
                              "20 MHz of the carrier are simulated with their share of the power, and the rates are scaled to the whole bandwidth.",
-                             "The channels are those of 3GPP TR 38.901."],
+                             channel_text(p)],
                 limits=["With few active users there is nobody to serve at the same time, and large panels gain less. Set active_users to what your busy hour has.",
                         "A larger panel costs more, weighs more and draws more power. The study does not count that.",
                         "Coverage at the edge gains too: compare the rates of the weakest 5 %."],

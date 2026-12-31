@@ -6,7 +6,7 @@ import numpy as np
 from .band import reached
 from .core import Setting, bars, fmt, lines, study, table
 from .estimate import mean
-from .radio import BAND, PLACE, PLACES, SHARE, SLOTS, equip, hexagons, phone, rates, subcarrier
+from .radio import BAND, CHANNEL, PLACE, PLACES, SHARE, SLOTS, channel, channel_text, equip, hexagons, phone, rates, subcarrier
 
 WALLS = {"old": 0.0, "modern": 1.0}
 TEXT = {"old": "older buildings (plain glass, concrete)", "modern": "modern buildings (coated glass, concrete)"}
@@ -14,7 +14,7 @@ TEXT = {"old": "older buildings (plain glass, concrete)", "modern": "modern buil
 
 def outside(job):
     p, wall, direction, seed = job
-    return rates(hexagons(p, p["place"], p["spacing_m"], indoor=1.0, in_car=0.0, high_loss=WALLS[wall]), p, direction, p["active_users"], p["slots"], seed)
+    return rates(hexagons(p, p["place"], p["spacing_m"], channel(p), indoor=1.0, in_car=0.0, high_loss=WALLS[wall]), p, direction, p["active_users"], p["slots"], seed)
 
 
 def grid(k, length, width):
@@ -46,7 +46,7 @@ def inside(job):
 
 @study("indoor", "Is a network outside enough for the people inside?",
        "Puts all users into buildings of two kinds and simulates the network outside, then one with small cells on the ceiling.",
-       [PLACE, Setting("spacing_m", 500.0, "Distance between neighbouring sites outside", "m", 50, 10000),
+       [PLACE, CHANNEL, Setting("spacing_m", 500.0, "Distance between neighbouring sites outside", "m", 50, 10000),
         Setting("active_users", 5, "Users of an outdoor cell that send or receive at the same moment", lo=1, hi=60),
         Setting("target_down_mbps", 10.0, "Rate a user needs in the downlink", "Mbit/s", 0.01, 10000),
         Setting("target_up_mbps", 1.0, "Rate a user needs in the uplink", "Mbit/s", 0.01, 10000),
@@ -58,6 +58,7 @@ def inside(job):
         Setting("indoor_power_dbm", 24.0, "Transmit power of a small cell", "dBm", 0, 40), SLOTS, *BAND[1:]],
        quick=dict(slots=60, active_users=3, small_cells=[1, 2, 4]), repeats=4, memory=1.5, minutes=2)
 def indoor(p, ctx):
+    channel(p)
     ks, drops = p["small_cells"], 4                      # floors per repeat
     jobs = [(p, w, d, s) for w in WALLS for d in ("DL", "UL") for s in ctx.seeds]
     out = iter(ctx.map(outside, jobs, 0, 0.6, "Simulating the network outside"))
@@ -100,6 +101,7 @@ def indoor(p, ctx):
                 tables=[table("From outside", ["Buildings", "Both rates (% of users)", "Enough down (%)", "Enough up (%)", "Median down (Mbit/s)", "Median up (Mbit/s)"], rows),
                         table("Small cells inside", ["Small cells", "Both rates (% of users)", "Median down (Mbit/s)", "Median up (Mbit/s)"], rows2)],
                 assumptions=[f"The network outside covers {PLACES[p['place']]['name']}, {fmt(p['spacing_m'])} m apart, with three sectors each. {p['active_users']} users share a cell at the same moment, all of them indoors, on all floors.",
+                             "Outside: " + channel_text(p),
                              "Walls and windows are the two building types of 3GPP TR 38.901: low loss (plain glass) and high loss (glass with a metal coating).",
                              f"The floor inside is the office of TR 38.901 {'with open space' if p['floor'] == 'open' else 'with walls and rooms'}. {p['active_on_floor']} users share it at the same moment.",
                              "Small cells have four antennas, hang on the ceiling at 3 m and use the same band. The network outside does not disturb them.",

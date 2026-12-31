@@ -69,6 +69,15 @@ for programs that start other processes.
 
 These are answers for made-up networks. They show what kind of answer you get, and are no advice for a real one.
 
+## With your own channel model
+
+`band`, `spacing`, `users`, `antennas` and `indoor` have a setting `channel_model`. It takes the name of any scenario or of
+[a model of your own](own-models.md), whose file you name with `--models`:
+
+```
+propagon study run spacing --models harbour.py --set channel_model=Harbour
+```
+
 ## How sure the numbers are
 
 A study repeats whole simulations with other users, shadows and fading. Where Propagon has `propagon.uncertainty`, the

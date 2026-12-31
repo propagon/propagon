@@ -23,6 +23,7 @@ def add_parser(sub):
 def add_run_options(p):
     p.add_argument("--out", help="output folder (default study-<name>)")
     p.add_argument("--quick", action="store_true", help="fewer users and repeats, for a first look")
+    p.add_argument("--models", action="append", default=[], metavar="FILE", help="Python file with channel models of your own (repeatable)")
     p.add_argument("--processes", type=int, help="simulations at the same time (default: one per core)")
 
 
@@ -66,8 +67,11 @@ def run_setup(setup, out=None, quick=False, processes=None, changes=None) -> int
 
 def run(a) -> int:
     """Run the parsed ``study`` command; returns the exit code."""
+    from ..models import use
     from .core import catalog, setup_text
     try:
+        for f in getattr(a, "models", []):
+            use(f)
         if a.action == "list":
             for k, s in catalog().items():
                 print(f"{k:10s} {s.question}")

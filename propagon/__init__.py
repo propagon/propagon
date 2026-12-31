@@ -41,6 +41,7 @@ from . import objects  # noqa: F401
 from . import radiomap  # noqa: F401
 from .radiomap import RadioMap, radio_map  # noqa: F401
 from .objects import SceneObject  # noqa: F401
+from . import models  # noqa: F401  (channel models of your own)
 from . import difftrace  # noqa: F401  (2.8: PyTorch is imported only when used)
 from .difftrace import DiffTracer  # noqa: F401
 from . import interop  # noqa: F401  (3.2)

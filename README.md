@@ -945,6 +945,17 @@ Each run writes a folder with `report.html` (the answer, charts, what it assumes
 numbers as CSV and JSON, and the setup that repeats it. In Python: `propagon.studies.run("band")`. How each study works
 and how to add your own: [docs/studies.md](docs/studies.md).
 
+## A channel model of your own
+
+```bash
+propagon model new "My town"                 # writes my_town.py, a complete model to change
+propagon model check my_town.py              # tries it and says what is wrong
+propagon study run spacing --models my_town.py --set "channel_model=My town"
+```
+
+Formulas or measured statistics become a scenario with a name that works like `"UMa"` everywhere, and a program that
+computes paths can take the place of the ray tracer: [docs/own-models.md](docs/own-models.md).
+
 ## IMT-2030 evaluation toolkit (v9.0)
 
 IMT-2030 is the ITU's name for 6G. In December 2026 the ITU-R published what a 6G radio technology must reach (Report

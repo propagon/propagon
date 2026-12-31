@@ -8,6 +8,11 @@
   are worth it (`antennas`), whether a network outside is enough indoors (`indoor`), how much energy can be saved
   (`night`), and whether a satellite reaches an ordinary phone (`satellite`). `@study` adds one of your own. See
   `docs/studies.md`.
+- New: channel models of your own without changing Propagon (`propagon.models`). `@channel_model` turns formulas or measured
+  statistics into a scenario with a name: one method is enough, and a standard model fills in the rest. `@path_model` puts
+  your own program in the place of the ray tracer. Both work in links, networks, coverage maps, setup files and studies
+  (setting `channel_model`). `propagon model new` writes a model to start from, and `propagon model check` finds mistakes
+  such as wrong units. See `docs/own-models.md`.
 - Faster: `propagon.system.SystemSimulation` takes about half the time with large antenna panels. It finds the strongest
   direction of a channel without forming a large matrix product, and uses the faster of the two ways to compute the channel
   of a slot. In four networks from 700 MHz to 28 GHz the delivered bits are the same.

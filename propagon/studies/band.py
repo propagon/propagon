@@ -5,12 +5,12 @@ import numpy as np
 
 from .core import Rows, Setting, bars, fmt, listing, study, table
 from .estimate import mean
-from .radio import BAND, BAND_ASSUMPTIONS, BAND_LIMITS, BANDS, PLACE, PLACES, SLOTS, hexagons, rates
+from .radio import BAND, BAND_ASSUMPTIONS, BAND_LIMITS, BANDS, CHANNEL, PLACE, PLACES, SLOTS, channel, channel_text, hexagons, rates
 
 
 def one(job):
     p, b, direction, seed = job
-    return rates(hexagons(b, p["place"], p["spacing_m"]), b, direction, p["active_users"], p["slots"], seed)
+    return rates(hexagons(b, p["place"], p["spacing_m"], channel(p)), b, direction, p["active_users"], p["slots"], seed)
 
 
 def reached(down, up, p, who=None):
@@ -22,7 +22,7 @@ def reached(down, up, p, who=None):
 
 @study("band", "Which frequency band should I use?",
        "Simulates the same users on the same sites once per band, down and up, and counts who gets the rate you need.",
-       [PLACE, Setting("spacing_m", 500.0, "Distance between neighbouring sites", "m", 50, 10000),
+       [PLACE, CHANNEL, Setting("spacing_m", 500.0, "Distance between neighbouring sites", "m", 50, 10000),
         Setting("active_users", 5, "Users of a cell that send or receive at the same moment", lo=1, hi=60),
         Setting("target_down_mbps", 10.0, "Rate a user needs in the downlink", "Mbit/s", 0.01, 10000),
         Setting("target_up_mbps", 1.0, "Rate a user needs in the uplink", "Mbit/s", 0.01, 10000),
@@ -30,6 +30,7 @@ def reached(down, up, p, who=None):
        [Rows("bands", "The bands to compare. Add your own or take some out.", BAND, BANDS)],
        quick=dict(slots=60, active_users=3), memory=1.5, minutes=3)
 def band(p, ctx):
+    channel(p)
     jobs = [(p, b, d, s) for b in p["bands"] for d in ("DL", "UL") for s in ctx.seeds]
     res = iter(ctx.map(one, jobs, text="Simulating the network", weight=lambda j: 1 + j[1]["port_rows"] * j[1]["port_columns"] / 16))
     out = []
@@ -70,7 +71,7 @@ def band(p, ctx):
                 tables=[table("Every band", ["Band", "Both rates (% of users)", "Enough down (%)", "Enough up (%)", "Median down (Mbit/s)",
                                              "Down, 5 % (Mbit/s)", "Median up (Mbit/s)", "Up, 5 % (Mbit/s)"], rows)],
                 assumptions=[f"The network covers {PLACES[p['place']]['name']}, {fmt(p['spacing_m'])} m apart, with three sectors each. "
-                             f"{p['active_users']} users share a cell at the same moment.", *BAND_ASSUMPTIONS,
+                             f"{p['active_users']} users share a cell at the same moment.", channel_text(p), *BAND_ASSUMPTIONS,
                              "Power, bandwidth and antennas of the bands are typical values. The setup file has them, and your own equipment may differ."],
                 limits=[*BAND_LIMITS, "Real networks use several bands together. A user then gets the best of them, and often the sum."],
                 data=dict(best=best["name"], reached=bool(good), bands=out))
