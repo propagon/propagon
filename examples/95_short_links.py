@@ -1,6 +1,6 @@
 """Short links with the ITU models: inside a building (P.1238-13) and in the streets of a town (P.1411-13).
 
-Runs in a few seconds. python examples/91_short_links.py
+Runs in a few seconds. python examples/95_short_links.py
 """
 import numpy as np
 

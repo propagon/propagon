@@ -38,6 +38,15 @@ jobs:
       - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install -e ".[test]" matplotlib
       - run: python -m pytest -q tests/test_atlas.py tests/test_backend.py tests/test_link_engine.py tests/test_link_codes_engine.py tests/test_link_iterative_engine.py tests/test_link_e2e_engine.py tests/test_live_twin.py
+  compiled:                 # the ray tracer with numba: the same paths as the array code that the other jobs test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[test,fast]"
+      - run: python -m pytest -q tests/test_city_speed.py tests/test_rtcore.py tests/test_sionna_gaps.py tests/test_tiles_drawn.py tests/test_raytrace.py tests/test_interactions.py tests/test_atlas.py tests/test_live_twin.py
   interop:
     runs-on: ubuntu-latest
     steps:

@@ -1,7 +1,7 @@
 """The 6G radio study of 3GPP, first full draft (TR 38.760-1 V1.0.0, December 2026).
 
 3GPP has sent the draft out for information, so its numbers may still change. There is no 6G radio specification yet.
-Runs in about half a minute. python examples/89_sixg_study.py
+Runs in about half a minute. python examples/94_sixg_study.py
 """
 import dataclasses
 

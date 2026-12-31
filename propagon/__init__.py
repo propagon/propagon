@@ -72,6 +72,8 @@ from .measurement import (Measurement, calibrate_location, calibrate_materials, 
                           pdp_loss)
 from .coverage import (CoverageMap, Site, SitePlan, coverage_map, grid_candidates, plan_sites,  # noqa: F401
                        roof_candidates)
+from . import uncertainty  # noqa: F401
+from .uncertainty import Estimate, ModelError  # noqa: F401
 from . import matfile, plotting  # noqa: F401  (2.19: matplotlib is imported only when used)
 from .matfile import load_channels, save_channels  # noqa: F401
 from .orbit import Constellation, satellite_from_ue  # noqa: F401

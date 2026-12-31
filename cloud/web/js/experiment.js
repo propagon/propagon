@@ -102,21 +102,24 @@ export async function experiment(host, id) {
     if (!e.runs.length) { body.replaceChildren(h('div', { className: 'empty' }, h('h2', {}, 'No results yet'), !upload && h('button', { type: 'button', className: 'main', onclick: act(() => view('setup')) }, 'Go to the setup')), more || ''); return; }
     body.replaceChildren(chips, out, more || ''); drawChips(); await one();
 
+    // a page that was left stays silent, and a lost connection is tried again until it is back
+    function again(ms) { if (timer === -1) return; clearTimeout(timer); timer = setTimeout(() => one().catch(() => again(5000)), ms); }
     async function one() {
       clearTimeout(timer); const want = chosen, r = await api('GET', `/runs/${want}`);
       if (timer === -1 || want !== chosen) return;
       const at = e.runs.findIndex(x => x.id === r.id), before = e.runs[at]?.status; if (at >= 0) e.runs[at] = r; drawChips();
       if (active(r)) {
+        const gone = r.lost && own(r.machine);
         const el = r.startedAt ? (Date.now() - new Date(r.startedAt)) / 1000 : 0, left = r.progress > 0.03 && el > 4 ? el / r.progress - el : null;
         if (drawn !== r.id + r.status) {
           drawn = r.id + r.status;
           out.replaceChildren(h('div', { className: 'message' }, h('h2', {}), r.status === 'queued' && own(r.machine) && steps(r.machine), h('progress', { ariaLabel: 'Progress' }), h('p', { className: 'note' }), h('div', { className: 'row' }, h('button', { type: 'button', onclick: act(async () => { await api('POST', `/runs/${r.id}/stop`); toast('Stopping'); }) }, 'Stop'), h('span', { className: 'note' }, 'You can close this page. The result will be here when you come back.'))));
         }
         const [head, bar, text] = [out.querySelector('h2'), out.querySelector('progress'), out.querySelector('progress + p')];
-        head.textContent = r.status === 'queued' ? own(r.machine) ? 'Now start it on your Colab' : 'Waiting for a free machine' : r.message || 'Running'; bar.value = r.progress ?? 0;
+        head.textContent = r.status === 'queued' ? own(r.machine) ? 'Now start it on your Colab' : 'Waiting for a free machine' : gone ? 'Your notebook does not answer' : r.message || 'Running'; bar.value = r.progress ?? 0;
         bar.hidden = r.status === 'queued' && !!own(r.machine);
-        text.textContent = r.status === 'queued' ? own(r.machine) ? '' : (r.before ? `${r.before} ${r.before === 1 ? 'run is' : 'runs are'} before yours` : 'Yours is next') : `${seconds(el)} so far${left ? `, about ${wait(left)} left` : ''}`;
-        timer = setTimeout(() => one().catch(() => { timer = setTimeout(one, 5000); }), 1500); return;
+        text.textContent = r.status === 'queued' ? own(r.machine) ? '' : (r.before ? `${r.before} ${r.before === 1 ? 'run is' : 'runs are'} before yours` : 'Yours is next') : gone ? 'Press play in the notebook again and this run starts over, or stop it here.' : `${seconds(el)} so far${left ? `, about ${wait(left)} left` : ''}`;
+        again(1500); return;
       }
       if (before && active({ status: before }) && r.status === 'done') toast(`Run ${r.number} is finished`);
       drawn = null; await finished(r, out, () => want === chosen && timer !== -1);

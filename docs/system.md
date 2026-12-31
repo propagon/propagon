@@ -1879,4 +1879,4 @@ the uplink 1024QAM table. Waveform, numerology and channel codes are otherwise t
 One symbol per slot measures radial speeds up to 37 m/s without doubt. In a wide cell drones often fly straight towards the
 mast at up to 50 m/s, so some speeds come out 75 m/s wrong: about a tenth of them in the first 4 drops.
 
-Example: `examples/89_sixg_study.py`. Tests: `tests/test_study6g.py`.
+Example: `examples/94_sixg_study.py`. Tests: `tests/test_study6g.py`.

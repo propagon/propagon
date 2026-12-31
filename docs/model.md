@@ -1165,7 +1165,7 @@ than free space. Four places of P.1411-13 needed a reading. Equation (14) has lo
 metres: with metres one could see 4 cm. Equation (65) takes the line-of-sight loss of Sec. 4.1.2, as (69) does, where its text says 4.1.1.
 ITU has no validation files for these two Recommendations that we know of. The checks are Table 9 and Figure 6 of P.1411-13, free
 space close by, no jumps between the regions, and the COST 231 model, whose equations are the same in part. Not included: delay
-and angular spreads, and the exponents for particular narrow antennas (P.1238-13 Table 4). Example: `examples/91_short_links.py`.
+and angular spreads, and the exponents for particular narrow antennas (P.1238-13 Table 4). Example: `examples/95_short_links.py`.
 
 **Longley-Rice (`propagon.longley_rice`).** Adapted from NTIA's public-domain implementation, whose authorship is acknowledged
 in the file. 6,000 random links, point-to-point and area mode, agree within 1e-5 dB.
