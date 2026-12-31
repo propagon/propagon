@@ -1,5 +1,5 @@
 """Put a city library on Zenodo: join its indexes, pack its files into zips, make
-the next version of a record, upload the zips, and see what the draft holds.
+a record or its next version, upload the zips, and see what the draft holds.
 
     python tools/zenodo_library.py join --template library_atlas-2.json \\
         --indexes ~/propagon-remake/atlas-1/index.json ~/propagon-remake/atlas-2/index.json \\
@@ -12,6 +12,13 @@ the next version of a record, upload the zips, and see what the draft holds.
     python tools/zenodo_library.py status --draft 26000001 --dir ~/atlas-3-zenodo
     python tools/zenodo_library.py split --draft 26000001 --dir ~/atlas-3-zenodo --aside ~/atlas-3-zenodo-big
 
+A library of another kind gets a record of its own. The draft comes first here,
+so that the index can name its DOI:
+
+    python tools/zenodo_library.py new-record --metadata tools/zenodo/sat-1.json
+    python tools/zenodo_library.py pack --index library_sat-1.json --find ~/sat-1 --out ~/sat-1-zenodo \\
+        --prefix sat-1 --doi 10.5281/zenodo.26000002
+
 join makes one library index of the index.json files that
 tools/retrace_library.py writes: the fields of --template (licence,
 attribution), the given library name, title, DOI and addresses (by default the
@@ -22,16 +29,18 @@ pack writes <prefix>-<continent>-partN.zip of at most --part-gb (2.5 GB), with
 the places of each continent in alphabetical order. Each .pgs is checked
 against the size and SHA-256 of the index first, and a zip has a temporary name
 until it is complete, so a stopped run resumes. zenodo_parts.json lists the
-places in each zip, and the index goes along.
+places in each zip, and the index goes along, with the DOI of --doi if given.
 
 new-version makes a draft of the next version of a published record (Zenodo's
 REST API, which does not copy the earlier files) and sets the fields of
 --metadata through the deposit API (title, description, version,
 publication_date, keywords, related: identifier, relation, scheme,
-resource_type; the other fields stay). It prints the address of the draft and
-its DOI (Zenodo's DOI of a record is 10.5281/zenodo.<id>). set-metadata sets the
-fields on an existing draft, and show prints what Zenodo holds about it.
-Nothing is published: that is a click on the draft's page.
+resource_type; creators, license, upload_type, access_right, language, method;
+the other fields stay). It prints the address of the draft and its DOI
+(Zenodo's DOI of a record is 10.5281/zenodo.<id>). new-record makes the draft of
+a new record in the same way, set-metadata sets the fields on an existing draft,
+and show prints what Zenodo holds about it. Nothing is published: that is a
+click on the draft's page.
 
 upload sends the files of --dir that the draft does not hold yet, --jobs at a
 time (Zenodo limits the speed of each connection), the index and the list of
@@ -152,7 +161,8 @@ def _zip_complete(path: str, files: list) -> bool:
     return have == dict(files)
 
 
-def pack(index_path: str, find: list, out: str, prefix: str, part_gb: float = 2.5, check: bool = True) -> dict:
+def pack(index_path: str, find: list, out: str, prefix: str, part_gb: float = 2.5, check: bool = True,
+         doi: str | None = None) -> dict:
     idx = json.load(open(index_path, encoding="utf-8"))
     scen = idx["scenarios"]
     where: dict = {}
@@ -193,7 +203,7 @@ def pack(index_path: str, find: list, out: str, prefix: str, part_gb: float = 2.
         json.dump(parts, f, indent=1)
         f.write("\n")
     with open(index_path, "rb") as src, open(os.path.join(out, os.path.basename(index_path)), "wb") as dst:
-        dst.write(src.read())
+        dst.write((json.dumps(dict(idx, doi=doi), indent=1) + "\n").encode() if doi else src.read())
     total = sum(os.path.getsize(os.path.join(out, z)) for z in parts)
     say(f"packed {len(scen)} places in {len(parts)} zips, {total / 1e9:.2f} GB; with zenodo_parts.json and "
         f"{os.path.basename(index_path)}: {len(parts) + 2} files")
@@ -228,6 +238,9 @@ class Zenodo:
             text = exc.read().decode("utf-8", "replace")[:800]
             raise RuntimeError(f"{method} {urllib.parse.urlparse(url).path}: HTTP {exc.code}: {text}") from None
         return json.loads(raw) if raw.strip() else {}
+
+    def new_record(self) -> dict:
+        return self.request("POST", "/deposit/depositions", body={})
 
     def new_version(self, record) -> dict:
         return self.request("POST", f"/records/{record}/versions")
@@ -315,15 +328,19 @@ def read_token(token_file: str | None) -> str:
     return tok
 
 
+FIELDS = ("title", "description", "version", "publication_date", "keywords", "creators", "license", "upload_type",
+          "access_right", "language", "method")
+
+
 def deposit_metadata(md: dict, meta: dict) -> dict:
-    """The deposit API's metadata of a draft with the fields of meta set: title,
-    description, version, publication_date, keywords (words) and related
-    (identifier, relation such as isSupplementTo, scheme, resource_type). The
-    other fields stay; fields that are only shown are left out."""
+    """The deposit API's metadata of a draft with the fields of meta set: those of
+    ``FIELDS`` (creators: name, affiliation, orcid; license: Zenodo's id, such as
+    "odc-odbl") and related (identifier, relation such as isSupplementTo, scheme,
+    resource_type). The other fields stay; fields that are only shown are left out."""
     md = {k: v for k, v in md.items() if k not in ("doi", "prereserve_doi", "doi_url")}
     if isinstance(md.get("license"), dict):
         md["license"] = md["license"].get("id")
-    for k in ("title", "description", "version", "publication_date", "keywords"):
+    for k in FIELDS:
         if k in meta:
             md[k] = meta[k]
     if "related" in meta:
@@ -354,6 +371,13 @@ def set_fields(z: Zenodo, draft, meta: dict) -> None:
     z.put_deposition(draft, deposit_metadata(dep.get("metadata") or {}, meta))
 
 
+def new_record(z: Zenodo, meta: dict) -> None:
+    draft = z.new_record()["id"]
+    say(f"draft {draft} made as a new record")
+    set_fields(z, draft, meta)
+    show(z, draft)
+
+
 def new_version(z: Zenodo, record, meta: dict | None, draft=None) -> None:
     if draft is None:
         draft = z.new_version(record)["id"]
@@ -382,6 +406,8 @@ def show(z: Zenodo, draft) -> None:
     say(f"deposit API: state {dep.get('state')!r}; submitted {dep.get('submitted')!r}; bucket "
         f"{'yes' if (dep.get('links') or {}).get('bucket') else 'no'}; prereserve_doi "
         f"{json.dumps(md.get('prereserve_doi'))}; metadata keys {sorted(md)}")
+    say("fields: " + json.dumps({k: md.get(k) for k in ("upload_type", "access_right", "license", "language", "creators",
+                                                        "keywords", "related_identifiers")}, ensure_ascii=False))
     if room:
         say(f"storage: the draft may hold {room / 1e9:.1f} GB and holds {(held or 0) / 1e9:.1f} GB")
     say(describe(z, draft))
@@ -580,16 +606,17 @@ def main(argv=None) -> int:
     p.add_argument("--prefix", required=True)
     p.add_argument("--part-gb", type=float, default=2.5)
     p.add_argument("--no-check", action="store_true", help="check sizes only, not SHA-256")
-    for name in ("new-version", "set-metadata", "show", "upload", "status", "split"):
+    p.add_argument("--doi", help="write this DOI into the copy of the index")
+    for name in ("new-record", "new-version", "set-metadata", "show", "upload", "status", "split"):
         q = sub.add_parser(name)
         q.add_argument("--api", default=API)
         q.add_argument("--token-file")
         if name == "new-version":
             q.add_argument("--record", required=True, help="the published record to make the next version of")
-        else:
+        elif name != "new-record":
             q.add_argument("--draft", required=True)
-        if name in ("new-version", "set-metadata"):
-            q.add_argument("--metadata", required=name == "set-metadata", help="JSON with the fields to set")
+        if name in ("new-record", "new-version", "set-metadata"):
+            q.add_argument("--metadata", required=name != "new-version", help="JSON with the fields to set")
         if name in ("upload", "status", "split"):
             q.add_argument("--dir", required=True)
         if name == "split":
@@ -607,10 +634,13 @@ def main(argv=None) -> int:
         say(f"{a.out}: {doc['n_scenarios']} places, {doc['total_bytes'] / 1e9:.2f} GB")
         return 0
     if a.cmd == "pack":
-        pack(a.index, a.find, a.out, a.prefix, a.part_gb, check=not a.no_check)
+        pack(a.index, a.find, a.out, a.prefix, a.part_gb, check=not a.no_check, doi=a.doi)
         return 0
     z = Zenodo(read_token(a.token_file), a.api)
     meta = json.load(open(a.metadata, encoding="utf-8")) if getattr(a, "metadata", None) else None
+    if a.cmd == "new-record":
+        new_record(z, meta)
+        return 0
     if a.cmd == "new-version":
         new_version(z, a.record, meta)
         return 0

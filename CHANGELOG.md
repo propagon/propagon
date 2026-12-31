@@ -97,10 +97,13 @@
   line of sight, delay, Doppler shift, delay spread and the full paths of every user over time. Line of sight is exact for
   every direction, from the skyline stored for each user. `tools/build_sky.py` builds a library of such places
   (`atlas.search(satellite=True)`, `propagon atlas search --satellite`). Clear sky, outdoors, without trees and vehicles.
-- New: satellite library `sat-1`: 101 places in 53 countries and territories at 2, 20 and 30 GHz, 120 street users each, 42 million paths,
-  2.3 GB. Against new traces of satellites in random directions, line of sight differs in at most 0.4 % of links. The gain differs
-  by 0.3 to 0.4 dB (median) for users who see the satellite and by about 2 dB for blocked ones, but by 3.5 dB between the towers of
-  the Chicago Loop, where one link in ten is off by more than 17 dB. Not compared with satellite measurements.
+- New: satellite library `sat-1`: 101 places in 53 countries and territories at 2, 20 and 30 GHz, 120 street users each, 42
+  million paths, 2.3 GB, DOI 10.5281/zenodo.25839807. Against new traces of satellites in random directions, line of sight differs
+  in at most 0.4 % of links. The gain differs by 0.3 to 0.4 dB (median) for users who see the satellite and by about 2 dB for
+  blocked ones, but by 3.5 dB between the towers of the Chicago Loop, where one link in ten is off by more than 17 dB. Not
+  compared with satellite measurements.
+- `tools/zenodo_library.py new-record` makes the draft of a new Zenodo record from a file of fields (`tools/zenodo/sat-1.json` for the
+  satellite library), and `pack --doi` writes the DOI of the draft into the packed index.
 - Fixed: reflections between two walls were missed when the transmitter is far outside the scene, as a satellite is. The
   tracer sent its rays in all directions, and none met the scene. It now sends them at the scene when the transmitter is more
   than three scene radii away. Channels of the `"satellite"` variant of `atlas.city_scenario` change.

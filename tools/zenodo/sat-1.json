@@ -1,0 +1,64 @@
+{
+ "title": "Propagon Sky: Ray-Traced Satellite Channels over 101 Real Places at 2, 20 and 30 GHz",
+ "version": "sat-1",
+ "publication_date": "2026-12-31",
+ "upload_type": "dataset",
+ "access_right": "open",
+ "license": "odc-odbl",
+ "language": "eng",
+ "creators": [
+  {
+   "name": "Jalali, Jalal",
+   "affiliation": "JuliaSpace LLC",
+   "orcid": "0000-0002-3609-6775"
+  }
+ ],
+ "keywords": [
+  "6G",
+  "building heights",
+  "dataset",
+  "direct to device",
+  "high-altitude platform",
+  "Ka band",
+  "land mobile satellite",
+  "LEO satellites",
+  "line of sight",
+  "non-terrestrial networks",
+  "OpenStreetMap",
+  "Propagon",
+  "radio propagation",
+  "ray tracing",
+  "S band",
+  "satellite communications",
+  "urban canyon",
+  "wireless channel model"
+ ],
+ "related": [
+  {
+   "identifier": "https://github.com/propagon/propagon",
+   "relation": "isSupplementTo",
+   "resource_type": "software",
+   "scheme": "url"
+  },
+  {
+   "identifier": "https://github.com/propagon/propagon/releases/tag/sat-1",
+   "relation": "isIdenticalTo",
+   "resource_type": "dataset",
+   "scheme": "url"
+  },
+  {
+   "identifier": "10.5281/zenodo.25509357",
+   "relation": "references",
+   "resource_type": "dataset",
+   "scheme": "doi"
+  },
+  {
+   "identifier": "https://pypi.org/project/propagon/",
+   "relation": "isSupplementTo",
+   "resource_type": "software",
+   "scheme": "url"
+  }
+ ],
+ "description": "<p><strong>What it is.</strong> Radio channels between satellites in any direction of the sky and people on the street, ray traced in 101 real places in 53 countries and territories: 25 dense city centres, 36 other city districts, 20 suburbs and 20 rural towns (Africa 19, Asia 19, North America 19, Europe 18, South America 17, Oceania 9). A satellite is so far away that its wave reaches a few city blocks as a plane wave. Each place is therefore traced once, from 131 directions between 10 degrees above the horizon and the zenith. Any satellite, constellation or high-altitude platform can then fly over it without tracing again: distance, delay and Doppler follow from its orbit.</p><p><strong>What a file holds.</strong> One .pgs file per place, 6 to 27 MB, with 120 people outdoors within 100 m of the centre, 1.5 m above the ground; the ten strongest paths within 30 dB for each person and direction at 2, 20 and 30 GHz, each with its 2&times;2 polarimetric complex gain, delay, departure and arrival directions and interaction points; the skyline of each person in 360 directions, which decides who sees a satellite; and the buildings and the ground within 400 m of the centre. Together 12,120 people, 42.5 million paths and 115,203 buildings, 2.29 GB. The places are the centres of 101 places of the city library Propagon Atlas (doi:10.5281/zenodo.25509357), so links to satellites and to base stations can be studied at the same spot.</p><p><strong>How to use.</strong> The first Propagon release after 9.3.1 reads these files: <code>pip install \"propagon&gt;9.3.1\"</code>, then <code>from propagon import atlas; sky = atlas.Sky.open(\"havana-sky\")</code> downloads a place, and <code>f = sky.fly(atlas.example_constellation(\"leo-550\"), 2e9, times=range(0, 600))</code> flies 1,584 satellites over it for ten minutes. <code>f.gain_db</code>, <code>f.los</code>, <code>f.delay_s</code> and <code>f.doppler_hz</code> have one row per person and one column per second. <code>atlas.search(satellite=True)</code> lists the places.</p><p><strong>Files.</strong> One zip per continent (sat-1-&lt;continent&gt;-part1.zip) with one .pgs file per place; zenodo_parts.json lists the places in each zip. library_sat-1.json is the index, with the position, the share of line of sight, the sources of the building heights, the size and the SHA-256 checksum of every file. The same .pgs files are also published one by one as the GitHub release sat-1.</p><p><strong>Data sources and attribution.</strong> Buildings: Overture Maps Foundation (ODbL 1.0, includes OpenStreetMap contributors). Building heights: Google Open Buildings 2.5D Temporal, 2023 layer (CC BY 4.0 or ODbL 1.0). Building heights in Europe: EUBUCCO v0.1, Milojevic-Dupont et al., Scientific Data 10, 147 (2023), ODbL 1.0. Building heights in Japan: Project PLATEAU, Ministry of Land, Infrastructure, Transport and Tourism (CC BY 4.0), through Flateau by Pacific Spatial Solutions (CC BY 4.0). Terrain: Copernicus DEM GLO-30, (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA.</p><p><strong>Known limits.</strong> Nothing here has been compared with measurements of a real satellite. Trees, vehicles, people, rain, clouds, the ionosphere and rooms are left out. Satellites in random directions were traced again in four places and compared with these files: who sees the satellite differs in at most 0.4 % of the links; the gain differs by 0.3 to 0.4 dB (median) for people who see it and by about 2 dB for blocked ones. Between the towers of the Chicago Loop it is 3.5 dB for blocked ones, and one link in ten is off by more than 17 dB. Of the building heights, 20 % are the median of the place's other buildings because no data set has them, and 62 % are Google's estimates from satellite images, whose layer stops at 100 m.</p>",
+ "method": "Buildings from Overture Maps (release 2026-12-16.0) with ITU-R P.2040 materials. Building heights from the map, else from EUBUCCO v0.1, Project PLATEAU or Google Open Buildings 2.5D (2023 layer), else the median of the place. Terrain from Copernicus GLO-30 with the buildings removed; flat ground in the 12 places where it differs by less than 6 m. Ray traced on 31 December 2026 with the code of Propagon 9.3.1 plus its satellite part (propagon.atlas.sky, in the release after 9.3.1): line of sight, up to two reflections, diffraction and diffuse scattering, 200,000 rays per direction, scattering from surfaces within 220 m of the centre. Of each link the ten strongest paths within 30 dB of the strongest one are kept, with the power of the scattered paths left out put on those that stay. The gains are for clear sky without the air; Propagon adds the gas loss (ITU-R P.676) when a satellite flies over."
+}
