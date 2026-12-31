@@ -584,7 +584,8 @@ class Terrain:
 
     @property
     def resolution(self):
-        return float(np.mean(np.diff(self.x))), float(np.mean(np.diff(self.y)))
+        """Distance of the points along x and y in m; the smallest one where they get wider towards the edge."""
+        return tuple(float(d.min() if np.ptp(d) > 1e-6 * d.mean() else d.mean()) for d in (np.diff(self.x), np.diff(self.y)))
 
     def to_dict(self):
         return dict(x=self.x, y=self.y, z=self.z, origin=self.origin, elevation_at_origin=self.elevation_at_origin)

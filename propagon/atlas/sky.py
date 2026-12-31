@@ -182,6 +182,7 @@ class Sky:
         self.azimuth, self.elevation = (np.array(self.sky.info[k], float) for k in ("azimuth", "elevation"))
         self.skyline = scenario.array(SKYLINE).astype(float)
         self.lat, self.lon = scenario.meta["origin"][:2]
+        self.world = scenario.meta.get("world", "earth")
         self._rest = {}
 
     @classmethod
@@ -190,11 +191,11 @@ class Sky:
 
     def __repr__(self):
         return (f"Sky({self.scenario.name!r}, {len(self.sky)} directions, {len(self.street)} users, "
-                f"{[c / 1e9 for c in self.scenario.carriers]} GHz)")
+                f"{[c / 1e9 for c in self.carriers]} GHz)")
 
     @property
     def carriers(self) -> list:
-        return self.scenario.carriers
+        return sorted({float(q["fc"]) for q in self.scenario.links if q["tx_set"] == "sky"})
 
     def los(self, azimuth, elevation) -> np.ndarray:
         """Whether each user sees a satellite at ``azimuth``, ``elevation`` (degrees, scalars or ``(T,)``): ``(users, T)``."""
@@ -238,6 +239,10 @@ class Sky:
         """The serving satellite over time: the highest one of a :class:`~propagon.orbit.Constellation` at ``times`` (seconds after
         its epoch, or UTC times), ``dict(index, position (T, 3), velocity (T, 3), azimuth, elevation, times)`` in local metres."""
         t = np.atleast_1d(times)
+        body = getattr(satellites, "body", None) or "earth"
+        body = str(getattr(body, "name", body)).lower()
+        if body != self.world:
+            raise ValueError(f"satellites of {body}, but {self.scenario.name} is on {self.world}")
         v = satellites.ue_perspective(self.lat, self.lon, 0.0, t, min_elevation_deg)
         el = np.where(v["visible"], v["elevation"], -np.inf)
         k = np.argmax(el, 0)
@@ -250,7 +255,8 @@ class Sky:
 
         ``satellites``: a :class:`~propagon.orbit.Constellation` (the highest satellite above ``min_elevation_deg`` serves), or a
         ``dict(position=(T, 3), velocity=(T, 3))`` in local metres east, north and up of the centre of the place, for one satellite
-        or platform. ``fc``: one of the traced carriers. ``gas``: add the loss in the air. ``user_velocity``: m/s, for the Doppler shift
+        or platform. ``fc``: one of the traced carriers. ``gas``: add the loss in the air (on the Earth; files of
+        other worlds have none). ``user_velocity``: m/s, for the Doppler shift
         (the users stay where they are)."""
         fc = self._fc(fc)
         if isinstance(satellites, dict):
@@ -270,7 +276,7 @@ class Sky:
         away = self.street.positions[:, None] - v["position"][None]                    # (U, T, 3) from the satellite to the user
         dist = np.linalg.norm(away, axis=-1)
         air = np.zeros(len(up))
-        if gas:
+        if gas and self.world == "earth":
             from ..absorption import slant_path_loss_db
             air = np.asarray(slant_path_loss_db(fc / 1e9, el))
         u = np.arange(len(dist))[:, None]

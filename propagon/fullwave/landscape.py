@@ -27,6 +27,7 @@ receiver gets its own slice of ground, from the receiver to the hills on its hor
 """
 from __future__ import annotations
 
+import zlib
 from collections import OrderedDict
 from threading import Lock
 
@@ -47,7 +48,7 @@ class Hills:
     def __init__(self, triangles, most: int = 400_000):
         from ..rtcore import BVH
         self.others = BVH(triangles) if len(triangles) else None
-        self.waves, self.most = OrderedDict(), most
+        self.waves, self.most, self.slopes = OrderedDict(), most, {}
 
     def blocked(self, a, b):
         """Whether buildings and objects stand between ``a`` and ``b``."""
@@ -156,7 +157,8 @@ def _ground_of(scene, terrain):
     return m.surface.ground if getattr(getattr(m, "surface", None), "always", False) else m
 
 
-def over_terrain(rt, tx, rx, fc, recs, side: float | None = None, detail: float = 0.15, average: float = 0.0, afar: bool | None = None):
+def over_terrain(rt, tx, rx, fc, recs, side: float | None = None, detail: float = 0.15, average: float = 0.0, afar: bool | None = None,
+                 split: bool = False, echoes: int = 0, echo_xpd: float = 0.12, deepest: float = np.inf):
     """The path records of a :class:`~propagon.raytrace.RayTracer` with the waves over its terrain.
 
     The options are those of ``RayTracer(terrain_waves={...})``. ``side``: receivers
@@ -164,8 +166,14 @@ def over_terrain(rt, tx, rx, fc, recs, side: float | None = None, detail: float 
     tenth of the spacing of the height map; maps use half a cell). ``detail``: as in
     :class:`TerrainWave`. ``average``: length in m along the way over which the power
     at a receiver is averaged, for maps without the small ripples. ``afar``: solve from each receiver
-    towards the transmitter (default: when that is outside the map or higher than half its size)."""
-    from ..raytrace import INTER_DIFFRACTION, INTER_REFLECTION, KIND_LOS, KIND_PENETRATION, _select
+    towards the transmitter (default: when that is outside the map or higher than half its size). ``split``: solved so, keep the straight
+    wave and the wave off the ground as two paths however close they are, for tools that move the satellite afterwards.
+
+    With a satellite, waves that echoes outdo by 10 dB are not solved, nor those that lose more than ``deepest`` dB at a single sharp edge
+    in place of the hills (real hills take 20 dB more and mostly leave only echoes). ``echoes``: that many paths of each link stand for what the slopes in sight of both ends throw back (:mod:`~propagon.fullwave.slopes`;
+    known to about 6 dB). ``echo_xpd``: share of their power in the other polarization. The default follows from the mean circular
+    polarization ratio of the Moon's radar echo of about 0.3 (documentation of the Mini-RF map data), for rough ground without a preferred direction."""
+    from ..raytrace import INTER_DIFFRACTION, INTER_REFLECTION, INTER_SCATTERING, KIND_LOS, KIND_PENETRATION, KIND_SCATTERING, _select
     ter, hills = rt.scene.terrain, rt._hills
     k, band = 2 * np.pi * fc / SPEED_OF_LIGHT, getattr(rt, "_band", None)
     whole = 2 * SPEED_OF_LIGHT / (band[0] + band[1]) if band is not None else SPEED_OF_LIGHT / fc
@@ -216,8 +224,19 @@ def over_terrain(rt, tx, rx, fc, recs, side: float | None = None, detail: float 
             return TerrainWave(s, z, fc, mast, ground=ground, radius=ter.radius, detail=detail, length=reach + beyond, roughness=rough)
         w = hills.wave((round(fc), *np.round(tx, 6), round(angle, 9), detail, rough), reach + 4 * lam + 0.5 * average, solve)      # some ground behind the last one
         _measure(w, x, up[who], step, average, who, out, az[who], tx, rx)
+    thrown, enough = None, np.full(len(rx), float(deepest))
+    if echoes:
+        from ..surface import ground_echo
+        from .slopes import HillEchoes
+        if bool(afar) not in hills.slopes:                                     # a satellite lights so much ground that wider pieces do (within 0.2 dB)
+            hills.slopes[bool(afar)] = HillEchoes(ter, grid=40.0 if afar else 20.0)
+        thrown = hills.slopes[bool(afar)].paths(tx, rx, use, int(echoes), *ground_echo(fc), bool(afar), rt.seed or 0)
+        whole_share = np.bincount(thrown[0], thrown[1], len(rx))
+        enough = np.minimum(enough, np.where(whole_share > 0, 10 - 10 * np.log10(np.maximum(whole_share, 1e-300)), np.inf))
+    faint = np.zeros(len(rx), bool)
     if afar:
-        side_by_side(lambda i: _towards(ter, ground, fc, tx, rx[i], up[i], i, out, detail, rough), use)
+        side_by_side(lambda i: faint.__setitem__(i, _towards(ter, ground, fc, tx, rx[i], up[i], i, out, detail, rough, enough[i], not echoes)), use)
+        use = use[~faint[use]]
     else:
         side_by_side(slice_, _groups(far[use], az[use], side))
     if not ter.radius:                                                         # the straight way is known exactly
@@ -230,7 +249,7 @@ def over_terrain(rt, tx, rx, fc, recs, side: float | None = None, detail: float 
     u[use] = True
     lift = np.array([0, 0, 0.05])
     free0 = ~hills.blocked(np.repeat(tx[None], len(rx), 0), rx)
-    one = seen & (out["way"] - out["direct"] < whole) & rt.use_los
+    one = seen & (out["way"] - out["direct"] < whole) & rt.use_los & (not (split and afar))
     P, Q = out["points"][:, 0] + lift, out["points"][:, 1] + lift
     free1 = ~(hills.blocked(np.repeat(tx[None], len(rx), 0), P) | hills.blocked(Q, rx))
     amp = lam / (4 * np.pi * np.maximum(out["direct"], 1e-3))
@@ -253,6 +272,21 @@ def over_terrain(rt, tx, rx, fc, recs, side: float | None = None, detail: float 
     if len(i):
         kept.append(record(i, out["field"][i] * turn[i, None], out["way"], out["out"], out["back"], KIND_TERRAIN, out["points"][i]))
     kept = [_select(r, seen[r["rx"]] | (r["kind"] != KIND_PENETRATION)) for r in kept]        # nothing passes through a hill
+    if echoes:
+        i, share, extra, at = thrown
+        free = ~(hills.blocked(np.repeat(tx[None], len(i), 0), at + lift) | hills.blocked(at + lift, rx[i]))
+        i, share, extra, at = i[free], share[free], extra[free], at[free]
+        if len(i):
+            away = np.linalg.norm(rx[i] - tx, axis=1)
+            phase = np.empty((len(i), 2, 2))
+            for j in np.unique(i):                                             # the phases of a link do not depend on the other receivers
+                phase[i == j] = np.random.default_rng([(rt.seed or 0) & 0xFFFFFFFF, zlib.crc32(np.round(np.r_[tx, rx[j], fc], 3).tobytes())]).random(
+                    (int((i == j).sum()), 2, 2))
+            a = np.sqrt(share)[:, None, None] * np.sqrt([[1 - echo_xpd, echo_xpd], [echo_xpd, 1 - echo_xpd]]) * np.exp(2j * np.pi * phase)
+            dod, doa = at - tx, at - rx[i]
+            kept.append(dict(rx=i, a=a * (lam / (4 * np.pi * away))[:, None, None], delay=(away + extra) / SPEED_OF_LIGHT,
+                             dod=dod / np.linalg.norm(dod, axis=1)[:, None], doa=doa / np.linalg.norm(doa, axis=1)[:, None], kind=np.full(len(i), KIND_SCATTERING),
+                             order=np.ones(len(i), int), points=at[:, None], faces=np.full((len(i), 1), -1), inter=np.full((len(i), 1), INTER_SCATTERING)))
     return [r for r in kept if r is not None]
 
 
@@ -333,9 +367,11 @@ def _set(ter, tx, rx):
     return (near > e) & (miss < np.linalg.norm(np.c_[q, z] - centre, axis=1)) & (near < np.linalg.norm(way, axis=1)) | (np.linalg.norm(tx - centre) < ter.curve + ter.z.min())
 
 
-def _towards(ter, ground, fc, tx, rx, height, i, out, detail, rough):
+def _towards(ter, ground, fc, tx, rx, height, i, out, detail, rough, enough=np.inf, slopes=True):
     """The same as :func:`_measure` for one receiver and a transmitter far above or beyond the map: the slice starts at the receiver
-    and ends behind the hills on its horizon. The way back is the same as the way there."""
+    and ends behind the hills on its horizon. The way back is the same as the way there. A wave that loses more than ``enough`` dB behind
+    a single sharp edge at the worst place of the slice is left out, as it loses still more over real hills: returns True then.
+    ``slopes``: include far slopes that face the receiver as mirrors in the plane of the slice; not needed when they are counted as echoes."""
     d = tx[:2] - rx[:2]
     dist = max(float(np.hypot(*d)), 0.5 * SPEED_OF_LIGHT / fc)
     az = float(np.arctan2(d[1], d[0]))
@@ -348,12 +384,20 @@ def _towards(ter, ground, fc, tx, rx, height, i, out, detail, rough):
     rise = np.where(s > 0, z / np.maximum(s, 1e-9), -np.inf)
     c = int(np.argmax(rise))
     (sc, zc) = (s[c], z[c]) if rise[c] > slope else (0.0, 0.0)                  # the hill on the horizon, if it hides the transmitter
+    if rise[c] > slope and np.isfinite(enough):
+        v = float(np.max((np.arctan(rise[1:]) - np.arctan(slope)) * np.sqrt(2 * np.maximum(s[1:], 0) / lam))) - 0.1
+        if 6.9 + 20 * np.log10(np.sqrt(v * v + 1) + v) > enough:
+            return True
     t = np.maximum(s - sc, 0.0)
     last = float(s[(s <= sc) | (z > zc + slope * t - 1.5 * np.sqrt(lam * t))].max())      # ground that is close to the wave
     way = np.hypot(s, z) + np.hypot(dist - s, slope * dist - z)
-    last = max(last, float(s[1:][np.diff(way) <= 0].max(initial=0.0)))          # and slopes that send it to the receiver
+    if slopes:
+        last = max(last, float(s[1:][np.diff(way) <= 0].max(initial=0.0)))      # and slopes that send it to the receiver
     reach = min(max(1.25 * last + 50, 5 * height / max(slope, 0.02), 40 * lam, 200.0), edge)
     s, z = terrain_slice(ter, rx[:2], az, reach, max(4 * lam + height, 2 * step))
+    if sc > edge - max(0.05 * edge, 10 * step):                                # the map ends on the way up: level ground beyond it, or the wave would
+        more = np.arange(step, max(0.1 * edge, 400 * lam, 20 * step), step)    # pass below the open end of the hill
+        s, z, reach = np.r_[s, s[-1] + more], np.r_[z, np.full(len(more), z[-1])], reach + more[-1]
     w = TerrainWave(s, z, fc, height, ground=ground, radius=ter.radius, detail=detail, length=reach, roughness=rough)
     base = rx[2] - height - float(w.surface(0.0))
     xt, zt = (np.atleast_1d(np.asarray(v, float)) for v in w._plane(dist, tx[2] - base))
@@ -364,3 +408,4 @@ def _towards(ter, ground, fc, tx, rx, height, i, out, detail, rough):
     out["out"][i], out["back"][i] = _unit(flat, px[:, 1] - xt, pz[:, 1] - zt, tilt)[0], _unit(flat, px[:, 0] - xs, pz[:, 0] - zs, no)[0]
     for j, q in enumerate((1, 0)):
         out["points"][i, j] = np.r_[rx[:2] + u * along[0, q], base + floor[0, q]]
+    return False

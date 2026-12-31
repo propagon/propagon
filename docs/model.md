@@ -796,6 +796,31 @@ that blocks and reflects rays like any other surface.
 method of ITU-R P.526-16 Sec. 4.5.1 (eqs. 49-57) on an effective Earth of radius k x 6371 km
 (k = 4/3 by default), with the knife-edge loss J(nu) of eq. (31).
 
+## Places on the Moon and Mars (`propagon.atlas.worlds`)
+
+**Ground.** Heights every 5 m within 2.2 km of the middle and up to 100 m apart at 10 km. The middle comes from a fine map where a public one exists: the
+laser altimeter of LRO at the south pole of the Moon (5 m), stereo pictures of LROC at Apollo 17 (1.5 m) and of HiRISE on Mars (1 m), all CC0 from USGS
+Astrogeology. The coarse map of the whole world around it is moved by the median difference, and the step left at the edge of the fine map fades out
+over 400 m. `meta["map_spacing_m"]` and `meta["fine"]` say which map a place has. Ground from a map with 59 m or more between its points is too smooth.
+Shadows of single boulders and of anything smaller than the map are missing everywhere.
+
+**Links on the ground.** The wave equation on the slice of ground below each link (`TerrainWave`, regolith in layers) at 0.44, 2.6 and 5.8 GHz. Higher bands
+are left out: there the roughness that no map shows decides.
+
+**Echoes.** Every piece of ground (20 m wide; 40 m with a satellite, which changes the sum by less than 0.2 dB) in sight of both ends throws back a wave by the radar
+equation (`surface.ground_echo`). Twelve paths stand for all pieces: these are put in the order of their delay, their power is cut into twelve equal
+shares, and one piece is drawn from each. The sum is exact, the phases are random, and 12 % of the power is in the other polarization. The
+strength of the ground is known to about 6 dB. Echoes of echoes, and ground that only one end sees, are left out.
+
+**Relay satellites.** 129 directions from 2 to 90 degrees, at 0.44, 2.25 and 27.25 GHz (Moon) or 0.44, 8.42 and 32 GHz (Mars). `Sky` moves the paths to any orbit
+as for cities; the skyline of each antenna, up to some 150 km away, decides exactly whether it sees the satellite. A wave that would lose more than
+30 dB at a single sharp edge in place of the hills is left out, since real hills take some 20 dB more and the echoes are far stronger. So are all direct waves
+behind ground beyond the 10 km. Far slopes count as echoes, not as mirrors.
+
+**Limits.** The only measured links on the ground of another world are those of Apollo 17, and the model of the soil was set with them in view. Nobody has
+measured echoes between antennas there. The orbits of `lunar_relays` are plans, and the places of the satellites of `mars_orbiters` on their
+orbits are assumed. The air and the dust of Mars are left out: below 0.1 dB on a clear day.
+
 ## Coverage and site planning (v1.12)
 
 `coverage_map` evaluates every site on a receiver grid at a fixed height above the ground (or

@@ -104,6 +104,15 @@ def material_record(m) -> dict:
     return r
 
 
+def _world_ground(name):
+    """The layered ground of the Moon or Mars behind a material name: a file holds the name, and Propagon the layers."""
+    world = {"lunar-regolith": "moon", "martian-regolith": "mars"}.get(name)
+    if world is None:
+        return None
+    from ..planets import regolith
+    return regolith(world)
+
+
 def material_from_record(r):
     """Return the registered material of that name when its values match,
     otherwise register (and return) the stored definition."""
@@ -113,7 +122,7 @@ def material_from_record(r):
                  tuple((x if o is None else material_from_record(o), t) for (x, t), o in
                        zip(r.get("layers", ()), r.get("layer_materials") or [None] * len(r.get("layers", ())))),
                  r.get("source", ""), bool(r.get("absorber", False)))
-    known = MATERIALS.get(m.name)
+    known = _world_ground(m.name) or MATERIALS.get(m.name)
     if known is not None and material_record(known) == material_record(m):
         return known
     if known is None:
@@ -201,7 +210,7 @@ def scene_arrays(scene) -> tuple[dict, dict]:
     mats = list(scene.materials)
     names = {n: list(v) for n, v in scene._mat_index.items()}
     lost = [n for n, have in (("trees and weather", scene.volumes), ("round pillars", scene.pillars), ("people", scene.bodies),
-                              ("the inside of patterned walls", any(m.surface is not None for m in mats))) if have]
+                              ("the inside of patterned walls", any(m.surface is not None and m is not _world_ground(m.name) for m in mats))) if have]
     if lost:
         import warnings
         warnings.warn(f"scenario files do not hold {', '.join(lost)}: the stored paths keep their effect, but the "
@@ -401,6 +410,11 @@ def prune_paths(p, max_paths: int | None = None, threshold_db: float | None = No
         p.a = np.where((scat & keep)[..., None, None], p.a * gain[:, None, None, None], p.a).astype(p.a.dtype, copy=False)
     p.valid = keep
     return p
+
+
+def _drawn(rt) -> bool:
+    """Whether scattering paths of ``rt`` are drawn for each receiver, each for a share of the whole power."""
+    return bool(getattr(rt, "tiles_per_user", None) or (getattr(rt, "terrain_waves", None) or {}).get("echoes"))
 
 
 def _pruning(meta) -> dict:
@@ -685,7 +699,7 @@ class Scenario:
         pairs = sorted({(l["tx_set"], l["rx_set"]) for l in self.links}) if tx_set is None else [(tx_set, rx_set)]
         rt = self.make_tracer(**tracer_override)
         prune = _pruning(self.meta)
-        if getattr(rt, "tiles_per_user", None) and self.meta.get("pruning"):
+        if _drawn(rt) and self.meta.get("pruning"):
             prune["keep_scattered_power"] = True                # as trace_scenario
         fcs = [float(f) for f in np.atleast_1d(np.asarray(fc, float))]
         # the same tracing as trace_scenario: no self links within one set, same pruning, same groups of receivers
@@ -1005,7 +1019,7 @@ def trace_scenario(name: str, scene, transmitters: dict, receivers: dict, carrie
     sc.meta["rx_chunk"] = int(rx_chunk)             # the groups: the check of the file traces them so (9.3.1)
     if max_paths is not None or threshold_db is not None:
         sc.meta["pruning"] = dict(max_paths=max_paths, threshold_db=threshold_db)
-        if getattr(rt, "tiles_per_user", None):
+        if _drawn(rt):
             sc.meta["pruning"]["keep_scattered_power"] = True
     sc.set_scene(scene)
     for k, v in transmitters.items():

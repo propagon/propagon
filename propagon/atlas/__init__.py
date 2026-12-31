@@ -16,6 +16,9 @@
 * :mod:`propagon.atlas.sky`: satellites over real cities. The sky over a place
   is traced once (:func:`city_sky`), and :class:`Sky` flies any satellite,
   constellation or high-altitude platform through it.
+* :mod:`propagon.atlas.worlds`: places on the Moon and Mars, between antennas on
+  the ground and with relay satellites (:func:`world_scenario`,
+  ``search(world="moon")``).
 * 9.1 :mod:`propagon.atlas.community`: places that Propagon users publish on
   Zenodo, checked and listed (:func:`check_upload`, :func:`community_entry`,
   ``load("community/<name>")``; commands ``propagon atlas check`` and
@@ -32,4 +35,5 @@ from .library import download, library_index, make_library_index, search  # noqa
 from .special import (aerial_grids, add_traffic, factory_scene, free_route, indoor_scenario,  # noqa: F401,E402
                       office_scene, satellites)
 from .sky import CONSTELLATIONS, Flight, Sky, city_sky, example_constellation, sky_directions, sky_satellites, skyline  # noqa: F401,E402
+from .worlds import world_places, world_scenario  # noqa: F401,E402
 from .community import check_upload, community_entry, community_index  # noqa: F401,E402
