@@ -4,6 +4,19 @@
 - Faster: scattering in large scenes. The ray tracer finds surfaces that lie on top of each other from pairs of coplanar
   faces, instead of comparing every tile with every face. In 1.2 km of Vienna with terrain (74,000 triangles, 1.8 million
   tiles) this step takes about 6 seconds for the first transmitter instead of about 5 minutes. The results are the same.
+- New: links from Mars and the Moon to the Earth (`propagon.deepspace`). Where the planets and the Moon stand, light time, Doppler,
+  solar conjunctions, the Earth and the Sun in the sky of a place behind its hills, link budgets to the large ground stations,
+  relays around Mars and on the orbit of the Earth, what helps on a bad day (`remedies`), and 24 places with their skylines.
+- New: what the Sun does to a link (`propagon.spaceweather`). Noise of the quiet Sun and of bursts, scintillation and fading near the
+  Sun, and the ionosphere of Mars by day, at night and in a storm of energetic particles: delay, absorption, short waves
+  that hop over the horizon.
+- New: relays and masts on other worlds. `deepspace.contact` gives the minutes per day and the longest gap of relay satellites
+  behind real hills, `stationary_view` the satellites that stand still over Mars, `RelayLink` the data rate between ground and orbit.
+  `propagon.surface` solves many lines of real terrain and gives the path loss exponent, the spread and the share of places
+  that a radio reaches. `planets.dust_cloud` and `mars_zenith_loss_db` compare dust margins and the whole air of Mars.
+- New: links on the ground of the Moon after Recommendation ITU-R P.2170-0 of September 2025 (`itu.p2170`, `itu.p2170_area`). One constant
+  of the printed text does not fit its own formulas, probably because the radius of the Moon was put in place of a fixed
+  reference radius. The default is the value that fits (our reading, not confirmed by the ITU); the printed one can be chosen.
 - New: satellites over real cities (`propagon.atlas.sky`). `atlas.city_sky` traces a place once from directions all over the
   sky, and `atlas.Sky.fly` flies any satellite, constellation or high-altitude platform through it without tracing again: gain,
   line of sight, delay, Doppler shift, delay spread and the full paths of every user over time. Line of sight is exact for
