@@ -1,0 +1,397 @@
+"""Tunnels, soil and rock (propagon.underground) against exact solutions and separate calculations."""
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import propagon as pg
+from propagon import underground as ug
+from propagon.tunnel import Tunnel
+from propagon.underground import earth as ue
+from propagon.underground import line as ul
+
+C = 299792458.0
+EPS = 5 - 0.2j
+
+
+# ---- cross-sections --------------------------------------------------------------------
+def test_modes_of_a_rectangle_and_a_circle_are_exact():
+    m, n = np.meshgrid(np.arange(1, 40), np.arange(1, 40))
+    exact = np.sort(np.pi * np.hypot(m / 6, n / 4).ravel())[:60]
+    # a flat arch is solved with elements, unlike a rectangle in a line
+    assert np.max(np.abs(ug.rectangle(6, 4).modes(60).kt / exact - 1)) < 1e-3
+    c = ug.circle(6).modes(20)
+    zeros = np.array([2.404825557695773, 3.831705970207512, 3.831705970207512, 5.135622301840683, 5.135622301840683, 5.520078110286311])
+    assert np.max(np.abs(c.kt[:6] * 3 / zeros - 1)) < 1e-4
+    slope2 = c.edge.weight @ c.edge.slope ** 2                         # Rellich: integral of slope^2 is 2 kt^2 / radius
+    assert np.max(np.abs(slope2 / (2 * c.kt ** 2 / 3) - 1)[:6]) < 1e-3
+
+
+def test_shapes_know_their_size():
+    assert ug.arch(8.6, 6.1, 1.8).area == pytest.approx(8.6 * 1.8 + math.pi * 4.3 ** 2 / 2, rel=1e-4)
+    metro = ug.circle(6.2, floor=1.0)
+    assert metro.height == pytest.approx(5.2) and metro.contains(0.0, 5.0) and not metro.contains(3.0, 0.1)
+    busy = metro.with_boxes(ug.Box(0, 2.8, 3.6))
+    assert busy.area == pytest.approx(metro.area - 2.8 * 3.6, rel=1e-3) and not busy.contains(0.0, 2.0)
+    r = metro.equal_rectangle()
+    assert r.area == pytest.approx(metro.area) and r.width / r.height == pytest.approx(metro.width / metro.height)
+    with pytest.raises(ValueError):
+        metro.with_boxes(ug.Box(0, 2.8, 9.0))
+    with pytest.raises(ValueError):
+        ug.arch(5, 3, 4)
+
+
+# ---- straight tunnels --------------------------------------------------------------------
+def test_round_tunnel_loses_as_marcatili_and_schmeltzer_say():
+    a, fc, eps = 2.5, 2.4e9, 5.0
+    lam, n = C / fc, math.sqrt(eps)
+    exact = [(u / (2 * math.pi)) ** 2 * lam ** 2 / a ** 3 * w * 8.685889638 for u, w in
+             ((3.831705970207512, 1 / math.sqrt(n * n - 1)), (2.404825557695773, (n * n + 1) / 2 / math.sqrt(n * n - 1)))]     # TE01 and EH11
+    assert np.allclose(ug.attenuation(ug.circle(2 * a), fc, eps, count=2), exact, rtol=0.01)
+
+
+def test_rectangular_tunnel_agrees_with_the_ray_model():
+    x = np.array([30.0, 100.0, 400.0])
+    line = ug.Line([ug.rectangle(6, 4)], walls=EPS)
+    rays = Tunnel(6, 4, walls=EPS)
+    for pol in "vh":
+        f = line.solve(2.4e9, tx=(1.0, 2.5), pol=pol)
+        pts = np.c_[np.repeat(x, 9) + np.tile(np.linspace(-3, 3, 9), 3), np.full(27, -0.7), np.full(27, 1.5)]
+        ours = np.abs(f.gain(pts[:, 0], pts[:, 1], pts[:, 2], pol)) ** 2
+        ref = 10 ** (-rays.loss((0, 1.0, 2.5), pts, 2.4e9, pol) / 10)
+        diff = 10 * np.log10(ours.reshape(3, 9).mean(1) / ref.reshape(3, 9).mean(1))
+        assert np.max(np.abs(diff)) < 0.3
+
+
+def test_images_near_the_antenna_join_the_modes():
+    y = np.linspace(-1.8, 1.8, 7)
+    for rough, limit in ((None, 0.04), (ug.Rough(0.2, 1.0, floor=0.03), 0.12)):
+        f = ug.Line([ug.rectangle(5, 3.5)], walls=EPS, rough=rough).solve(2.4e9, tx=(0.7, 2.4))
+        at = np.full(7, f._close)
+        a, b = f._images(at, y, 0 * y + 1.5)[:, 1], f._read(f.parts[0], at, y, 0 * y + 1.5)[:, 1]
+        assert np.linalg.norm(a - b) < limit * np.linalg.norm(b)
+
+
+def test_shapes_solved_with_elements_agree_with_rectangles():
+    # an arch with nearly full walls is a rectangle, solved in another way
+    x, y = np.meshgrid(np.linspace(150, 170, 21), np.linspace(-2, 2, 5))
+    a = ug.Line([ug.arch(6, 4.0, 3.999)], walls=EPS, modes=160).solve(900e6, tx=(1, 2.5)).gain(x, y, 1.5)
+    b = ug.Line([ug.rectangle(6, 4)], walls=EPS).solve(900e6, tx=(1, 2.5)).gain(x, y, 1.5)
+    assert abs(10 * np.log10(np.mean(abs(a) ** 2) / np.mean(abs(b) ** 2))) < 0.7
+
+
+# ---- rough walls ----------------------------------------------------------------------------
+def test_rough_factor_is_the_mean_over_all_scattered_directions():
+    rng = np.random.default_rng(0)
+    kl, s = 30.0, np.array([0.05, 0.2, 0.5])
+    q = rng.normal(size=(400000, 2)) * math.sqrt(2) / kl
+    mc = [np.sqrt(np.maximum(1 - (math.sqrt(1 - v * v) + q[:, 0]) ** 2 - q[:, 1] ** 2, 0)).mean() for v in s]
+    assert np.allclose(ul._mean_height(kl, s), mc, rtol=0.01)
+    long, short = ug.Rough(0.05), ug.Rough(0.05, 0.3)
+    assert short.factor(50.0, 0.02) > 3 * long.factor(50.0, 0.02)      # short bumps hurt waves that graze the wall
+
+
+def test_very_uneven_walls_leave_the_direct_wave():
+    # bumps many wavelengths high must not reflect again: only the direct wave is left close to the antenna
+    x = np.array([3.0, 8.0, 15.0])
+    f = ug.Line([ug.rectangle(2.4, 2.4)], walls=EPS, rough=ug.Rough(0.24, 1.0)).solve(6.5e9, tx=(0, 1.4))
+    free = 20 * np.log10(4 * np.pi * x * 6.5e9 / C)
+    assert np.max(np.abs(f.loss(x, 0, 1.4) - free)) < 0.1
+    even = ug.Line([ug.rectangle(2.4, 2.4)], walls=EPS, rough=ug.Rough(0.24, 1.0, floor=0.0)).solve(6.5e9, tx=(0, 1.4))
+    assert np.max(np.abs(even.loss(x, 0, 1.4) - free)) > 1.0           # an even floor still reflects
+
+
+# ---- curves, trains, junctions ------------------------------------------------------------------
+def test_loss_in_a_curve_against_finite_differences():
+    d, fc, R, n = 6.0, 900e6, 300.0, 900
+    k, h = 2 * np.pi * fc / C, d / n
+    t = np.linspace(0, d, n + 1)
+    g = (t - d / 2) / R
+    for across, straight in ((False, 1.1), (True, 5.6)):
+        W = (EPS if across else 1) / np.sqrt(EPS - 1)
+        A = np.diag(2 / h ** 2 + k * k * (2 * g - g * g) + 0j) - np.diag(np.ones(n), 1) / h ** 2 - np.diag(np.ones(n), -1) / h ** 2
+        A[0, 1] = A[-1, -2] = -2 / h ** 2
+        A[0, 0] += 2j * k / W / h
+        A[-1, -1] += 2j * k / W / h
+        loss = lambda lam: -8.685889638 * 1000 * np.sqrt(k * k - lam + 0j).imag  # noqa: E731
+        rail = ul._Rail(k, d, ((EPS, across, False),) * 2, 50, None, R)
+        ref = np.linalg.eigvals(A)
+        assert loss(rail.lam[0]) == pytest.approx(loss(ref[np.argmin(np.abs(ref - rail.lam[0]))]), rel=0.02)
+        assert loss(rail.lam[0]) > 8 * straight
+        assert loss(ul._Rail(k, d, ((EPS, across, False),) * 2, 50).lam[0]) == pytest.approx(straight, rel=0.05)
+
+
+def test_a_bend_costs_power_and_bends_both_ways_cost_the_same():
+    r = ug.rectangle(5, 4)
+    loss = {}
+    for R in (math.inf, 150.0, -150.0):
+        f = ug.Line([ug.Piece(80, r), ug.Piece(100, r, radius=R), ug.Piece(100, r)], walls=EPS).solve(900e6, tx=(0, 2.5))
+        loss[R] = float(f.mean_loss(230.0, 0.0, 1.5))
+    assert loss[150.0] == pytest.approx(loss[-150.0], abs=1e-6)
+    assert loss[150.0] > loss[math.inf] + 5
+
+
+def _no_losses(monkeypatch):
+    monkeypatch.setattr(ul, "_factors", lambda m, fc: (1e-9 + 0j, 1e-9 + 0j))
+    monkeypatch.setattr(ul._Wide, "operator", lambda self, k, piece, line, fc, pol: (ul._Rail(k, self.a, None, self.size[0]), ul._Rail(k, self.b, None, self.size[1])))
+
+
+def test_a_train_lets_the_power_beside_it_pass(monkeypatch):
+    # without losses, what enters beside the train must be the power over the open part, and all of it must come out again
+    _no_losses(monkeypatch)
+    r, box = ug.rectangle(5.6, 4.6), ug.Box(0, 2.8, 3.6)
+    line = ug.Line([ug.Piece(60, r), ug.Piece(20, r, boxes=[box]), ug.Piece(60, r)], walls=5.0)
+    y, z = np.meshgrid(np.linspace(-2.8, 2.8, 57)[1:-1], np.linspace(0, 4.6, 47)[1:-1], indexing="ij")
+    open_ = r.with_boxes(box).contains(y, z)
+    for pol, col in (("v", 1), ("h", 0)):
+        f = line.solve(450e6, tx=(1.5, 2.0), pol=pol)
+        for p in f.parts:                                              # keep waves far from their cut-off, which carry power as they fill space
+            if isinstance(p.state, dict):
+                p.state[pol] = np.where(ul._beta(f.k, *p.ops[pol]).real > 0.9 * f.k, p.state[pol], 0)
+        first = f.parts[0]
+        g = ul.Field(line, f.fc, 0.0, f.k)
+        g._run(0, 0.0, {pol: first.state[pol]}, 0.01)
+        power = [np.mean(np.abs(g.at(np.full(y.shape, x), y, z)[..., col]) ** 2 * (open_ if x > 59.995 else 1)) for x in (59.99, 60.01, 79.99, 100.0)]
+        front = np.mean(np.abs(g.at(np.full(y.shape, 59.99), y, z)[..., col]) ** 2 * open_)
+        assert power[1] == pytest.approx(front, rel=0.05)
+        assert power[1] < 0.95 * power[0]
+        assert power[2] == pytest.approx(power[1], rel=0.15)
+
+
+def test_train_against_finite_differences():
+    # modes beside a train of metal, from a separate calculation with finite differences (grid 2.5 cm), kt in rad/m
+    s = ug.rectangle(5.6, 4.6).with_boxes(ug.Box(0, 2.8, 3.6))
+    y = z = 0.1
+    ny, nz = 55, 45
+    yy, zz = np.meshgrid(-2.8 + y * np.arange(1, ny + 1), z * np.arange(1, nz + 1), indexing="ij")
+    inside = (np.abs(yy) < 1.4 + 1e-9) & (zz < 3.6 + 1e-9)
+    act = ~inside
+    number = np.full(yy.shape, -1)
+    number[act] = np.arange(act.sum())
+    A = np.zeros((act.sum(),) * 2)                                     # both fields zero on the box: walls of rock
+    A[np.arange(len(A)), np.arange(len(A))] = 4 / y ** 2
+    for a, b in ((number[1:], number[:-1]), (number[:, 1:], number[:, :-1])):
+        ok = (a >= 0) & (b >= 0)
+        A[a[ok], b[ok]] = A[b[ok], a[ok]] = -1 / y ** 2
+    ref = np.sqrt(np.linalg.eigvalsh(A)[:6])
+    dull = ug.rectangle(5.6, 4.6).with_boxes(ug.Box(0, 2.8, 3.6, material=6.0))
+    assert np.allclose(dull.modes(40).kt[:6], ref, rtol=0.03)
+    assert s.modes(40, "v").kt[0] < dull.modes(40).kt[0]               # an upright field may end on metal: more room
+
+
+def test_junction_keeps_all_power_and_treats_both_sides_alike():
+    a = c = 5.0
+    k = 2 * np.pi * 900e6 / C * (1 - 1e-7j)
+    n = int(k.real * a / np.pi) + 8
+    X = ug.crossing_matrices(k, a, c, n, n)
+    kz = np.sqrt(k ** 2 - (np.pi * np.arange(1, n + 1) / a) ** 2 + 0j).real
+    out = sum((np.abs(X[p]) ** 2 * kz[:, None]).sum(0) for p in ("ahead", "back", "left", "right"))
+    assert np.allclose((out / np.maximum(kz, 1e-9))[:n // 2], 1, atol=1e-3)
+    assert np.allclose(np.abs(X["left"]), np.abs(X["right"]))
+    into = 10 * np.log10((np.abs(X["left"][:, 0]) ** 2 * kz).sum() / kz[0])
+    assert into == pytest.approx(-27, abs=1.5)                         # the lowest wave hardly turns the corner
+
+
+def test_field_in_a_side_tunnel():
+    r = ug.rectangle(5, 3)
+    f = ug.Line([ug.Piece(50, r), ug.Crossing(4.0), ug.Piece(100, r)], walls=EPS).solve(900e6, tx=(0, 1.5))
+    left, right = f.branch(0, "left"), f.branch(0, "right")
+    x = np.linspace(20, 30, 41)
+    assert np.allclose(left.loss(x, 0.3, 1.5), right.loss(x, -0.3, 1.5), atol=1e-6)
+    side, ahead = 10 * np.log10(np.mean(np.abs(left.gain(x, 0, 1.5)) ** 2)), 10 * np.log10(np.mean(np.abs(f.gain(54 + x, 0, 1.5)) ** 2))
+    assert ahead - side > 10
+    with pytest.raises(ValueError):
+        ug.Line([ug.Piece(50, ug.circle(5)), ug.Crossing(3.0)])
+
+
+# ---- wideband --------------------------------------------------------------------------------
+def test_response_over_a_band_against_separate_solutions():
+    line = ug.Line([ug.Piece(80, ug.rectangle(6, 4)), ug.Piece(80, ug.rectangle(6, 4), radius=300)], walls=EPS)
+    f = line.solve(900e6, tx=(1, 2.0))
+    off, y = np.array([-10e6, 10e6]), np.linspace(-2, 2, 9)
+    for x, limit in ((50.0, 0.003), (150.0, 0.08)):                    # in a curve the waves also change their shape a little
+        H = f.response(off, x, y, 1.5)
+        ref = np.stack([line.solve(900e6 + d, tx=(1, 2.0)).gain(x, y, 1.5) for d in off], -1)
+        assert np.linalg.norm(H - ref) < limit * np.linalg.norm(ref)
+
+
+def test_echoes_grow_shorter_along_the_tunnel():
+    f = ug.Line([ug.rectangle(6, 4)], walls=EPS).solve(2.4e9, tx=(1, 2.0))
+    t, p = f.delays(50.0, 0.0, 1.5, bandwidth=500e6, longest=100e-9)
+    assert abs(t[np.argmax(p)]) < 4e-9
+    s = [float(np.mean(f.delay_spread(np.linspace(x, x + 5, 6), 0.0, 1.5, bandwidth=500e6, longest=100e-9))) for x in (10.0, 150.0)]
+    assert s[1] < s[0] < 30e-9
+
+
+# ---- soil and rock ------------------------------------------------------------------------------
+def test_uniform_ground_is_free_space_of_another_material():
+    eps = 6 - 1.5j
+    g = ug.Earth([(eps, 0.7), (eps, None)], air=eps)
+    src, pts = np.array([0, 0, -1.0]), np.array([[3, 1, 0.5], [10, -4, -0.3], [0.0, 0, 2]])
+    p = np.array([1, 0.5, -0.7])
+    for fc in (1e6, 433e6):
+        E, H = g.field(fc, src, pts, electric=p)
+        k = 2 * np.pi * fc / C * np.sqrt(eps)
+        e, h = ue._free(complex(k), eps, 2 * np.pi * fc, pts - src, p + 0j, False)
+        assert np.allclose(E, e, rtol=1e-6) and np.allclose(H, h, rtol=1e-6)
+
+
+def test_layers_agree_with_the_planet_solver_and_are_reciprocal():
+    layers = [(4 - 0.2j, 0.5), (12 - 3j, None)]
+    ours, ref = ug.Earth(layers), pg.fullwave.LayeredGround(layers)
+    pts = np.array([[3, 1, 0.5], [10, -4, 1.3]])
+    E, _ = ours.field(433e6, (0, 0, 0.4), pts, electric=(1, 0.5, -0.7))
+    e, _ = ref.field(433e6, (0, 0, 0.4), (1, 0.5, -0.7), pts)
+    assert np.linalg.norm(E - e) < 1e-4 * np.linalg.norm(e)
+    a, b, u, v = np.array([0, 0, -0.9]), np.array([4, 2, 1.7]), np.array([1, 2, -0.5]), np.array([-0.3, 1, 0.8])
+    there, _ = ours.field(868e6, a, [b], electric=u)
+    back, _ = ours.field(868e6, b, [a], electric=v)
+    assert there[0] @ v == pytest.approx(back[0] @ u, rel=1e-6)
+
+
+def test_loop_under_ground_as_wait_wrote_it():
+    # upright magnetic field over a small loop 200 m deep in 0.01 S/m at 1 kHz: his integral, solved here on its own
+    g = ug.Earth([(ug.ohmic(6.0, 0.01), None)])
+    _, H = g.field(1e3, (0, 0, -200), [[0, 0, 0]], magnetic=(0, 0, 1))
+    k2 = (2 * np.pi * 1e3 / C) ** 2 * ug.ohmic(6.0, 0.01)(1e3)
+    x = np.linspace(0, 0.3, 60001)
+    u = np.sqrt(x * x - k2 + 0j)
+    f = x ** 3 / (x + u) * np.exp(-u * 200) / (2 * np.pi)
+    ref = np.sum((f[1:] + f[:-1]) / 2) * (x[1] - x[0])
+    assert abs(H[0, 2]) == pytest.approx(abs(2 * ref), rel=1e-3) or abs(H[0, 2]) == pytest.approx(abs(ref), rel=1e-3)
+
+
+def test_soil_follows_the_recommendation():
+    # read from figures 14 to 16 of ITU-R P.527-6
+    dry, wet = ug.soil(0.07, "silty loam", 23), ug.soil(0.5, "silty loam", 23)
+    assert 3 < dry(1e9).real < 6 and wet(1e9).real > 25
+    assert wet(20e9).real < wet(1e9).real and -wet(20e9).imag > -dry(20e9).imag
+    f = ug.soil(0.2, "loam")
+    assert ug.loss_per_metre(f, 868e6) > 2 * ug.loss_per_metre(f, 100e6)
+    with pytest.raises(ValueError):
+        ug.soil(0.9)
+    with pytest.raises(ValueError):
+        ug.soil(0.2, "chalk")
+
+
+def test_skin_depth_and_noise_under_ground():
+    m, fc = ug.ohmic(7, 0.01), 1e3
+    depth = math.sqrt(2 / (2 * np.pi * fc * 4e-7 * np.pi * 0.01))
+    assert ug.loss_per_metre(m, fc) == pytest.approx(8.685889638 / depth, rel=0.001)
+    assert ug.noise_below(ug.Earth([(m, None)]), fc, -200) == pytest.approx(math.exp(-200 / depth), rel=0.001)
+    assert ug.noise_below(ug.Earth([(m, 50.0), (m, None)]), fc, -200) == pytest.approx(math.exp(-200 / depth), rel=0.001)
+
+
+def test_natural_noise():
+    # P.372: storms at 1 kHz reach many times the calmest hour; machines count above 25 kHz
+    calm, storm = ug.magnetic_noise(1e3, 0.0), ug.magnetic_noise(1e3, 1.0)
+    assert 1e-15 < calm * 4e-7 * np.pi < 5e-15 and 30 < storm / calm < 60
+    assert ug.noise_figure(1e6, 0.0, "city") > ug.noise_figure(1e6, 0.0, "quiet") + 15
+    assert ug.noise_figure(5e3, 0.5, "city") == ug.noise_figure(5e3, 0.5, None)
+    with pytest.raises(ValueError):
+        ug.noise_figure(1e9)
+
+
+def test_buried_radio_loses_twelve_db_when_the_distance_doubles():
+    g = ug.Earth([(ug.soil(0.15), None)])
+    loss = g.loss(868e6, (0, 0, -0.4), [[d, 0, 2.0] for d in (200.0, 400.0)])
+    assert loss[1] - loss[0] == pytest.approx(12, abs=0.7)
+    near, far = (ug.reach(g, 868e6, 0.4, a) for a in (130.0, 142.0))
+    assert far / near == pytest.approx(2, rel=0.07)
+    assert ug.reach(g, 868e6, 0.4, 130.0, height=5.0) > near > ug.reach(g, 868e6, 0.8, 130.0)
+    assert ug.reach(g, 868e6, 0.4, 20.0) == 0.0
+
+
+def test_call_through_the_rock():
+    rock = ug.Earth([(ug.ohmic(7, 1e-3), None)])
+    coil = ug.Loop((0, 0, 0.5), 20.0, 4, wire=4e-3)
+    deep = [ug.call(rock, coil, (0, 0, -z), power=100) for z in (300.0, 700.0)]
+    assert deep[0].quality.max() > deep[1].quality.max() + 10
+    assert deep[1].best < deep[0].best * 1.01                          # deeper means lower frequencies
+    assert deep[1].rate() < deep[1].rate(tuned=False)
+    assert ug.call(rock, coil, (0, 0, -300.0), power=1000).rate() > deep[0].rate()
+    q = ug.call(rock, coil, (0, 0, -300.0), power=1000).quality - deep[0].quality
+    assert np.allclose(q, 10)
+
+
+def test_coils_in_a_row():
+    air = ug.Earth([(1.0, None)])
+    c = [ug.Loop((x, 0, -5.0), 0.1, 10, axis=(1, 0, 0)) for x in (0, 1.0, 2.0, 3.0)]
+    direct, relayed = ug.chain_loss(air, 10e6, [c[0], c[3]]), ug.chain_loss(air, 10e6, c)
+    assert air.coil_loss(10e6, c[0], c[3]) == pytest.approx(direct)
+    assert relayed < direct - 5                                        # coils left alone in between carry the wave on
+    wet = ug.Earth([(ug.soil(0.2), None)])
+    assert ug.chain_loss(wet, 10e6, [c[0], c[1]]) > ug.chain_loss(air, 10e6, [c[0], c[1]])
+    assert wet.ohms(10e6, c[0]) > c[0].ohms(10e6)
+
+
+def test_radiating_cable():
+    c = ug.Cable(attenuation=4.0, coupling=70.0)
+    assert c.loss(500) == pytest.approx(90) and c.loss(500, away=4.0) == pytest.approx(93.01, abs=0.01)
+    r = c.reach(120.0)
+    fade = 10 * math.log10(math.log(2) / -math.log(0.95))
+    assert c.loss(r) + fade == pytest.approx(120)
+    assert ug.Cable(4.0, 70.0, radiating=False).loss(500, away=4.0) == pytest.approx(90)
+
+
+# ---- the Moon, Mars and other places ------------------------------------------------------------------
+def test_roof_of_a_lava_tube():
+    moon, mars = ug.place("moon-lava-tube"), ug.place("mars-lava-tube")
+    # ITU-R P.2170 gives a loss tangent of 0.0052 at 450 MHz for rock of 3 g/cm3; radar at Jezero 2.6 dB/m at 675 MHz
+    assert ug.loss_per_metre(moon.rock, 450e6) == pytest.approx(0.57, abs=0.01)
+    assert ug.loss_per_metre(moon.rock, 2.4e9) == pytest.approx(3.4, abs=0.1)
+    assert ug.loss_per_metre(mars.rock, 675e6) == pytest.approx(2.3, abs=0.4)
+    assert ug.roof_loss(450e6, moon.rock, 40) == pytest.approx(24.7, abs=0.3)
+    assert ug.roof_loss(450e6, moon.rock, 80) - ug.roof_loss(450e6, moon.rock, 40) == pytest.approx(40 * 0.566, abs=0.1)
+
+
+def test_all_places_can_be_solved():
+    rows = json.loads((Path(pg.__file__).parent / "data" / "underground_places.json").read_text(encoding="utf-8"))["places"]
+    assert set(ug.places()) == {r["id"] for r in rows} and len(rows) == len(ug.places())
+    assert set(ug.places("moon")) == {"moon-lava-tube", "moon-settlement"}
+    assert len(ug.places(group="trains")) >= 2
+    for name, p in ug.places().items():
+        assert p.what and p.sizes and (p.source or "our own" in p.sizes.lower())
+        if p.tunnel:
+            assert p.shape.contains(*p.tx) and p.shape.contains(*p.rx), name
+            assert p.line().length > 0
+        else:
+            a, b = list(p.points.values())
+            assert np.isfinite(p.earth().loss(p.fc, a, [b])[0]), name
+    with pytest.raises(ValueError):
+        ug.place("atlantis")
+    with pytest.raises(ValueError):
+        ug.place("farm-field").line()
+
+
+@pytest.mark.parametrize("name", ["moon-settlement", "mars-settlement", "moon-lava-tube", "mars-lava-tube", "coal-mine", "lhc"])
+def test_places_give_sound_losses(name):
+    p = ug.place(name)
+    f = p.line().solve(p.fc, tx=p.tx)
+    free = 20 * math.log10(4 * math.pi * 30 * p.fc / C)
+    assert free - 12 < f.mean_loss(30.0, *p.rx) < free + 8
+
+
+def test_train_of_a_place():
+    p = ug.place("elizabeth-line")
+    line = p.line(train=(200, 0.0))
+    assert [bool(q.boxes) for q in line.pieces] == [False, True, False]
+    assert line.length == pytest.approx(p.line().length) and line.pieces[1].length == pytest.approx(204.73)
+    with pytest.raises(ValueError):
+        ug.place("lhc").line(train=(10, 0.0))
+
+
+def test_mistakes_are_told():
+    with pytest.raises(ValueError):
+        ug.Line([ug.Piece(10, ug.rectangle(5, 3))], walls="metal").solve(900e6)
+    with pytest.raises(ValueError):
+        ug.Line([ug.Piece(10, ug.rectangle(5, 3))]).solve(900e6, tx=(9, 1))
+    with pytest.raises(ValueError):
+        ug.Piece(10, ug.rectangle(5, 3), radius=4)
+    with pytest.raises(ValueError):
+        ug.Line([ug.Crossing(3.0)])
+    f = ug.Line([ug.Piece(10, ug.rectangle(5, 3))]).solve(900e6)
+    with pytest.raises(ValueError):
+        f.loss(20.0)

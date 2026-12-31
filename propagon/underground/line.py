@@ -41,17 +41,18 @@ _C = 299792458.0
 class Rough:
     """An uneven wall: standard deviation ``height`` (m) of its surface and the distance ``length`` (m) over
     which bumps are alike. Without a ``length`` the bumps are taken as long waves, and only the usual factor of Rayleigh is
-    left. Short bumps take more power from waves that graze the wall."""
+    left. Short bumps take more power from waves that graze the wall. ``floor``: height of the bumps of the floor, if it is
+    more even than the walls. What the bumps scatter is lost here: in a real cave a part of it arrives late and weak."""
 
     height: float
     length: float | None = None
+    floor: float | None = None
 
-    def factor(self, k, sine):
+    def factor(self, k, sine, floor: bool = False):
         """What to add to the loss factor of the wall for waves at the grazing angle with this ``sine``."""
         sine = np.asarray(sine, float)
-        if self.length is None:
-            return (k * self.height) ** 2 * sine
-        return (k * self.height) ** 2 * _mean_height(k * self.length, sine)
+        height = self.floor if floor and self.floor is not None else self.height
+        return (k * height) ** 2 * (sine if self.length is None else _mean_height(k * self.length, sine))
 
 
 @functools.lru_cache(maxsize=64)
@@ -159,7 +160,7 @@ def _root(x):
 # ---- operators across the tunnel --------------------------------------------------------------------
 class _Rail:
     """Waves between two flat walls at 0 and ``size``: exact modes ``sin(q t + d)`` with the Fresnel reflection of both walls,
-    and in a curve their mixture. ``walls``: ``(permittivity, across)`` of each wall, None for a perfect mirror."""
+    and in a curve their mixture. ``walls``: ``(permittivity, across, floor)`` of each wall, None for a perfect mirror."""
 
     def __init__(self, k, size, walls, count, rough=None, radius=math.inf):
         self.size, self.key = size, object()                           # the key stays when the frequency moves a little
@@ -167,20 +168,21 @@ class _Rail:
         q = m * np.pi / size + 0j
         shift = np.zeros((2, count), complex)
 
-        def wall(e, across, q):
+        def wall(e, across, floor, q):
             w = (e if across else 1.0) / np.sqrt(e - 1 + (q / k) ** 2)
-            if rough:
-                w = w + rough.factor(k, np.clip(np.abs(q.real) / k, 0, 1))
-            return np.arctan(1j * w * q / k)
+            turn = np.arctan(1j * w * q / k)
+            if rough:                                                  # bumps shrink the reflection by exp(-2 factor q / k)
+                turn = turn + 1j * q / k * rough.factor(k, np.clip(np.abs(q.real) / k, 0, 1), floor)
+            return turn
         if walls is not None:
-            for _ in range(60):
-                shift = np.stack([wall(e, x, q) for e, x in walls])
-                new = (m * np.pi + shift.sum(0)) / size
+            for _ in range(80):
+                shift = np.stack([wall(*w, q) for w in walls])
+                new = m * np.pi / (size - shift.sum(0) / q)
                 done = np.max(np.abs(new - q)) < 1e-12 * k
-                q = 0.5 * (q + new) if _ < 50 and _ % 7 == 6 else new
+                q = 0.5 * (q + new) if _ % 7 == 6 else new
                 if done:
                     break
-            shift = np.stack([wall(e, x, q) for e, x in walls])
+            shift = np.stack([wall(*w, q) for w in walls])
         self.q, self.d = q, -shift[0]
         # integral of sin^2(q t + d)
         self.norm = 1 / np.sqrt(size / 2 - (np.sin(2 * (q * size + self.d)) - np.sin(2 * self.d)) / (4 * q))
@@ -247,8 +249,8 @@ class _Wide:
         if max(abs(side), abs(low)) > 1e4:
             raise ValueError("metal walls are not covered: only boxes in the tunnel can be of metal")
         rough = piece.rough or line.rough
-        return (_Rail(k, self.a, ((side, pol == "h"), (side, pol == "h")), self.size[0], rough, piece.radius),
-                _Rail(k, self.b, ((low, pol == "v"), (side, pol == "v")), self.size[1], rough, piece.climb))
+        return (_Rail(k, self.a, ((side, pol == "h", False),) * 2, self.size[0], rough, piece.radius),
+                _Rail(k, self.b, ((low, pol == "v", True), (side, pol == "v", False)), self.size[1], rough, piece.climb))
 
 
 class _Any:
@@ -317,7 +319,7 @@ class _Any:
             g, a, w = e.slope[i][:, :n], e.along[i][:, :n], e.weight[i]
             total = np.maximum(w @ g ** 2, 1e-300)
             meet = np.sqrt(np.clip(m.kt[:n] ** 2 - (w @ a ** 2) / total, 0.0, None)) / k
-            r = np.sqrt(rough.factor(k, np.minimum(meet, 1.0)))
+            r = np.sqrt(rough.factor(k, np.minimum(meet, 1.0), bool(e.part[i][0] == 1)))
             out += (g * r).T @ (w[:, None] * (g * r))
         return out
 
@@ -457,11 +459,27 @@ class Line:
             return _wide(s, fc, near, self, piece)
         # as in _wide: enough modes for the field at ``near`` m, by their usual number below a steepness (Weyl), up to ``modes``
         k = 2 * np.pi * fc / _C
-        w = min(f.real for m in (piece.walls or self.walls, piece.floor or self.floor or piece.walls or self.walls) for f in _factors(m, fc))
-        s2 = 35 / (8.686 * w * (1 / s.width + 1 / s.height) * max(near, 1e-3))
-        s2 = max(min(s2, 1.0), 4.5 * max(s.width / abs(piece.radius), s.height / abs(piece.climb)))
+        sine = np.linspace(0.0, 1.0, 101)[1:]
+        lost = np.nonzero(8.686 * self._weakest(piece, fc, sine) * sine ** 2 * (1 / s.width + 1 / s.height) * near > 35)[0]
+        s2 = max(sine[lost[0]] ** 2 if len(lost) else 1.0, 4.5 * s.width / abs(piece.radius), 4.5 * s.height / abs(piece.climb))
         n = int(1.1 * s.area * k * k * min(s2, 1.0) / (4 * np.pi)) + 24
         return _any(s, min(self.modes, 20 * math.ceil(n / 20)))
+
+    def _bumpy(self, piece, fc):
+        """Distance (m) up to which bumps have wiped out most of what the walls reflect. The modes are of no use there."""
+        rough = piece.rough or self.rough
+        if not rough:
+            return 0.0
+        sine = np.geomspace(1e-4, 0.5, 200)
+        weak = np.nonzero(2 * sine * rough.factor(2 * np.pi * fc / _C, sine) > 1.2)[0]     # reflection below 0.3
+        return min(piece.section.width, piece.section.height) / sine[weak[0]] if len(weak) else 0.0
+
+    def _weakest(self, piece, fc, sine):
+        """Loss factor of the wall and the field that lose least, with the bumps, at grazing angles with this ``sine``."""
+        walls = piece.walls or self.walls
+        w = min(f.real for m in (walls, piece.floor or self.floor or walls) for f in _factors(m, fc))
+        rough = piece.rough or self.rough
+        return w + (np.minimum(*(rough.factor(2 * np.pi * fc / _C, sine, low) for low in (False, True))) if rough else 0.0 * sine)
 
     def solve(self, fc: float, tx=(0.0, 2.0), pol="v", x: float = 0.0, near: float = 25.0) -> "Field":
         """Field of a small antenna without gain at ``tx = (y, z)`` and ``x`` m into the line, sending ahead.
@@ -477,7 +495,11 @@ class Line:
         d = _direction(pol)
         k = 2 * np.pi * fc / _C
         f = Field(self, float(fc), float(x), k)
+        near = max(min(near, float(self.starts[i + 1]) - x), 0.05)     # the modes must be right where the piece ends
         b = self._basis(piece, fc, near)
+        if not (piece.section.boxes or math.isfinite(piece.radius) or math.isfinite(piece.climb)):
+            f._tx, f._bumpy = (y0, z0, d), self._bumpy(piece, fc)
+            f._close = max(near if isinstance(b, _Wide) else 0.0, f._bumpy)
         lam = _C / fc
         if isinstance(b, _Wide):
             state = {}
@@ -530,6 +552,7 @@ class Field:
         self.line, self.fc, self.x0, self.k = line, fc, x0, k
         self.parts, self._cache = [], {}
         self._base, self._ops, self._from, self._first = None, {}, None, None
+        self._tx, self._close, self._bumpy = None, 0.0, 0.0            # images of the antenna in the walls serve up to this distance
 
     # ---- solving ----------------------------------------------------------------
     def _keep(self, key, make):
@@ -580,7 +603,8 @@ class Field:
             i += 1
             if i >= len(line.pieces) or not math.isfinite(end):
                 return
-            coef = self._coefficients(part, end)                       # amplitudes at the end
+            seen = len(self.parts) == 1 and end - self.x0 < self._bumpy
+            coef = self._from_images(part, end) if seen else self._coefficients(part, end)     # amplitudes at the end
             rails = part.ops if wide else None
             if isinstance(line.pieces[i], Crossing):
                 coef, rails = self._cross(part, line.pieces[i], coef, end)
@@ -613,6 +637,68 @@ class Field:
             return {q: S * np.exp(-1j * _beta(k, *part.ops[q]) * (x - part.start)) for q, S in part.state.items()}
         lam, V, _ = part.ops
         return V @ (part.state * np.exp(-1j * _root(k * k - lam) * (x - part.start)))
+
+    def _from_images(self, part, x):
+        """The same amplitudes, from the field of the antenna and its images."""
+        b = part.basis
+        if not isinstance(b, _Wide):
+            y, z, w, U = b.nodes("v")
+            E = self._images(np.full(len(y), x), y, z)
+            return np.concatenate([U.T @ (w * E[:, 1]), U.T @ (w * E[:, 0])])
+        out = {}
+        for q in part.state:
+            Y, Z = part.ops[q]
+            (y, wy), (z, wz) = Y.grid(len(Y), len(Y)), Z.grid(len(Z), len(Z))
+            yy, zz = np.meshgrid(y - b.a / 2, z, indexing="ij")
+            E = self._images(np.full(yy.size, x), yy.ravel(), zz.ravel())[:, "hv".index(q)].reshape(yy.shape)
+            out[q] = Z.amplitudes(Y.amplitudes(E, y, wy).T, z, wz).T
+        return out
+
+    def _images(self, x, y, z):
+        """Direct wave and its images in flat walls around the tunnel, up to those 50 dB down: ``(n, 2)`` like :meth:`at`."""
+        part, (ya, za, d) = self.parts[0], self._tx
+        s, line, k = part.piece.section, self.line, self.k
+        W, H, x = s.width, s.height, np.maximum(x - self.x0, 1e-3)
+
+        def mirrors():
+            sine, piece = np.linspace(0.0, 1.0, 2001), part.piece
+            walls, rough = piece.walls or line.walls, piece.rough or line.rough
+            out = {}
+            for q in "hv":
+                for name, m, across, low in (("side", walls, q == "h", False), ("floor", piece.floor or line.floor or walls, q == "v", True), ("roof", walls, q == "v", False)):
+                    e = _permittivity(m, self.fc)
+                    w = (e if across else 1.0) / np.sqrt(e - 1 + sine ** 2) * sine
+                    out[q, name] = -(1 - w) / (1 + w) * (np.exp(-2 * sine * rough.factor(k, sine, low)) if rough else 1.0)
+            return out
+        tab = self._keep("mirrors", mirrors)
+        far, n = float(x.max()), 1
+        fc = self.fc if self._base is None else self._base.fc
+        while n < 60:
+            r = math.hypot(far, n * min(W, H))
+            sine = n * min(W, H) / r
+            if 17.4 * n * sine * float(line._weakest(part.piece, fc, np.array([sine]))[0]) + 20 * math.log10(r / far) > 50:
+                break
+            n += 1
+        m = np.arange(-n, n + 1)
+        low, high = np.r_[abs(m), np.where(m > 0, m - 1, 1 - m)], np.r_[abs(m), abs(m)]      # bounces on the floor and on the roof
+        grid, out = np.linspace(0.0, 1.0, 2001), np.zeros((len(x), 2), complex)
+
+        def bounce(q, name, sine, times):
+            t = tab[q, name]
+            return (np.interp(sine, grid, t.real) + 1j * np.interp(sine, grid, t.imag)) ** times
+        inside = np.nonzero(s.contains(y, z))[0]
+        step = max(1, 1_000_000 // len(low) ** 2)
+        for i in range(0, len(inside), step):
+            t = inside[i:i + step]
+            oy, oz = (np.concatenate([2 * m * size + a - b[:, None], 2 * m * size - a - b[:, None]], 1)
+                      for size, a, b in ((W, ya + W / 2, y[t] + W / 2), (H, za, z[t])))
+            r = np.sqrt(x[t, None, None] ** 2 + oy[:, :, None] ** 2 + oz[:, None, :] ** 2)
+            sy, sz, wave = np.abs(oy)[:, :, None] / r, np.abs(oz)[:, None, :] / r, np.exp(-1j * k * r) / r
+            for j, q in enumerate("hv"):
+                if d[j]:
+                    a = bounce(q, "side", sy, (low + high)[None, :, None]) * bounce(q, "floor", sz, low[None, None]) * bounce(q, "roof", sz, high[None, None])
+                    out[t, j] = d[j] * np.einsum("pyz,pyz->p", a, wave) / (2 * k)
+        return out
 
     def _match(self, old, coef, new, piece, rails=None):
         """Amplitudes in the modes of the next piece of a field given in the modes of the last one. ``rails``: those of
@@ -718,7 +804,10 @@ class Field:
         which = np.clip(np.searchsorted([p.start for p in self.parts], x, side="right") - 1, 0, None)
         for i in np.unique(which):
             s = np.nonzero(which == i)[0]
-            out[s] = self._read(self.parts[i], x[s], y[s], z[s])
+            close = x[s] - self.x0 < self._close if i == 0 else np.zeros(len(s), bool)
+            for t, read in ((s[close], self._images), (s[~close], functools.partial(self._read, self.parts[i]))):
+                if len(t):
+                    out[t] = read(x[t], y[t], z[t])
         return out.reshape(shape + (2,))
 
     def _read(self, p, x, y, z):
@@ -833,18 +922,19 @@ class Field:
 
     @property
     def near(self) -> float:
-        """Distance (m) from which waves steeper than the highest mode followed have lost 15 dB on the walls, for the first piece."""
+        """Distance (m) from which waves steeper than the highest mode followed have lost 15 dB on the walls, for the first
+        piece. Straight rectangular tunnels are right from the antenna on: up to 25 m its images in the walls are used."""
         p = self.parts[0]
         s = p.piece.section
-        side = _factors(p.piece.walls or self.line.walls, self.fc)
-        w = min(side[0].real, side[1].real)
+        if self._tx and isinstance(p.basis, _Wide):
+            return 0.0
         if isinstance(p.basis, _Wide):
             sine = min(p.basis.size[0] * np.pi / s.width, p.basis.size[1] * np.pi / s.height) / self.k
         else:
             sine = p.basis.v.kt[p.basis.n - 1] / self.k
         if sine >= 0.95:
             return 0.0
-        return 15 / (8.686 * 2 * w * sine ** 2 * (1 / s.width + 1 / s.height) / 2)
+        return float(15 / (8.686 * self.line._weakest(p.piece, self.fc, np.array([sine]))[0] * sine ** 2 * (1 / s.width + 1 / s.height)))
 
 
 def _plane(k, lam):
@@ -877,13 +967,11 @@ def _wide(s, fc, near, line, piece):
     """Enough sines for the field at ``near`` m: steeper waves have lost 35 dB on the walls, or have the size of the wave itself."""
     k = 2 * np.pi * fc / _C
     out = []
-    side, low = _factors(piece.walls or line.walls, fc), _factors(piece.floor or line.floor or piece.walls or line.walls, fc)
     curve = {0: piece.radius, 1: piece.climb}
     for i, size in enumerate((s.width, s.height)):
-        w = min(side[0].real, low[0].real, side[1].real, low[1].real)
         m = np.arange(1, int(k * size / np.pi) + 1)
         sine = m * np.pi / (k * size)
-        loss = 8.686 * 2 * w * sine ** 2 / size * near / np.sqrt(np.maximum(1 - sine ** 2, 1e-3))
+        loss = 8.686 * 2 * line._weakest(piece, fc, sine) * sine ** 2 / size * near / np.sqrt(np.maximum(1 - sine ** 2, 1e-3))
         far = np.nonzero(loss > 35)[0]
         n = int(far[0]) + 1 if len(far) else len(m) + 4
         if math.isfinite(curve[i]):                                    # waves that creep along the outer wall are steeper

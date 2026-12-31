@@ -336,12 +336,16 @@ def _solve(shape: Shape, count: int, free: str) -> Modes:
     ts = np.unique(np.round([c[0] for c in cuts], 12))
     edges_t, size = [0.0], 0.0
     for a, b in zip(ts, ts[1:]):
-        fine = np.linspace(a, b, 41)
+        fine = np.linspace(a, b, 201)
         y, lo, hi = shape._curve(fine)
-        length = max(np.sum(np.hypot(np.diff(y), np.diff(hi))), np.sum(np.hypot(np.diff(y), np.diff(lo))))
-        n = max(1, math.ceil(length / step))
-        edges_t += list(np.linspace(a, b, n + 1)[1:])
-        size = max(size, length / n)
+        run = np.r_[0.0, np.cumsum(np.maximum(np.hypot(np.diff(y), np.diff(hi)), np.hypot(np.diff(y), np.diff(lo))))]
+        n = max(1, math.ceil(run[-1] / step))
+        new = np.r_[a, np.interp(run[-1] * np.arange(1, n) / n, run, fine), b]          # equal lengths along the longer curve
+        for c, d in zip(new, new[1:]):                                 # beside an upright wall y goes with the square of t: finer there
+            most = (d - c) * np.max((np.diff(run) / np.diff(fine))[(fine[1:] > c) & (fine[:-1] < d)])
+            m = max(1, math.ceil(most / (1.3 * run[-1] / n)))
+            edges_t += list(np.linspace(c, d, m + 1)[1:])
+            size = max(size, most / m)
     t = np.array(edges_t)
     C = len(t) - 1
     middle = (t[1:] + t[:-1]) / 2
@@ -433,7 +437,7 @@ def _solve(shape: Shape, count: int, free: str) -> Modes:
     # stiffness with Gauss points inside the elements (some elements close to a point at the side), diagonal mass
     g, wg = np.polynomial.legendre.leggauss(p + 3)
     Lg, dLg = _lagrange(p, g, True)
-    K, mass = np.zeros((N, N)), np.zeros(N)
+    K, mass, by_wall = np.zeros((N, N)), np.zeros(N), {}
     for c in range(C):
         ys_n = D @ Y[c]
         ys = dLg @ Y[c]                                                # dy/ds at the Gauss points
@@ -457,6 +461,8 @@ def _solve(shape: Shape, count: int, free: str) -> Modes:
             ok = ids >= 0
             a = ids[ok]
             K[np.ix_(a, a)] += k[np.ix_(ok, ok)]
+            if not ok.all():
+                by_wall[c, r] = np.nonzero(~ok)[0], a, k[np.ix_(~ok, ok)]
             m = (np.outer(wx, wx) * ys_n[:, None] * (Z @ D.T)).ravel()
             mass[a] += m[ok]
     s = 1 / np.sqrt(mass)
@@ -467,7 +473,20 @@ def _solve(shape: Shape, count: int, free: str) -> Modes:
     big = np.abs(U).argmax(0)                                          # a fixed sign makes results repeatable
     U = U * np.sign(U[big, np.arange(count)])
     ymat, zmat = U.T @ ((mass * yy)[:, None] * U), U.T @ ((mass * zz)[:, None] * U)
-    edge = _walls(walls, p, Y, Zc, ident, U, g, wg, Lg, dLg)
+    # slope at the nodes on the wall, from the balance of the elements there: far more exact than a derivative of the modes
+    push, share = np.zeros((nI * nJ, count)), np.zeros(nI * nJ)
+    number = np.arange(nI * nJ).reshape(nI, nJ)
+    for (c, r), (own, a, k) in by_wall.items():
+        push[number[c * p:(c + 1) * p + 1, r * p:(r + 1) * p + 1].ravel()[own]] += k @ U[a]
+    for c, r, side, _, loose in walls:
+        if not loose:
+            Z, ids = Zc[c][:, r * p:(r + 1) * p + 1], number[c * p:(c + 1) * p + 1, r * p:(r + 1) * p + 1]
+            if side < 2:
+                share[ids[:, side * p]] += wx * np.hypot(D @ Y[c], D @ Z[:, side * p])
+            else:
+                share[ids[(side - 2) * p]] += wx * np.abs(D @ Z[(side - 2) * p])
+    push = (push / np.maximum(share, 1e-12)[:, None]).reshape(nI, nJ, count)
+    edge = _walls(walls, p, Y, Zc, push, g, wg, Lg, dLg)
     full = np.concatenate([U, np.zeros((1, count))])                   # index -1: a node on the wall
     grid = dict(t=t, p=p, Z=Zn, id=ident, U=full, y=yy, z=zz, mass=mass)
     return Modes(shape, np.sqrt(np.maximum(lam, 0.0)), edge, ymat, zmat, grid)
@@ -501,51 +520,30 @@ def _lowest(A, count, partner):
     return np.r_[l1, l2][order], V[:, order]
 
 
-def _walls(walls, p, Y, Zc, ident, U, g, wg, Lg, dLg):
-    """Slope of the modes at the wall."""
+def _walls(walls, p, Y, Zc, push, g, wg, Lg, dLg):
+    """The wall at the Gauss points of every element, with the slope of the modes there."""
     cols = {k: [] for k in ("y", "z", "weight", "normal", "part", "slope", "along", "segment", "free")}
-    M = U.shape[1]
     names = {}
+    dg = np.linalg.solve(np.vander(g, increasing=True).T, _dvander(g).T).T                 # derivative of values at the Gauss points
     for c, r, side, part, loose in walls:
         Z = Zc[c][:, r * p:(r + 1) * p + 1]
-        ids = ident[c * p:(c + 1) * p + 1, r * p:(r + 1) * p + 1]
-        F = np.where(ids[..., None] >= 0, U[ids], 0.0)                 # (i, j, M)
+        q = push[c * p:(c + 1) * p + 1, r * p:(r + 1) * p + 1]
         if side < 2:                                                   # floor or roof
-            j = 0 if side == 0 else p
-            y, z = Lg @ Y[c], Lg @ Z[:, j]
-            ys, zs = dLg @ Y[c], dLg @ Z[:, j]
-            De = _lagrange(p, [-1.0 if side == 0 else 1.0], True)[1][0]
-            ze = Lg @ (Z @ De)
-            fe = Lg @ np.einsum("ijm,j->im", F, De)
-            fs = dLg @ F[:, j]
-            fy, fz = (fs - (zs / ze)[:, None] * fe) / ys[:, None], fe / ze[:, None]
+            j = side * p
+            y, z, ys, zs, q = Lg @ Y[c], Lg @ Z[:, j], dLg @ Y[c], dLg @ Z[:, j], q[:, j]
             length = np.hypot(ys, zs)
             n = np.c_[zs, -ys] / length[:, None] * (1 if side == 0 else -1)
         else:
-            i = 0 if side == 2 else p
-            y, z = np.full(len(g), Y[c][i]), Lg @ Z[i]
-            ze = dLg @ Z[i]
-            if np.max(np.abs(ze)) < 1e-9:                              # the tunnel ends in a point here
+            i = (side - 2) * p
+            y, z, length, q = np.full(len(g), Y[c][i]), Lg @ Z[i], np.abs(dLg @ Z[i]), q[i]
+            if np.max(length) < 1e-9:                                  # the tunnel ends in a point here
                 continue
-            Ds = _lagrange(p, [-1.0 if side == 2 else 1.0], True)[1][0]
-            ys = float(Ds @ Y[c])
-            zs = Lg @ (Ds @ Z)
-            fs = Lg @ np.einsum("i,ijm->jm", Ds, F)
-            fe = dLg @ F[i]
-            fz = fe / ze[:, None]
-            fy = (fs - zs[:, None] * fz) / (ys if abs(ys) > 1e-9 else np.inf)   # else see _slope_at_kink
-            length = np.abs(ze)
             n = np.tile([-1.0 if side == 2 else 1.0, 0.0], (len(g), 1))
-        slope = np.zeros((len(g), M)) if loose else n[:, :1] * fy + n[:, 1:] * fz
-        if side > 1 and not loose and abs(ys) <= 1e-9:                 # upright wall under an arch: y goes with the square of s
-            slope = _slope_at_kink(p, i, F, Y[c], Lg, side)
-        # derivative along the wall, from the values at the Gauss points
-        dg = np.linalg.solve(np.vander(g, increasing=True).T, _dvander(g).T).T
-        along = (dg @ slope) / length[:, None]
+        slope = 0.0 * (Lg @ q) if loose else Lg @ q
         key = (part, side) if side > 1 or part != 0 else (part, "roof")
         cols["segment"].append(np.full(len(g), names.setdefault(key, len(names))))
         for k, v in (("y", y), ("z", z), ("weight", wg * length), ("normal", n), ("part", np.full(len(g), part)), ("slope", slope),
-                     ("along", along), ("free", np.full(len(g), loose))):
+                     ("along", (dg @ slope) / length[:, None]), ("free", np.full(len(g), loose))):
             cols[k].append(v)
     return Edge(**{k: np.concatenate(v) for k, v in cols.items()})
 
@@ -553,10 +551,3 @@ def _walls(walls, p, Y, Zc, ident, U, g, wg, Lg, dLg):
 def _dvander(g):
     n = len(g)
     return np.arange(n) * np.c_[np.zeros(n), np.vander(g, n - 1, increasing=True)]
-
-
-def _slope_at_kink(p, i, F, Y, Lg, side):
-    """Slope at an upright wall where ``y`` grows with the square of the distance along the element."""
-    D = _gll(p)[2]
-    D2 = (D @ D)[i]
-    return (-1.0 if side == 2 else 1.0) * (Lg @ np.einsum("i,ijm->jm", D2, F)) / float(D2 @ Y)
