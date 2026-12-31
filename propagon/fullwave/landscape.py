@@ -404,8 +404,8 @@ def _towards(ter, ground, fc, tx, rx, height, i, out, detail, rough, enough=np.i
         beyond = float(np.max((np.arctan(rise[q]) - np.arctan(slope)) * np.sqrt(2 * s[q] / lam)))
         sc = 0.0
     s, z = terrain_slice(ter, rx[:2], az, reach, max(4 * lam + height, 2 * step))
-    if sc > edge - max(0.05 * edge, 10 * step):                                # the map ends on the way up: level ground beyond it, or the wave would
-        more = np.arange(step, max(0.3 * edge, 20 * step), step)               # pass below the open end of the hill
+    if sc > edge - max(0.05 * edge, 10 * step):                                # the map ends on the way up: level ground beyond it, or the loss would
+        more = np.arange(step, max(0.3 * edge, 20 * step), step)               # follow from the open end of the hill
         s, z, reach = np.r_[s, s[-1] + more], np.r_[z, np.full(len(more), z[-1])], reach + more[-1]
     w = TerrainWave(s, z, fc, height, ground=ground, radius=ter.radius, detail=detail, length=reach, roughness=rough)
     base = rx[2] - height - float(w.surface(0.0))
