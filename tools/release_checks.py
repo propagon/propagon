@@ -96,6 +96,12 @@ GROUPS = {
         "underground scatter": ("check_underground.py scatter --json", "underground-benchmark"),
         "underground plates": ("check_underground.py plates --json", "underground-benchmark"),
     },
+    "sea": {
+        "sea sound": ("check_ocean.py sound --json", "ocean-benchmark"),
+        "sea light": ("check_ocean.py light --json", "ocean-benchmark"),
+        "sea coils and long waves": ("check_ocean.py radio --json", "ocean-benchmark"),
+        "sea ships": ("check_ocean.py sea --json", "ocean-benchmark"),
+    },
     "itu": {"itu": ("validate_itu.py --dir {tmp}/itu --json", "itu-validation")},
     "sionna": {
         "sionna link": ("compare_sionna_link.py --out", "link-sionna-compare"),

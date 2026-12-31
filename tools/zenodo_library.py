@@ -42,6 +42,13 @@ a new record in the same way, set-metadata sets the fields on an existing draft,
 and show prints what Zenodo holds about it. Nothing is published: that is a
 click on the draft's page.
 
+    python tools/zenodo_library.py correct --record 25701175 --metadata tools/zenodo/atlas-3.json
+
+correct sets the fields of --metadata on a published record, which keeps its
+files and its DOI. It says which fields change, and throws the edit away if
+another field would change too. The new text waits on the record's page until it
+is published there, or by the same command with --publish.
+
 upload sends the files of --dir that the draft does not hold yet, --jobs at a
 time (Zenodo limits the speed of each connection), the index and the list of
 zips first and then the largest zips, into the draft's bucket. A file already
@@ -367,7 +374,7 @@ def describe(z: Zenodo, draft) -> str:
 def set_fields(z: Zenodo, draft, meta: dict) -> None:
     dep = z.deposition(draft)
     if dep.get("submitted") and dep.get("state") == "done":
-        raise SystemExit(f"{draft} is published: its fields are changed on Zenodo's page")
+        raise SystemExit(f"{draft} is published: use correct --record {draft}")
     z.put_deposition(draft, deposit_metadata(dep.get("metadata") or {}, meta))
 
 
@@ -385,6 +392,56 @@ def new_version(z: Zenodo, record, meta: dict | None, draft=None) -> None:
     if meta:
         set_fields(z, draft, meta)
     say(describe(z, draft))
+
+
+RDM = {"Accept": "application/vnd.inveniordm.v1+json"}       # the records API as it stores a record
+STORED = dict(keywords="subjects", license="rights", upload_type="resource_type", language="languages",
+              method="additional_descriptions", related="related_identifiers")       # our field: its name there
+
+
+def changed_fields(pub: dict, new: dict) -> list:
+    """The fields in which the open edit ``new`` of a published record differs from its public page ``pub``."""
+    a, b = pub["metadata"], new["metadata"]
+    out = sorted(k for k in {*a, *b} if a.get(k) != b.get(k))
+    out += ["doi"] * (pub["pids"]["doi"]["identifier"] != new["pids"]["doi"]["identifier"])
+    return out + ["access"] * (pub["access"]["record"] != new["access"]["record"])
+
+
+def correct(z: Zenodo, record, meta: dict, publish: bool = False) -> int:
+    """Set the fields of ``meta`` on a published record. If a field that ``meta`` does not name, the DOI or the access
+    would change as well, the edit is thrown away. An edit that is open already, for example on the record's page, is
+    left alone if it holds other changes."""
+    page, act = f"/records/{record}", f"/deposit/depositions/{record}/actions/"
+    named = {STORED.get(k, k) for k in meta}
+    pub, dep = z.request("GET", page, headers=RDM), z.deposition(record)
+    if dep.get("state") == "inprogress":
+        other = [k for k in changed_fields(pub, z.request("GET", page + "/draft", headers=RDM)) if k not in named]
+        if other:
+            raise SystemExit(f"record {record} has an open edit that also changes {', '.join(other)}: "
+                             "publish or discard it on its page first")
+    else:
+        dep = z.request("POST", act + "edit")
+    old = dep.get("metadata") or {}
+    z.put_deposition(record, dict(deposit_metadata(old, meta), doi=old.get("doi")))
+    new = z.request("GET", page + "/draft", headers=RDM)
+    changed, errors = changed_fields(pub, new), new.get("errors")
+    other = [k for k in changed if k not in named]
+    if other or errors or not changed:
+        z.request("POST", act + "discard")
+    if other or errors:
+        why = [f"{', '.join(other)} would change too"] * bool(other) + [f"errors {errors}"] * bool(errors)
+        raise SystemExit(f"record {record} is left as it is: {'; '.join(why)}")
+    if not changed:
+        say(f"record {record} has these texts already")
+        return 0
+    say(f"record {record}: the edit changes {', '.join(changed)}")
+    if publish:
+        z.request("POST", act + "publish")
+        say("the new text is public")
+    else:
+        say(f"not public yet: look at it on {z.api.rsplit('/api', 1)[0]}/uploads/{record} and publish it there, "
+            "or run this again with --publish")
+    return 0
 
 
 def files_summary(files) -> dict:
@@ -607,15 +664,18 @@ def main(argv=None) -> int:
     p.add_argument("--part-gb", type=float, default=2.5)
     p.add_argument("--no-check", action="store_true", help="check sizes only, not SHA-256")
     p.add_argument("--doi", help="write this DOI into the copy of the index")
-    for name in ("new-record", "new-version", "set-metadata", "show", "upload", "status", "split"):
+    for name in ("new-record", "new-version", "set-metadata", "correct", "show", "upload", "status", "split"):
         q = sub.add_parser(name)
         q.add_argument("--api", default=API)
         q.add_argument("--token-file")
         if name == "new-version":
             q.add_argument("--record", required=True, help="the published record to make the next version of")
+        elif name == "correct":
+            q.add_argument("--record", required=True, help="the published record whose text changes")
+            q.add_argument("--publish", action="store_true", help="make the new text public")
         elif name != "new-record":
             q.add_argument("--draft", required=True)
-        if name in ("new-record", "new-version", "set-metadata"):
+        if name in ("new-record", "new-version", "set-metadata", "correct"):
             q.add_argument("--metadata", required=name != "new-version", help="JSON with the fields to set")
         if name in ("upload", "status", "split"):
             q.add_argument("--dir", required=True)
@@ -647,6 +707,8 @@ def main(argv=None) -> int:
     if a.cmd == "set-metadata":
         new_version(z, None, meta, draft=a.draft)
         return 0
+    if a.cmd == "correct":
+        return correct(z, a.record, meta, a.publish)
     if a.cmd == "show":
         show(z, a.draft)
         return 0

@@ -1,6 +1,19 @@
 # Changelog
 
 ## Unreleased
+- New: communication under water (`propagon.ocean`) for submarines, ships, underwater vehicles, divers and sensors.
+  - Sound: every path between two places over a real seabed (`Sea.paths`), maps of the loss, a wave solver for low frequencies
+    (`LowFrequency`), waves that move, ships that move, noise, data rate (`SoundLink`), and a modem that sends text (`HoppingModem`).
+    `paths.play` sends your own signal through the moving sea.
+  - Light: beams through clear, coastal and harbour water, photon by photon (`LightLink`), and up through the waves into the air.
+  - Radio: coils and electrodes in sea, seabed and air (`RadioSea`), very low frequencies from land (`long_wave`), 40 to 300 Hz for
+    submarines deeper than 100 m (`deep_wave`), and how deep they are heard against the noise of thunderstorms (`listen_below`).
+- New: radio over the sea (`ocean.SeaRadio`): round Earth, rough water, the damp air that carries signals past the horizon, and
+  antennas on a rolling ship.
+- New: 28 places at sea (`ocean.places`), from the Mariana Trench to the port of Rotterdam, with depths of GEBCO and water of the
+  World Ocean Database. `place.ways` compares sound, light, coils and radio at each.
+- Not modelled at sea: ice, sound that bends sideways, turbulence in light, ships and cranes in the way. `tools/check_ocean.py` repeats
+  the checks against theory, other programs and published measurements, and `tools/release_checks.py` runs it before every release.
 - New: ready-made studies (`propagon.studies`, command `propagon study`). A study answers one common question with a
   complete simulation, from a setup file in which every setting is explained to a report with the answer, the charts, what
   it assumes and what it does not tell you. There are eight: where to put base stations (`sites`), which band to use
@@ -193,6 +206,9 @@
 - New: the ray tracer against a measured city (`docs/city-measurements.json`, `tools/check_city.py`). In central London, at six frequencies from
   449 MHz to 5.85 GHz and with nothing adjusted, the error is 15.4 dB (rms) with the city library and 11.9 dB with the town as it stood
   and the transmitter where it most likely was. The 3GPP urban macro formula gets 12.0 and 11.2 dB. The README says where the errors come from.
+- Corrected: the Zenodo page of the city library (10.5281/zenodo.25701175) named Propagon 2.18.0 as the version that made it. It was
+  9.3.0. The page also says now where building heights come from, and that the files of 508 of the 608 places record the
+  population. The files are the same. `tools/zenodo_library.py correct` changes the text of a published record like this.
 
 ## 9.3.1 - One city library of all 608 places, and live twin traffic on the streets
 City library 3 holds the 608 places of libraries 1 and 2, made again with 9.3.0: building heights from open data
