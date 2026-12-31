@@ -11,7 +11,7 @@
     paths.response([10e3, 12e3])                    # complex transfer function
 
 Rays bend with the speed of sound (Jensen, Kuperman, Porter and Schmidt, Computational Ocean Acoustics, chapter 3). Every path that joins the
-two ends is refined until it arrives within a millimetre, and its strength comes from the spreading of its neighbours. The seabed may rise
+two ends is refined until it hits the receiver, and its strength comes from the spreading of its neighbours. The seabed may rise
 and fall, and the water may change along the way. The wave is ``exp(+jwt)``, as everywhere in Propagon.
 
 Limits: a vertical slice, thus no sound that bends sideways; no sound in the shadow behind the last ray, except in ``loss_map``, whose beams
@@ -211,14 +211,17 @@ class Sea:
             from .waves import significant_height
             wave_height = significant_height(wind) if wind > 0 else 0.0
         self.wave_height = float(wave_height)
-        n = int(np.clip(self.max_depth / 1.0, 200, 4000)) + 1
-        self._dz = self.max_depth * 1.001 / (n - 1)
-        z = np.arange(n) * self._dz
-        self._c = np.array([c.sound_speed(z) for c in self.columns])
-        self._g = np.array([(c.sound_speed(z + 1e-3 * self._dz) - c.sound_speed(np.maximum(z - 1e-3 * self._dz, 0))) / np.where(z > 0, 2e-3, 1e-3) / self._dz
-                            for c in self.columns])
-        knots = [np.interp(z, c.depth[:-1], np.diff(c.depth), right=np.inf) if len(c.depth) > 1 else np.full(n, np.inf) for c in self.columns]
-        self._scale = np.maximum(np.min(knots, 0), self.max_depth / 400)               # thickness of the layers that the profile resolves
+        end = self.max_depth * 1.001                                                    # between these depths the speed is a cubic curve in every column
+        z = np.unique(np.concatenate([[0.0, end]] + [c.depth[(c.depth > 0) & (c.depth < end)] for c in self.columns]))
+        self._z = z[np.concatenate([[True], np.diff(z) > 1e-7 * end])]
+        self._h = np.diff(self._z)
+        self._c = np.array([c.sound_speed(self._z) for c in self.columns])
+        ends, h = np.array([c._pieces(self._z) for c in self.columns]), self._h         # (columns, slope at the upper and the lower end, layers)
+        rise = np.diff(self._c, axis=1)
+        self._poly = np.stack([self._c[:, :-1], ends[:, 0], (3 * rise / h - 2 * ends[:, 0] - ends[:, 1]) / h, (ends[:, 0] + ends[:, 1] - 2 * rise / h) / h ** 2], 1)
+        curve = np.maximum(np.abs(2 * self._poly[:, 2]), np.abs(2 * self._poly[:, 2] + 6 * self._poly[:, 3] * h)).max(0)
+        self._reach = 0.25 / np.sqrt(np.maximum(curve / self._c.min(), 1e-12))          # over which a layer hardly focuses
+        self._ground = np.array([np.append(self.bx[0], self.bx), np.append(self.bz[0], self.bz), np.concatenate([[0], np.diff(self.bz) / np.diff(self.bx), [0]])])
         self.surface_speed = float(self._c[0, 0])
         self.water_speed_at_bottom = float(self.sound_speed(self.bz[0]))
         t, s = self.columns[0].at(self.max_depth)
@@ -240,130 +243,160 @@ class Sea:
 
     def _sound(self, r, z):
         """Speed of sound, its slopes along and down, and its second derivatives down-down and along-down."""
-        u = np.clip(z / self._dz, 0, self._c.shape[1] - 1.000001)
-        i = u.astype(int)
-        u = u - i
-        h = self._dz
+        i = np.minimum(np.maximum(np.searchsorted(self._z, z, "right") - 1, 0), len(self._h) - 1)
+        out = self._curve(r, z, self._layer(r, i))
+        return out if len(self.water_x) > 1 else (out[0], 0.0 * out[0], out[2], out[3], 0.0 * out[0])
 
-        def column(k):
-            a, b, ga, gb = self._c[k, i], self._c[k, i + 1], self._g[k, i] * h, self._g[k, i + 1] * h
-            d = b - a
-            p2, p3 = 3 * d - 2 * ga - gb, ga + gb - 2 * d
-            return a + u * (ga + u * (p2 + u * p3)), (ga + u * (2 * p2 + 3 * u * p3)) / h, (2 * p2 + 6 * u * p3) / h ** 2
+    def _layer(self, r, i):
+        """The curves of the speed in the layers ``i``: their upper ends and coefficients, for two columns of water where it changes along the way."""
         if len(self.water_x) == 1:
-            c, cz, czz = column(0)
-            return c, 0.0 * c, cz, czz, 0.0 * c
+            return self._z[i], self._poly[0][:, i]
         k = np.clip(np.searchsorted(self.water_x, r, "right") - 1, 0, len(self.water_x) - 2)
-        span = self.water_x[k + 1] - self.water_x[k]
-        v = np.clip((r - self.water_x[k]) / span, 0, 1)
-        a, b = column(k), column(k + 1)
-        inside = (r > self.water_x[0]) & (r < self.water_x[-1])
-        mix = [p + v * (q - p) for p, q in zip(a, b)]
-        return mix[0], inside * (b[0] - a[0]) / span, mix[1], mix[2], inside * (b[1] - a[1]) / span
+        inside = (r >= self.water_x[0]) & (r < self.water_x[-1])
+        return self._z[i], self._poly[k, :, i].T, self._poly[k + 1, :, i].T, self.water_x[k], np.where(inside, 1 / (self.water_x[k + 1] - self.water_x[k]), 0.0), r >= self.water_x[-1]
+
+    @staticmethod
+    def _curve(r, z, layer):
+        t = z - layer[0]
+
+        def column(a):
+            return a[0] + t * (a[1] + t * (a[2] + t * a[3])), a[1] + t * (2 * a[2] + 3 * t * a[3]), 2 * a[2] + 6 * t * a[3]
+        if len(layer) == 2:
+            c, cz, czz = column(layer[1])
+            return c, 0.0, cz, czz, 0.0
+        a, b, span = column(layer[1]), column(layer[2]), layer[4]
+        v = np.where(layer[5], 1.0, (r - layer[3]) * span)
+        c, cz, czz = (p + v * (q - p) for p, q in zip(a, b))
+        return c, (b[0] - a[0]) * span, cz, czz, (b[1] - a[1]) * span
 
     # State of a ray: r, z, tr and tz (unit direction over c), p, q (spreading), t (time). Steps have a length of path.
-    def _slope(self, y):
-        c, cr, cz, czz, crz = self._sound(y[0], y[1])
-        nr, nz = -c * y[3], c * y[2]                                                  # normal of the ray
-        bend = czz * nz ** 2 + 2 * crz * nr * nz
-        return np.array([c * y[2], c * y[3], -cr / c ** 2, -cz / c ** 2, -bend / c ** 2 * y[5], c * y[4], 1 / c])
+    def _slope(self, y, layer):
+        c, cr, cz, czz, crz = self._curve(y[0], y[1], layer)
+        cos, sin, c2, out = c * y[2], c * y[3], c * c, np.empty(y.shape)
+        out[0], out[1], out[2], out[3], out[5], out[6] = cos, sin, -cr / c2, -cz / c2, c * y[4], 1 / c
+        out[4] = -(czz * cos * cos - 2 * crz * sin * cos) / c2 * y[5]
+        return out
 
-    def _step(self, y, h):
-        a = self._slope(y)
-        b = self._slope(y + 0.5 * h * a)
-        c = self._slope(y + 0.5 * h * b)
-        d = self._slope(y + h * c)
-        return y + h / 6 * (a + 2 * b + 2 * c + d)
+    def _step(self, y, h, layer, a):
+        """One step of Runge and Kutta inside a ``layer``, with the slope ``a`` at its start."""
+        b = self._slope(y + 0.5 * h * a, layer)
+        c = self._slope(y + 0.5 * h * b, layer)
+        d = self._slope(y + h * c, layer)
+        return y + h / 6 * (a + 2 * (b + c) + d)
 
     def _floor(self, r):
-        k = np.clip(np.searchsorted(self.bx, r, "right") - 1, 0, len(self.bx) - 2)
-        s = (self.bz[k + 1] - self.bz[k]) / (self.bx[k + 1] - self.bx[k])
-        s = np.where((r < self.bx[0]) | (r > self.bx[-1]), 0.0, s)
-        return np.interp(r, self.bx, self.bz), s
+        """Depth of the ground and its slope."""
+        x, z, s = self._ground[:, np.searchsorted(self.bx, r, "right")]
+        return z + s * (r - x), s
 
-    def _trace(self, z0, angles, reach, step=None, most=200, marks=None, limit=None):
-        """March all rays to ``reach``. Returns the last states and what happened on the way. ``marks``: distances at which to note the states."""
-        n = len(angles)
+    def _pace(self, y, i, now, longest):
+        """Length of the next step: up to the next depth where the curve of the speed changes, and so short that a layer hardly focuses on the way."""
+        s, bend = now[1], now[3] * self.surface_speed                                   # sine of the angle, and its change per m
+
+        def meet(gap, s, bend):
+            root = s * s + 2 * bend * gap
+            den = s + np.sqrt(np.maximum(root, 0))
+            return np.where((root >= 0) & (den > 1e-12), 2 * gap / np.maximum(den, 1e-12), np.inf)
+        edge = np.minimum(meet(np.maximum(self._z[i + 1] - y[1], 0), s, bend), meet(np.maximum(y[1] - self._z[i], 0), -s, -bend))
+        edge = np.maximum(edge + 1e-9 * self.max_depth, 1e-3 * self._h[i])
+        return np.minimum(np.minimum(longest, self.max_depth / 12 / np.maximum(np.abs(s), 1 / 12)), np.minimum(edge, self._reach[i]))
+
+    def _trace(self, z0, angles, reach, step=None, most=200, marks=None, limit=None, faint=1e-6):
+        """March all rays to ``reach``. Returns the last states and what happened on the way. ``marks``: distances at which to note the states. ``limit``: frequency
+        for the reflections at the ground; a ray ends when they leave less than ``faint`` of its pressure."""
+        n, touch, tiny = len(angles), 1e-6 * self.max_depth, 1e-9 * self.max_depth
         c0 = self._sound(np.zeros(n), np.full(n, float(z0)))[0]
         y = np.array([np.zeros(n), np.full(n, float(z0)), np.cos(angles) / c0, np.sin(angles) / c0, 1 / c0, np.zeros(n), np.zeros(n)])
         if step is None:
-            step = min(self.max_depth / 12, reach / 60)
-        tops, bots, turns = (np.zeros(n, int) for _ in range(3))
-        length, zsum, zsq = np.zeros(n), np.zeros(n), np.zeros(n)
+            step = min(self.max_depth, reach / 60)
+        steepest, bent = float(np.abs(self._ground[2]).max()), bool(np.diff(self._ground[2]).any())
+        end = dict(y=y.copy(), done=np.zeros(n, bool), tops=np.zeros(n, int), bottoms=np.zeros(n, int), turns=np.zeros(n, int), length=np.zeros(n),
+                   mean_depth=np.zeros(n), spread_depth=np.zeros(n), damp=np.ones(n))
         ta, tr, ba = (np.full((n, most), np.nan) for _ in range(3))
-        live, done, damp = np.arange(n), np.zeros(n, bool), np.ones(n)
-        out = y.copy()
         notes = None if marks is None else dict(y=np.full((7, n, len(marks)), np.nan), tops=np.zeros((n, len(marks)), int), bottoms=np.zeros((n, len(marks)), int),
                                                 turns=np.zeros((n, len(marks)), int), damp=np.zeros((n, len(marks))), length=np.zeros((n, len(marks))))
         if marks is not None:
             step = min(step, 0.999 * float(np.diff(np.concatenate([[0.0], marks])).min()))
-        for _ in range(int(2000 * reach / step) + 100 * most):
-            if not len(live):
-                break
-            layer = self._scale[np.minimum((y[1] / self._dz).astype(int), len(self._scale) - 1)]
-            h = np.minimum(step, 1.5 * layer / np.maximum(np.abs(y[3]) * self.surface_speed, 0.05))
-            new = self._step(y, h)
-            for _try in range(4):                                                      # shorten steps that leave the water or pass the end
-                floor, _s = self._floor(new[0])
-                up, down, past = -new[1], new[1] - floor, new[0] - reach
-                f0, _s0 = self._floor(y[0])
-                was_up, was_down, was_past = -y[1], y[1] - f0, y[0] - reach
+        # of the rays that are still on their way: which, reflections, caustics, way, and sums for the mean depth
+        who, tops, bots, turns, damp, way = np.arange(n), np.zeros(n, int), np.zeros(n, int), np.zeros(n, int), np.ones(n), np.zeros((3, n))
+        floor, slope = self._floor(y[0])
 
-                def share(now, before):
-                    over = now > 1e-9 * self.max_depth
-                    return np.where(over, np.clip(-before, 0, None) / np.maximum(now - before, 1e-30), 1.0)
-                f = np.minimum(np.minimum(share(up, was_up), share(down, was_down)), share(past, was_past))
-                short = f < 1
-                if not short.any():
-                    break
-                h = np.where(short, h * f, h)
-                new[:, short] = self._step(y[:, short], h[short])
-            turns[live] += (new[5] * y[5] < 0)
-            length[live] += h
-            zsum[live] += h * (y[1] + new[1]) / 2
-            zsq[live] += h * (y[1] ** 2 + new[1] ** 2) / 2
+        def finish(k, arrived):
+            w, mean = who[k], way[1, k] / np.maximum(way[0, k], 1e-30)
+            end["y"][:, w], end["done"][w], end["tops"][w], end["bottoms"][w], end["turns"][w] = y[:, k], arrived, tops[k], bots[k], turns[k]
+            end["length"][w], end["mean_depth"][w], end["damp"][w] = way[0, k], mean, damp[k]
+            end["spread_depth"][w] = np.sqrt(np.maximum(way[2, k] / np.maximum(way[0, k], 1e-30) - mean ** 2, 0))
+
+        def share(now, before):
+            return np.where(now > tiny, np.maximum(-before, 0) / np.maximum(now - before, 1e-30), 1.0)
+        for _ in range(int(2000 * reach / step) + 100 * most):
+            if not len(who):
+                break
+            i = np.minimum(np.maximum(np.searchsorted(self._z, y[1] + tiny * np.sign(y[3]), "right") - 1, 0), len(self._h) - 1)
+            layer = self._layer(y[0], i)
+            now = self._slope(y, layer)
+            h = self._pace(y, i, now, step)
+            if bent:                                                                      # near the ground, a step ends where its slope changes
+                j = np.nonzero(floor - y[1] < h * (np.abs(now[1]) + steepest))[0]
+                if len(j):
+                    r, last = y[0, j], len(self.bx) - 1
+                    k = np.where(y[2, j] > 0, np.searchsorted(self.bx, r, "right"), np.searchsorted(self.bx, r - 1e-9 * reach, "left") - 1)
+                    gap = np.abs(self.bx[np.minimum(np.maximum(k, 0), last)] - r) + 1e-9 * reach
+                    h[j] = np.where((k >= 0) & (k <= last), np.minimum(h[j], gap / np.maximum(np.abs(now[0, j]), 1e-6)), h[j])
+            new = self._step(y, h, layer, now)
+            f1, s1 = self._floor(new[0])
+            j = np.nonzero(np.maximum(np.maximum(-new[1], new[1] - f1), new[0] - reach) > tiny)[0]
+            if len(j):                                                                    # shorten steps that leave the water or pass the end
+                yj, hj, lj, nj, at = y[:, j], h[j], tuple(v[..., j] for v in layer), now[:, j], new[:, j]
+                for _try in range(4):
+                    f = np.minimum(np.minimum(share(-at[1], -yj[1]), share(at[1] - self._floor(at[0])[0], yj[1] - floor[j])), share(at[0] - reach, yj[0] - reach))
+                    if (f >= 1).all():
+                        break
+                    hj = hj * f
+                    at = self._step(yj, hj, lj, nj)
+                new[:, j], h[j] = at, hj
+                f1[j], s1[j] = self._floor(at[0])
+            turns += new[5] * y[5] < 0
+            part = h * (y[1] + new[1]) / 2
+            way += np.array([h, part, h * (y[1] ** 2 + new[1] ** 2) / 2])
             if marks is not None:
-                k = np.searchsorted(marks, y[0], "right")
-                k = np.where(y[0] <= 0, 0, k)
-                ok = k < len(marks)
-                kk = np.minimum(k, len(marks) - 1)
-                hit = ok & (new[0] >= marks[kk]) & (new[0] > y[0])
-                if hit.any():
-                    j, m, who = np.where(hit)[0], kk[hit], live[hit]
+                k = np.where(y[0] <= 0, 0, np.searchsorted(marks, y[0], "right"))
+                j = np.nonzero((k < len(marks)) & (new[0] >= marks[np.minimum(k, len(marks) - 1)]) & (new[0] > y[0]))[0]
+                if len(j):
+                    m, w = k[j], who[j]
                     s = h[j] * (marks[m] - y[0, j]) / (new[0, j] - y[0, j])
-                    at = self._step(y[:, j], s)
-                    notes["y"][:, who, m] = at
-                    notes["tops"][who, m], notes["bottoms"][who, m] = tops[who], bots[who]
-                    notes["turns"][who, m] = turns[who] - (at[5] * new[5, j] < 0)
-                    notes["damp"][who, m], notes["length"][who, m] = damp[who], length[who] - h[j] + s
-            y = new
-            floor, s = self._floor(y[0])
+                    at = self._step(y[:, j], s, tuple(v[..., j] for v in layer), now[:, j])
+                    notes["y"][:, w, m] = at
+                    notes["tops"][w, m], notes["bottoms"][w, m], notes["damp"][w, m] = tops[j], bots[j], damp[j]
+                    notes["turns"][w, m], notes["length"][w, m] = turns[j] - (at[5] * new[5, j] < 0), way[0, j] - h[j] + s
+            y, floor, slope = new, f1, s1
             arrived = y[0] >= reach * (1 - 1e-9) - 1e-9
-            touch = 1e-6 * self.max_depth
-            top = ~arrived & (y[1] <= touch) & (y[3] < 0)
-            nrm = np.sqrt(1 + s ** 2)
-            low = ~arrived & (y[1] >= floor - touch) & (y[3] - s * y[2] > 0)
-            for hit, nr, nz, kind in ((top, 0.0 * s, -np.ones_like(s), 0), (low, -s / nrm, 1 / nrm, 1)):
-                if not hit.any():
-                    continue
-                j, who = np.where(hit)[0], live[hit]
-                y[1, j] = 0.0 if kind == 0 else floor[j]
-                angle = self._reflect(y, j, nr[j], nz[j])
-                if kind == 0:
-                    ta[who, np.minimum(tops[who], most - 1)], tr[who, np.minimum(tops[who], most - 1)] = angle, y[0, j]
-                    tops[who] += 1
-                else:
-                    ba[who, np.minimum(bots[who], most - 1)] = angle
-                    bots[who] += 1
-                    if limit is not None:
-                        damp[who] *= np.abs(bottom_reflection(angle, self.bottom, limit, self.water_speed_at_bottom))
-            out[:, live] = y
-            done[live] = arrived
-            keep = ~arrived & (y[0] > -1e-6) & (tops[live] < most) & (bots[live] < most) & (damp[live] > 1e-6)
-            live, y = live[keep], y[:, keep]
-        mean = zsum / np.maximum(length, 1e-30)
-        return dict(y=out, done=done, tops=tops, bottoms=bots, turns=turns, length=length, top_angles=ta, top_range=tr, bottom_angles=ba, mean_depth=mean,
-                    spread_depth=np.sqrt(np.maximum(zsq / np.maximum(length, 1e-30) - mean ** 2, 0)), c0=c0, damp=damp, notes=notes)
+            j = np.nonzero((y[1] <= touch) & (y[3] < 0) & ~arrived)[0]
+            gone = arrived | (y[0] < -1e-6)
+            if len(j):
+                y[1, j] = 0.0
+                w, m = who[j], np.minimum(tops[j], most - 1)
+                ta[w, m], tr[w, m] = self._reflect(y, j, 0.0, -1.0), y[0, j]
+                tops[j] += 1
+                gone[j] |= tops[j] >= most
+            j = np.nonzero((y[1] >= floor - touch) & (y[3] > slope * y[2]) & ~arrived)[0]
+            if len(j):
+                y[1, j] = floor[j]
+                normal = np.sqrt(1 + slope[j] ** 2)
+                angle = self._reflect(y, j, -slope[j] / normal, 1 / normal)
+                ba[who[j], np.minimum(bots[j], most - 1)] = angle
+                bots[j] += 1
+                gone[j] |= bots[j] >= most
+                if limit is not None:
+                    damp[j] *= np.abs(bottom_reflection(angle, self.bottom, limit, self.water_speed_at_bottom))
+                    gone[j] |= damp[j] < faint
+            if gone.any():
+                k, keep = np.nonzero(gone)[0], np.nonzero(~gone)[0]
+                finish(k, arrived[k])
+                y, who, tops, bots, turns, damp, way, floor, slope = y[:, keep], who[keep], tops[keep], bots[keep], turns[keep], damp[keep], way[:, keep], floor[keep], slope[keep]
+        if len(who):
+            finish(np.arange(len(who)), np.zeros(len(who), bool))
+        return end | dict(top_angles=ta, top_range=tr, bottom_angles=ba, c0=c0, notes=notes)
 
     def _reflect(self, y, j, nr, nz):
         """Turn the rays ``j`` at a plane whose outer normal is (nr, nz); returns the grazing angles."""
@@ -379,12 +412,13 @@ class Sea:
         y[2, j], y[3, j] = ur / c, uz / c
         return np.arcsin(np.clip(th, 0, 1))
 
-    def _angles(self, z0, distance, steepest):
-        """Launch angles, denser near the horizon, where a small step changes the way over a long distance."""
-        n = int(np.clip(6 * distance / self.max_depth + 400, 600, 6000))
-        u = np.linspace(-1, 1, n)
-        flat = min(0.35, steepest)
-        return np.unique(np.concatenate([u * steepest, u * flat]))
+    def _angles(self, z0, distance, steepest, reflections=30):
+        """Launch angles, denser near the horizon, where a small step changes the way over a long distance. Steeper than some limit, a ray would
+        touch the ground more often than allowed."""
+        top = min(steepest, math.atan(3 * (reflections + 3) * self.max_depth / distance) + 0.1)
+        n, flat = float(np.clip(6 * distance / self.max_depth + 400, 600, 6000)), min(0.35, top)
+        near = np.linspace(-flat, flat, int(n * max(flat / 0.35, 0.25)))
+        return near if top <= 0.35 else np.unique(np.concatenate([near, np.linspace(-top, top, int(n * top / 1.55))]))
 
     def paths(self, source: float, receiver: float, distance: float, most: int = 60, steepest: float = 89.0, reflections: int = 30,
               weakest: float = 60.0) -> SoundPaths:
@@ -398,49 +432,55 @@ class Sea:
         for z, r, who in ((source, 0.0, "source"), (receiver, distance, "receiver")):
             if not 0 < z < self.depth(r):
                 raise ValueError(f"the {who} at {z:g} m is not in the water, which is {float(self.depth(r)):g} m deep there")
-        keep = dict(most=reflections, step=None)
-        fan = self._angles(source, distance, math.radians(steepest))
+        keep = dict(most=reflections, limit=1e3, faint=10 ** (-(weakest + 20) / 20))
+        fan = self._angles(source, distance, math.radians(steepest), reflections)
         near = self._trace(source, fan, distance, **keep)
-        dz = near["y"][1] - receiver
-        same = near["done"][1:] & near["done"][:-1] & (near["tops"][1:] == near["tops"][:-1]) & (near["bottoms"][1:] == near["bottoms"][:-1])
-        i = np.where(same & (dz[1:] * dz[:-1] <= 0) & (dz[1:] != dz[:-1]))[0]
-        if len(i) > 2 * most:                                                           # leave out the many weak ones before the exact search
-            r = np.abs(bottom_reflection(np.nan_to_num(near["bottom_angles"][i], nan=1.0), self.bottom, 1e3, self.water_speed_at_bottom))
-            guess = np.cos(fan[i]) / np.maximum(np.abs(near["y"][5][i]), 1e-9) * np.prod(np.where(np.isfinite(near["bottom_angles"][i]), r, 1.0), 1) ** 2
-            i = np.sort(i[np.argsort(-guess)[:2 * most]])
-        a, b, za, zb = fan[i], fan[i + 1], dz[i], dz[i + 1]
-        up, down = near["tops"][i], near["bottoms"][i]
 
         def tilt(y):                                                                    # change of the depth of arrival with the launch angle
             return y[5] / np.cos(np.arctan2(y[3], y[2]))
-        first = np.abs(za) < np.abs(zb)
-        m, zm = np.where(first, a, b), np.where(first, za, zb)
-        slope = np.where(first, tilt(near["y"][:, i]), tilt(near["y"][:, i + 1]))
-        for turn in range(14):                                                          # Newton steps with the spreading of the ray, kept inside the bracket
-            open_ = np.where(np.minimum(np.abs(za), np.abs(zb)) > 1e-7 * self.max_depth)[0]
-            if not len(open_):
+        dz = near["y"][1] - receiver
+        same = near["done"][1:] & near["done"][:-1] & (near["tops"][1:] == near["tops"][:-1]) & (near["bottoms"][1:] == near["bottoms"][:-1])
+        i = np.where(same & (dz[1:] * dz[:-1] <= 0) & (dz[1:] != dz[:-1]))[0]
+        if len(i):                                                                      # leave out the many weak ones before the exact search
+            r = np.abs(bottom_reflection(np.nan_to_num(near["bottom_angles"][i], nan=1.0), self.bottom, 1e3, self.water_speed_at_bottom))
+            guess = np.cos(fan[i]) / np.maximum(np.abs(near["y"][5][i]), 1e-9) * np.prod(np.where(np.isfinite(near["bottom_angles"][i]), r, 1.0), 1) ** 2
+            i = np.sort(i[np.argsort(-guess)[:2 * most]][np.sort(guess)[::-1][:2 * most] > guess.max() * 10 ** (-(weakest + 15) / 10)])
+        # every pair of rays around the receiver: angles, misses and slopes of the lower and of the upper one
+        side = np.array([[fan[k], dz[k], tilt(near["y"][:, k])] for k in (i, i + 1)]) if len(i) else np.zeros((2, 3, 0))
+        up, down, found, left = near["tops"][i], near["bottoms"][i], [], np.arange(len(i))
+        for turn in range(9):
+            if not len(left):
                 break
-            o = open_
-            with np.errstate(divide="ignore", invalid="ignore"):
-                guess = m[o] - zm[o] / slope[o]
-            low, high = np.minimum(a[o], b[o]), np.maximum(a[o], b[o])
-            secant = a[o] - za[o] * (b[o] - a[o]) / np.where(zb[o] == za[o], 1e-300, zb[o] - za[o])
-            new = np.where((guess > low) & (guess < high), guess, np.clip(secant, low, high)) if turn % 5 < 4 else (a[o] + b[o]) / 2
-            t = self._trace(source, new, distance, **keep)
-            m[o], slope[o] = new, tilt(t["y"])
-            ok = t["done"] & (t["tops"] == up[o]) & (t["bottoms"] == down[o])
-            zm[o] = np.where(ok, t["y"][1] - receiver, zb[o])
-            left = zm[o] * za[o] <= 0
-            a[o], za[o], b[o], zb[o] = np.where(left, a[o], new), np.where(left, za[o], zm[o]), np.where(left, new, b[o]), np.where(left, zm[o], zb[o])
-        best = np.where(np.abs(za) < np.abs(zb), a, b)
-        t = self._trace(source, best, distance, **keep) if len(best) else {k: v[:0] if k != "y" else v[:, :0] for k, v in near.items() if isinstance(v, np.ndarray)}
-        good = t["done"] & (np.abs(t["y"][1] - receiver) < 1e-3 * self.max_depth)
+            (a, za, sa), (b, zb, sb) = side[0][:, left], side[1][:, left]
+            with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+                t, wide = za / (za - zb), b - a
+                ma, mb = (zb - za) / sa, (zb - za) / sb                                 # a smooth curve of the angle over the depth, from both slopes
+                new = a + wide * t * t * (3 - 2 * t) + t * (1 - t) * ((1 - t) * ma - t * mb)
+                smooth = (ma * wide > 0) & (mb * wide > 0) & (np.maximum(np.abs(ma), np.abs(mb)) < 3 * np.abs(wide)) & np.isfinite(new)
+            new = np.where(smooth, new, a + wide * np.clip(t, 0.1, 0.9)) if turn % 3 < 2 else a + wide / 2
+            got = self._trace(source, new, distance, **keep)
+            zn = got["y"][1] - receiver
+            ok = got["done"] & (got["tops"] == up[left]) & (got["bottoms"] == down[left])
+            hit = ok & (np.abs(zn) < 1e-5 * self.max_depth)
+            if hit.any():
+                found.append({k: v[..., hit] if k == "y" else v[hit] for k, v in got.items() if isinstance(v, np.ndarray)} | dict(launch=new[hit]))
+            z_new = np.where(ok, zn, zb)
+            first = z_new * za > 0                                                      # the receiver lies in the upper part of the pair
+            row = np.array([new, z_new, np.where(ok, tilt(got["y"]), sb)])
+            side[0][:, left], side[1][:, left] = np.where(first, row, side[0][:, left]), np.where(first, side[1][:, left], row)
+            left = left[~hit]
+        if found:
+            t = {k: np.concatenate([v[k] for v in found], -1 if k == "y" else 0) for k in found[0]}
+        else:
+            t = {k: v[:, :0] if k == "y" else v[:0] for k, v in near.items() if isinstance(v, np.ndarray)} | dict(launch=np.zeros(0))
+        best, good = t["launch"], np.ones(len(t["launch"]), bool)
         y = t["y"]
         c = self._sound(y[0], y[1])[0] if len(best) else np.zeros(0)
+        miss = (y[1] - receiver) * y[3]                                                 # time to the wave front that passes the receiver itself
         with np.errstate(divide="ignore", invalid="ignore"):
             strength = np.sqrt(c * np.cos(best) / (t["c0"] * distance * np.abs(y[5]))) if len(best) else np.zeros(0)
         # at a caustic the ray tube has no width; a wave is never stronger there than about a wavelength allows
-        out = dict(delay=y[6], spreading=np.minimum(strength, 1.0), turns=t["turns"], launch=np.degrees(best), arrival=np.degrees(np.arctan2(y[3], y[2])),
+        out = dict(delay=y[6] - miss, spreading=np.minimum(strength, 1.0), turns=t["turns"], launch=np.degrees(best), arrival=np.degrees(np.arctan2(y[3], y[2])),
                    length=t["length"], tops=t["tops"], bottoms=t["bottoms"], top_angles=t["top_angles"], top_range=t["top_range"],
                    bottom_angles=t["bottom_angles"], mean_depth=t["mean_depth"], spread_depth=t["spread_depth"])
         nt, nb = (int(out[k][good].max(initial=0)) for k in ("tops", "bottoms"))

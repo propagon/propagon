@@ -98,33 +98,38 @@ def permittivity(fc, temperature: float = 15.0, salinity: float = 35.0, sigma=No
     return ei + (es - e1) / (1 + 1j * f / f1) + (e1 - ei) / (1 + 1j * f / f2) - 18j * sigma / f
 
 
-def _slopes(x, y):
+def _slopes(x, y, last=None):
     """Slopes at the points of a smooth curve: those of a cubic spline, made less steep where it would swing past its points (Hyman, SIAM J. Sci.
-    Stat. Comput. 4, 645, 1983)."""
+    Stat. Comput. 4, 645, 1983). ``last``: slope at the last point."""
     n = len(x)
     if n == 1:
         return np.zeros(1)
     h, d = np.diff(x), np.diff(y) / np.diff(x)
     if n == 2:
-        return np.repeat(d, 2)
+        return np.array([d[0] if last is None else 1.5 * d[0] - last / 2, d[0] if last is None else last])
     a, b = np.zeros((n, n)), np.zeros(n)
     i = np.arange(1, n - 1)
     a[i, i - 1], a[i, i], a[i, i + 1] = h[1:], 2 * (h[1:] + h[:-1]), h[:-1]
     b[i] = 3 * (d[:-1] * h[1:] + d[1:] * h[:-1])
     a[0, 0], a[0, 1], b[0], a[-1, -1], a[-1, -2], b[-1] = 2, 1, 3 * d[0], 2, 1, 3 * d[-1]             # no bend at the ends
+    if last is not None:
+        a[-1, -2], a[-1, -1], b[-1] = 0, 1, last
     m = np.linalg.solve(a, b)
     left, right = np.concatenate([d[:1], d]), np.concatenate([d, d[-1:]])
     most = 3 * np.minimum(np.abs(left), np.abs(right))
     turn = left * right <= 0                                              # a highest or lowest point may keep a small slope
-    return np.where(turn, np.clip(m, -most, most), np.sign(left) * np.clip(np.sign(left) * m, 0, most))
+    out = np.where(turn, np.clip(m, -most, most), np.sign(left) * np.clip(np.sign(left) * m, 0, most))
+    if last is not None:
+        out[-1] = last
+    return out
 
 
 @dataclasses.dataclass
 class WaterColumn:
     """Water over the depth: ``depth`` in m from the surface down, ``temperature`` in degrees Celsius, ``salinity`` in g/kg.
 
-    ``speed`` in m/s replaces the computed speed of sound. Below the last depth, temperature and salt stay the same and the speed goes
-    on with the pressure."""
+    ``speed`` in m/s replaces the computed speed of sound. Above the first and below the last depth, temperature and salt stay the same and the
+    speed goes on with the pressure."""
 
     depth: np.ndarray
     temperature: np.ndarray
@@ -141,9 +146,11 @@ class WaterColumn:
         if (np.diff(self.depth) <= 0).any():
             raise ValueError("the depths must grow from the surface down")
         given = self.speed is not None
+        if not given and self.depth[0] > 0:                               # up to the surface
+            self.depth, self.temperature, self.salinity = np.append(0.0, self.depth), np.append(self.temperature[0], self.temperature), np.append(self.salinity[0], self.salinity)
         self.speed = np.broadcast_to(np.asarray(self.speed, float), self.depth.shape).copy() if given else sound_speed(
             self.temperature, self.salinity, self.depth, self.latitude)
-        self._slope = _slopes(self.depth, self.speed)
+        self._slope = _slopes(self.depth, self.speed, None if given else 0.0163)
         self._below = 0.0163 if not given else float(self._slope[-1]) if len(self.depth) > 1 else 0.0
 
     def sound_speed(self, depth):
@@ -157,7 +164,22 @@ class WaterColumn:
         u = np.clip((z - d[i]) / h, 0, 1)
         y = (self.speed[i] * (1 + 2 * u) * (1 - u) ** 2 + self.speed[i + 1] * u ** 2 * (3 - 2 * u)
              + h * (self._slope[i] * u * (1 - u) ** 2 - self._slope[i + 1] * u ** 2 * (1 - u)))
-        return y + np.maximum(z - d[-1], 0) * self._below
+        return y + np.maximum(z - d[-1], 0) * self._below + np.minimum(z - d[0], 0) * self._slope[0]
+
+    def _pieces(self, z):
+        """Slopes of the speed at the upper and at the lower end of every layer between the depths ``z``, which hold all of :attr:`depth`."""
+        d, top, low = self.depth, z[:-1], z[1:]
+        mid, out = (top + low) / 2, np.zeros((2, len(z) - 1))
+        out[:, mid > d[-1]] = self._below
+        if len(d) > 1:
+            out[:, mid < d[0]] = self._slope[0]
+            inside = (mid > d[0]) & (mid < d[-1])
+            i = np.clip(np.searchsorted(d, mid[inside], "right") - 1, 0, len(d) - 2)
+            h, rise = d[i + 1] - d[i], self.speed[i + 1] - self.speed[i]
+            for k, v in enumerate((top[inside], low[inside])):
+                u = np.clip((v - d[i]) / h, 0, 1)
+                out[k, inside] = 6 * u * (1 - u) * rise / h + self._slope[i] * (1 - 4 * u + 3 * u ** 2) + self._slope[i + 1] * (3 * u ** 2 - 2 * u)
+        return out
 
     def at(self, depth):
         """Temperature and salinity at a depth."""

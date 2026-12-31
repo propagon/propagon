@@ -13,6 +13,7 @@ from .lowfreq import *  # noqa: F401,F403
 from .message import *  # noqa: F401,F403
 from .motion import *  # noqa: F401,F403
 from .overwater import *  # noqa: F401,F403
+from .places import *  # noqa: F401,F403
 from .radio import *  # noqa: F401,F403
 from .sound import *  # noqa: F401,F403
 from .water import *  # noqa: F401,F403

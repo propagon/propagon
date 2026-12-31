@@ -14,15 +14,20 @@ in the form of transmission lines of Michalski and Mosig, IEEE Trans. Antennas P
 Places are ``(x, y, depth)`` in m with the depth downward; a negative depth is a height above the water. Time convention ``exp(+j w t)``, thus loss is a
 negative imaginary part of the permittivity.
 
-:func:`long_wave` gives the field of a station on land for 10 to 60 kHz over thousands of kilometres, between the sea and the ionosphere, and
-:func:`below_surface` what is left of it in the water.
+:func:`long_wave` gives the field of a station on land for 10 to 60 kHz over thousands of kilometres, between the sea and the ionosphere,
+:func:`below_surface` what is left of it in the water, and :func:`listen_below` how well a submarine hears it through the noise of the
+thunderstorms of the world (Recommendation ITU-R P.372-16).
 
 Limits: a flat surface without waves, antennas much smaller than their distance, seabed and water that are the same everywhere.
 """
 from __future__ import annotations
 
 import dataclasses
+import functools
+import json
 import math
+from pathlib import Path
+from statistics import NormalDist
 
 import numpy as np
 
@@ -30,7 +35,7 @@ from ..fullwave.ground import _root, bessel_j012
 from .water import conductivity as _sigma
 from .water import permittivity as _eps
 
-__all__ = ["RadioSea", "Loop", "Electrodes", "skin_depth", "long_wave", "below_surface", "thermal_noise_dbm"]
+__all__ = ["RadioSea", "Loop", "Electrodes", "skin_depth", "long_wave", "below_surface", "thermal_noise_dbm", "storm_noise", "storm_field", "listen_below"]
 
 MU0, EPS0 = 4e-7 * math.pi, 8.8541878128e-12
 _X, _W = np.polynomial.legendre.leggauss(10)
@@ -105,8 +110,9 @@ def _integrands(kr, w, eps, edge, zs, zr, s, r):
     e1, e2, m = kr / (w * EPS0 * eps[s]), kr / (w * EPS0 * eps[r]), kr / (w * MU0)
     a, b, c, d, f, g, h, q = vi[0] + vi[1], vi[0] - vi[1], vv[0] + vv[1], vv[0] - vv[1], iv[1] + iv[0], iv[1] - iv[0], ii[1] + ii[0], ii[1] - ii[0]
     j = -1j
-    return np.stack([-a / 2, b / 2, -a / 2, -b / 2, j * e1 * vv[0], j * e2 * ii[0], -e1 * e2 * iv[0], -c / 2, d / 2, c / 2, d / 2, -j * m * vi[1], j * e2 * iv[0],
-                     -f / 2, g / 2, -f / 2, -g / 2, h / 2, -q / 2, -h / 2, -q / 2, j * m * ii[1], j * e1 * iv[0], j * m * vv[1], -j * m * vi[1], -m * m * vi[1]]) * kr / (2 * np.pi)
+    return np.stack([-a / 2, b / 2, -a / 2, -b / 2, j * e1 * vv[0], j * e2 * ii[0], -e1 * e2 * iv[0], -c / 2, d / 2, c / 2, d / 2, -j * m * vi[1],
+                     j * e2 * iv[0], -f / 2, g / 2, -f / 2, -g / 2, h / 2, -q / 2, -h / 2, -q / 2, j * m * ii[1], j * e1 * iv[0], j * m * vv[1],
+                     -j * m * vi[1], -m * m * vi[1]]) * kr / (2 * np.pi)
 
 
 _ORDER = np.array([e[2] for e in _ENTRIES])
@@ -336,6 +342,41 @@ def below_surface(fc, depth, temperature: float = 15.0, salinity: float = 35.0, 
         k = _root((2 * math.pi * f) ** 2 * MU0 * EPS0 * eps)
         out.append(-10 * math.log10(abs(eps)) + 20 * math.log10(math.e) * k.imag * np.asarray(depth, float))
     return np.array(out) if np.ndim(fc) else out[0]
+
+
+@functools.lru_cache(maxsize=1)
+def _storms():
+    d = json.loads((Path(__file__).parents[1] / "data" / "p372_storms.json").read_text(encoding="utf-8"))
+    return np.log(d["frequency_hz"]), np.array(d["loud"]), np.array(d["quiet"])
+
+
+def storm_noise(fc, hours: float = 50.0):
+    """Noise figure in dB (over 290 K) of the thunderstorms of the world at the surface, 32 Hz to 500 kHz, exceeded in this percentage of the ``hours``, all
+    places, seasons and times of day together. Figures 1 and 2 of Recommendation ITU-R P.372-16 have a loud and a quiet curve, for 0.5 and 99.5 percent;
+    between them we take a normal distribution."""
+    f = np.asarray(fc, float)
+    x, loud, quiet = _storms()
+    if ((np.log(f) < x[0] - 0.01) | (np.log(f) > x[-1] + 0.01)).any():
+        raise ValueError("the noise of storms is known here from 32 Hz to 500 kHz")
+    a, b = np.interp(np.log(f), x, loud), np.interp(np.log(f), x, quiet)
+    return (a + b) / 2 - NormalDist().inv_cdf(min(max(hours, 0.01), 99.99) / 100) * (a - b) / 2 / 2.5758
+
+
+def storm_field(fc, bandwidth: float, hours: float = 50.0):
+    """The same as a vertical electric field in V/m (effective value) in a ``bandwidth`` in Hz, P.372-16 equation (7)."""
+    return 10 ** ((storm_noise(fc, hours) + 20 * np.log10(np.asarray(fc, float) / 1e6) + 10 * math.log10(bandwidth) - 95.5 - 120) / 20)
+
+
+def listen_below(field, fc, depth, bandwidth: float = 200.0, hours: float = 50.0, length: float = 100.0, resistance: float = 10.0,
+                 noise_figure: float = 6.0, **water):
+    """Signal over noise in dB of a submarine at a ``depth`` in m that listens to a station whose ``field`` in V/m stands above the water there.
+
+    The antenna is a wire of this ``length`` in m, insulated but for its ends, that lies level in the water and points to the station, with a ``resistance`` in ohm
+    and a receiver with this ``noise_figure`` in dB. Noise of storms in the given percentage of ``hours`` comes down through the water like the signal,
+    thus the depth only matters once the heat noise of the antenna is as strong. ``water``: as in :func:`below_surface`. Noise of the submarine itself is not in it."""
+    down = 10 ** (below_surface(float(fc), depth, **water) / 20)
+    own = 4 * 1.380649e-23 * 290 * resistance * bandwidth * 10 ** (noise_figure / 10)
+    return 20 * np.log10(np.asarray(field, float) * down * length) - 10 * np.log10((storm_field(fc, bandwidth, hours) * down * length) ** 2 + own)
 
 
 def long_wave(fc, distances, power: float = 1000.0, night: bool = False, ground=(5.0, 70.0), beta: float | None = None, height: float | None = None,
