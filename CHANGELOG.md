@@ -106,7 +106,8 @@
   it takes the yearly motion of the Sun into account. The noise from the ground at the poles is lower.
 - New: `planets.mars_clouds`, the loss in clouds of water ice, falling dry ice and dry ice that lies on an antenna. Clouds and snow take less than a
   thousandth of a dB below 40 GHz.
-- New: air of Mars with carbon monoxide (lines at 115, 231 and 346 GHz) and `planets.mars_pressure` by height and season.
+- New: air of Mars with carbon monoxide (lines at 115, 231 and 346 GHz) and `planets.mars_pressure` by height and season. In `planets.mars_air` the lines of
+  water are now 1.6 times wider, as in carbon dioxide.
 - New: rock of the Moon and Mars (`planets.rock`), soil after Part C of Recommendation ITU-R P.2170-0 (`lunar_soil(model="itu")`,
   `itu.p2170.regolith_permittivity`), and soil with the loss that the radiometer of Chang'E-2 found from 3 to 37 GHz (`model="radiometer"`), 2 to 3 times
   that of the Apollo samples. Temperatures of the lunar ground use it above 2 GHz. `planets.rock_roughness` turns the share of ground covered by
