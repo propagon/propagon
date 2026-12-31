@@ -6,8 +6,8 @@
     (`LowFrequency`), waves that move, ships that move, noise, data rate (`SoundLink`), and a modem that sends text (`HoppingModem`).
     `paths.play` sends your own signal through the moving sea.
   - Light: beams through clear, coastal and harbour water, photon by photon (`LightLink`), and up through the waves into the air.
-  - Radio: coils and electrodes in sea, seabed and air (`RadioSea`), very low frequencies from land (`long_wave`) and how deep a
-    submarine hears them against the noise of thunderstorms (`listen_below`).
+  - Radio: coils and electrodes in sea, seabed and air (`RadioSea`), very low frequencies from land (`long_wave`), 40 to 300 Hz for
+    submarines deeper than 100 m (`deep_wave`), and how deep they are heard against the noise of thunderstorms (`listen_below`).
 - New: radio over the sea (`ocean.SeaRadio`): round Earth, rough water, the damp air that carries signals past the horizon, and
   antennas on a rolling ship.
 - New: 28 places at sea (`ocean.places`), from the Mariana Trench to the port of Rotterdam, with depths of GEBCO and water of the

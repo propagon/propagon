@@ -51,6 +51,9 @@ field = ocean.long_wave(20e3, 4000e3, power=300e3)                              
 depth = np.arange(0, 30.0, 0.5)
 heard = ocean.listen_below(field, 20e3, depth, bandwidth=200)
 print(f"20 kHz, 300 kW, 4,000 km away: {field * 1e3:.1f} mV/m, a wire of 100 m can listen down to {depth[heard > 0][-1]:.0f} m")
+deep = ocean.listen_below(ocean.deep_wave(76, 4000e3), 76, np.array([0.0, 100, 200]), bandwidth=1, length=300)
+print("76 Hz, 300 A in 22.5 km of wire: signal over noise in 1 Hz", ", ".join(f"{v:.0f} dB at {z} m" for v, z in zip(deep, (0, 100, 200))) +
+      f"; at most {60 * 1.44 * 10 ** (deep[1] / 10):.0f} bits per minute at 100 m depth")
 
 # 8. Radio over the waves, past the horizon ----------------------------------------------------
 duct = ocean.duct_height(air=28, humidity=75, water=29, wind=8)                    # damp air right over warm water

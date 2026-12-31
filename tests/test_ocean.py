@@ -350,6 +350,23 @@ def test_very_low_frequencies_reach_a_submarine():
     assert heard[0] == pytest.approx(heard[1], abs=0.1) and heard[1] > heard[2] > heard[3] and heard[3] < 0 < heard[1]
 
 
+def test_waves_for_deep_submarines_against_measurements_of_the_us_navy():
+    # Bannister, IEEE J. Oceanic Eng. 9, 179 (1984), figures 1, 3 and 6, read by eye: loss in dB per 1,000 km by day and by night, and the mean field of the
+    # station in Wisconsin over the nights of a month in dB over 1 A/m
+    far = np.array([4e6, 8e6])
+    for night, seen in ((False, (1.03, 1.46, 3.24)), (True, (0.80, 0.95, 1.70))):
+        for f, measured in zip((45, 75, 156), seen):
+            level = 20 * np.log10(ocean.deep_wave(f, far, night=night) * np.sqrt(np.sin(far / 6.371e6)))
+            assert (level[0] - level[1]) / 4 == pytest.approx(measured, rel=0.1)
+    field = 20 * np.log10(ocean.deep_wave(76, np.array([1.6e6, 4.5e6, 11.5e6]), night=True) / 376.73)
+    assert np.abs(field - np.array([-145.6, -153.2, -160.0])).max() < 2
+    heard = ocean.listen_below(ocean.deep_wave(76, 5e6), 76, np.array([0, 140, 250.0]), bandwidth=1, length=300)
+    assert heard[0] - 1 < heard[1] <= heard[0] < -10 and heard[2] < heard[0] - 20
+    assert ocean.deep_wave(76, 5e6, current=600.0) == pytest.approx(2 * ocean.deep_wave(76, 5e6))
+    with pytest.raises(ValueError, match="40 to 300 Hz"):
+        ocean.deep_wave(1000, 5e6)
+
+
 def test_noise_of_storms_as_drawn_by_the_itu():
     # Recommendation ITU-R P.372-16, figures 1 and 2, read by eye at the grid lines
     for f, loud, quiet in ((100, 216, 206), (1e3, 184, 152), (1e4, 173, 149), (1e5, 141, 74)):

@@ -157,7 +157,20 @@ def under_water():
     heard = ocean.listen_below(ocean.long_wave(18.2e3, 5e6, 500e3), 18.2e3, np.array([0, 10, 12, 15, 17.0]))
     print("   signal over noise 5,000 km from a station of 500 kW, wire of 100 m, 200 Hz: " +
           ", ".join(f"{v:.0f} dB at {z} m" for v, z in zip(heard, (0, 10, 12, 15, 17))))
-    return out | {"long_waves_db": rms(mine + level - theirs), "listen_db": heard.tolist()}
+    print("40 to 300 Hz, against measurements of the US Navy, Bannister, IEEE J. Oceanic Eng. 9, 179 (1984):")
+    far, ratio = np.array([4e6, 8e6]), []
+    for night, seen in ((False, (1.03, 1.46, 3.24)), (True, (0.80, 0.95, 1.70))):                      # figures 1 and 3, read by eye
+        loss = [-np.diff(20 * np.log10(ocean.deep_wave(f, far, night=night) * np.sqrt(np.sin(far / 6.371e6))))[0] / 4 for f in (45, 75, 156)]
+        ratio += [a / b for a, b in zip(loss, seen)]
+        print(f"   {'night' if night else 'day'}, dB per 1,000 km at 45, 75 and 156 Hz: " + ", ".join(f"{a:.2f} (measured {b:.2f})" for a, b in zip(loss, seen)))
+    field = 20 * np.log10(ocean.deep_wave(76, np.array([1.6e6, 4.5e6, 11.5e6]), night=True) / 376.73)
+    seen = np.array([-145.6, -153.2, -160.0])                                                           # figure 6, means of a month
+    print("   field of the station in Wisconsin by night, dB over 1 A/m at 1,600, 4,500 and 11,500 km: " +
+          ", ".join(f"{a:.1f} (measured {b:.1f})" for a, b in zip(field, seen)) + f", rms {rms(field - seen):.1f} dB")
+    deep = ocean.listen_below(ocean.deep_wave(76, 5e6), 76, np.array([0, 100, 150, 200.0]), bandwidth=1, length=300)
+    print("   signal over noise in 1 Hz, 5,000 km from it by day, wire of 300 m: " + ", ".join(f"{v:.0f} dB at {z} m" for v, z in zip(deep, (0, 100, 150, 200))))
+    return out | {"long_waves_db": rms(mine + level - theirs), "listen_db": heard.tolist(), "deep_loss_ratio": ratio, "deep_field_db": rms(field - seen),
+                  "deep_listen_db": deep.tolist()}
 
 
 # Yellow Sea, 5.8 GHz, 25 m on land to 4 m on a ship, arXiv:2507.15969, figure 5: means of the loss over that of free space between these distances in km
