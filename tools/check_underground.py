@@ -73,13 +73,13 @@ def delays():
     line = ug.place("sitarjevec").line()
     for fc in (3.9936e9, 6.4896e9):
         for name, rough in (("uneven as scanned", line.rough), ("smooth", None)):
-            f = ug.Line([ug.rectangle(2.4, 2.4)], walls=line.walls, rough=rough).solve(fc, tx=(0, 1.4), near=3.0)
+            f = ug.Line([ug.rectangle(2.4, 2.4)], walls=line.walls, rough=rough, rays=400000).solve(fc, tx=(0, 1.4), near=3.0)
             t = f.delay_spread(np.array(m["m"], float), 0.0, 1.4, bandwidth=499.2e6, longest=3e-7, floor=20.0) * 1e9
             out[f"Slovenia {fc / 1e9:.1f} GHz, {name}"] = [round(float(v), 2) for v in t]
         out[f"Slovenia {fc / 1e9:.1f} GHz, measured"] = m[f"{fc / 1e9} GHz"]
     span = lambda v: [round(float(min(v)) * 1e9, 2), round(float(max(v)) * 1e9, 2)]  # noqa: E731
     for name, rough in (("smooth", None), ("as uneven as the mine in Slovenia", line.rough)):
-        f = ug.Line([ug.arch(7.1, 4.67)], rough=rough).solve(2.45e9, tx=(0.5, 1.5))
+        f = ug.Line([ug.arch(7.1, 4.67)], rough=rough, rays=400000).solve(2.45e9, tx=(0.5, 1.5))
         out[f"Kiruna, {name}"] = span(f.delay_spread(np.array([3.0, 5, 8, 12, 16, 20, 25]), 0.5, 1.5, bandwidth=500e6, longest=2e-7, floor=25.0))
     out["Kiruna, measured"] = data["iron mine in Sweden"]["ns"]
     f = ug.Line([ug.rectangle(2.9, 2.8)]).solve(3.5e9, tx=(0.45, 1.3))
@@ -149,7 +149,7 @@ def sensors():
 def coal(level):
     """2.4 GHz, 1 to 20 m beside the belt of a gate road 4.2 m wide and 3.6 m high, antennas 1 m high. One free constant."""
     x, level = np.arange(1.0, 21.0), np.array(level)
-    f = ug.Line([ug.rectangle(4.2, 3.6)], walls=10 - 0.5j, rough=ug.Rough(0.1, 1.0)).solve(2.4e9, tx=(-0.6, 1.0))
+    f = ug.Line([ug.rectangle(4.2, 3.6)], walls=10 - 0.5j, rough=ug.Rough(0.1, 1.0), rays=100000).solve(2.4e9, tx=(-0.6, 1.0))
     d = level + f.mean_loss(x, -0.6, 1.0, window=0.5)
     return dict(rms_dB=round(float(np.std(d)), 2), free_space_rms_dB=round(float(np.std(level + 20 * np.log10(x))), 2))
 
@@ -278,7 +278,7 @@ def corners():
         error, along = [], []
         for i, fc in enumerate((455e6, 915e6, 2450e6, 5800e6)):
             r = ug.rectangle(wide, high)
-            line = ug.Line([ug.Piece(far - side / 2, r), ug.Crossing(side), ug.Piece(60, r)], walls=walls, rough=rough)
+            line = ug.Line([ug.Piece(far - side / 2, r), ug.Crossing(side), ug.Piece(60, r)], walls=walls, rough=rough, rays=100000)
             for j, pol in enumerate("vh"):
                 f = line.solve(fc, tx=(0.0, 1.2), pol=pol)
                 b = f.branch(0, "left")
@@ -335,7 +335,7 @@ def scatter():
         P = walls(ky, W, n, H, length) + walls(kz, H, m, W, length)
         lam, V = np.linalg.eig(P - np.diag(P.sum(0) + wall))
         first = np.linalg.solve(V, start)
-        s = ug.Line([ug.Piece(400, ug.rectangle(W, H))], walls=eps, rough=ug.Rough(h, length)).solve(fc, tx=tx).scatter
+        s = ug.Line([ug.Piece(400, ug.rectangle(W, H))], walls=eps, rough=ug.Rough(h, length), rays=100000).solve(fc, tx=tx).scatter
         rows = []
         for x in (6, 12, 25, 50, 100, 150):
             i = np.searchsorted(s.edges, x) - 1

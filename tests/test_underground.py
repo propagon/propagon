@@ -23,9 +23,9 @@ def test_modes_of_a_rectangle_and_a_circle_are_exact():
     exact = np.sort(np.pi * np.hypot(m / 6, n / 4).ravel())[:60]
     # a flat arch is solved with elements, unlike a rectangle in a line
     assert np.max(np.abs(ug.rectangle(6, 4).modes(60).kt / exact - 1)) < 1e-3
-    c = ug.circle(6).modes(20)
+    c = ug.circle(6).modes(300)
     zeros = np.array([2.404825557695773, 3.831705970207512, 3.831705970207512, 5.135622301840683, 5.135622301840683, 5.520078110286311])
-    assert np.max(np.abs(c.kt[:6] * 3 / zeros - 1)) < 1e-4
+    assert np.max(np.abs(c.kt[:6] * 3 / zeros - 1)) < 1e-10            # though the tunnel ends in a point at each side
     slope2 = c.edge.weight @ c.edge.slope ** 2                         # Rellich: integral of slope^2 is 2 kt^2 / radius
     assert np.max(np.abs(slope2 / (2 * c.kt ** 2 / 3) - 1)[:6]) < 1e-3
 
@@ -176,7 +176,8 @@ def _after_a_bump(kh, kl, sine, n=200000, flat=0.1, sides=()):
     s, N = np.full(n, sine), np.tile(np.array([0.0, 1.0, 0.0])[:, None], n)
     D, lost = np.tile(np.array([math.sqrt(1 - sine ** 2), -sine, 0.0])[:, None], n), 4 * s * ug.Rough(kh, kl).factor(1.0, s)
     table = np.repeat(us._balance(kh, kl)[:, None], n, 1)
-    d, w = us._turned(np.random.default_rng(0), D, N, s, lost, np.full(n, kh), kl, table, np.full(n, flat), 0.03, sides, 0.03)
+    r = us._Rays(None, D, None, np.ones(n), None, None, us._mixed(np.arange(n, dtype=np.uint64)))
+    d, w = us._turned(r.lot, D, N, s, lost, np.full(n, kh), kl, table, np.full(n, flat), 0.03, sides, 0.03)
     return d, w, -math.expm1(-lost[0])
 
 
@@ -203,6 +204,20 @@ def test_bumps_scatter_the_same_there_and_back():
         n = np.arange(1, 200)
         v = np.exp(n * math.log(g) - g - np.cumsum(np.log(n))) * n / (n * n + x * x) ** 1.5 / (2 * np.pi)
         assert np.allclose(us._spectrum(np.array([g]), np.array([x])), [[v[0]], [v[1:].sum()]], rtol=0.01)
+
+
+def test_other_computers_get_the_same_scattered_waves():
+    # the random numbers of a ray: first values of splitmix64.c for the seed 1234567
+    r = us._Rays(None, None, None, np.ones(2), None, None, np.array([5, 1234567], np.uint64))
+    first = np.array([r.lot(np.array([1]))[0] for _ in range(4)])
+    want = [6457827717110365317, 3203168211198807973, 9817491932198370423, 4593380528125082431]
+    assert np.array_equal(first, [(v >> 11) * 2.0 ** -53 for v in want]) and r.state[0] == 5
+    # a last digit that is rounded in another way must not grow along the ways of the rays
+    for shape in (ug.arch, ug.rectangle):
+        a, b = (ug.Line([shape(w, 4.7)], rough=ug.Rough(0.1, 1.0), modes=80).solve(900e6, tx=(0.5, 1.5)).scatter.power.sum((1, 3))
+                for w in (7.1, np.nextafter(7.1, 8)))
+        off = np.abs(10 * np.log10(np.maximum(a, 1e-40) / np.maximum(b, 1e-40)))
+        assert np.median(off) < 1e-8 and np.max(off) < 0.5
 
 
 def test_rays_without_bumps_carry_the_level_of_the_guided_waves():
@@ -298,9 +313,11 @@ def test_scattered_waves_pass_trains_curves_and_ends():
     assert f.scattered(60.0, 0.0, 1.0) == 0.0                          # inside the train
     again = line.solve(450e6, tx=(1.5, 3.8)).scattered(60.0, 1.8, 2.0)
     assert again == p[2]                                               # always the same lots
+    assert f.scatter.lost < 1e-3 * f.scatter.rays                      # hardly any ray slips through a wall
     room = ug.rectangle(4, 3)
-    end = ug.Line([ug.Piece(30, room), ug.Crossing(3.0, True, True, ahead=False)], walls=EPS, rough=ug.Rough(0.05, 0.5)).solve(2e9, tx=(0, 1.5))
-    a, b = (end.branch(0, side).scattered(5.0, 0.3, 1.4) for side in ("left", "right"))
+    end = ug.Line([ug.Piece(30, room), ug.Crossing(3.0, True, True, ahead=False)], walls=EPS, rough=ug.Rough(0.05, 0.5), rays=96000)
+    end = end.solve(2e9, tx=(0, 1.5))
+    a, b = (end.branch(0, side).scattered(np.arange(2.0, 9.0), 0.3, 1.4).mean() for side in ("left", "right"))
     assert a > 0 and abs(10 * np.log10(a / b)) < 1.5                   # both sides are alike
 
 

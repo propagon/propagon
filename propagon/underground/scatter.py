@@ -2,7 +2,8 @@
 
 The guided waves of :class:`~propagon.underground.Field` lose at every bounce what the bumps of a wall scatter. This power is
 not gone: it goes on in other directions, turns into side tunnels and arrives late. :class:`Scatter` follows it by drawing
-lots (Monte Carlo). The lots are always the same, thus results repeat.
+lots (Monte Carlo). Every ray has its own lots, always the same ones, and what happens to one ray changes nothing for the
+others. Thus results repeat, on other computers too.
 
 * The antenna sends rays with the power and the steepness of the waves that fit into the tunnel.
 * At a wall a ray is reflected as Fresnel says. With the share that :class:`~propagon.underground.Rough` takes from the guided
@@ -30,17 +31,29 @@ __all__ = ["Scatter"]
 _LOW = 8                                                               # waves across a side of a rectangle whose picture is kept
 
 
+def _mixed(x):
+    """64 bits that look random from a counter: SplitMix64 (Steele, Lea, Flood, doi:10.1145/2660193.2660195)."""
+    x = (x ^ (x >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
+    x = (x ^ (x >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
+    return x ^ (x >> np.uint64(31))
+
+
 class _Rays:
     """Place ``p`` (3, n): along, across, up; direction ``d`` and field ``e`` (3, n); power ``w``; way so far; whether bumps
-    have scattered the ray."""
+    have scattered the ray; the state of its own row of random numbers."""
 
-    __slots__ = ("p", "d", "e", "w", "way", "stray")
+    __slots__ = ("p", "d", "e", "w", "way", "stray", "state")
 
     def __init__(self, *parts):
-        self.p, self.d, self.e, self.w, self.way, self.stray = parts
+        self.p, self.d, self.e, self.w, self.way, self.stray, self.state = parts
 
     def __len__(self):
         return len(self.w)
+
+    def lot(self, i=slice(None)):
+        """The next random number, from 0 to 1, of each ray ``i``."""
+        self.state[i] += np.uint64(0x9E3779B97F4A7C15)
+        return (_mixed(self.state[i]) >> np.uint64(11)) * 2.0 ** -53
 
     def __getitem__(self, i):
         return _Rays(*(getattr(self, name)[..., i] for name in self.__slots__))
@@ -261,12 +274,13 @@ def _wide(lost):
     return np.where(lost > 1e-9, lost / np.maximum(-np.expm1(-lost), 1e-300), 1.0)
 
 
-def _turned(rng, D, N, sine, lost, kh, kl, balance, flat, low, sides=(), aside=0.0):
+def _turned(lot, D, N, sine, lost, kh, kl, balance, flat, low, sides=(), aside=0.0):
     """New directions of rays that bumps scatter, and by what to weigh them. The wavenumber along the wall changes by a step of
     the spectrum of bumps with an exponential correlation, or of several orders of it. The steps are drawn from a Cauchy
     spectrum of the mean order and then weighed. Few rays turn along the tunnel, but only these get far. Thus the share ``flat``
-    of them is drawn from such directions, down to a steepness ``low``. ``balance``: table of :func:`_balance` at each ray. ``sides``: the
-    open sides of a crossing, 1 left and -1 right; one ray in six is drawn along such a side tunnel, down to a steepness ``aside``."""
+    of them is drawn from such directions, down to a steepness ``low``. ``lot(i)``: the next random number of the rays ``i``.
+    ``balance``: table of :func:`_balance` at each ray. ``sides``: the open sides of a crossing, 1 left and -1 right; one ray in
+    six is drawn along such a side tunnel, down to a steepness ``aside``."""
     n = len(sine)
     level = np.abs(N[0]) < 0.5
     a = np.where(level, np.array([[1.0], [0.0], [0.0]]), np.array([[0.0], [1.0], [0.0]]))
@@ -274,39 +288,41 @@ def _turned(rng, D, N, sine, lost, kh, kl, balance, flat, low, sides=(), aside=0
     along = D + sine * N
     a0, b0 = (along * a).sum(0), (along * b).sum(0)
     widths = np.stack([_wide(lost), _wide((kh * (sine + 0.6)) ** 2)]) / kl      # as flat waves mostly go on, and as steep ones leave
-    wide = widths[(rng.random(n) < 0.4).astype(int), np.arange(n)]
-    out, todo = np.empty((3, n)), np.arange(n)
+    every = np.arange(n)
+    wide = widths[(lot(every) < 0.4).astype(int), every]
+    out, todo = np.empty((3, n)), every
     for _ in range(300):
         if not len(todo):
             break
-        c, s, m = wide[todo], sine[todo], len(todo)
-        u, f, near = rng.random(m), 2 * np.pi * rng.random(m), c < 1
-        # The upright wavenumber after a step q is at most s + sqrt(2 q): draw steps with this weight, then correct
-        q = c * np.sqrt(1 / np.maximum(u, 1e-9) ** 2 - 1)
-        far = rng.random(m) * (s + 1.854 * np.sqrt(2 * c)) > s
-        q[far] = c[far] * np.sqrt(1 / np.maximum(rng.beta(0.25, 1.25, int(far.sum())), 1e-18) - 1)
+        c, s = wide[todo], sine[todo]
+        u, f, near = lot(todo), 2 * np.pi * lot(todo), c < 1
+        # The upright wavenumber after a step q = c x is at most s + sqrt(2 q): draw steps with this weight, then correct. The
+        # part with the root, x^1.5 / (1 + x^2)^1.5, is drawn from x^1.5 up to 1 and x^-1.5 beyond
+        far = lot(todo) * (s + 2.4 * np.sqrt(2 * c)) > s
+        x = np.where(far, np.where(u < 1 / 6, (6 * u) ** 0.4, np.maximum(1.2 * (1 - u), 1e-9) ** -2.0), np.sqrt(1 / np.maximum(u, 1e-9) ** 2 - 1))
+        q = c * x
         A = np.where(near, a0[todo] + q * np.cos(f), np.sqrt(u) * np.cos(f))       # a wide spectrum: anywhere, then correct
         B = np.where(near, b0[todo] + q * np.sin(f), np.sqrt(u) * np.sin(f))
         up = np.sqrt(np.maximum(1 - A * A - B * B, 0.0))
-        good = np.where(near, up / (s + np.sqrt(2 * q)), up * (1 + ((A - a0[todo]) ** 2 + (B - b0[todo]) ** 2) / c ** 2) ** -1.5)
-        ok = rng.random(m) < good
+        less = np.where(far, (1 + np.minimum(x, 1 / np.maximum(x, 1e-9)) ** 2) ** -1.5, 1.0)
+        good = np.where(near, less * up / (s + np.sqrt(2 * q)), up * (1 + ((A - a0[todo]) ** 2 + (B - b0[todo]) ** 2) / c ** 2) ** -1.5)
+        ok = lot(todo) < good
         j = todo[ok]
         out[:, j] = A[ok] * a[:, j] + B[ok] * b[:, j] + up[ok] * N[:, j]
         todo = todo[~ok]
     out[:, todo] = D[:, todo] + 2 * sine[todo] * N[:, todo]
     flat = np.where(level, flat, 0.0)                                  # not at walls that close the tunnel
-    j = np.nonzero(rng.random(n) < flat)[0]
-    m, span = len(j), math.log(1 / low)
-    t, f, back = low ** rng.random(m), np.pi * (rng.random(m) - 0.5), rng.random(m) < 0.2
+    j, span = np.nonzero(lot(every) < flat)[0], math.log(1 / low)
+    t, f, back = low ** lot(j), np.pi * (lot(j) - 0.5), lot(j) < 0.2
     out[:, j] = np.where(back, -1, 1) * np.sqrt(1 - t * t) * a[:, j] + t * (np.cos(f) * N[:, j] + np.sin(f) * b[:, j])
     more = 1 / 6 if len(sides) else 0.0
     if more:
-        j = np.nonzero(rng.random(n) < more)[0]
-        m, wall = len(j), np.abs(N[1, j]) > 0.5                        # at a wall that faces the opening, all around its normal
-        t, f = aside ** rng.random(m), np.pi * (rng.random(m) - 0.5) * np.where(wall, 2, 1)
+        j = np.nonzero(lot(every) < more)[0]
+        wall = np.abs(N[1, j]) > 0.5                                   # at a wall that faces the opening, all around its normal
+        t, f = aside ** lot(j), np.pi * (lot(j) - 0.5) * np.where(wall, 2, 1)
         other = np.where(wall, np.array([[0.0], [0.0], [1.0]]), N[:, j])
         out[:, j] = t * np.cos(f) * other + np.array([1.0, 0.0, 0.0])[:, None] * t * np.sin(f)
-        out[1, j] = np.where(wall, N[1, j], np.asarray(sides)[rng.integers(len(sides), size=m)]) * np.sqrt(1 - t * t)
+        out[1, j] = np.where(wall, N[1, j], np.asarray(sides)[(lot(j) * len(sides)).astype(int)]) * np.sqrt(1 - t * t)
     up = np.maximum((out * N).sum(0), 1e-12)
     t2, step = np.maximum(1 - out[0] ** 2, 1e-12), np.sqrt(((out - along - up * N) ** 2).sum(0))
     drawn = sum(share * c / (2 * np.pi * (c * c + step * step) ** 1.5) / _mean_up(c, sine) for share, c in zip((0.6, 0.4), widths)) * up
@@ -337,8 +353,8 @@ class Scatter:
     along the tunnel, at a later and at the first bump."""
 
     def __init__(self, field, rays: int = 24000, seed: int = 1, far: float = 5000.0, flat=(0.1, 0.3)):
-        self.field, self.k, self.rays, self.seed = field, field.k, int(rays), seed
-        self.flat = flat
+        self.field, self.k, self.rays, self.flat = field, field.k, int(rays), flat
+        self._start = np.uint64(int(seed) << 40)                       # far apart from the rows of other seeds
         line, x0 = field.line, field.x0
         bases = {id(p.piece): p.basis for p in field.parts if not isinstance(p.piece, Crossing)}
         bases = {i: b for i, b in bases.items() if hasattr(b, "v")}    # those of tunnels that are not plain rectangles
@@ -359,7 +375,7 @@ class Scatter:
         self.power = self._run()
 
     # ---- rays ---------------------------------------------------------------------------
-    def _launch(self, rng, n):
+    def _launch(self, n):
         f = self.field
         if f._from:
             main, crossing, side, _ = f._from
@@ -368,16 +384,18 @@ class Scatter:
                 return {}
             times = max(1, round(n / len(r)))                          # the same rays several times: they part at the next bump
             r = r[np.repeat(np.arange(len(r)), times)]
-            r.w = r.w / times
+            r.w, r.state = r.w / times, _mixed(r.state + np.arange(len(r), dtype=np.uint64) % np.uint64(times) + self._start)
             self.zones[0].fit(r)
             return {0: r}
         y0, z0, pol = f._antenna
         i = int(np.clip(np.searchsorted(f.line.starts, f.x0, side="right") - 1, 0, len(self.zones) - 1))
         zone = self.zones[i]
         low = 0.5 * (min(zone.grid) if zone.grid else zone.kt[0])
-        t = low * (math.pi / 2 / low) ** ((np.arange(n) + rng.random(n)) / n)      # as many flat rays as steep ones
+        r = _Rays(np.repeat([[f.x0], [y0], [z0]], n, 1).astype(float), None, None, np.zeros(n), np.zeros(n), np.zeros(n, bool),
+                  _mixed(np.arange(n, dtype=np.uint64) + self._start))
+        t = low * (math.pi / 2 / low) ** ((np.arange(n) + r.lot()) / n)      # as many flat rays as steep ones
         w = np.sin(t) * t * math.log(math.pi / 2 / low) / (2 * n)
-        a = 2 * np.pi * ((np.arange(n) * 0.6180339887498949 + rng.random()) % 1)
+        a = 2 * np.pi * ((np.arange(n) * 0.6180339887498949 + r.lot()[0]) % 1)
         d = np.stack([np.cos(t), np.sin(t) * np.cos(a), np.sin(t) * np.sin(a)])
         # the waves that fit into the tunnel, each with the power that the antenna gives it at its place
         if zone.grid:
@@ -394,37 +412,40 @@ class Scatter:
             d = np.stack([np.sqrt(1 - s * s), s * np.cos(a), s * np.sin(a)])
         e = np.array([0.0, *pol])[:, None] - (d[1] * pol[0] + d[2] * pol[1]) * d
         e = e / np.maximum(np.sqrt((e * e).sum(0)), 1e-9)
-        r = _Rays(np.repeat([[f.x0], [y0], [z0]], n, 1).astype(float), d, e.astype(complex), w, np.zeros(n), np.zeros(n, bool))
+        r.d, r.e, r.w = d, e.astype(complex), w
         zone.fit(r)
         return {i: r[w > 0]}
 
     def _run(self, echo=None):
         """Follow all rays. Returns the power ``(2, 3, cells, classes)``: of rays that no bump and that some bump has scattered,
         along, across, up."""
-        rng = np.random.default_rng(self.seed)
         zones, line, x0 = self.zones, self.field.line, self.field.x0
-        T, pool, leaving = np.zeros((2, 3, len(self.edges) - 1, self._room)), {i: [r] for i, r in self._launch(rng, self.rays).items()}, {}
+        T, pool, leaving = np.zeros((2, 3, len(self.edges) - 1, self._room)), {i: [r] for i, r in self._launch(self.rays).items()}, {}
         behind = self.field._from is None
-        self.events = self.steps = 0
+        self.events = self.steps = self.lost = 0
         low = 1e-9 / self.rays
         while pool:
             i = max(pool, key=lambda j: sum(map(len, pool[j])))        # always where most rays are
             r, zone = _Rays.join(pool.pop(i)), zones[i]
+            r.p, r.d = np.round(r.p, 9), np.round(r.d, 9)              # computers differ in the last digits, which would grow
             self.events, self.steps = self.events + 1, self.steps + len(r)
             wall, normal, part, gate, t = self._ahead(zone, r, i or not behind)
-            step, curved = t * r.d[0], zone.stride < math.inf
+            curved = zone.stride < math.inf
             if curved:                                                 # half of the turn before the step and the rest behind it
                 half = t / 2
                 self._bend(zone, r, half)
                 wall, normal, part, gate, t = self._ahead(zone, r, i or not behind)
-                # the inner side of a curve is shorter
-                step = t * r.d[0] * (1 + (r.p[1] + r.d[1] * t / 2) * zone.turn + (r.p[2] + r.d[2] * t / 2 - zone.shape.height / 2) * zone.climb)
+            keep = np.isfinite(wall)                                   # else slipped out as it grazed a round wall: ten in a million
+            self.lost += len(r) - np.count_nonzero(keep)
+            t, gate = np.where(keep, t, 0.0), np.where(keep, gate, np.inf)
+            step = t * r.d[0]
+            if curved:                                                 # the inner side of a curve is shorter
+                step *= 1 + (r.p[1] + r.d[1] * t / 2) * zone.turn + (r.p[2] + r.d[2] * t / 2 - zone.shape.height / 2) * zone.climb
             self._count(T, zone, r, t, step, echo)
             r.p, r.way = r.p + np.stack([step, t * r.d[1], t * r.d[2]]), r.way + t
             if curved:
                 self._bend(zone, r, t - half)
             wall, gate = (wall <= t) & (wall <= gate), (gate <= t) & (gate < wall)
-            keep = np.isfinite(t)
             for side, there, which in (("left", zone.left, 1), ("right", zone.right, 2)):
                 j = wall & (part == which) if there else None
                 if there and j.any():
@@ -433,9 +454,9 @@ class Scatter:
             j = np.nonzero(wall)[0]
             if len(j):
                 q, N = r[j], np.concatenate([np.zeros((1, len(j))), normal[:, j]])
-                self._bounce(zone, q, N, part[j], rng)
+                self._bounce(zone, q, N, part[j])
                 zone.leave(q, N)
-                r.d[:, j], r.e[:, j], r.w[j], r.stray[j] = q.d, q.e, q.w, q.stray
+                r.d[:, j], r.e[:, j], r.w[j], r.stray[j], r.state[j] = q.d, q.e, q.w, q.stray, q.state
             for to in (i + 1, i - 1):
                 j = np.nonzero(gate & ((r.d[0] > 0) == (to > i)))[0]
                 if not len(j):
@@ -450,12 +471,12 @@ class Scatter:
                 if len(q):                                             # against the end of a train or of the tunnel
                     N = np.zeros((3, len(q)))
                     N[0] = -np.sign(q.d[0])
-                    self._bounce(zone, q, N, np.ones(len(q), int), rng)
+                    self._bounce(zone, q, N, np.ones(len(q), int))
                     pool.setdefault(i, []).append(q)
             keep &= (r.p[0] > x0 - 60) & (r.p[0] < self.edges[-1])
-            weak = r.w < low
-            keep &= ~weak | (rng.random(len(r)) < 0.1)
-            r.w = np.where(weak, 10 * r.w, r.w)
+            weak = np.nonzero(r.w < low)[0]
+            keep[weak] &= r.lot(weak) < 0.1
+            r.w[weak] *= 10
             if keep.any():
                 pool.setdefault(i, []).append(r[keep])
             pool = {j: v for j, v in pool.items() if sum(map(len, v))}
@@ -475,20 +496,21 @@ class Scatter:
         gate = np.where(np.isfinite(gate), np.maximum(gate, 0.0), np.inf)
         return wall, normal, part, gate, np.minimum(np.minimum(wall, gate), zone.stride)
 
-    def _bounce(self, zone, r, N, part, rng, eager=0.2):
+    def _bounce(self, zone, r, N, part, eager=0.2):
         """Reflect or scatter rays at a wall with the inner normal ``N``."""
         D, sine = r.d, np.clip(-(r.d * N).sum(0), 1e-9, 1.0)
         new, lost = D + 2 * sine * N, zone.lost(part, sine)
         share = -np.expm1(-lost)
         chance = np.where(r.stray | (lost == 0), share, np.maximum(share, eager))      # enough scattered rays also from low bumps
-        hit = rng.random(len(sine)) < chance
+        hit = r.lot() < chance
         with np.errstate(divide="ignore", invalid="ignore"):
             r.w = r.w * np.where(hit, share / chance, np.where(chance < 1, (1 - share) / (1 - chance), 0.0))
         if hit.any():
             low = 0.5 * (min(zone.grid) if zone.grid else zone.kt[0])
             flat, h = np.where(r.stray[hit], *self.flat), (part[hit] > 0).astype(int)
-            new[:, hit], weigh = _turned(rng, D[:, hit], N[:, hit], sine[hit], lost[hit], zone.heights[h], zone.k * zone.rough.length,
-                                         zone.balance[:, h], flat, low, zone.sides, zone.aside)
+            which = np.nonzero(hit)[0]
+            new[:, hit], weigh = _turned(lambda i: r.lot(which[i]), D[:, hit], N[:, hit], sine[hit], lost[hit], zone.heights[h],
+                                         zone.k * zone.rough.length, zone.balance[:, h], flat, low, zone.sides, zone.aside)
             r.w[hit] *= weigh
         F = new - D                                                    # normal of the small mirror that turns the ray this way
         size = np.sqrt((F * F).sum(0))
@@ -524,7 +546,7 @@ class Scatter:
         s = 1 if side == "left" else -1
         look = lambda v: np.stack([s * v[1], -s * v[0], v[2]])         # noqa: E731
         p = np.stack([0 * r.w, -s * (r.p[0] - (zone.start + zone.end) / 2), r.p[2]])
-        return _Rays(p, look(r.d), look(r.e), r.w, r.way, r.stray)
+        return _Rays(p, look(r.d), look(r.e), r.w, r.way, r.stray, r.state)
 
     # ---- counting ------------------------------------------------------------------------
     def _count(self, T, zone, r, t, step, echo):
