@@ -4,6 +4,16 @@
 - Faster: scattering in large scenes. The ray tracer finds surfaces that lie on top of each other from pairs of coplanar
   faces, instead of comparing every tile with every face. In 1.2 km of Vienna with terrain (74,000 triangles, 1.8 million
   tiles) this step takes about 6 seconds for the first transmitter instead of about 5 minutes. The results are the same.
+- New: satellites over real cities (`propagon.atlas.sky`). `atlas.city_sky` traces a place once from directions all over the
+  sky, and `atlas.Sky.fly` flies any satellite, constellation or high-altitude platform through it without tracing again: gain,
+  line of sight, delay, Doppler shift, delay spread and the full paths of every user over time. Line of sight is exact for
+  every direction, from the skyline stored for each user. `tools/build_sky.py` builds a library of such places
+  (`atlas.search(satellite=True)`, `propagon atlas search --satellite`). Clear sky, outdoors, without trees and vehicles.
+- Fixed: reflections between two walls were missed when the transmitter is far outside the scene, as a satellite is. The
+  tracer sent its rays in all directions, and none met the scene. It now sends them at the scene when the transmitter is more
+  than three scene radii away. Channels of the `"satellite"` variant of `atlas.city_scenario` change.
+- New: `RayTracer(scattering_box=(x0, y0, x1, y1))` lets only surfaces inside a box scatter, which saves time in scenes that reach
+  far beyond their receivers. With `tiles_per_user`, the test for surfaces that lie on another one runs once per scene.
 
 ## 9.3.1 - One city library of all 608 places, and live twin traffic on the streets
 City library 3 holds the 608 places of libraries 1 and 2, made again with 9.3.0: building heights from open data

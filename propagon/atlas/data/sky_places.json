@@ -1,0 +1,911 @@
+{
+ "kinshasa": {
+  "city": "Kinshasa",
+  "country": "Congo (Kinshasa)",
+  "continent": "Africa",
+  "environment": "dense-urban",
+  "population": 7843000,
+  "lat": -4.32778,
+  "lon": 15.31303
+ },
+ "mumbai": {
+  "city": "Mumbai",
+  "country": "India",
+  "continent": "Asia",
+  "environment": "dense-urban",
+  "population": 18978000,
+  "lat": 19.01894,
+  "lon": 72.85504
+ },
+ "barcelona-eixample": {
+  "city": "Barcelona",
+  "country": "Spain",
+  "continent": "Europe",
+  "environment": "dense-urban",
+  "population": null,
+  "lat": 41.3917,
+  "lon": 2.1649
+ },
+ "los-angeles": {
+  "city": "Los Angeles",
+  "country": "United States of America",
+  "continent": "North America",
+  "environment": "dense-urban",
+  "population": 12500000,
+  "lat": 33.99192,
+  "lon": -118.18193
+ },
+ "melbourne-cbd": {
+  "city": "Melbourne",
+  "country": "Australia",
+  "continent": "Oceania",
+  "environment": "dense-urban",
+  "population": null,
+  "lat": -37.8136,
+  "lon": 144.9631
+ },
+ "rio-de-janeiro": {
+  "city": "Rio de Janeiro",
+  "country": "Brazil",
+  "continent": "South America",
+  "environment": "dense-urban",
+  "population": 11748000,
+  "lat": -22.92308,
+  "lon": -43.22697
+ },
+ "luanda": {
+  "city": "Luanda",
+  "country": "Angola",
+  "continent": "Africa",
+  "environment": "dense-urban",
+  "population": 5172900,
+  "lat": -8.83634,
+  "lon": 13.23248
+ },
+ "dhaka": {
+  "city": "Dhaka",
+  "country": "Bangladesh",
+  "continent": "Asia",
+  "environment": "dense-urban",
+  "population": 12797394,
+  "lat": 23.72501,
+  "lon": 90.40663
+ },
+ "frankfurt-bankenviertel": {
+  "city": "Frankfurt",
+  "country": "Germany",
+  "continent": "Europe",
+  "environment": "dense-urban",
+  "population": null,
+  "lat": 50.1109,
+  "lon": 8.6721
+ },
+ "toronto": {
+  "city": "Toronto",
+  "country": "Canada",
+  "continent": "North America",
+  "environment": "dense-urban",
+  "population": 5213000,
+  "lat": 43.70193,
+  "lon": -79.42197
+ },
+ "sydney-cbd": {
+  "city": "Sydney",
+  "country": "Australia",
+  "continent": "Oceania",
+  "environment": "dense-urban",
+  "population": null,
+  "lat": -33.8688,
+  "lon": 151.2093
+ },
+ "lima": {
+  "city": "Lima",
+  "country": "Peru",
+  "continent": "South America",
+  "environment": "dense-urban",
+  "population": 8012000,
+  "lat": -12.04607,
+  "lon": -77.05201
+ },
+ "cairo-downtown": {
+  "city": "Cairo",
+  "country": "Egypt",
+  "continent": "Africa",
+  "environment": "dense-urban",
+  "population": null,
+  "lat": 30.0444,
+  "lon": 31.2357
+ },
+ "karachi": {
+  "city": "Karachi",
+  "country": "Pakistan",
+  "continent": "Asia",
+  "environment": "dense-urban",
+  "population": 12130000,
+  "lat": 24.87194,
+  "lon": 66.98806
+ },
+ "london-city": {
+  "city": "London",
+  "country": "United Kingdom",
+  "continent": "Europe",
+  "environment": "dense-urban",
+  "population": null,
+  "lat": 51.5138,
+  "lon": -0.0984
+ },
+ "chicago-loop": {
+  "city": "Chicago",
+  "country": "United States",
+  "continent": "North America",
+  "environment": "dense-urban",
+  "population": null,
+  "lat": 41.8819,
+  "lon": -87.6278
+ },
+ "bogota": {
+  "city": "Bogota",
+  "country": "Colombia",
+  "continent": "South America",
+  "environment": "dense-urban",
+  "population": 7772000,
+  "lat": 4.59837,
+  "lon": -74.08529
+ },
+ "osaka": {
+  "city": "Osaka",
+  "country": "Japan",
+  "continent": "Asia",
+  "environment": "dense-urban",
+  "population": 11294000,
+  "lat": 34.75198,
+  "lon": 135.4582
+ },
+ "milan-porta-nuova": {
+  "city": "Milan",
+  "country": "Italy",
+  "continent": "Europe",
+  "environment": "dense-urban",
+  "population": null,
+  "lat": 45.484,
+  "lon": 9.19
+ },
+ "panama-city-financial": {
+  "city": "Panama City",
+  "country": "Panama",
+  "continent": "North America",
+  "environment": "dense-urban",
+  "population": null,
+  "lat": 8.9824,
+  "lon": -79.5199
+ },
+ "santiago": {
+  "city": "Santiago",
+  "country": "Chile",
+  "continent": "South America",
+  "environment": "dense-urban",
+  "population": 5720000,
+  "lat": -33.44807,
+  "lon": -70.66899
+ },
+ "manila": {
+  "city": "Manila",
+  "country": "Philippines",
+  "continent": "Asia",
+  "environment": "dense-urban",
+  "population": 11100000,
+  "lat": 14.6061,
+  "lon": 120.98027
+ },
+ "paris-la-defense": {
+  "city": "Paris",
+  "country": "France",
+  "continent": "Europe",
+  "environment": "dense-urban",
+  "population": null,
+  "lat": 48.892,
+  "lon": 2.238
+ },
+ "chicago": {
+  "city": "Chicago",
+  "country": "United States of America",
+  "continent": "North America",
+  "environment": "dense-urban",
+  "population": 8990000,
+  "lat": 41.83194,
+  "lon": -87.752
+ },
+ "buenos-aires-microcentro": {
+  "city": "Buenos Aires",
+  "country": "Argentina",
+  "continent": "South America",
+  "environment": "dense-urban",
+  "population": null,
+  "lat": -34.6037,
+  "lon": -58.3816
+ },
+ "khartoum": {
+  "city": "Khartoum",
+  "country": "Sudan",
+  "continent": "Africa",
+  "environment": "urban",
+  "population": 4754000,
+  "lat": 15.59002,
+  "lon": 32.53223
+ },
+ "haora": {
+  "city": "Haora",
+  "country": "India",
+  "continent": "Asia",
+  "environment": "urban",
+  "population": 4841638,
+  "lat": 22.58039,
+  "lon": 88.32995
+ },
+ "stuttgart": {
+  "city": "Stuttgart",
+  "country": "Germany",
+  "continent": "Europe",
+  "environment": "urban",
+  "population": 2944700,
+  "lat": 48.77998,
+  "lon": 9.2
+ },
+ "atlanta": {
+  "city": "Atlanta",
+  "country": "United States of America",
+  "continent": "North America",
+  "environment": "urban",
+  "population": 4506000,
+  "lat": 33.83196,
+  "lon": -84.40189
+ },
+ "adelaide": {
+  "city": "Adelaide",
+  "country": "Australia",
+  "continent": "Oceania",
+  "environment": "urban",
+  "population": 1145000,
+  "lat": -34.93304,
+  "lon": 138.59806
+ },
+ "porto-alegre": {
+  "city": "Porto Alegre",
+  "country": "Brazil",
+  "continent": "South America",
+  "environment": "urban",
+  "population": 3917000,
+  "lat": -30.04807,
+  "lon": -51.20196
+ },
+ "alexandria": {
+  "city": "Alexandria",
+  "country": "Egypt",
+  "continent": "Africa",
+  "environment": "urban",
+  "population": 4165000,
+  "lat": 31.2022,
+  "lon": 29.92575
+ },
+ "chattogram": {
+  "city": "Chattogram",
+  "country": "Bangladesh",
+  "continent": "Asia",
+  "environment": "urban",
+  "population": 4529000,
+  "lat": 22.33194,
+  "lon": 91.79802
+ },
+ "katowice": {
+  "city": "Katowice",
+  "country": "Poland",
+  "continent": "Europe",
+  "environment": "urban",
+  "population": 2746000,
+  "lat": 50.26038,
+  "lon": 19.02002
+ },
+ "guadalajara": {
+  "city": "Guadalajara",
+  "country": "Mexico",
+  "continent": "North America",
+  "environment": "urban",
+  "population": 4198000,
+  "lat": 20.67196,
+  "lon": -103.33198
+ },
+ "auckland-cbd": {
+  "city": "Auckland",
+  "country": "New Zealand",
+  "continent": "Oceania",
+  "environment": "urban",
+  "population": null,
+  "lat": -36.8485,
+  "lon": 174.7633
+ },
+ "medellin": {
+  "city": "Medellin",
+  "country": "Colombia",
+  "continent": "South America",
+  "environment": "urban",
+  "population": 3297000,
+  "lat": 6.27695,
+  "lon": -75.57696
+ },
+ "abidjan": {
+  "city": "Abidjan",
+  "country": "Ivory Coast",
+  "continent": "Africa",
+  "environment": "urban",
+  "population": 3802000,
+  "lat": 5.32194,
+  "lon": -4.04199
+ },
+ "hanoi": {
+  "city": "Hanoi",
+  "country": "Vietnam",
+  "continent": "Asia",
+  "environment": "urban",
+  "population": 4378000,
+  "lat": 21.03527,
+  "lon": 105.84807
+ },
+ "kiev": {
+  "city": "Kiev",
+  "country": "Ukraine",
+  "continent": "Europe",
+  "environment": "urban",
+  "population": 2709000,
+  "lat": 50.43531,
+  "lon": 30.51468
+ },
+ "san-juan": {
+  "city": "San Juan",
+  "country": "Puerto Rico",
+  "continent": "North America",
+  "environment": "urban",
+  "population": 2478905,
+  "lat": 18.44002,
+  "lon": -66.12998
+ },
+ "brisbane-cbd": {
+  "city": "Brisbane",
+  "country": "Australia",
+  "continent": "Oceania",
+  "environment": "urban",
+  "population": null,
+  "lat": -27.4698,
+  "lon": 153.0251
+ },
+ "caracas": {
+  "city": "Caracas",
+  "country": "Venezuela",
+  "continent": "South America",
+  "environment": "urban",
+  "population": 2985000,
+  "lat": 10.50294,
+  "lon": -66.91898
+ },
+ "johannesburg": {
+  "city": "Johannesburg",
+  "country": "South Africa",
+  "continent": "Africa",
+  "environment": "urban",
+  "population": 3435000,
+  "lat": -26.16336,
+  "lon": 28.01506
+ },
+ "new-taipei": {
+  "city": "New Taipei",
+  "country": "Taiwan",
+  "continent": "Asia",
+  "environment": "urban",
+  "population": 3893740,
+  "lat": 25.01278,
+  "lon": 121.465
+ },
+ "birmingham": {
+  "city": "Birmingham",
+  "country": "United Kingdom",
+  "continent": "Europe",
+  "environment": "urban",
+  "population": 2285000,
+  "lat": 52.47692,
+  "lon": -1.92194
+ },
+ "havana": {
+  "city": "Havana",
+  "country": "Cuba",
+  "continent": "North America",
+  "environment": "urban",
+  "population": 2174000,
+  "lat": 23.1339,
+  "lon": -82.36613
+ },
+ "perth-cbd": {
+  "city": "Perth",
+  "country": "Australia",
+  "continent": "Oceania",
+  "environment": "urban",
+  "population": null,
+  "lat": -31.9523,
+  "lon": 115.8613
+ },
+ "guayaquil": {
+  "city": "Guayaquil",
+  "country": "Ecuador",
+  "continent": "South America",
+  "environment": "urban",
+  "population": 2514000,
+  "lat": -2.21809,
+  "lon": -79.92199
+ },
+ "algiers": {
+  "city": "Algiers",
+  "country": "Algeria",
+  "continent": "Africa",
+  "environment": "urban",
+  "population": 3354000,
+  "lat": 36.76501,
+  "lon": 3.04861
+ },
+ "yokohama": {
+  "city": "Yokohama",
+  "country": "Japan",
+  "continent": "Asia",
+  "environment": "urban",
+  "population": 3697894,
+  "lat": 35.43066,
+  "lon": 139.60202
+ },
+ "naples": {
+  "city": "Naples",
+  "country": "Italy",
+  "continent": "Europe",
+  "environment": "urban",
+  "population": 2250000,
+  "lat": 40.84197,
+  "lon": 14.24307
+ },
+ "santo-domingo": {
+  "city": "Santo Domingo",
+  "country": "Dominican Republic",
+  "continent": "North America",
+  "environment": "urban",
+  "population": 2154000,
+  "lat": 18.47202,
+  "lon": -69.90203
+ },
+ "santa-cruz": {
+  "city": "Santa Cruz",
+  "country": "Bolivia",
+  "continent": "South America",
+  "environment": "urban",
+  "population": 2102998,
+  "lat": -17.75197,
+  "lon": -63.22794
+ },
+ "kano": {
+  "city": "Kano",
+  "country": "Nigeria",
+  "continent": "Africa",
+  "environment": "urban",
+  "population": 3140000,
+  "lat": 12.00192,
+  "lon": 8.51809
+ },
+ "surabaya": {
+  "city": "Surabaya",
+  "country": "Indonesia",
+  "continent": "Asia",
+  "environment": "urban",
+  "population": 2845000,
+  "lat": -7.24729,
+  "lon": 112.74889
+ },
+ "bucharest": {
+  "city": "Bucharest",
+  "country": "Romania",
+  "continent": "Europe",
+  "environment": "urban",
+  "population": 1942000,
+  "lat": 44.43532,
+  "lon": 26.098
+ },
+ "port-au-prince": {
+  "city": "Port-au-Prince",
+  "country": "Haiti",
+  "continent": "North America",
+  "environment": "urban",
+  "population": 1998000,
+  "lat": 18.54297,
+  "lon": -72.33798
+ },
+ "asuncion": {
+  "city": "Asuncion",
+  "country": "Paraguay",
+  "continent": "South America",
+  "environment": "urban",
+  "population": 1870000,
+  "lat": -25.29446,
+  "lon": -57.64345
+ },
+ "addis-ababa": {
+  "city": "Addis Ababa",
+  "country": "Ethiopia",
+  "continent": "Africa",
+  "environment": "urban",
+  "population": 3100000,
+  "lat": 9.03526,
+  "lon": 38.69806
+ },
+ "cairo-suburb": {
+  "city": "Cairo",
+  "country": "Egypt",
+  "continent": "Africa",
+  "environment": "suburban",
+  "population": 11893000,
+  "lat": 30.05349,
+  "lon": 31.15357
+ },
+ "tokyo-suburb": {
+  "city": "Tokyo",
+  "country": "Japan",
+  "continent": "Asia",
+  "environment": "suburban",
+  "population": 35676000,
+  "lat": 35.77679,
+  "lon": 139.74946
+ },
+ "paris-suburb": {
+  "city": "Paris",
+  "country": "France",
+  "continent": "Europe",
+  "environment": "suburban",
+  "population": 9904000,
+  "lat": 48.86864,
+  "lon": 2.46796
+ },
+ "new-york-suburb": {
+  "city": "New York",
+  "country": "United States of America",
+  "continent": "North America",
+  "environment": "suburban",
+  "population": 19040000,
+  "lat": 40.75192,
+  "lon": -73.86338
+ },
+ "sydney-suburb": {
+  "city": "Sydney",
+  "country": "Australia",
+  "continent": "Oceania",
+  "environment": "suburban",
+  "population": 4630000,
+  "lat": -33.98095,
+  "lon": 151.10746
+ },
+ "sao-paulo-suburb": {
+  "city": "Sao Paulo",
+  "country": "Brazil",
+  "continent": "South America",
+  "environment": "suburban",
+  "population": 18845000,
+  "lat": -23.49385,
+  "lon": -46.55837
+ },
+ "lagos-suburb": {
+  "city": "Lagos",
+  "country": "Nigeria",
+  "continent": "Africa",
+  "environment": "suburban",
+  "population": 9466000,
+  "lat": 6.6018,
+  "lon": 3.3515
+ },
+ "mumbai-suburb": {
+  "city": "Mumbai",
+  "country": "India",
+  "continent": "Asia",
+  "environment": "suburban",
+  "population": 18978000,
+  "lat": 19.10903,
+  "lon": 72.85504
+ },
+ "london-suburb": {
+  "city": "London",
+  "country": "United Kingdom",
+  "continent": "Europe",
+  "environment": "suburban",
+  "population": 8567000,
+  "lat": 51.43906,
+  "lon": -0.01765
+ },
+ "mexico-city-suburb": {
+  "city": "Mexico City",
+  "country": "Mexico",
+  "continent": "North America",
+  "environment": "suburban",
+  "population": 19028000,
+  "lat": 19.35456,
+  "lon": -99.13293
+ },
+ "buenos-aires-suburb": {
+  "city": "Buenos Aires",
+  "country": "Argentina",
+  "continent": "South America",
+  "environment": "suburban",
+  "population": 12795000,
+  "lat": -34.5733,
+  "lon": -58.492
+ },
+ "luanda-suburb": {
+  "city": "Luanda",
+  "country": "Angola",
+  "continent": "Africa",
+  "environment": "suburban",
+  "population": 5172900,
+  "lat": -8.90442,
+  "lon": 13.16543
+ },
+ "karachi-suburb": {
+  "city": "Karachi",
+  "country": "Pakistan",
+  "continent": "Asia",
+  "environment": "suburban",
+  "population": 12130000,
+  "lat": 24.96203,
+  "lon": 66.98806
+ },
+ "madrid-suburb": {
+  "city": "Madrid",
+  "country": "Spain",
+  "continent": "Europe",
+  "environment": "suburban",
+  "population": 5567000,
+  "lat": 40.4918,
+  "lon": -3.6853
+ },
+ "toronto-suburb": {
+  "city": "Toronto",
+  "country": "Canada",
+  "continent": "North America",
+  "environment": "suburban",
+  "population": 5213000,
+  "lat": 43.76481,
+  "lon": -79.33499
+ },
+ "lima-suburb": {
+  "city": "Lima",
+  "country": "Peru",
+  "continent": "South America",
+  "environment": "suburban",
+  "population": 8012000,
+  "lat": -11.95598,
+  "lon": -77.05201
+ },
+ "khartoum-suburb": {
+  "city": "Khartoum",
+  "country": "Sudan",
+  "continent": "Africa",
+  "environment": "suburban",
+  "population": 4754000,
+  "lat": 15.65291,
+  "lon": 32.59752
+ },
+ "manila-suburb": {
+  "city": "Manila",
+  "country": "Philippines",
+  "continent": "Asia",
+  "environment": "suburban",
+  "population": 11100000,
+  "lat": 14.69619,
+  "lon": 120.98027
+ },
+ "barcelona-suburb": {
+  "city": "Barcelona",
+  "country": "Spain",
+  "continent": "Europe",
+  "environment": "suburban",
+  "population": 4920000,
+  "lat": 41.47508,
+  "lon": 2.18142
+ },
+ "los-angeles-suburb": {
+  "city": "Los Angeles",
+  "country": "United States of America",
+  "continent": "North America",
+  "environment": "suburban",
+  "population": 12500000,
+  "lat": 33.99192,
+  "lon": -118.07358
+ },
+ "bururi-town": {
+  "city": "Bururi",
+  "country": "Burundi",
+  "continent": "Africa",
+  "environment": "rural",
+  "population": 20393,
+  "lat": -3.95073,
+  "lon": 29.61658
+ },
+ "yasothon-town": {
+  "city": "Yasothon",
+  "country": "Thailand",
+  "continent": "Asia",
+  "environment": "rural",
+  "population": 21643,
+  "lat": 15.788,
+  "lon": 104.151
+ },
+ "penzance-town": {
+  "city": "Penzance",
+  "country": "United Kingdom",
+  "continent": "Europe",
+  "environment": "rural",
+  "population": 20812,
+  "lat": 50.12765,
+  "lon": -5.55108
+ },
+ "poplar-bluff-town": {
+  "city": "Poplar Bluff",
+  "country": "United States of America",
+  "continent": "North America",
+  "environment": "rural",
+  "population": 20662,
+  "lat": 36.7602,
+  "lon": -90.40268
+ },
+ "whyalla-town": {
+  "city": "Whyalla",
+  "country": "Australia",
+  "continent": "Oceania",
+  "environment": "rural",
+  "population": 22559,
+  "lat": -33.02503,
+  "lon": 137.56141
+ },
+ "jauja-town": {
+  "city": "Jauja",
+  "country": "Peru",
+  "continent": "South America",
+  "environment": "rural",
+  "population": 21057,
+  "lat": -11.77926,
+  "lon": -75.49705
+ },
+ "lodwar-town": {
+  "city": "Lodwar",
+  "country": "Kenya",
+  "continent": "Africa",
+  "environment": "rural",
+  "population": 20219,
+  "lat": 3.12248,
+  "lon": 35.57496
+ },
+ "trat-town": {
+  "city": "Trat",
+  "country": "Thailand",
+  "continent": "Asia",
+  "environment": "rural",
+  "population": 21590,
+  "lat": 12.237,
+  "lon": 102.509
+ },
+ "mo-i-rana-town": {
+  "city": "Mo i Rana",
+  "country": "Norway",
+  "continent": "Europe",
+  "environment": "rural",
+  "population": 20409,
+  "lat": 66.31661,
+  "lon": 14.16667
+ },
+ "atoyac-town": {
+  "city": "Atoyac",
+  "country": "Mexico",
+  "continent": "North America",
+  "environment": "rural",
+  "population": 20515,
+  "lat": 17.2,
+  "lon": -100.43003
+ },
+ "goulburn-town": {
+  "city": "Goulburn",
+  "country": "Australia",
+  "continent": "Oceania",
+  "environment": "rural",
+  "population": 20940,
+  "lat": -34.75385,
+  "lon": 149.70936
+ },
+ "chascomus-town": {
+  "city": "Chascomus",
+  "country": "Argentina",
+  "continent": "South America",
+  "environment": "rural",
+  "population": 21054,
+  "lat": -35.56621,
+  "lon": -58.01662
+ },
+ "sesheke-town": {
+  "city": "Sesheke",
+  "country": "Zambia",
+  "continent": "Africa",
+  "environment": "rural",
+  "population": 20149,
+  "lat": -17.46954,
+  "lon": 24.3
+ },
+ "nakhon-nayok-town": {
+  "city": "Nakhon Nayok",
+  "country": "Thailand",
+  "continent": "Asia",
+  "environment": "rural",
+  "population": 21309,
+  "lat": 14.2,
+  "lon": 101.216
+ },
+ "viljandi-town": {
+  "city": "Viljandi",
+  "country": "Estonia",
+  "continent": "Europe",
+  "environment": "rural",
+  "population": 20309,
+  "lat": 58.36389,
+  "lon": 25.59
+ },
+ "somoto-town": {
+  "city": "Somoto",
+  "country": "Nicaragua",
+  "continent": "North America",
+  "environment": "rural",
+  "population": 20316,
+  "lat": 13.476,
+  "lon": -86.583
+ },
+ "salamanca-town": {
+  "city": "Salamanca",
+  "country": "Chile",
+  "continent": "South America",
+  "environment": "rural",
+  "population": 20214,
+  "lat": -31.77551,
+  "lon": -70.97364
+ },
+ "pita-town": {
+  "city": "Pita",
+  "country": "Guinea",
+  "continent": "Africa",
+  "environment": "rural",
+  "population": 20052,
+  "lat": 11.08,
+  "lon": -12.401
+ },
+ "phayao-town": {
+  "city": "Phayao",
+  "country": "Thailand",
+  "continent": "Asia",
+  "environment": "rural",
+  "population": 21058,
+  "lat": 19.1707,
+  "lon": 99.90831
+ },
+ "canas-town": {
+  "city": "Canas",
+  "country": "Costa Rica",
+  "continent": "North America",
+  "environment": "rural",
+  "population": 20306,
+  "lat": 10.42999,
+  "lon": -85.10001
+ },
+ "aba": {
+  "city": "Aba",
+  "country": "Nigeria",
+  "continent": "Africa",
+  "environment": "urban",
+  "population": 897560,
+  "lat": 5.1004,
+  "lon": 7.34998
+ }
+}
