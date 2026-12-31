@@ -1,0 +1,222 @@
+{
+ "rates": [
+  {
+   "case": "block errors in Rayleigh fading at 6 dB, 60 slots",
+   "truth": 0.1362,
+   "held": 0.948
+  },
+  {
+   "case": "block errors in Rayleigh fading at 6 dB, stop at 10 errors",
+   "truth": 0.1362,
+   "held": 0.943
+  },
+  {
+   "case": "block errors in Rayleigh fading at 12 dB, 60 slots",
+   "truth": 0.037,
+   "held": 0.98
+  },
+  {
+   "case": "block errors in Rayleigh fading at 12 dB, stop at 10 errors",
+   "truth": 0.037,
+   "held": 0.932
+  },
+  {
+   "case": "block errors in Rayleigh fading at 18 dB, 60 slots",
+   "truth": 0.0103,
+   "held": 0.973
+  },
+  {
+   "case": "block errors in Rayleigh fading at 18 dB, stop at 10 errors",
+   "truth": 0.0103,
+   "held": 0.97
+  },
+  {
+   "case": "QPSK bit errors in Rayleigh fading at 0 dB, 60 drops",
+   "truth": 0.21132,
+   "held": 0.975,
+   "held_if_bits_were_independent": 0.117
+  },
+  {
+   "case": "QPSK bit errors in Rayleigh fading at 10 dB, 60 drops",
+   "truth": 0.04356,
+   "held": 0.983,
+   "held_if_bits_were_independent": 0.07
+  },
+  {
+   "case": "QPSK bit errors in Rayleigh fading at 20 dB, 60 drops",
+   "truth": 0.00493,
+   "held": 0.995,
+   "held_if_bits_were_independent": 0.087
+  }
+ ],
+ "drops": [
+  {
+   "kpi": "se_avg",
+   "drops": 3,
+   "truth": 2.4264,
+   "groups": 400,
+   "held": 0.948,
+   "width": 1.2075
+  },
+  {
+   "kpi": "se_user_p5",
+   "drops": 3,
+   "truth": 0.018,
+   "groups": 400,
+   "held": 0.965,
+   "width": 0.0812
+  },
+  {
+   "kpi": "user_throughput_mbps.p50",
+   "drops": 3,
+   "truth": 6.0785,
+   "groups": 400,
+   "held": 0.953,
+   "width": 4.8552
+  },
+  {
+   "kpi": "sinr_db.p5",
+   "drops": 3,
+   "truth": -2.1998,
+   "groups": 400,
+   "held": 0.943,
+   "width": 12.6774
+  },
+  {
+   "kpi": "initial_bler",
+   "drops": 3,
+   "truth": 0.0864,
+   "groups": 400,
+   "held": 0.932,
+   "width": 0.0668
+  },
+  {
+   "kpi": "se_avg",
+   "drops": 5,
+   "truth": 2.4264,
+   "groups": 240,
+   "held": 0.967,
+   "width": 0.6615
+  },
+  {
+   "kpi": "se_user_p5",
+   "drops": 5,
+   "truth": 0.018,
+   "groups": 240,
+   "held": 0.975,
+   "width": 0.0515
+  },
+  {
+   "kpi": "user_throughput_mbps.p50",
+   "drops": 5,
+   "truth": 6.0785,
+   "groups": 240,
+   "held": 0.942,
+   "width": 2.5844
+  },
+  {
+   "kpi": "sinr_db.p5",
+   "drops": 5,
+   "truth": -2.1998,
+   "groups": 240,
+   "held": 0.971,
+   "width": 7.6209
+  },
+  {
+   "kpi": "initial_bler",
+   "drops": 5,
+   "truth": 0.0864,
+   "groups": 240,
+   "held": 0.929,
+   "width": 0.0379
+  },
+  {
+   "kpi": "se_avg",
+   "drops": 10,
+   "truth": 2.4264,
+   "groups": 120,
+   "held": 0.958,
+   "width": 0.3932
+  },
+  {
+   "kpi": "se_user_p5",
+   "drops": 10,
+   "truth": 0.018,
+   "groups": 120,
+   "held": 0.975,
+   "width": 0.0377
+  },
+  {
+   "kpi": "user_throughput_mbps.p50",
+   "drops": 10,
+   "truth": 6.0785,
+   "groups": 120,
+   "held": 0.917,
+   "width": 1.6253
+  },
+  {
+   "kpi": "sinr_db.p5",
+   "drops": 10,
+   "truth": -2.1998,
+   "groups": 120,
+   "held": 0.942,
+   "width": 4.4182
+  },
+  {
+   "kpi": "initial_bler",
+   "drops": 10,
+   "truth": 0.0864,
+   "groups": 120,
+   "held": 0.942,
+   "width": 0.0229
+  }
+ ],
+ "maps": [
+  {
+   "map": "UMa at 3.5 GHz, three sites",
+   "areas": 200,
+   "level_held": 0.946,
+   "sinr_held": 0.946,
+   "level_band_db": 37.0,
+   "share_of_level": {
+    "mean": 0.8,
+    "expected": 0.797,
+    "low": 0.743,
+    "high": 0.848,
+    "held": 0.925,
+    "map_alone": 0.76
+   },
+   "share_of_sinr": {
+    "mean": 0.955,
+    "expected": 0.953,
+    "low": 0.933,
+    "high": 0.972,
+    "held": 0.92,
+    "map_alone": 0.954
+   }
+  },
+  {
+   "map": "UMi at 28 GHz, three sites",
+   "areas": 200,
+   "level_held": 0.945,
+   "sinr_held": 0.945,
+   "level_band_db": 37.8,
+   "share_of_level": {
+    "mean": 0.8,
+    "expected": 0.801,
+    "low": 0.778,
+    "high": 0.826,
+    "held": 0.925,
+    "map_alone": 0.755
+   },
+   "share_of_sinr": {
+    "mean": 0.711,
+    "expected": 0.711,
+    "low": 0.68,
+    "high": 0.741,
+    "held": 0.945,
+    "map_alone": 0.616
+   }
+  }
+ ]
+}

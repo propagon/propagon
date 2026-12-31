@@ -1,6 +1,55 @@
 # Changelog
 
 ## Unreleased
+- New: ready-made studies (`propagon.studies`, command `propagon study`). A study answers one common question with a
+  complete simulation, from a setup file in which every setting is explained to a report with the answer, the charts, what
+  it assumes and what it does not tell you. There are eight: where to put base stations (`sites`), which band to use
+  (`band`), how far apart base stations can be (`spacing`), how many users a cell can serve (`users`), how many antennas
+  are worth it (`antennas`), whether a network outside is enough indoors (`indoor`), how much energy can be saved
+  (`night`), and whether a satellite reaches an ordinary phone (`satellite`). `@study` adds one of your own. See
+  `docs/studies.md`.
+- New: channel models of your own without changing Propagon (`propagon.models`). `@channel_model` turns formulas or measured
+  statistics into a scenario with a name: one method is enough, and a standard model fills in the rest. `@path_model` puts
+  your own program in the place of the ray tracer. Both work in links, networks, coverage maps, setup files and studies
+  (setting `channel_model`). `propagon model new` writes a model to start from, and `propagon model check` finds mistakes
+  such as wrong units. See `docs/own-models.md`.
+- Faster: `propagon.system.SystemSimulation` takes about half the time with large antenna panels. It finds the strongest
+  direction of a channel without forming a large matrix product, and uses the faster of the two ways to compute the channel
+  of a slot. In four networks from 700 MHz to 28 GHz the delivered bits are the same.
+- New: parts of the first full draft of 3GPP's 6G radio study, TR 38.760-1 V1.0.0 (December 2026). The draft may still
+  change, and there is no 6G radio specification yet.
+  - The channel between a mast and a drone over a suburb (`scenarios.tr36777.SMaAV`), and drone detection there:
+    `ISACSimulation("SMa")`, `SensingConfig(scenario="SMa")`.
+  - `system.bs_array_38760`: the base station antennas from 700 MHz to 30 GHz (arrays of one panel).
+  - `PowerModel(ref_set=4)` and `category=2.1`: the power of a base station around 7 GHz, and `partial_sleep` for one
+    whose transceivers sleep in part.
+  - `XRTraffic("gaming")` and `XRTraffic("UL-video")`: immersive games and video sent by the users.
+  - Example `examples/94_sixg_study.py`.
+- New: phones can sense drones. `ISACSimulation` has the links between a UE on the ground and a UAV of TR 38.901 Clause 7.9;
+  they raised `NotImplementedError` before.
+- New: `ISACSimulation(background_drop="height")`, the rule of TR 38.901 V19.6.0 for the steep rays of the background. The
+  default stays the older rule, and earlier results stay the same.
+- Checked against the newest documents, with no change to the results: TR 38.901 V19.6.0 (same tables), Recommendations
+  ITU-R P.676-13 and P.835-7, and the tables Propagon uses from TS 38.211, 38.212 and 38.214 V20.0.0.
+- New: loss over short links from the newest ITU recommendations. `itu.p1238` (P.1238-13) covers offices, corridors,
+  factories and conference rooms from 0.3 to 300 GHz, with `itu.p1238_floor_loss` for the floors in between. `itu.p1411`
+  (P.1411-13) covers links up to about 1 km in a town. More functions are for known places: along a street, round a corner, over
+  the roofs, and between two devices near the ground or among houses. Example: `examples/95_short_links.py`.
+- New: error bars. `propagon.uncertainty` keeps two things apart: the spread between random runs, which more runs reduce, and
+  the error of a model against the real world, which they do not. `mean_interval`, `paired_difference`,
+  `proportion_interval`, `pooled_interval` and `rare_rate_interval` are for the first, `ModelError` for the second.
+- New: `CoverageMap.error_bars` and `RadioMap.error_bars` give a band for the level and the SINR at every point, the
+  probability of coverage, and the covered share with its interval. Maps of a 3GPP path loss take the shadow fading of their
+  scenario, and draw a random line of sight again. For ray-traced maps, and for links with `Paths.gain_interval`, the error has
+  to be given, for example from a comparison with measurements (`ModelError.from_comparison`): the ray tracer claims no
+  accuracy of its own. `uncertainty.measured_errors()` lists what was measured so far, two drives over farm land.
+- New: `bler_interval`, `throughput_interval` and `ber_interval` of link results. No error in 100 blocks is a rate of 0 to
+  3.7 %. `CodedLinkResult.as_dict()` also has `bler_low` and `bler_high`.
+- New: `KPIReport.intervals()` gives every network KPI with its interval over the user drops, and `table()` prints the main ones
+  when there are two drops or more. The KPIs themselves are the same as before.
+- New: `error_bars`, `error_sd_db`, `error_mean_db` and `error_corr_distance_m` in the `[coverage]` section of a setup file.
+- `tools/check_error_bars.py` counts how often the 95 % intervals hold the truth: in 92 to 99 % of the cases
+  (`docs/error-bars.json`). Its part for maps runs before every release.
 - Faster: scattering in large scenes. The ray tracer finds surfaces that lie on top of each other from pairs of coplanar
   faces, instead of comparing every tile with every face. In 1.2 km of Vienna with terrain (74,000 triangles, 1.8 million
   tiles) this step takes about 6 seconds for the first transmitter instead of about 5 minutes. The results are the same.
