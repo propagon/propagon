@@ -37,7 +37,7 @@
 - New: `RelayLink(radio=deepspace.ELECTRA)` runs at the rates and levels of the relay radio in orbit around Mars, and `per_day` counts the
   data that a place gets through passing satellites, behind its hills. For the lander Phoenix it gives 54 Mbit per pass; 59 were sent.
 - New: the Moon and the planets as radio sources. `planets.moon_brightness` follows latitude and time of day, `spaceweather.moon_noise` gives the noise in a
-  dish: for a 34 m antenna 190 K at 8.4 GHz when it looks at the middle of the Moon (225 K before) and about 60 K at the pole. JPL measured 189.6 K.
+  dish: for a 34 m antenna 190 K at 8.4 GHz when it looks at the middle of the Moon (225 K before) and about 60 K at the pole. JPL measured 189 K.
   `planets.disc_temperature` knows Mars, Venus, Jupiter, Saturn and the Earth. Between 1 and 100 GHz the Moon is within 4 % of 11 measurements.
 - New: air of Mars with carbon monoxide (lines at 115, 231 and 346 GHz) and `planets.mars_pressure` by height and season.
 - New: rock of the Moon and Mars (`planets.rock`), soil after Part C of Recommendation ITU-R P.2170-0 (`lunar_soil(model="itu")`,
