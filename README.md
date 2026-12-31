@@ -452,6 +452,7 @@ Errors (rms) at places that had a path before, so that all columns cover the sam
 | London of 2015 | as published | 13.1 dB | 10.3 dB | 12.0 dB |
 | the same | on the raised road | 11.9 dB | 9.9 dB | 11.2 dB |
 | of these, places without a part in the choice of the methods | | 11.9 dB | 9.9 dB | 11.2 dB |
+| Vienna, 163 stations, levels fitted | | 11.1 dB | 9.8 dB | 10.5 dB |
 
 - No value in the methods was taken from the measurements. But which parts to add was decided after the first comparison, with 1,200 places
   of London. The other 3,854 places have a row of their own.
@@ -459,6 +460,11 @@ Errors (rms) at places that had a path before, so that all columns cover the sam
   2.6 dB) over the formula. Most of it comes from the bounces, then from the trees, and 0.1 dB from the waves over the roofs.
 - The tenth of the values that had no path before now has one, but it is 16 dB too weak on average (rms 18.9 dB, formula 6.9 dB). Over all values
   together the ray tracer gets 11.1 dB and the formula 10.8 dB. Places in open view stay 12 dB too strong.
+- Vienna is an open drive test of the networks there ([Wiedner, TU Wien](https://doi.org/10.5281/zenodo.18322065), CC BY 4.0). The positions of its stations are
+  estimates, and nobody says how much power they sent. Thus level, direction and tilt were fitted for each cell, in the same way for every column. This row
+  shows that the additions help in another town (by 1.3 dB, 95 % interval 1.1 to 1.4 dB), not how well a level is met. The loss of free space alone
+  does best there (9.2 dB).
+- A trace takes about twice as long as with the settings of the city libraries.
 
 How it works, and what it leaves out: "Whole towns" in `docs/model.md`. Example: `examples/97_whole_town.py`. Checks: `tools/check_city.py --town`,
 `tools/check_vienna.py`, and `tools/check_roofs.py` for the waves over the roofs, against full solutions of Maxwell's equations.

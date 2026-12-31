@@ -3,7 +3,7 @@
     python tools/check_vienna.py Vienna-full-4G-5G-dataset-v1.0.5.zip --json docs/vienna-measurements.json
 
 The file is "The Vienna 4G/5G Drive-Test Dataset" (W. Wiedner, TU Wien, CC BY 4.0, https://doi.org/10.5281/zenodo.18322065). Needs numba,
-pandas, pyarrow and shapely, and fetches the maps. With 3 workers on 4 cores it takes some 40 minutes and 6 GB.
+pandas, pyarrow and shapely, and fetches the maps. With 3 workers on 4 cores it takes some 50 minutes and 6 GB.
 
 What is compared: the mean level of the pilot signals of a scanner in squares of 10 m, 20 to 500 m from the antenna, against the settings of the
 city libraries (``atlas.LIBRARY_TRACER``), the same with ``atlas.TOWN_TRACER`` and the open map of trees, the urban macro path loss of

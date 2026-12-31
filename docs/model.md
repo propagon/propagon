@@ -571,7 +571,9 @@ building count as empty.
 
 Together, in central London (`tools/check_city.py --town`, the transmitter on the raised road, the town of 2015),
 they lower the rms error from 11.9 to 9.9 dB at the places that had a path before (TR 38.901 UMa: 11.2 dB). The
-tenth of the values that had none gets one, 16 dB too weak on average.
+tenth of the values that had none gets one, 16 dB too weak on average. In a drive test of Vienna
+(`tools/check_vienna.py`, `docs/vienna-measurements.json`; level, direction and tilt fitted for each cell and model)
+the error falls from 11.1 to 9.8 dB (UMa 10.5, the loss of free space alone 9.2). A trace takes about twice as long.
 
 ## Parameter tables and simulation settings (v1.3)
 

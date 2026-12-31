@@ -129,7 +129,8 @@
   - `Scene.fetch_tree_map()`: the trees of a town from an open map of their heights, or `Scene.set_tree_map(heights, x, y)` from
     your own. Each path loses power in the leaves that it crosses. `atlas.city_scene(..., trees=True)` adds them to a city.
   - `atlas.TOWN_TRACER` has the settings for a town. At the places in central London that had no part in the choice of these methods the
-    error falls from 11.9 to 9.9 dB (3GPP formula: 11.2). The README says what is still wrong, and `docs/model.md` how it works.
+    error falls from 11.9 to 9.9 dB (3GPP formula: 11.2), and in a drive test of Vienna from 11.1 to 9.8 dB (10.5). The README says what is
+    still wrong, and `docs/model.md` how it works.
   - Example: `examples/97_whole_town.py`. Checks: `tools/check_city.py --town`, `tools/check_vienna.py` and `tools/check_roofs.py`.
 
 ## 9.3.1 - One city library of all 608 places, and live twin traffic on the streets
