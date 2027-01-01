@@ -25,9 +25,10 @@ from propagon.orbit import ecef_to_enu, lunar_relays
 
 FILE = Path(pg.__file__).parent / "data" / "world_places.json"
 FINE = {"jezero", "gale", "apollo17"}                                            # maps with a height every 1 to 1.5 m
-# A place can have "maps" of its own, the finest first: the address, and latitude and longitude of the place on that map. Parts of the address -> spacing used in m, credit
+# A place can have "maps" of its own, the finest first: the address (or "mars-20m"), and latitude and longitude of the place on that map, from
+# planets.locate_on_map against the finest one. Parts of the address -> spacing used in m, credit
 KINDS = {"/hirise/": (5.0, "NASA/JPL-Caltech/University of Arizona, Mars Reconnaissance Orbiter HiRISE; USGS"),
-         "/ctx/": (20.0, "NASA/JPL-Caltech/MSSS, Mars Reconnaissance Orbiter Context Camera; USGS"),
+         "mars-20m": (20.0, "mean of maps by NASA/JPL-Caltech/MSSS, Mars Reconnaissance Orbiter Context Camera; USGS"),
          "/lola/": (10.0, "NASA/GSFC/MIT, Lunar Orbiter Laser Altimeter")}
 SIZE, CELLS, MAST = 8000.0, 80, 10.0
 
@@ -48,8 +49,7 @@ def skylines():
     data = json.loads(FILE.read_text())
 
     def one(p):
-        # not from a map of the Context Camera close by: its noise of some metres looks like hills there
-        source = [tuple(q) for q in p["maps"]] + [None] if "maps" in p and "/ctx/" not in p["maps"][0][0] else None
+        source = [tuple(q) for q in p["maps"]] + [None] if "maps" in p else None
         p["skyline"] = [round(float(v), 1) for v in pp.skyline(p["world"], p["lat"], p["lon"], 2.0, 72, source=source)[1]]
         print(f"{p['id']:12s} {min(p['skyline']):5.1f} to {max(p['skyline']):5.1f} degrees", flush=True)
     with ThreadPoolExecutor(4) as pool:
