@@ -4,7 +4,7 @@
 
 For each place: the file reads back whole; line of sight of the satellites as in the skyline; the wave over the ground against
 Recommendation ITU-R P.2170-0 (heights="terrain", see propagon.itu.p2170); the echoes against propagon.surface.echoes, which sums the
-pieces of ground in another way; and some links traced once more. ``--coarse``: the places with a fine height map also over the coarse map of the
+pieces of ground in another way; satellites between the traced directions against a new trace; and some links traced once more. ``--coarse``: the places with a fine height map also over the coarse map of the
 whole world, which tells how far the other places can be trusted. Needs the height maps (network or cache).
 """
 from __future__ import annotations
@@ -32,6 +32,48 @@ def _share(flat, tx, rx, fc, pick):
 
 def _db(x):
     return 10 * np.log10(np.maximum(x, 1e-30))
+
+
+def between(sc, n_users=50):
+    """Satellites in 15 random directions: `Sky.fly`, which moves the paths of the next traced direction, against a new trace with the loss of the far hills.
+    Per carrier, view and range of elevations: links, median difference, median and 90th percentile of its size, in dB; links weaker than 70 dB below free space are left out."""
+    from propagon import atlas
+    from propagon.atlas import worlds
+    from propagon.atlas.sky import sky_satellites
+    from propagon.raytrace import KIND_SCATTERING
+    sky = atlas.Sky(sc)
+    t = sc.scene().terrain
+    t.info = dict(sc.meta["map"])
+    rng = np.random.default_rng(11)
+    el = np.r_[rng.uniform(2, 6, 6), rng.uniform(6, 20, 6), rng.uniform(20, 80, 3)]
+    az = rng.uniform(0, 360, len(el))
+    sats = sky_satellites(az, el).positions
+    who = np.arange(0, len(sky.street), max(len(sky.street) // n_users, 1))
+    users = sky.street.positions[who]
+    line, edge = worlds.site_skyline(sc.meta["world"], t, users, towards=(az, el))
+    hidden = el[None] <= line[:, np.round(az).astype(int) % 360]
+    rt, out = sc.make_tracer(), {}
+    for fc in sky.carriers:
+        v = np.maximum(edge / np.sqrt(C / fc), -0.78) - 0.1
+        loss = np.where(hidden, np.maximum(6.9 + 20 * np.log10(np.hypot(v, 1) + v), 0), 0)             # ITU-R P.526, a single sharp edge
+        new = []
+        for i, x in enumerate(sats):
+            p = rt.trace(x, users, fc)
+            d = np.linalg.norm(x - users, axis=1)
+            a = np.where(p.valid[..., None, None], p.a * np.exp(-2j * np.pi * fc * (p.delay - d[:, None] / C))[..., None, None], 0)
+            echo = (p.kind == KIND_SCATTERING)[..., None, None]
+            power = np.sum(np.abs(np.where(echo, 0, a).sum(1)) ** 2, (1, 2)) * 10 ** (-loss[:, i] / 10) + np.sum(np.abs(np.where(echo, a, 0)) ** 2, (1, 2, 3))
+            new.append(_db(0.5 * power * (4 * np.pi * d * fc / C) ** 2))
+        new = np.maximum(np.array(new).T, -80)
+        f = sky.fly(dict(position=sats), fc, min_elevation_deg=0)
+        old = np.maximum(f.gain_db[who] + 20 * np.log10(4 * np.pi * f.delay_s[who] * fc), -80)
+        r = out[f"{fc / 1e9:g}GHz"] = {}
+        for view, q in (("seen", f.los[who]), ("hidden", ~f.los[who])):
+            for lo, hi in ((2, 6), (6, 20), (20, 80)):
+                gap = (old - new)[q & (el >= lo) & (el < hi) & (np.maximum(old, new) > -70)]
+                if len(gap) >= 20:
+                    r[f"{view} {lo}-{hi}"] = [len(gap), round(float(np.median(gap)), 1), round(float(np.median(np.abs(gap))), 1), round(float(np.percentile(np.abs(gap), 90)), 1)]
+    return out
 
 
 def check(path, coarse=False, seed=1) -> dict:
@@ -88,6 +130,8 @@ def check(path, coarse=False, seed=1) -> dict:
     sky = atlas.Sky(sc)
     out["sky_mismatch"] = round(float((sky.los(sky.azimuth, sky.elevation).T != sky._others(sky.carriers[0])[3]).mean()), 4)
     out["sky"] = {f"{q / 1e9:g}GHz": sky.statistics(q) for q in sky.carriers}
+    out["sky_no_path"] = {f"{q / 1e9:g}GHz": round(float(np.mean(np.diff(sc.link_arrays("sky", "street", q)["offsets"]) == 0)), 4) for q in sky.carriers}
+    out["between_directions_db"] = between(sc)
     # some links traced once more: the same code from the stored ground
     f = sc.link_arrays("base", "grid", 5.8e9)
     old = _share(f, base, grid, 5.8e9, np.ones(len(f["kind"]), bool))
