@@ -139,11 +139,11 @@ def slug(text: str) -> str:
 
 
 def plan_parts(scenarios: dict, prefix: str, part_bytes: int) -> dict:
-    """{zip name: [place names]}: per continent, the places in alphabetical
+    """{zip name: [place names]}: per continent or world, the places in alphabetical
     order, a new zip when the next file would make it larger than part_bytes."""
     by_cont: dict = {}
     for name, e in scenarios.items():
-        by_cont.setdefault(slug(e.get("continent") or "other"), []).append(name)
+        by_cont.setdefault(slug(e.get("continent") or e.get("world") or "other"), []).append(name)
     parts = {}
     for cont in sorted(by_cont):
         groups, size = [[]], 0

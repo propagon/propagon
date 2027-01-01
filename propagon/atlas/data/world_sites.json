@@ -1,0 +1,312 @@
+{
+ "about": "Places of the Moon and Mars library (propagon.atlas.worlds). map: the fine height map, a name of propagon.planets.HEIGHT_MAPS or an address; none: only the coarse map of the whole world.",
+ "places": {
+  "moon-southridge": {
+   "world": "moon",
+   "title": "Ridge at the south pole",
+   "lat": -89.45,
+   "lon": -137.3,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/moon/lro/lola/barker_south_pole_dems/Site01/Site01.tif",
+   "map_spacing_m": 5,
+   "what": "Ridge between the craters Shackleton and de Gerlache, a candidate for a base"
+  },
+  "moon-malapert": {
+   "world": "moon",
+   "title": "Malapert massif",
+   "lat": -85.991,
+   "lon": 2.019,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/moon/lro/lola/barker_south_pole_dems/Site23/Site23.tif",
+   "map_spacing_m": 5,
+   "what": "Top of a mountain 5 km high near the south pole, with a wide view"
+  },
+  "moon-haworth": {
+   "world": "moon",
+   "title": "Haworth crater",
+   "lat": -87.45,
+   "lon": -5.0,
+   "map": "moon-south-5m",
+   "map_spacing_m": 5,
+   "what": "Floor of a deep crater near the south pole, where neither the Sun nor the Earth ever rises"
+  },
+  "moon-shackleton-rim": {
+   "world": "moon",
+   "title": "Shackleton crater rim",
+   "lat": -89.772,
+   "lon": -156.59,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/moon/lro/lola/barker_south_pole_dems/Site04/Site04.tif",
+   "map_spacing_m": 5,
+   "what": "Rim of the crater Shackleton beside the south pole, a candidate for a base"
+  },
+  "moon-nobile-rim-1": {
+   "world": "moon",
+   "title": "Nobile crater rim 1",
+   "lat": -85.431,
+   "lon": 37.378,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/moon/lro/lola/barker_south_pole_dems/Site06/Site06.tif",
+   "map_spacing_m": 5,
+   "what": "One of the 13 regions near the south pole that NASA named in 2022 as possible landing places of Artemis"
+  },
+  "moon-near-shackleton": {
+   "world": "moon",
+   "title": "Peak near Shackleton",
+   "lat": -88.807,
+   "lon": 123.735,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/moon/lro/lola/barker_south_pole_dems/Site07/Site07.tif",
+   "map_spacing_m": 5,
+   "what": "One of the 13 regions near the south pole that NASA named in 2022 as possible landing places of Artemis"
+  },
+  "moon-de-gerlache-rim": {
+   "world": "moon",
+   "title": "De Gerlache crater rim",
+   "lat": -88.681,
+   "lon": -68.412,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/moon/lro/lola/barker_south_pole_dems/Site11/Site11.tif",
+   "map_spacing_m": 5,
+   "what": "One of the 13 regions near the south pole that NASA named in 2022 as possible landing places of Artemis"
+  },
+  "moon-leibnitz-beta": {
+   "world": "moon",
+   "title": "Leibnitz beta plateau",
+   "lat": -85.415,
+   "lon": 31.772,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/moon/lro/lola/barker_south_pole_dems/Site20v2/Site20v2.tif",
+   "map_spacing_m": 5,
+   "what": "Plateau of the mountain Mons Mouton near the south pole"
+  },
+  "moon-gerlache-kocher": {
+   "world": "moon",
+   "title": "De Gerlache-Kocher massif",
+   "lat": -85.822,
+   "lon": -116.348,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/moon/lro/lola/barker_south_pole_dems/Site42/Site42.tif",
+   "map_spacing_m": 5,
+   "what": "One of the 13 regions near the south pole that NASA named in 2022 as possible landing places of Artemis"
+  },
+  "moon-amundsen-rim": {
+   "world": "moon",
+   "title": "Amundsen crater rim",
+   "lat": -84.224,
+   "lon": 69.429,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/moon/lro/lola/barker_south_pole_dems/DM1/DM1.tif",
+   "map_spacing_m": 5,
+   "what": "Rim of the crater Amundsen near the south pole"
+  },
+  "moon-nobile-rim-2": {
+   "world": "moon",
+   "title": "Nobile crater rim 2",
+   "lat": -83.949,
+   "lon": 58.811,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/moon/lro/lola/barker_south_pole_dems/DM2/DM2.tif",
+   "map_spacing_m": 5,
+   "what": "One of the 13 regions near the south pole that NASA named in 2022 as possible landing places of Artemis"
+  },
+  "moon-shoemaker": {
+   "world": "moon",
+   "title": "Shoemaker crater",
+   "lat": -87.173,
+   "lon": 62.785,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/moon/lro/lola/barker_south_pole_dems/Shoemaker/Shoemaker.tif",
+   "map_spacing_m": 5,
+   "what": "Floor of a deep crater near the south pole that the Sun never reaches"
+  },
+  "moon-apollo17": {
+   "world": "moon",
+   "title": "Taurus-Littrow valley",
+   "lat": 20.191,
+   "lon": 30.772,
+   "map": "apollo17-1.5m",
+   "map_spacing_m": 1.5,
+   "what": "Landing place of Apollo 17, 1972, the last people on the Moon so far"
+  },
+  "moon-apollo11": {
+   "world": "moon",
+   "title": "Sea of Tranquility",
+   "lat": 0.674,
+   "lon": 23.473,
+   "map": null,
+   "map_spacing_m": 59,
+   "what": "Landing place of Apollo 11, 1969, the first people on the Moon"
+  },
+  "moon-apollo15": {
+   "world": "moon",
+   "title": "Hadley rille",
+   "lat": 26.132,
+   "lon": 3.633,
+   "map": null,
+   "map_spacing_m": 59,
+   "what": "Landing place of Apollo 15, 1971, between mountains and a canyon"
+  },
+  "moon-apollo16": {
+   "world": "moon",
+   "title": "Descartes highlands",
+   "lat": -8.973,
+   "lon": 15.501,
+   "map": null,
+   "map_spacing_m": 59,
+   "what": "Landing place of Apollo 16, 1972"
+  },
+  "moon-tycho": {
+   "world": "moon",
+   "title": "Tycho crater",
+   "lat": -43.0,
+   "lon": -12.1,
+   "map": null,
+   "map_spacing_m": 59,
+   "what": "Young crater 85 km wide, with a floor more than 4 km deep"
+  },
+  "moon-slim": {
+   "world": "moon",
+   "title": "Shioli crater",
+   "lat": -13.32,
+   "lon": 25.25,
+   "map": null,
+   "map_spacing_m": 59,
+   "what": "Landing place of Japan's SLIM, 2024"
+  },
+  "moon-change4": {
+   "world": "moon",
+   "title": "Von Karman crater",
+   "lat": -45.44,
+   "lon": 177.6,
+   "map": null,
+   "map_spacing_m": 59,
+   "what": "Landing place of Chang'e 4, 2019, on the far side: the Earth never rises here"
+  },
+  "moon-change6": {
+   "world": "moon",
+   "title": "Apollo basin",
+   "lat": -41.64,
+   "lon": -153.99,
+   "map": null,
+   "map_spacing_m": 59,
+   "what": "Landing place of Chang'e 6, 2024, on the far side"
+  },
+  "moon-vikram": {
+   "world": "moon",
+   "title": "Chandrayaan-3",
+   "lat": -69.37,
+   "lon": 32.32,
+   "map": null,
+   "map_spacing_m": 118,
+   "what": "Landing place of India's Chandrayaan-3, 2023"
+  },
+  "mars-jezero": {
+   "world": "mars",
+   "title": "Jezero crater",
+   "lat": 18.4447,
+   "lon": 77.4508,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/mars/mro/hirise/controlled/dtm/ESP_045994_1985_ESP_046060_1985/DTEEC_045994_1985_046060_1985_U01.tif",
+   "map_spacing_m": 1,
+   "what": "Landing place of Perseverance, 2021, beside an ancient river delta"
+  },
+  "mars-gale": {
+   "world": "mars",
+   "title": "Gale crater",
+   "lat": -4.5895,
+   "lon": 137.4417,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/mars/mro/hirise/controlled/dtm/PSP_010573_1755_PSP_010639_1755/DTEEC_010573_1755_010639_1755_U01.tif",
+   "map_spacing_m": 1,
+   "what": "Landing place of Curiosity, 2012, at the foot of a mountain 5 km high"
+  },
+  "mars-elysium": {
+   "world": "mars",
+   "title": "Elysium Planitia",
+   "lat": 4.502,
+   "lon": 135.623,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/mars/mro/hirise/controlled/dtm/ESP_037262_1845_ESP_036761_1845/DTEEC_037262_1845_036761_1845_U01.tif",
+   "map_spacing_m": 1,
+   "what": "Landing place of InSight, 2018, a flat lava plain"
+  },
+  "mars-utopia": {
+   "world": "mars",
+   "title": "Utopia Planitia",
+   "lat": 25.07,
+   "lon": 109.93,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/mars/mro/hirise/controlled/dtm/ESP_069665_2055_ESP_069731_2055/DTEEC_069665_2055_069731_2055_A01.tif",
+   "map_spacing_m": 1,
+   "what": "Landing place of Tianwen-1 and its rover Zhurong, 2021"
+  },
+  "mars-gusev": {
+   "world": "mars",
+   "title": "Gusev crater",
+   "lat": -14.57,
+   "lon": 175.48,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/mars/mro/hirise/controlled/dtm/PSP_001513_1655_PSP_001777_1650/DTEEC_001513_1655_001777_1650_U01.tif",
+   "map_spacing_m": 1,
+   "what": "Landing place of Spirit, 2004, beside the Columbia Hills"
+  },
+  "mars-meridiani": {
+   "world": "mars",
+   "title": "Meridiani Planum",
+   "lat": -2.02,
+   "lon": 354.52,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/mars/mro/hirise/controlled/dtm/ESP_021747_1780_ESP_022380_1780/DTEEC_021747_1780_022380_1780_U01.tif",
+   "map_spacing_m": 1,
+   "what": "Plain near the landing place of Opportunity, 2004, one of the flattest places known"
+  },
+  "mars-chryse": {
+   "world": "mars",
+   "title": "Chryse Planitia",
+   "lat": 22.27,
+   "lon": 312.05,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/mars/mro/hirise/controlled/dtm/PSP_001521_2025_PSP_001719_2025/DTEEC_001521_2025_001719_2025_U01.tif",
+   "map_spacing_m": 1,
+   "what": "Landing place of Viking 1, 1976"
+  },
+  "mars-phoenix": {
+   "world": "mars",
+   "title": "Vastitas Borealis",
+   "lat": 68.22,
+   "lon": 234.25,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/mars/mro/hirise/controlled/dtm/PSP_008591_2485_PSP_008644_2485/DTEPC_008591_2485_008644_2485_U01.tif",
+   "map_spacing_m": 1,
+   "what": "Landing place of Phoenix, 2008, ice under the soil in the far north"
+  },
+  "mars-oxia": {
+   "world": "mars",
+   "title": "Oxia Planum",
+   "lat": 18.199,
+   "lon": 335.476,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/mars/mro/hirise/controlled/dtm/PSP_009880_1985_PSP_009735_1985/DTEEC_009880_1985_009735_1985_L01.tif",
+   "map_spacing_m": 1,
+   "what": "In the plain chosen for ESA's rover Rosalind Franklin"
+  },
+  "mars-melas": {
+   "world": "mars",
+   "title": "Valles Marineris",
+   "lat": -11.133,
+   "lon": 284.904,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/mars/mro/hirise/controlled/dtm/PSP_007522_1685_ESP_025666_1685/DTEEC_007522_1685_025666_1685_A01.tif",
+   "map_spacing_m": 1,
+   "what": "In the greatest canyon of the solar system, between walls many km high"
+  },
+  "mars-olympus": {
+   "world": "mars",
+   "title": "Olympus Mons, crater Pangboche",
+   "lat": 17.28,
+   "lon": 226.675,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/mars/mro/hirise/controlled/dtm/PSP_005533_1975_PSP_005388_1975/DTEEC_005533_1975_005388_1975_A01.tif",
+   "map_spacing_m": 1,
+   "what": "Young crater near the top of the highest volcano of the solar system"
+  },
+  "mars-mawrth": {
+   "world": "mars",
+   "title": "Mawrth Vallis",
+   "lat": 24.039,
+   "lon": 341.171,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/mars/mro/hirise/controlled/dtm/PSP_006676_2045_PSP_007612_2045/DTEEC_006676_2045_007612_2045_U01.tif",
+   "map_spacing_m": 1,
+   "what": "Old valley with clay, once a candidate for a rover"
+  },
+  "mars-ares": {
+   "world": "mars",
+   "title": "Ares Vallis",
+   "lat": 19.0976,
+   "lon": 326.7536,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/mars/mro/hirise/controlled/dtm/PSP_002391_1995_PSP_001890_1995/DTEEC_002391_1995_001890_1995_A01.tif",
+   "map_at": [19.0746, 326.7433],
+   "map_spacing_m": 1,
+   "what": "Landing place of Pathfinder and its rover Sojourner, 1997"
+  }
+ }
+}

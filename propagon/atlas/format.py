@@ -107,6 +107,15 @@ def material_record(m) -> dict:
     return r
 
 
+def _world_ground(name):
+    """The layered ground of the Moon or Mars behind a material name: a file holds the name, and Propagon the layers."""
+    world = {"lunar-regolith": "moon", "martian-regolith": "mars"}.get(name)
+    if world is None:
+        return None
+    from ..planets import regolith
+    return regolith(world)
+
+
 def material_from_record(r):
     """Return the registered material of that name when its values match,
     otherwise register (and return) the stored definition."""
@@ -116,7 +125,7 @@ def material_from_record(r):
                  tuple((x if o is None else material_from_record(o), t) for (x, t), o in
                        zip(r.get("layers", ()), r.get("layer_materials") or [None] * len(r.get("layers", ())))),
                  r.get("source", ""), bool(r.get("absorber", False)))
-    known = MATERIALS.get(m.name)
+    known = _world_ground(m.name) or MATERIALS.get(m.name)
     if known is not None and material_record(known) == material_record(m):
         return known
     if known is None:
@@ -205,7 +214,7 @@ def scene_arrays(scene) -> tuple[dict, dict]:
     names = {n: list(v) for n, v in scene._mat_index.items()}
     trees = scene.tree_map
     lost = [n for n, have in (("trees and weather", scene.volumes), ("round pillars", scene.pillars), ("people", scene.bodies),
-                              ("the inside of patterned walls", any(m.surface is not None for m in mats)),
+                              ("the inside of patterned walls", any(m.surface is not None and m is not _world_ground(m.name) for m in mats)),
                               ("what the trees of the map are made of", trees is not None and trees.medium is not None and trees.medium_name is None))
             if have]
     if lost:
@@ -418,7 +427,8 @@ def prune_paths(p, max_paths: int | None = None, threshold_db: float | None = No
 
 def _draws(rt) -> bool:
     """True for a tracer that draws scattered paths at random: each of them stands for a share of the power."""
-    return bool(getattr(rt, "tiles_per_user", None)) or bool(getattr(rt, "use_scattering", False) and getattr(rt, "scattering_depth", 1) > 1)
+    return bool(getattr(rt, "tiles_per_user", None)) or bool(getattr(rt, "use_scattering", False) and getattr(rt, "scattering_depth", 1) > 1) \
+        or bool((getattr(rt, "terrain_waves", None) or {}).get("echoes"))
 
 
 def _pruning(meta) -> dict:

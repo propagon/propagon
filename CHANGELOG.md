@@ -65,6 +65,13 @@ losses of less than 60 dB beyond free space hardly change, except on Mars where 
   move by 0.1 to 0.3 degrees (rms).
 - New: the exact field over hills for checks of your own (`tools/exact_ground.py`), 16 slices of the Moon solved with it
   (`tests/data/exact_hills.npz`), and `tools/check_planets.py shadows`.
+- New: radio channels of real places on the Moon and Mars (`propagon.atlas.worlds`), the library `worlds-1` (DOI 10.5281/zenodo.25870787): 34 places, among them the ridge at the
+  south pole of the Moon, the landing places of Apollo 17, Perseverance and Curiosity, and the floors of craters that the Sun never reaches. Each file holds
+  the ground within 10 km (heights every 5 m or finer at 26 places), links of three masts with 1,680 places around them and a drive of 400 m at 0.44, 2.6 and
+  5.8 GHz, and links with relay satellites in 169 directions. `atlas.search(world="moon")`, `atlas.load("moon-apollo17")`,
+  `atlas.Sky.open("moon-apollo17").fly(lunar_relays(), 2.25e9, ...)`; `atlas.world_scenario` computes a place of your own. Example: `examples/100_moon_and_mars_library.py`.
+- New: `RayTracer(scene, terrain_waves=dict(echoes=12))` adds what the slopes of the hills throw back as paths of their own (`propagon.fullwave.slopes`), with
+  the strength of `surface.echoes`, known to about 6 dB. Needs Numba.
 
 ## 9.4.0 - Mars and the Moon, underground, under water, satellites over cities
 Radio links to, from and on the Moon and Mars, with the Sun, the ground and the air in them, checked against real missions. Communication under water,

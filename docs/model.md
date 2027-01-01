@@ -863,6 +863,42 @@ that blocks and reflects rays like any other surface.
 method of ITU-R P.526-16 Sec. 4.5.1 (eqs. 49-57) on an effective Earth of radius k x 6371 km
 (k = 4/3 by default), with the knife-edge loss J(nu) of eq. (31).
 
+## Places on the Moon and Mars (`propagon.atlas.worlds`)
+
+**Ground.** Heights every 5 m within 2.2 km of the middle and up to 100 m apart at 10 km. The middle comes from a fine map where a public one exists: the
+laser altimeter of LRO at the south pole of the Moon (5 m), stereo pictures of LROC at Apollo 17 (1.5 m) and of HiRISE on Mars (1 m), all CC0 from USGS
+Astrogeology. Single wrong points of the two maps of the whole Moon, up to kilometres off, are left out first, and within 87 degrees south the polar map of 5 m takes their place. The map of Mars with a point every 200 m has hills that do not exist on 13 % of
+the planet; where one lies near a place (Gusev, Meridiani, Ares Vallis) the laser map with a point every 463 m is taken around it. The coarse map of the whole world around it is moved by the median difference, and the step left at the edge of the fine map fades out
+over 400 m. `meta["map_spacing_m"]` and `meta["fine"]` say which map a place has. Ground from a map with 59 m or more between its points is too smooth.
+Shadows of single boulders and of anything smaller than the map are missing everywhere.
+
+**Links on the ground.** The wave equation on the slice of ground below each link (`TerrainWave`, regolith in layers) at 0.44, 2.6 and 5.8 GHz. Higher bands
+are left out: there the roughness that no map shows decides.
+
+**Echoes.** Every piece of ground (20 m wide; 40 m with a satellite, which changes the sum by less than 0.2 dB) in sight of both ends throws back a wave by the radar
+equation (`surface.ground_echo`). Twelve paths stand for all pieces: these are put in the order of their delay, their power is cut into twelve equal
+shares, and one piece is drawn from each. The sum is exact, the phases are random, and 12 % of the power is in the other polarization. The
+strength of the ground is known to about 6 dB. Echoes of echoes, and ground that only one end sees, are left out.
+
+**Relay satellites.** 169 directions from 2 to 90 degrees, at 0.44, 2.25 and 27.25 GHz (Moon) or 0.44, 8.42 and 32 GHz (Mars). `Sky` moves the paths to any
+orbit as for cities, with three additions for open ground. The direct wave and its mirror off the ground add as fields, with the extra way of the mirror in the
+new direction. Behind a hill, the loss is that of a sharp edge that takes as much in the traced direction, seen under the new angle. The skyline of each
+antenna, up to some 150 km away, decides exactly whether it sees the satellite; ground beyond the 10 km takes what a single sharp edge does. A wave that would lose more
+than 30 dB at a single sharp edge in place of the hills nearer than that is left out, since real hills take some 20 dB more and the echoes are far stronger. Ridges more than 100,000
+wavelengths away (1.1 km at 27 GHz) count as sharp edges. Far slopes count as echoes, not as mirrors.
+
+**Checks.** `docs/worlds-benchmark.json` has the results for every place of the library (`tools/check_worlds.py`). Recommendation ITU-R P.2170 differs from the
+losses by 2 to 12 dB (rms) in view and by 3 to 16 dB behind hills. Satellites between the traced directions, computed again: 0.4 dB off (median) above 20
+degrees, 1.5 dB between 6 and 20, and 2.7 dB between 2 and 6 degrees, where one link in ten is off by more than about 9 dB. A coarse map in place of the
+fine one changes the gain at 0.44 GHz by 2 to 20 dB (rms).
+
+**Limits.** The only measured links on the ground of another world that we could compare with are those of Apollo 17 below 20 MHz, and the model of the soil
+was set with them in view. We know of no measured echoes between antennas there. Far behind hills the losses are uncertain. On short
+lines over real steep ground of the Moon they agree with exact solutions within 0.7 dB (rms) down to 80 dB below free space at 0.45 and 2.5 GHz. On lines of 4 km
+pieces of ground three times finer change them by about 0.5 dB (rms) at most down to there at 0.44 and 2.6 GHz; the change passes 1 dB at about 70 dB with 5.8 GHz and at
+about 60 dB with 27 GHz and above. Values beyond 90 dB say no more than that the link is very weak. The orbits of `lunar_relays` are plans, and the places of the satellites of `mars_orbiters` on their
+orbits are assumed. The air and the dust of Mars are left out: below 0.1 dB on a clear day.
+
 ## Coverage and site planning (v1.12)
 
 `coverage_map` evaluates every site on a receiver grid at a fixed height above the ground (or
