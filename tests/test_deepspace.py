@@ -176,6 +176,28 @@ def test_noise_of_the_ground_stations():
         assert ds.Link(station=station, fc=fc, elevation=10).antenna()[1] > high
 
 
+def test_the_rate_fits_into_the_band():
+    from propagon.deepspace import BANDS
+
+    def dish(fc):                                                                                            # a lander on the Moon
+        return dict(fc=fc, power_w=5.0, tx_gain_dbi=ds.dish_gain(0.5, fc))
+    for fc, hz in ((8.475e9, 10e6), (26.25e9, 1.5e9)):                                                       # 10 MHz for one mission (SFCG 5-1R7), and the whole band
+        free, now, own = (ds.Link("moon", bandwidth=w, **dish(fc)).budget("2026-01-09") for w in (math.inf, None, 2e6))
+        ratio = free["data_rate"] / hz
+        assert now["data_rate"] == pytest.approx(hz * math.log2(1 + math.log(2) * ratio)) and now["pr_n0_db"] == free["pr_n0_db"]
+        assert now["data_rate"] < hz * math.log2(1 + 10 ** (now["pr_n0_db"] / 10) / hz) and own["data_rate"] <= 12e6     # below Shannon's limit, and 6 bit/s for each Hz
+    assert ds.Link("moon", **dish(8.475e9)).budget("2026-01-09")["data_rate"] < 45e6 < 150e6 < ds.Link("moon", bandwidth=math.inf, **dish(8.475e9)).budget("2026-01-09")["data_rate"]
+    assert ds.Link("moon").budget("2027-03-01")["data_rate"] == pytest.approx(60e6)                          # however strong the signal is
+    low, wide = (ds.Link(bandwidth=w).budget("2026-01-09")["data_rate"] for w in (None, math.inf))
+    assert low == pytest.approx(wide, rel=1e-3) and low < wide                                               # no difference for a weak link
+    for body in ("mars", "moon"):                                                                            # the way up has bands of its own, and other frequencies have none
+        a, b = BANDS[body]["from the earth"][1]
+        assert ds.Uplink(body, rx_gain_dbi=60).budget("2027-02-19")["data_rate"] <= 6e6 * (b - a) < ds.Uplink(body, rx_gain_dbi=60, bandwidth=math.inf).budget("2027-02-19")["data_rate"]
+    assert ds.Link("moon", 10e9, 100, 50).budget("2027-02-19")["data_rate"] == ds.Link("moon", 10e9, 100, 50, bandwidth=math.inf).budget("2027-02-19")["data_rate"]
+    rows = {r["name"]: r["data_rate"] for r in ds.remedies(ds.Link("moon", power_w=5, tx_gain_dbi=30, bandwidth=5e6), "2027-01-08")}
+    assert rows["as it is"] < rows["70 m antenna"] <= 30e6 < rows["Ka-band"]                                 # another band, another width
+
+
 def test_the_ground_station_at_26_ghz():
     # DSN handbook 810-005, module 104 rev. Q, Tables 3 to 5 and 9: 77.2 dBi, 40.9 to 48.4 K straight up at Goldstone, 127.7 dBm up at 22.85 GHz and 133.6 at 34.45
     gain, kelvin, _ = ds.Link("moon", fc=26.25e9, site="goldstone").antenna(90)
@@ -313,9 +335,9 @@ def test_the_moon_in_the_beam_follows_its_day():
     hour = ds.local_time("moon", 0.0, t)
     v = ds.view("moon", t)
     assert abs(((hour[np.argmax(v.sun_angle)] - 12) + 12) % 24 - 12) < 0.6 and abs((hour[np.argmin(v.sun_angle)] + 12) % 24 - 12) < 0.6    # full and new Moon
-    middle, pole = (ds.Link("moon", place=q).budget(t) for q in (None, (-89.5, 0)))
+    middle, pole = (ds.Link("moon", place=q, bandwidth=math.inf).budget(t) for q in (None, (-89.5, 0)))
     assert 0.25 < (pole["body_noise_k"] / middle["body_noise_k"]).mean() < 0.4
-    assert (pole["data_rate"] / middle["data_rate"]).mean() > 2.2                                             # a base at the pole gets through at twice the rate
+    assert (pole["data_rate"] / middle["data_rate"]).mean() > 2.2                                             # where the power sets the limit, a base at the pole gets twice the rate
     jezero = ds.local_time("mars", 77.45, days("2027-01-01", 40, 0.05))
     top = ds.sun_height("mars", 18.44, 77.45, days("2027-01-01", 40, 0.05))
     assert abs(jezero[int(np.argmax(top))] - 12) < 1.4

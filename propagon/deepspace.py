@@ -97,6 +97,9 @@ BANDS = {
                                (27225, 28350))},
     "mars": {"to the earth": ((2290, 2300), (8400, 8450), (31800, 32300)), "from the earth": ((2110, 2120), (7145, 7190), (34200, 34700)),
              "ground to orbit": ((390, 405),), "orbit to ground": ((435, 450),)}}
+# One mission near the Moon gets 10 MHz of the band at 8.5 GHz: Recommendation SFCG 5-1R7 (2024), and LunaNet Interoperability Specification 5 (2025), B.4, note 4.
+# At most 6 bit/s for each Hz, which the densest mode of satellite television comes near with 256 kinds of symbols (ITU-R BO.1784-1).
+_CHANNEL, _DENSEST = {(8450, 8500): 10}, 6.0
 
 # Vapour in g/m3 on an average day at the ground, and loss of vapour, clouds and rain straight up at 32 GHz, above that of an average day, in dB, which is not
 # passed in 90, 95 and 99 % of the time. Goldstone, Madrid and Canberra: measured with radiometers for 9 to more than 20 years (DSN handbook 810-005, module 105 rev. E of
@@ -837,6 +840,9 @@ class Link:
     receiver without air. Signals above -85 dBm, as from near the Moon, need a noisier mode of the 34 m stations, which is counted (at 26 GHz 156 K in place of 33). ``losses_db``: circuits, pointing and receiver. ``elevation``: at the station, for air and noise, or ``None`` for a receiver in
     space; ``rain_db``: rain and clouds there.
     ``bits_db``: Eb/N0 that the code needs, or a name in :data:`CODES`; ``margin_db``: kept in reserve;
+    ``bandwidth``: Hz that the signal may take; by default the whole band (:data:`BANDS`), but 10 MHz from the Moon at 8.45 to 8.5 GHz, which is all that one mission
+    gets there. A strong signal needs more energy for each bit to fit in: the rate stays as far from Shannon's limit as ``bits_db`` and ``margin_db`` say, and below
+    6 bit/s for each Hz. ``math.inf``, and a frequency outside these bands: no limit.
     ``max_rate``: bit/s that the radio can send at most. With a name for the code, the rate also stays below what NASA's decoders take: 1 Mbit/s at the rate 1/6 and
     1.6 Mbit/s with the other turbo codes (DSN handbook 810-005, module 208 Rev. C). ``burst_sfu``: a radio burst of the Sun;
     ``activity``: F10.7, 69 without spots (:func:`~propagon.spaceweather.solar_flux`).
@@ -867,6 +873,7 @@ class Link:
     rain_db: float = 0.0
     bits_db: object = 0.0
     margin_db: float = 3.0
+    bandwidth: float | None = None
     max_rate: float = math.inf
     burst_sfu: float = 0.0
     activity: float = 69.0
@@ -944,6 +951,9 @@ def _finish(link, v, power, noise, high, **parts) -> dict:
     m = np.where(v.behind_sun, sw.scintillation(link.fc, angle), 0.0)
     need = CODES[link.bits_db] if isinstance(link.bits_db, str) else link.bits_db
     rate, fade = _faded_rate(10 ** ((pr - need - link.margin_db) / 10), m, sw.spectral_broadening(link.fc, np.maximum(angle, 0.01)), link)
+    wide = _width(link)
+    if wide < math.inf:                                                                  # Shannon's law, with the distance to it that the code has at low rates
+        rate = np.minimum(wide / math.log(2) * np.log1p(math.log(2) * rate / wide), _DENSEST * wide)
     hidden = v.behind_sun & (angle < np.degrees(np.arcsin(sw.SUN_RADIUS / np.asarray(v.receiver_to_sun))))     # nothing passes through the Sun itself
     named = isinstance(link, Link) and isinstance(link.bits_db, str) and isinstance(link.station, str)
     most = min(link.max_rate, _DECODERS.get(link.bits_db, math.inf)) if named else link.max_rate
@@ -952,6 +962,14 @@ def _finish(link, v, power, noise, high, **parts) -> dict:
                fade_margin_db=fade, data_rate=rate, proven=m < _PROVEN, **parts)
     out = {k: np.broadcast_to(q, np.shape(r)) for k, q in out.items()}
     return {k: (q.item() if np.ndim(q) == 0 else np.array(q)) for k, q in out.items()}
+
+
+def _width(link) -> float:
+    """Hz that a :class:`Link` or an :class:`Uplink` may take."""
+    if link.bandwidth is not None:
+        return float(link.bandwidth)
+    rows = BANDS["moon" if _name(link.body) == "moon" else "mars"]["from the earth" if isinstance(link, Uplink) else "to the earth"]
+    return min((1e6 * _CHANNEL.get(q, q[1] - q[0]) for q in rows if q[0] <= link.fc / 1e6 <= q[1]), default=math.inf)
 
 
 #: Index of the fading up to which the frames of real spacecraft came through: 2.3 degrees from the Sun at 8.4 GHz, 1.1 degrees at 32 GHz.
@@ -1000,6 +1018,7 @@ class Uplink:
     rain_db: float = 0.0
     bits_db: object = 9.6
     margin_db: float = 3.0
+    bandwidth: float | None = None
     max_rate: float = math.inf
     burst_sfu: float = 0.0
     activity: float = 69.0
@@ -1076,7 +1095,8 @@ def remedies(link: Link, time) -> list:
             out.append(row("70 m antenna", dataclasses.replace(link, station="70 m"), v, "three exist in the world, and the one at Goldstone, damaged in September 2025, is to return by October 2028"))
         out.append(row("four 34 m antennas", dataclasses.replace(link, station="34 m", losses_db=link.losses_db - 10 * math.log10(4)), v, "their signals are added"))
         high = 26.25e9 if moon else 32e9
-        ka = dataclasses.replace(link, fc=high, power_w=link.power_w / 3, tx_gain_dbi=link.tx_gain_dbi + 20 * math.log10(high / link.fc), station="34 m")
+        ka = dataclasses.replace(link, fc=high, power_w=link.power_w / 3, tx_gain_dbi=link.tx_gain_dbi + 20 * math.log10(high / link.fc), station="34 m",
+                                 bandwidth=link.bandwidth if link.bandwidth == math.inf else None)
         out.append(row("Ka-band", ka, v, "a narrow beam, and rain at the station weakens it" + ("" if moon else "; very close to the Sun it suffers too")))
     if moon:
         return out
