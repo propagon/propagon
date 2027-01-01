@@ -1,7 +1,8 @@
 """Links from Mars and the Moon to the Earth, and what the Sun does to them.
 
 When does the Sun stand in the way, how fast is a link on a bad day, what helps, and
-which radios does a solar storm on Mars stop? Runs in seconds, without downloads.
+which radios does a solar storm on Mars stop? What does a laser carry, and how well does
+a rover on the Moon find its place? Runs in seconds, without downloads.
 python examples/93_mars_and_moon_links.py
 """
 import numpy as np
@@ -70,3 +71,20 @@ print(f"   commands to a rover on Mars, {u['distance'] / 1e9:.0f} million km awa
 for f107 in (69, 200):
     print(f"   F10.7 = {f107}: {sw.solar_flux(2.2e9, activity=f107):.0f} units of radio noise at 2.2 GHz, "
           f"{sw.mars_ionosphere(30, activity=f107).delay(400e6) * 1e9:.0f} ns delay through the ionosphere of Mars at 400 MHz")
+
+# 10. A laser instead of radio ---------------------------------------------------------
+from propagon import laser, lunanet  # noqa: E402
+
+light = laser.LaserLink("mars", telescope="hale")                    # the terminal of NASA's spacecraft Psyche, put at Mars
+b = light.budget("2027-02-19T08:00")
+print(f"   {b['data_rate'] / 1e6:.0f} Mbit/s from {b['distance'] / 1e9:.0f} million km with 4 W: {b['signal'] / 1e6:.0f} million photons a second, "
+      f"in a spot {b['spot'] / 1e3:.0f} km wide")
+print(f"   the same day with clouds: {light.day('2027-02-19')['expected'] / 1e12:.1f} Tbit on average")
+
+# 11. The own place on the Moon, from satellites -------------------------------------------
+t = np.arange(0, 30 * 3600, 300)
+for name, fleet in (("NASA's five planned satellites", None), ("with ESA's and Japan's", lunanet.satellites(("LCRNS", "LCNS", "LNSS"))),
+                    ("six of your own, 24 hours", lunanet.frozen_orbits(2, 3))):
+    p = lunanet.position(-89.45, -137.3, t, fleet)
+    fix = np.isfinite(p["vertical"])
+    print(f"   {name}: a place for {100 * fix.mean():.0f} % of the time, {np.median(p['horizontal'][fix]):.0f} m along the ground and {np.median(p['vertical'][fix]):.0f} m in height")

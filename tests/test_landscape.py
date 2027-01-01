@@ -220,3 +220,21 @@ def test_people_and_trees_stand_on_the_hills():
     sc.remove(person)
     sc.add_tree((-45.0, 0.0), height=8.0, crown_base=0.5)
     assert RayTracer(sc, terrain_waves=True, volume_rays=0).trace(tx, rx, 5e9).gain_db()[0] < before.gain_db()[0] - 3
+
+
+def test_a_satellite_behind_a_hill_that_rises_to_the_edge_of_the_map():
+    # the loss must not depend on where the map ends
+    x = np.arange(-3000.0, 3001.0, 20.0)
+    fc, el, loss = 2.6e9, np.radians(2.0), []
+    for last in (3000.0, 6000.0):                                                  # the same hill, once with its level top on the map
+        y = np.arange(-3000.0, last + 1, 20.0)
+        t = Terrain(y, x, np.broadcast_to(0.2 * np.clip(y - 1500, 0, 1500), (len(x), len(y))).copy(), curve=1737400.0, material="lunar-regolith")
+        s = pg.Scene()
+        t.add_to(s, mesh=False)
+        sat, rx = 1e7 * np.array([np.cos(el), 0.0, np.sin(el)]), np.array([[0.0, 0.0, 1.5]])
+        p = pg.RayTracer(s, terrain_waves=True).trace(sat, rx, fc)
+        g = 0.5 * np.sum(np.abs(p.a[0][p.valid[0]]) ** 2)
+        loss.append(-10 * np.log10(g * (4 * np.pi * np.linalg.norm(sat - rx[0]) * fc / 299792458.0) ** 2))
+    v = (np.arctan(298.5 / 3000) - el) * np.sqrt(2 * 3000 * fc / 299792458.0)
+    assert loss[0] > 6.9 + 20 * np.log10(np.hypot(v - 0.1, 1) + v - 0.1) - 3       # at least a single sharp edge, ITU-R P.526
+    assert loss[0] == pytest.approx(loss[1], abs=3)

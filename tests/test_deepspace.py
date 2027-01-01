@@ -65,6 +65,20 @@ def test_stationary_satellites_of_mars_hold_their_place():
     lat, lon, _ = c.ground_track(["2027-01-01", "2027-01-11"])
     assert abs(lat).max() < 1e-6 and abs(lon[:, 1] - lon[:, 0]).max() < 0.2
     assert ds.mars_orbiters().names == ["Mars Reconnaissance Orbiter", "Trace Gas Orbiter"]
+    # the orbit of Mars Reconnaissance Orbiter is frozen: 255 km over the south pole and 320 km over the north pole, also two months later
+    mro, t = ds.mars_orbiters("Mars Reconnaissance Orbiter"), np.arange(60 * 88775, 62 * 88775, 20.0)
+    lat, _, height = (v[0] for v in mro.ground_track(t))
+    assert height[lat < -87].max() < 256e3 and height[lat > 87].min() > 319e3
+    south, north = (ds.contact(mro, q, 0, min_elevation=10, days=12)["minutes"] for q in (-70, 70))
+    assert 1.3 < north / south < 1.55                                                 # it is seen longer from the north, where it flies higher
+    both = (mro + ds.mars_orbiters("Trace Gas Orbiter")).subset([0])
+    assert both.frozen.all() and np.allclose(both.eci(t[:3]), mro.eci(t[:3]))
+    free = ds.mars_orbiters("Mars Reconnaissance Orbiter")
+    free.frozen[:] = False
+    assert np.degrees(free.j2_rates()[1][0]) * 88775 == pytest.approx(-5.85, abs=0.02) and mro.j2_rates()[1][0] == 0
+    round_, held = ds.mars_orbiters("Trace Gas Orbiter"), ds.mars_orbiters("Trace Gas Orbiter")
+    held.frozen[:] = False
+    assert np.allclose(round_.eci(t[:50]), held.eci(t[:50]), atol=1.0)                 # on a circle there is no lowest point to hold
     assert len(ds.mars_orbiters(("Mars Reconnaissance Orbiter", "Mars Odyssey", "Trace Gas Orbiter")).ground_track(["2027-01-01"])[0]) == 3
     with pytest.raises(ValueError, match="separately"):
         ds.mars_orbiters(("stationary", "Mars Odyssey"))
@@ -93,29 +107,44 @@ def test_link_from_mars():
 def test_remedies_near_the_sun():
     rows = {r["name"]: r for r in ds.remedies(ds.Link(), "2026-01-09")}
     first = rows["as it is"]
-    assert first["scintillation"] == 1 and first["sun_angle"] < 1 and 45e3 < first["data_rate"] < 70e3
+    assert first["scintillation"] == 1 and first["sun_angle"] < 1 and 8e3 < first["data_rate"] < 25e3
     gain = {n: r["data_rate"] / first["data_rate"] for n, r in rows.items()}
-    assert gain["Ka-band"] > 8 and gain["coding over 10 seconds"] > 8 and 1.5 < gain["four 34 m antennas"] < gain["70 m antenna"] < 4
+    assert gain["Ka-band"] > 8 and gain["bits mixed over 10 seconds"] > 8 and 2 < gain["bits mixed within each block"] < 10 and 1.5 < gain["four 34 m antennas"] < gain["70 m antenna"] < 6
+    assert 10 < gain["lost blocks sent again"] < gain["bits mixed over 10 seconds"] and "lose 50 %" in rows["lost blocks sent again"]["note"]
+    calm = {r["name"]: r["data_rate"] for r in ds.remedies(ds.Link(), "2027-02-19")}                          # far from the Sun these change nothing
+    assert calm["lost blocks sent again"] == calm["as it is"] == pytest.approx(calm["bits mixed over 10 seconds"]) == pytest.approx(calm["bits mixed within each block"])
+    assert [sum("mixed" in r["name"] for r in ds.remedies(ds.Link(interleaver=q), "2026-01-09")) for q in (None, "block", 10.0)] == [2, 1, 0]
     relay = next(r for n, r in rows.items() if n.startswith("relay"))
     assert relay["sun_angle"] > 20 and relay["scintillation"] < 0.05
 
 
-def test_a_block_of_the_code_averages_over_the_fades():
+def test_rate_and_reserve_near_the_sun_fit_each_other():
     from propagon import spaceweather as sw
-    short, block, five = (ds.Link(block_bits=b).budget("2026-01-09") for b in (0, 8920, 5 * 8920))
-    assert short["fade_margin_db"] == pytest.approx(sw.fade_margin(1.0)) and 6 < block["data_rate"] / short["data_rate"] < 9 and five["data_rate"] > 1.8 * block["data_rate"]
-    span = 8920 / block["data_rate"] * sw.spectral_broadening(8.42e9, block["sun_angle"])                     # rate and reserve fit each other
-    assert block["fade_margin_db"] == pytest.approx(sw.fade_margin(1.0, 0.01, span), abs=0.02)
-    fast = ds.Link(fc=32e9, tx_gain_dbi=58, power_w=35)
-    assert fast.budget("2026-01-09")["fade_margin_db"] == pytest.approx(dataclasses.replace(fast, block_bits=0).budget("2026-01-09")["fade_margin_db"], abs=0.3)      # a block of 16 ms
+    ways = (dict(block_bits=0), {}, dict(ideal_receiver=True), dict(interleaver="block"), dict(interleaver=10.0))
+    slow, usual, ideal, block, long = (ds.Link(**k).budget("2026-01-09") for k in ways)
+    assert slow["fade_margin_db"] == pytest.approx(sw.fade_margin(1.0)) and slow["data_rate"] < usual["data_rate"] < ideal["data_rate"] < 0.6 * block["data_rate"] < 0.2 * long["data_rate"]
+    width = sw.spectral_broadening(8.42e9, usual["sun_angle"])
+    for b, more in ((usual, {}), (ideal, dict(ideal=True)), (block, dict(mixed=True))):
+        assert b["fade_margin_db"] == pytest.approx(sw.fade_margin(1.0, 0.01, 8920 / b["data_rate"] * width, **more), abs=0.02)
+    assert long["fade_margin_db"] == pytest.approx(sw.fade_margin(1.0, 0.01, 10 * width, mixed=True), abs=0.02)
+    with pytest.raises(ValueError):
+        ds.Link(interleaver="rows").budget("2026-01-09")
+    for share in (0.03, 0.1, 0.3, 0.5):                                                                      # a block that may be lost more often needs no less than a slow fade
+        b = ds.Link(outage=share).budget("2026-01-09")
+        assert b["fade_margin_db"] == pytest.approx(sw.fade_margin(1.0, share, 8920 / b["data_rate"] * width), abs=0.02) and b["fade_margin_db"] > sw.fade_margin(1.0, share) - 0.2
+    weak = ds.Link(power_w=0.5).budget("2026-01-09")                                                         # 200 times less power, but a block lasts through more fades
+    assert weak["data_rate"] > 1.5 * usual["data_rate"] / 200
+    fast = ds.Link(fc=32e9, tx_gain_dbi=58, power_w=35)                                                      # a block of 16 ms: the fades last longer
+    assert fast.budget("2026-01-09")["fade_margin_db"] == pytest.approx(dataclasses.replace(fast, block_bits=0).budget("2026-01-09")["fade_margin_db"], abs=0.6)
     assert ds.Uplink(rx_gain_dbi=20).budget("2026-01-09")["fade_margin_db"] == pytest.approx(sw.fade_margin(1.0))
 
 
 def test_where_real_receivers_lost_the_phase():
-    # NEAR in 1997, 8.4 GHz: all frames at 2.3 degrees, half at 1.3, almost none at 1.1 (JPL IPN 42-147C); JPL uses 32 GHz normally above 1 degree
+    # NEAR in 1997, 8.4 GHz: all frames at 2.3 degrees, half at 1.3, almost none at 1.1 (JPL IPN 42-147C). JPL's research poster R21271p: losses begin at 2.3 degrees at 8.4 GHz and at
+    # about 1 degree at 32 GHz, at the same index
     b = ds.Link().budget(days("2025-12-10", 240, 0.25))
     near, far = b["sun_angle"][~b["proven"]], b["sun_angle"][b["proven"]]
-    assert 2.0 < near.max() < far.min() < 2.3
+    assert 2.2 < near.max() < far.min() < 2.35
     b = ds.Link(fc=32e9).budget(days("2025-12-20", 45))
     assert 0.9 < b["sun_angle"][~b["proven"]].max() < 1.1
     assert ds.Link().budget("2027-02-19")["proven"] is True
@@ -145,6 +174,40 @@ def test_noise_of_the_ground_stations():
     for station, fc, low, high in (("34 m", 8.42e9, 17.9, 23.6), ("34 m", 32e9, 26.9, 38.9), ("70 m", 8.42e9, 16.6, 17.5)):
         assert low < ds.Link(station=station, fc=fc, elevation=90).antenna()[1] < high
         assert ds.Link(station=station, fc=fc, elevation=10).antenna()[1] > high
+
+
+def test_the_rate_fits_into_the_band():
+    from propagon.deepspace import BANDS
+
+    def dish(fc):                                                                                            # a lander on the Moon
+        return dict(fc=fc, power_w=5.0, tx_gain_dbi=ds.dish_gain(0.5, fc))
+    for fc, hz in ((8.475e9, 10e6), (26.25e9, 1.5e9)):                                                       # 10 MHz for one mission (SFCG 5-1R7), and the whole band
+        free, now, own = (ds.Link("moon", bandwidth=w, **dish(fc)).budget("2026-01-09") for w in (math.inf, None, 2e6))
+        ratio = free["data_rate"] / hz
+        assert now["data_rate"] == pytest.approx(hz * math.log2(1 + math.log(2) * ratio)) and now["pr_n0_db"] == free["pr_n0_db"]
+        assert now["data_rate"] < hz * math.log2(1 + 10 ** (now["pr_n0_db"] / 10) / hz) and own["data_rate"] <= 12e6     # below Shannon's limit, and 6 bit/s for each Hz
+    assert ds.Link("moon", **dish(8.475e9)).budget("2026-01-09")["data_rate"] < 45e6 < 150e6 < ds.Link("moon", bandwidth=math.inf, **dish(8.475e9)).budget("2026-01-09")["data_rate"]
+    assert ds.Link("moon").budget("2027-03-01")["data_rate"] == pytest.approx(60e6)                          # however strong the signal is
+    low, wide = (ds.Link(bandwidth=w).budget("2026-01-09")["data_rate"] for w in (None, math.inf))
+    assert low == pytest.approx(wide, rel=1e-3) and low < wide                                               # no difference for a weak link
+    for body in ("mars", "moon"):                                                                            # the way up has bands of its own, and other frequencies have none
+        a, b = BANDS[body]["from the earth"][1]
+        assert ds.Uplink(body, rx_gain_dbi=60).budget("2027-02-19")["data_rate"] <= 6e6 * (b - a) < ds.Uplink(body, rx_gain_dbi=60, bandwidth=math.inf).budget("2027-02-19")["data_rate"]
+    assert ds.Link("moon", 10e9, 100, 50).budget("2027-02-19")["data_rate"] == ds.Link("moon", 10e9, 100, 50, bandwidth=math.inf).budget("2027-02-19")["data_rate"]
+    rows = {r["name"]: r["data_rate"] for r in ds.remedies(ds.Link("moon", power_w=5, tx_gain_dbi=30, bandwidth=5e6), "2027-01-08")}
+    assert rows["as it is"] < rows["70 m antenna"] <= 30e6 < rows["Ka-band"]                                 # another band, another width
+
+
+def test_the_ground_station_at_26_ghz():
+    # DSN handbook 810-005, module 104 rev. Q, Tables 3 to 5 and 9: 77.2 dBi, 40.9 to 48.4 K straight up at Goldstone, 127.7 dBm up at 22.85 GHz and 133.6 at 34.45
+    gain, kelvin, _ = ds.Link("moon", fc=26.25e9, site="goldstone").antenna(90)
+    assert gain == pytest.approx(77.2, abs=0.01) and 40.9 < kelvin < 48.4
+    assert ds.Uplink("moon", fc=22.85e9).eirp_dbm() == pytest.approx(127.7) and ds.Uplink(fc=34.45e9).eirp_dbm() == pytest.approx(133.6)
+    # above -85 dBm the receiver works with less gain and more noise: 156 K in place of 33 at 26 GHz, 20 K more at 8.4 GHz
+    for fc, more in ((26.25e9, 123), (8.475e9, 20)):
+        low, high = (ds.Link("moon", fc=fc, power_w=10 ** (p / 10), tx_gain_dbi=0).budget("2027-03-01") for p in (43 + 20 * math.log10(fc / 26.25e9), 53))
+        assert low["received_dbm"] < -85 < high["received_dbm"] and high["noise_k"] - low["noise_k"] == pytest.approx(more)
+    assert ds.Link().budget("2027-02-19")["noise_k"] < 40                                 # from Mars every signal is weak
 
 
 def test_contact_with_relays():
@@ -218,6 +281,9 @@ def test_bands_for_space_research():
         assert ds.allowed(ds.Uplink(world).fc, world, "from the earth")
         assert all(a < b for rows in ds.BANDS[world].values() for a, b in rows)
     assert ds.allowed(401.6e6, "mars", "ground to orbit") and not ds.allowed(2.4e9, "moon", "to the earth")
+    # nothing below 2 GHz in the shielded zone behind the Moon
+    assert ds.allowed(400e6, "moon", "on the ground") and not ds.allowed(400e6, "moon", "on the ground", shielded=True)
+    assert ds.allowed(2.45e9, "moon", "on the ground", shielded=True)
     with pytest.raises(ValueError, match="unknown way"):
         ds.allowed(1e9, "moon", "sideways")
 
@@ -234,11 +300,12 @@ def test_stations_that_turn_with_the_earth():
 
 
 def test_weather_as_measured_at_the_stations():
-    # IPN Progress Report 42-199D: total loss straight up, median and 99 %; at 26 GHz 20 degrees high
-    for site, ghz, median, bad in (("goldstone", 8.4, 0.040, 0.069), ("madrid", 8.4, 0.045, 0.146), ("canberra", 8.4, 0.046, 0.134), ("goldstone", 32, 0.167, 0.586),
-                                   ("madrid", 32, 0.217, 1.670), ("canberra", 32, 0.229, 1.502), ("goldstone", 26, 0.150, 0.623)):
-        clear, close = float(ds._clear_air_db(ghz * 1e9, 90, site)), 0.03 if ghz == 26 else 0.01             # 26 GHz was not measured but derived from 31.4 GHz
-        assert clear == pytest.approx(median, abs=close) and clear + ds.weather_loss_db(ghz * 1e9, 0.99, site) == pytest.approx(bad, abs=0.03)
+    # DSN handbook 810-005, module 105 rev. E, Tables 13 to 21: total loss straight up over the year, median, 90, 95 and 99 %
+    for site, ghz, *all_db in (("goldstone", 8.4, 0.040, 0.045, 0.048, 0.070), ("madrid", 8.4, 0.045, 0.058, 0.075, 0.132), ("canberra", 8.4, 0.047, 0.057, 0.069, 0.132),
+                               ("goldstone", 32, 0.171, 0.239, 0.281, 0.602), ("madrid", 32, 0.221, 0.407, 0.657, 1.478), ("canberra", 32, 0.238, 0.384, 0.555, 1.471),
+                               ("goldstone", 26, 0.150, 0.232, 0.284, 0.623), ("madrid", 26, 0.186, 0.385, 0.616, 1.132), ("canberra", 26, 0.212, 0.387, 0.548, 1.213)):
+        ours = float(ds._clear_air_db(ghz * 1e9, 90, site)) + np.array([ds.weather_loss_db(ghz * 1e9, p, site) for p in (0.5, 0.9, 0.95, 0.99)])
+        assert ours == pytest.approx(np.array(all_db), abs=0.06 if ghz == 26 else 0.012)                     # 26 GHz was not measured but derived from 31.4 GHz
     assert ds.weather_loss_db(32e9, 0.5) == 0 and ds.weather_loss_db(2.3e9, 0.99) < 0.01
     fair, bad = (ds.Link(fc=32e9, weather=w, site="madrid").budget("2027-02-19T22:00") for w in (0.5, 0.99))
     assert fair["pr_n0_db"] - bad["pr_n0_db"] > 3
@@ -252,6 +319,7 @@ def test_weather_at_the_other_stations():
     rows = {q: [ds.weather_loss_db(32e9, p, q) for p in (0.5, 0.9, 0.95, 0.99)] for q in ds.STATIONS}
     assert all(np.all(np.diff(r) > 0) for r in rows.values())
     assert rows["cebreros"] == rows["madrid"]                                                   # 10 km apart
+    assert all(0.8 < ds.weather_loss_db(26e9, p, q) / ds.weather_loss_db(32e9, p, q) < 1.3 for p in (0.9, 0.95, 0.99) for q in ("usuda", "kashi", "canberra"))
     assert rows["usuda"][3] > 4 * rows["malargue"][3] and rows["kashi"][3] < 0.4 < rows["goldstone"][3]      # rain in Japan, deserts elsewhere
     assert ds.weather_loss_db(32e9, 0.9, "any") == ds.weather_loss_db(32e9, 0.9, (0, 0, 0)) == pytest.approx(np.mean([rows[q][1] for q in ds._NASA]))
     # the vapour belongs to the ground of the station: one with the usual air of the Earth, 1 km high, and one with more vapour than another at the same height
@@ -267,9 +335,9 @@ def test_the_moon_in_the_beam_follows_its_day():
     hour = ds.local_time("moon", 0.0, t)
     v = ds.view("moon", t)
     assert abs(((hour[np.argmax(v.sun_angle)] - 12) + 12) % 24 - 12) < 0.6 and abs((hour[np.argmin(v.sun_angle)] + 12) % 24 - 12) < 0.6    # full and new Moon
-    middle, pole = (ds.Link("moon", place=q).budget(t) for q in (None, (-89.5, 0)))
+    middle, pole = (ds.Link("moon", place=q, bandwidth=math.inf).budget(t) for q in (None, (-89.5, 0)))
     assert 0.25 < (pole["body_noise_k"] / middle["body_noise_k"]).mean() < 0.4
-    assert (pole["data_rate"] / middle["data_rate"]).mean() > 2.2                                             # a base at the pole gets through at twice the rate
+    assert (pole["data_rate"] / middle["data_rate"]).mean() > 2.2                                             # where the power sets the limit, a base at the pole gets twice the rate
     jezero = ds.local_time("mars", 77.45, days("2027-01-01", 40, 0.05))
     top = ds.sun_height("mars", 18.44, 77.45, days("2027-01-01", 40, 0.05))
     assert abs(jezero[int(np.argmax(top))] - 12) < 1.4
@@ -281,8 +349,13 @@ def test_remedies_for_the_moon():
 
 
 def test_codes_and_receivers_in_space():
-    plain, coded = (ds.Link(bits_db=q).budget("2027-02-19")["data_rate"] for q in (0.9, "turbo 1/6"))
+    plain, coded = (ds.Link(bits_db=q, power_w=3.0).budget("2027-02-19")["data_rate"] for q in (0.9, "turbo 1/6"))
     assert plain == coded and ds.CODES["Reed-Solomon"] > ds.CODES["turbo 1/2"]
+    # NASA's decoders take 6 million coded bits per second at the rate 1/6: 1 Mbit/s of data, however strong the signal
+    strong = dict(station="70 m", power_w=1000.0)
+    assert ds.Link(bits_db=0.9, **strong).budget("2027-02-19")["data_rate"] > 1.7e6 and ds.Link(bits_db="turbo 1/6", **strong).budget("2027-02-19")["data_rate"] == 1e6
+    assert ds.Link(bits_db="turbo 1/2", **strong).budget("2027-02-19")["data_rate"] == 1.6e6 < ds.Link(bits_db="Reed-Solomon", **strong).budget("2027-02-19")["data_rate"]
+    assert ds.Link(bits_db="turbo 1/6", station=(74.0, 20.0, 70.0), power_w=1000.0).budget("2027-02-19")["data_rate"] > 1.7e6     # a station of one's own
     b = ds.Link(station=(40.0, 300.0, 5.0), elevation=None).budget("2027-02-19")
     assert b["air_db"] == 0 and math.isnan(b["elevation"]) and b["noise_k"] < 303.5
 

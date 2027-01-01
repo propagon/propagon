@@ -30,7 +30,7 @@ Intel, AMD and ARM machines:
 ```bash
 docker run -it --rm ghcr.io/propagon/propagon                                       # Python, ready for "import propagon"
 docker run --rm -v "$PWD:/work" ghcr.io/propagon/propagon propagon run setup.toml   # a setup file in this folder
-docker run --rm -v "$PWD:/work" ghcr.io/propagon/propagon:9.3.1 python study.py     # your script, with a fixed version
+docker run --rm -v "$PWD:/work" ghcr.io/propagon/propagon:9.4.0 python study.py     # your script, with a fixed version
 ```
 
 On Linux, add `--user "$(id -u):$(id -g)"` to own the files it writes. The image has no GPU packages. The live twin
@@ -1020,9 +1020,9 @@ pg.fullwave.TerrainWave(x, z, 450e6, height=10, ground=soil).loss_db(d, 1.5)   #
 
 Over hills with slopes up to 36 degrees the field is within 0.04 dB (rms) of a complete solution, and behind the horizon of
 balls within 0.3 dB of the exact one, down to 60 dB below free space. Where hidden places lose less than 60 dB beyond free
-space, the usual formula of ITU-R P.526 gives 10 dB less loss at the lunar south pole and 2 dB less in the Apollo 17 valley
-(medians at 2.4 GHz). Points every 5 to 10 m are enough for the
-height map. The solver compiles with
+space, the usual formula of ITU-R P.526 gives 5 dB less loss at the lunar south pole, 4 dB less in the Apollo 17 valley and
+1 dB less in Gale crater (medians at 2.4 GHz around nine masts each; single masts lie between 10 dB less and 3 dB more).
+Points every 5 to 10 m are enough for the height map. The solver compiles with
 `pip install propagon[fast]`: 4 km then take 0.1 to 0.2 s and a map of 10,000 places 12 s, without it 4 km take 0.6 to 3 s.
 Checks: `tools/check_planets.py`, results in `docs/fullwave-planets-benchmark.json`.
 Example: `examples/87_moon_and_mars.py`.
@@ -1047,6 +1047,9 @@ sw.mars_rotation(20e6, -54, 175); sw.mars_ionosphere(30).flicker(401e6, 10)     
 ds.clock_rate("mars", "2027-02-19")                                      # microseconds a day that a clock there gains
 ds.navigation(18.56, 61.81, times, gain_dbi=15)["share"]                 # GPS and Galileo on the Moon: part of the time with 1, 2, 3, 4 satellites
 ds.landing("Perseverance").silence(401.6e6)                              # seconds in which the hot gas around a lander stops its radio
+laser.LaserLink("mars", telescope="hale").budget("2027-02-19T08:00")     # light instead of radio: photons, bit/s, clouds in .day(), from propagon import laser
+lunanet.position(-89.45, 221.56, range(0, 108000, 60))["vertical"]       # the Moon's own satellite navigation: error of the height in m, from propagon import lunanet
+pp.shielding_db(30e6, 3)                                                 # dB that the Moon takes from the noise of the Earth, 3 degrees behind its edge
 ```
 
 Seen from the Earth, Mars and the Moon are within 0.05 and 0.02 degrees of JPL's DE440. The received levels of MarCO, Mars Global Surveyor and
@@ -1054,8 +1057,12 @@ Mars Odyssey agree within 0.3 dB with JPL's link tables. The noise of the Moon i
 JPL's measurements, with which the side lobes of the dish were set (`tools/check_missions.py`, results in `docs/mars-moon-missions.json`). NASA's receiver on
 the Moon followed 1.7 GPS and Galileo satellites on average on three days in March 2025, and 1.8 are expected. On the way down through the air of Mars the signals of
 four landers went and came back within 7 seconds of the computed times. The absorption by solar storms
-is known only within a factor of about 4, and at 400 MHz it depends on how deep the particles reach. Near the Sun the data rates are upper limits for a receiver that never loses
-the phase; `proven` in the result of `budget` marks the days on which the receivers of real missions kept it. The flicker in the ionosphere of Mars is theory that nobody has measured there, and the map of its magnetic rock shows
+is known only within a factor of about 4, and at 400 MHz it depends on how deep the particles reach. Laser links come out 1.4 to 2.1 dB weaker than those that NASA
+had with the Hale telescope from up to 400 million km away. For the navigation satellites of the Moon three studies by others give the same shares of time with four
+in view, most of them within one percentage point; nobody has measured with them yet. Near the Sun the reserve against fading comes from a decoder for the turbo code
+of Mars orbiters. It repeats JPL's own simulation of lost blocks within 2 percentage points on average and 6 at most (`tools/make_fade_table.py --check`). The data
+rates there are upper limits for a receiver that never loses the phase; `proven` in the result of `budget` marks the days on which the receivers of real missions
+kept it. The rate of a strong link fits into its band: a mission near the Moon gets 10 MHz at 8.5 GHz (`bandwidth`). The flicker in the ionosphere of Mars is theory that nobody has measured there, and the map of its magnetic rock shows
 nothing smaller than 160 km. Not modelled: radio noise of charged dust, damage to electronics. Checks: `tools/check_deepspace.py`. Example: `examples/93_mars_and_moon_links.py`.
 
 On the ground: `ds.contact` counts the minutes per day in which a relay stands above the hills, `ds.RelayLink` gives the rate between ground

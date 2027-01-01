@@ -7,7 +7,7 @@
     "unit": "dBm",
     "jpl": -145.5,
     "propagon": -145.5,
-    "difference_db": -0.0,
+    "difference_db": 0.0,
     "source": "https://descanso.jpl.nasa.gov/DPSummary/DESCANSO18_MarCO.pdf"
    },
    {
@@ -25,7 +25,7 @@
     "unit": "dBm",
     "jpl": -139.5,
     "propagon": -139.5,
-    "difference_db": -0.0,
+    "difference_db": 0.0,
     "source": "https://descanso.jpl.nasa.gov/DPSummary/DESCANSO18_MarCO.pdf"
    },
    {
@@ -33,8 +33,8 @@
     "what": "over noise",
     "unit": "dB-Hz",
     "jpl": 45.2,
-    "propagon": 45.22,
-    "difference_db": 0.02,
+    "propagon": 45.23,
+    "difference_db": 0.03,
     "source": "https://descanso.jpl.nasa.gov/DPSummary/DESCANSO18_MarCO.pdf"
    },
    {
@@ -42,8 +42,8 @@
     "what": "received",
     "unit": "dBm",
     "jpl": -129.0,
-    "propagon": -128.7,
-    "difference_db": 0.3,
+    "propagon": -128.69,
+    "difference_db": 0.31,
     "source": "https://descanso.jpl.nasa.gov/DPSummary/DESCANSO18_MarCO.pdf"
    },
    {
@@ -87,8 +87,8 @@
     "what": "over noise",
     "unit": "dB-Hz",
     "jpl": 72.71,
-    "propagon": 72.85,
-    "difference_db": 0.14,
+    "propagon": 72.86,
+    "difference_db": 0.15,
     "source": "https://descanso.jpl.nasa.gov/DPSummary/odyssey_telecom.pdf"
    },
    {
@@ -96,8 +96,8 @@
     "what": "best - worst case",
     "unit": "dB",
     "jpl": 4.15,
-    "propagon": 4.16,
-    "difference_db": 0.01,
+    "propagon": 4.2,
+    "difference_db": 0.05,
     "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-222/42-222B.pdf"
    },
    {
@@ -105,8 +105,8 @@
     "what": "best - worst case",
     "unit": "dB",
     "jpl": 3.25,
-    "propagon": 3.36,
-    "difference_db": 0.11,
+    "propagon": 3.37,
+    "difference_db": 0.12,
     "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-222/42-222B.pdf"
    },
    {
@@ -114,8 +114,8 @@
     "what": "best - worst case",
     "unit": "dB",
     "jpl": 2.95,
-    "propagon": 3.11,
-    "difference_db": 0.16,
+    "propagon": 3.12,
+    "difference_db": 0.17,
     "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-222/42-222B.pdf"
    },
    {
@@ -123,13 +123,13 @@
     "what": "best - worst case",
     "unit": "dB",
     "jpl": 2.55,
-    "propagon": 2.86,
-    "difference_db": 0.31,
+    "propagon": 2.87,
+    "difference_db": 0.32,
     "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-222/42-222B.pdf"
    }
   ],
-  "rms_db": 0.15,
-  "largest_db": 0.3
+  "rms_db": 0.16,
+  "largest_db": 0.31
  },
  "noise": {
   "moon": [
@@ -240,15 +240,15 @@
     "elevation": 90,
     "measured_db": [
      0.04,
-     0.047,
-     0.05,
-     0.069
+     0.045,
+     0.048,
+     0.07
     ],
     "propagon_db": [
      0.038,
-     0.044,
-     0.047,
-     0.066
+     0.042,
+     0.045,
+     0.067
     ]
    },
    {
@@ -257,15 +257,15 @@
     "elevation": 90,
     "measured_db": [
      0.045,
-     0.055,
-     0.074,
-     0.146
+     0.058,
+     0.075,
+     0.132
     ],
     "propagon_db": [
      0.041,
-     0.051,
-     0.07,
-     0.141
+     0.054,
+     0.071,
+     0.127
     ]
    },
    {
@@ -273,33 +273,67 @@
     "ghz": 8.4,
     "elevation": 90,
     "measured_db": [
-     0.046,
-     0.058,
+     0.047,
+     0.057,
      0.069,
-     0.134
+     0.132
     ],
     "propagon_db": [
      0.043,
-     0.055,
+     0.053,
      0.065,
-     0.13
+     0.128
     ]
    },
    {
     "site": "goldstone",
     "ghz": 26,
-    "elevation": 20,
+    "elevation": 90,
     "measured_db": [
-     0.439,
-     0.716,
-     0.83,
-     1.822
+     0.15,
+     0.232,
+     0.284,
+     0.623
     ],
     "propagon_db": [
-     0.518,
-     0.79,
-     0.919,
-     1.743
+     0.177,
+     0.259,
+     0.311,
+     0.65
+    ]
+   },
+   {
+    "site": "madrid",
+    "ghz": 26,
+    "elevation": 90,
+    "measured_db": [
+     0.186,
+     0.385,
+     0.616,
+     1.132
+    ],
+    "propagon_db": [
+     0.242,
+     0.441,
+     0.672,
+     1.188
+    ]
+   },
+   {
+    "site": "canberra",
+    "ghz": 26,
+    "elevation": 90,
+    "measured_db": [
+     0.212,
+     0.387,
+     0.548,
+     1.213
+    ],
+    "propagon_db": [
+     0.271,
+     0.446,
+     0.607,
+     1.272
     ]
    },
    {
@@ -307,16 +341,16 @@
     "ghz": 32,
     "elevation": 90,
     "measured_db": [
-     0.167,
-     0.26,
-     0.304,
-     0.586
+     0.171,
+     0.239,
+     0.281,
+     0.602
     ],
     "propagon_db": [
      0.169,
-     0.262,
-     0.306,
-     0.588
+     0.237,
+     0.279,
+     0.6
     ]
    },
    {
@@ -324,16 +358,16 @@
     "ghz": 32,
     "elevation": 90,
     "measured_db": [
-     0.217,
-     0.361,
-     0.636,
-     1.67
+     0.221,
+     0.407,
+     0.657,
+     1.478
     ],
     "propagon_db": [
      0.21,
-     0.354,
-     0.629,
-     1.663
+     0.396,
+     0.646,
+     1.467
     ]
    },
    {
@@ -341,25 +375,25 @@
     "ghz": 32,
     "elevation": 90,
     "measured_db": [
-     0.229,
-     0.403,
-     0.558,
-     1.502
+     0.238,
+     0.384,
+     0.555,
+     1.471
     ],
     "propagon_db": [
      0.229,
-     0.403,
-     0.558,
-     1.502
+     0.375,
+     0.546,
+     1.462
     ]
    }
   ],
-  "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-199/199D.pdf"
+  "source": "https://deepspace.jpl.nasa.gov/dsndocs/810-005/105/105E.pdf"
  },
  "relays": {
   "phoenix": {
    "actual_mbit_per_pass": 58.9,
-   "propagon_mbit_per_pass": 54.4,
+   "propagon_mbit_per_pass": 58.9,
    "source": "https://descanso.jpl.nasa.gov/DPSummary/PhxArticle_--RC101013DocX_COMPRESSED_AcronFixBU.pdf",
    "note": "actual: 6.84 Mbit or 13.13 % above the prediction for a mask of 15 degrees; the passes were chosen, at most two a day"
   },
@@ -369,8 +403,8 @@
     600
    ],
    "propagon_mbit_per_pass": [
-    210,
-    371
+    213,
+    369
    ],
    "expected_mbit_per_day": [
     100,
@@ -638,7 +672,7 @@
     "margin_db": 6.0,
     "received": 0.03,
     "index": 1.0,
-    "level_allows": 0.999,
+    "level_allows": 0.575,
     "proven": false
    },
    {
@@ -652,7 +686,326 @@
    }
   ],
   "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-147/147C.pdf",
-  "note": "below an index of 0.3 the level decides. Above it the receiver of 1997 lost the phase of the carrier, whatever the level, and our rates are an upper limit"
+  "frames_lost": {
+   "bands": [
+    {
+     "from_deg": 0.5,
+     "to_deg": 1.35,
+     "values": 15,
+     "lost_percent": {
+      "lowest": 0.2,
+      "median": 84.3,
+      "highest": 100.0
+     },
+     "index": [
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "from_deg": 1.35,
+     "to_deg": 2.27,
+     "values": 25,
+     "lost_percent": {
+      "lowest": 0.0,
+      "median": 38.2,
+      "highest": 100.0
+     },
+     "index": [
+      1.0,
+      0.27
+     ]
+    },
+    {
+     "from_deg": 2.27,
+     "to_deg": 2.6,
+     "values": 9,
+     "lost_percent": {
+      "lowest": 0.0,
+      "median": 3.3,
+      "highest": 23.7
+     },
+     "index": [
+      0.27,
+      0.18
+     ]
+    },
+    {
+     "from_deg": 2.6,
+     "to_deg": 5.0,
+     "values": 19,
+     "lost_percent": {
+      "lowest": 0.0,
+      "median": 1.5,
+      "highest": 6.5
+     },
+     "index": [
+      0.18,
+      0.05
+     ]
+    }
+   ],
+   "points": {
+    "Cassini 2001": [
+     [
+      0.75,
+      98.4
+     ],
+     [
+      1.32,
+      83.4
+     ],
+     [
+      1.44,
+      0.5
+     ],
+     [
+      1.82,
+      18.2
+     ],
+     [
+      2.02,
+      1.0
+     ],
+     [
+      2.81,
+      1.9
+     ],
+     [
+      3.52,
+      2.1
+     ],
+     [
+      4.29,
+      2.7
+     ]
+    ],
+    "Cassini 2003": [
+     [
+      1.09,
+      92.2
+     ],
+     [
+      1.51,
+      38.2
+     ],
+     [
+      1.87,
+      1.5
+     ],
+     [
+      2.3,
+      23.7
+     ],
+     [
+      2.7,
+      0.5
+     ],
+     [
+      2.99,
+      0.4
+     ],
+     [
+      3.11,
+      1.2
+     ],
+     [
+      3.19,
+      4.2
+     ],
+     [
+      3.58,
+      3.4
+     ],
+     [
+      3.72,
+      2.9
+     ],
+     [
+      3.92,
+      1.5
+     ],
+     [
+      3.98,
+      1.1
+     ],
+     [
+      4.27,
+      0.8
+     ],
+     [
+      4.51,
+      2.7
+     ],
+     [
+      4.71,
+      1.0
+     ],
+     [
+      4.82,
+      1.7
+     ]
+    ],
+    "Cassini 2004": [
+     [
+      0.53,
+      100.0
+     ],
+     [
+      0.95,
+      87.9
+     ],
+     [
+      0.99,
+      61.1
+     ],
+     [
+      1.01,
+      71.3
+     ],
+     [
+      1.02,
+      78.2
+     ],
+     [
+      1.02,
+      0.2
+     ],
+     [
+      1.03,
+      86.1
+     ],
+     [
+      1.29,
+      84.3
+     ],
+     [
+      1.48,
+      94.5
+     ],
+     [
+      1.54,
+      96.1
+     ],
+     [
+      1.56,
+      27.7
+     ],
+     [
+      1.56,
+      32.4
+     ],
+     [
+      1.56,
+      100.0
+     ],
+     [
+      1.58,
+      97.7
+     ],
+     [
+      1.6,
+      68.9
+     ],
+     [
+      1.62,
+      41.8
+     ],
+     [
+      1.65,
+      87.9
+     ],
+     [
+      1.66,
+      9.2
+     ],
+     [
+      1.68,
+      78.6
+     ],
+     [
+      1.69,
+      1.7
+     ],
+     [
+      1.69,
+      3.2
+     ],
+     [
+      1.69,
+      76.3
+     ],
+     [
+      1.73,
+      51.1
+     ],
+     [
+      1.75,
+      44.2
+     ],
+     [
+      1.79,
+      0.3
+     ],
+     [
+      2.02,
+      43.4
+     ],
+     [
+      2.19,
+      0.0
+     ],
+     [
+      2.3,
+      0.0
+     ],
+     [
+      2.4,
+      8.8
+     ],
+     [
+      2.41,
+      12.2
+     ],
+     [
+      2.43,
+      17.4
+     ],
+     [
+      2.44,
+      2.8
+     ],
+     [
+      2.47,
+      0.0
+     ],
+     [
+      2.49,
+      3.3
+     ]
+    ],
+    "Dawn 2014": [
+     [
+      1.31,
+      81.4
+     ],
+     [
+      1.79,
+      21.3
+     ],
+     [
+      3.5,
+      0.0
+     ],
+     [
+      3.57,
+      6.5
+     ]
+    ]
+   },
+   "source": "https://www.jpl.nasa.gov/site/research/media/posters/2021/R21271p.pdf"
+  },
+  "note": "below an index of 0.27 the level decides. Above it the receivers lost the phase of the carrier, whatever the level, and our rates are an upper limit"
  },
  "landing": {
   "rows": [
@@ -823,5 +1176,570 @@
    }
   ],
   "note": "entry data from NASA's Planetary Mission Entry Vehicles Quick Reference Guide 4.1; the formula for the electrons is JPL's, and nothing was fitted to these landings"
+ },
+ "laser": {
+  "psyche": [
+   {
+    "distance_au": 0.37,
+    "telescope": "hale",
+    "mbit_s": 267.0,
+    "margin_db": -1.4,
+    "counted_per_s": 99281237,
+    "source": "https://arxiv.org/abs/2409.02356"
+   },
+   {
+    "distance_au": 1.5,
+    "telescope": "hale",
+    "mbit_s": 25.0,
+    "margin_db": -2.1,
+    "counted_per_s": 6784989,
+    "source": "https://arxiv.org/abs/2409.02356"
+   },
+   {
+    "distance_au": 2.68,
+    "telescope": "hale",
+    "mbit_s": 8.33,
+    "margin_db": -1.8,
+    "counted_per_s": 2137221,
+    "source": "https://arxiv.org/abs/2409.02356"
+   },
+   {
+    "distance_au": 0.13,
+    "telescope": "octl",
+    "mbit_s": 61.25,
+    "margin_db": 2.3,
+    "counted_per_s": 37221076,
+    "source": "https://arxiv.org/abs/2409.02356"
+   }
+  ],
+  "study": [
+   {
+    "distance_au": 0.42,
+    "sun_angle_deg": 180,
+    "jpl_mbit_s": 267,
+    "night_mbit_s": 266.7,
+    "day_mbit_s": 200.0
+   },
+   {
+    "distance_au": 0.48,
+    "sun_angle_deg": 180,
+    "jpl_mbit_s": 200,
+    "night_mbit_s": 200.0,
+    "day_mbit_s": 200.0
+   },
+   {
+    "distance_au": 0.54,
+    "sun_angle_deg": 163,
+    "jpl_mbit_s": 175,
+    "night_mbit_s": 200.0,
+    "day_mbit_s": 166.7
+   },
+   {
+    "distance_au": 0.65,
+    "sun_angle_deg": 134,
+    "jpl_mbit_s": 125,
+    "night_mbit_s": 166.7,
+    "day_mbit_s": 125.0
+   },
+   {
+    "distance_au": 0.73,
+    "sun_angle_deg": 123,
+    "jpl_mbit_s": 100,
+    "night_mbit_s": 133.3,
+    "day_mbit_s": 100.0
+   },
+   {
+    "distance_au": 0.85,
+    "sun_angle_deg": 111,
+    "jpl_mbit_s": 77,
+    "night_mbit_s": 100.0,
+    "day_mbit_s": 83.3
+   },
+   {
+    "distance_au": 0.96,
+    "sun_angle_deg": 102,
+    "jpl_mbit_s": 45,
+    "night_mbit_s": 83.3,
+    "day_mbit_s": 75.0
+   },
+   {
+    "distance_au": 1.2,
+    "sun_angle_deg": 87,
+    "jpl_mbit_s": 30,
+    "night_mbit_s": 58.3,
+    "day_mbit_s": 43.8
+   },
+   {
+    "distance_au": 1.5,
+    "sun_angle_deg": 72,
+    "jpl_mbit_s": 22,
+    "night_mbit_s": 43.8,
+    "day_mbit_s": 29.2
+   },
+   {
+    "distance_au": 1.65,
+    "sun_angle_deg": 65,
+    "jpl_mbit_s": 15,
+    "night_mbit_s": 29.2,
+    "day_mbit_s": 21.9
+   },
+   {
+    "distance_au": 2.0,
+    "sun_angle_deg": 48,
+    "jpl_mbit_s": 10,
+    "night_mbit_s": 29.2,
+    "day_mbit_s": 14.6
+   },
+   {
+    "distance_au": 2.25,
+    "sun_angle_deg": 34,
+    "jpl_mbit_s": 5,
+    "night_mbit_s": 14.6,
+    "day_mbit_s": 10.9
+   },
+   {
+    "distance_au": 2.5,
+    "sun_angle_deg": 10,
+    "jpl_mbit_s": 3.7,
+    "night_mbit_s": 14.6,
+    "day_mbit_s": 3.6
+   },
+   {
+    "distance_au": 2.67,
+    "sun_angle_deg": 5,
+    "jpl_mbit_s": 0.95,
+    "night_mbit_s": 14.6,
+    "day_mbit_s": 3.6
+   }
+  ],
+  "table": {
+   "signal_jpl": 122000000.0,
+   "signal": 116000000.0,
+   "capacity_jpl": 296000000.0,
+   "capacity": 288600000.0,
+   "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-183/183A.pdf"
+  },
+  "limit": [
+   {
+    "order": 256,
+    "signal": 0.03,
+    "noise": 0.9,
+    "jpl": 0.01103,
+    "propagon": 0.01102
+   },
+   {
+    "order": 64,
+    "signal": 0.08,
+    "noise": 0.2,
+    "jpl": 0.0444,
+    "propagon": 0.04458
+   },
+   {
+    "order": 64,
+    "signal": 0.13,
+    "noise": 0.05,
+    "jpl": 0.07905,
+    "propagon": 0.07914
+   }
+  ],
+  "sky": [
+   {
+    "where": "1550 nm, 5 degrees from the Sun, 40 degrees from straight up, nominal",
+    "jpl": 19,
+    "propagon": 19.5
+   },
+   {
+    "where": "1550 nm, 5 degrees from the Sun, 70 degrees from straight up, worst",
+    "jpl": 85,
+    "propagon": 87.2
+   },
+   {
+    "where": "1064 nm, 5 degrees from the Sun, air of 23 km visibility",
+    "jpl": 80,
+    "propagon": 75.6
+   },
+   {
+    "where": "1064 nm, 10 degrees from the Sun, air of 23 km visibility",
+    "jpl": 50,
+    "propagon": 54.2
+   },
+   {
+    "where": "1064 nm, 20 degrees from the Sun, air of 23 km visibility",
+    "jpl": 27,
+    "propagon": 23.8
+   },
+   {
+    "where": "1064 nm, 40 degrees from the Sun, air of 23 km visibility",
+    "jpl": 10,
+    "propagon": 5.6
+   },
+   {
+    "where": "1064 nm, 60 degrees from the Sun, air of 23 km visibility",
+    "jpl": 5,
+    "propagon": 2.2
+   }
+  ],
+  "night": {
+   "measured": [
+    10000,
+    50000
+   ],
+   "propagon": [
+    12200.0,
+    30500.0
+   ],
+   "source": "https://arxiv.org/abs/2409.02356"
+  },
+  "sources": [
+   "https://ipnpr.jpl.nasa.gov/progress_report/42-205/205D.pdf",
+   "https://ipnpr.jpl.nasa.gov/progress_report/42-183/183A.pdf",
+   "https://ipnpr.jpl.nasa.gov/progress_report/42-154/154L.pdf"
+  ],
+  "note": "a rate that was reached is a lower limit of what the link could carry. The rates of the study are read from its figure 14, the light of the sky at 1064 nm from figure 23 of 42-154L; the haze was chosen to meet them. JPL's team reports that Psyche's link carried more than predicted because the losses planned for the sender were careful (Biswas et al., SPIE 12877, 2024)"
+ },
+ "lunanet": {
+  "whole_moon": [
+   {
+    "planes": 2,
+    "satellites": 8,
+    "four_in_view": 38.05,
+    "propagon_four": 37.0,
+    "pdop_6": 23.98,
+    "propagon_pdop_6": 22.9
+   },
+   {
+    "planes": 3,
+    "satellites": 9,
+    "four_in_view": 54.89,
+    "propagon_four": 54.1,
+    "pdop_6": 31.96,
+    "propagon_pdop_6": 32.3
+   },
+   {
+    "planes": 5,
+    "satellites": 10,
+    "four_in_view": 78.58,
+    "propagon_four": 77.9,
+    "pdop_6": 58.74,
+    "propagon_pdop_6": 58.9
+   },
+   {
+    "planes": 3,
+    "satellites": 12,
+    "four_in_view": 93.78,
+    "propagon_four": 93.4,
+    "pdop_6": 84.65,
+    "propagon_pdop_6": 84.1
+   },
+   {
+    "planes": 4,
+    "satellites": 12,
+    "four_in_view": 96.91,
+    "propagon_four": 96.8,
+    "pdop_6": 27.85,
+    "propagon_pdop_6": 26.8
+   },
+   {
+    "planes": 6,
+    "satellites": 12,
+    "four_in_view": 91.31,
+    "propagon_four": 90.8,
+    "pdop_6": 39.39,
+    "propagon_pdop_6": 39.3
+   },
+   {
+    "planes": 4,
+    "satellites": 16,
+    "four_in_view": 99.58,
+    "propagon_four": 99.6,
+    "pdop_6": 89.44,
+    "propagon_pdop_6": 88.3
+   },
+   {
+    "planes": 5,
+    "satellites": 20,
+    "four_in_view": 100.0,
+    "propagon_four": 100.0,
+    "pdop_6": 91.32,
+    "propagon_pdop_6": 90.8
+   }
+  ],
+  "south": [
+   {
+    "planes": 2,
+    "each": 3,
+    "km": 6000,
+    "tilt": 50,
+    "four_in_view": 67.47,
+    "propagon": 68.4,
+    "propagon_equal_times": 97.1
+   },
+   {
+    "planes": 2,
+    "each": 3,
+    "km": 10000,
+    "tilt": 55,
+    "four_in_view": 80.36,
+    "propagon": 81.4,
+    "propagon_equal_times": 100.0
+   },
+   {
+    "planes": 2,
+    "each": 3,
+    "km": 16000,
+    "tilt": 60,
+    "four_in_view": 85.73,
+    "propagon": 89.4,
+    "propagon_equal_times": 100.0
+   },
+   {
+    "planes": 2,
+    "each": 4,
+    "km": 6000,
+    "tilt": 50,
+    "four_in_view": 79.41,
+    "propagon": 79.0,
+    "propagon_equal_times": 100.0
+   },
+   {
+    "planes": 2,
+    "each": 4,
+    "km": 10000,
+    "tilt": 55,
+    "four_in_view": 90.66,
+    "propagon": 91.3,
+    "propagon_equal_times": 100.0
+   },
+   {
+    "planes": 3,
+    "each": 3,
+    "km": 6000,
+    "tilt": 50,
+    "four_in_view": 84.56,
+    "propagon": 84.0,
+    "propagon_equal_times": 100.0
+   },
+   {
+    "planes": 3,
+    "each": 3,
+    "km": 10000,
+    "tilt": 55,
+    "four_in_view": 93.51,
+    "propagon": 93.7,
+    "propagon_equal_times": 100.0
+   },
+   {
+    "planes": 3,
+    "each": 4,
+    "km": 5000,
+    "tilt": 45,
+    "four_in_view": 91.9,
+    "propagon": 92.7,
+    "propagon_equal_times": 100.0
+   },
+   {
+    "planes": 3,
+    "each": 4,
+    "km": 8000,
+    "tilt": 50,
+    "four_in_view": 99.83,
+    "propagon": 99.3,
+    "propagon_equal_times": 100.0
+   }
+  ],
+  "pole": [
+   {
+    "satellites": 5,
+    "gdop": 9.6,
+    "below_6": 21,
+    "propagon_gdop": 9.3,
+    "propagon_below_6": 17
+   },
+   {
+    "satellites": 6,
+    "gdop": 21.5,
+    "below_6": 16,
+    "propagon_gdop": 21.5,
+    "propagon_below_6": 15,
+    "two_planes_gdop": 12.0,
+    "two_planes_below_6": 48
+   },
+   {
+    "satellites": 8,
+    "gdop": 7.3,
+    "below_6": 40,
+    "propagon_gdop": 7.0,
+    "propagon_below_6": 38,
+    "two_planes_gdop": 4.1,
+    "two_planes_below_6": 97
+   },
+   {
+    "satellites": 10,
+    "gdop": 8.9,
+    "below_6": 45,
+    "propagon_gdop": 8.9,
+    "propagon_below_6": 46,
+    "two_planes_gdop": 3.5,
+    "two_planes_below_6": 100
+   },
+   {
+    "satellites": 12,
+    "gdop": 5.2,
+    "below_6": 80,
+    "propagon_gdop": 5.2,
+    "propagon_below_6": 80,
+    "two_planes_gdop": 2.4,
+    "two_planes_below_6": 100
+   },
+   {
+    "satellites": 16,
+    "gdop": 4.3,
+    "below_6": 96,
+    "propagon_gdop": 4.3,
+    "propagon_below_6": 93,
+    "two_planes_gdop": 2.2,
+    "two_planes_below_6": 100
+   },
+   {
+    "satellites": 24,
+    "gdop": 3.4,
+    "below_6": 100,
+    "propagon_gdop": 3.4,
+    "propagon_below_6": 100,
+    "two_planes_gdop": 1.7,
+    "two_planes_below_6": 100
+   }
+  ],
+  "rover": [
+   {
+    "what": "noise of the receiver",
+    "study": 0.34,
+    "propagon": 0.39
+   },
+   {
+    "what": "height, alone",
+    "study": 14.2,
+    "propagon": 18.6
+   },
+   {
+    "what": "horizontal, alone",
+    "study": 10.6,
+    "propagon": 7.2
+   },
+   {
+    "what": "height, with a station",
+    "study": 1.3,
+    "propagon": 2.2
+   },
+   {
+    "what": "horizontal, with a station",
+    "study": 2.8,
+    "propagon": 0.8
+   }
+  ],
+  "sources": [
+   "https://arxiv.org/abs/2510.16030",
+   "https://arxiv.org/abs/2607.06212",
+   "https://arxiv.org/abs/2610.25720"
+  ],
+  "note": "all of it is calculation against calculation. The first study says that its satellites start with equal steps of the mean anomaly, which are equal times; its numbers fit equal angles (our reading). With the tilt of its frame against the equator, 1,439 values of its Figure 3 meet ours with a typical difference of 0.3 points. The second puts each satellite on a plane of its own; two planes do much better. The third also uses the speed of the rover and its wheels, which bridge the gaps between two fixes, and our numbers do not"
+ },
+ "farside": {
+  "rows": [
+   {
+    "khz": 10.0,
+    "height_km": 0.0,
+    "study": 58.7,
+    "propagon": 51.0,
+    "exact": 57.9
+   },
+   {
+    "khz": 100.0,
+    "height_km": 0.0,
+    "study": 135.7,
+    "propagon": 137.7,
+    "exact": 136.2
+   },
+   {
+    "khz": 100.0,
+    "height_km": 50.0,
+    "study": 111.6,
+    "propagon": 112.5,
+    "exact": 111.1
+   },
+   {
+    "khz": 100.0,
+    "height_km": 100.0,
+    "study": 101.6,
+    "propagon": 101.4,
+    "exact": 100.7
+   },
+   {
+    "khz": 1000.0,
+    "height_km": 0.0,
+    "study": 162.6,
+    "propagon": 163.6,
+    "exact": 162.9
+   },
+   {
+    "khz": 1000.0,
+    "height_km": 50.0,
+    "study": 136.8,
+    "propagon": 135.9,
+    "exact": 135.5
+   },
+   {
+    "khz": 1000.0,
+    "height_km": 100.0,
+    "study": 126.6,
+    "propagon": 124.7,
+    "exact": 125.0
+   },
+   {
+    "khz": 10000.0,
+    "height_km": 0.0,
+    "study": 172.1,
+    "propagon": 173.3,
+    "exact": null
+   },
+   {
+    "khz": 10000.0,
+    "height_km": 50.0,
+    "study": 146.0,
+    "propagon": 145.2,
+    "exact": null
+   },
+   {
+    "khz": 10000.0,
+    "height_km": 100.0,
+    "study": 135.6,
+    "propagon": 134.0,
+    "exact": null
+   },
+   {
+    "khz": 100000.0,
+    "height_km": 0.0,
+    "study": 175.4,
+    "propagon": 177.3,
+    "exact": null
+   },
+   {
+    "khz": 100000.0,
+    "height_km": 50.0,
+    "study": 149.4,
+    "propagon": 149.3,
+    "exact": null
+   },
+   {
+    "khz": 100000.0,
+    "height_km": 100.0,
+    "study": 138.8,
+    "propagon": 138.0,
+    "exact": null
+   }
+  ],
+  "largest_difference_deg": 7.7,
+  "source": "https://arxiv.org/abs/2003.03468",
+  "note": "calculation against calculation. Three ways: the ITU's formula for smooth ground (P.526-16) in Propagon, the exact series for a ball, and simulations by Bassett et al. up to 100 kHz"
  }
 }

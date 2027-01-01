@@ -56,7 +56,7 @@ for programs that start other processes.
 
 ## What comes out of the setups as they are
 
-| Study | Answer of the setup as it comes (seed 1, version 9.3.1) |
+| Study | Answer of the setup as it comes (seed 1, version 9.4.0) |
 |---|---|
 | `sites` | 5 base stations cover 95 % of the streets of a made-up city of 30 blocks. With places picked at random it takes about 9. |
 | `band` | 7 GHz on sites 500 m apart: 92.6 % of the users (89.3 to 96) get 10 Mbit/s down and 1 Mbit/s up. 3.5 GHz reaches 94 %, with half the rate down. |

@@ -39,18 +39,35 @@ def test_fading_and_its_margin():
     assert sw.spectral_broadening(8.42e9, 1.0) == pytest.approx(2) and sw.spectral_broadening(32e9, 0.6) == pytest.approx(2)
 
 
-def test_margin_for_the_mean_of_a_block():
-    # blocks cut out of a random fading record, width 2 Hz: the level that 1 % of them stay below
-    h = sw.conjunction_fading(8.42e9, 1.0, 24000, 20, seed=5, m=0.8)
-    for seconds, near in ((0.1, 1.2), (0.8, 0.4), (4.0, 0.3)):
-        n = int(seconds * 20)
-        mean = (np.abs(h[:len(h) // n * n]) ** 2).reshape(-1, n).mean(1)
-        assert -10 * math.log10(np.quantile(mean, 0.01)) == pytest.approx(sw.fade_margin(0.8, 0.01, 2 * seconds), abs=near)
-    spans = np.geomspace(1e-3, 1e4, 60)
-    for m in (0.05, 0.5, 1.0):
-        d = np.array([sw.fade_margin(m, 0.01, s) for s in spans])
-        assert d[0] == pytest.approx(sw.fade_margin(m), rel=0.01) and (np.diff(d) < 0.02).all() and d[-1] < 0.02 * d[0]
-        assert sw.fade_margin(m, 0.001, 1.0) > sw.fade_margin(m, 0.01, 1.0) > sw.fade_margin(m, 0.1, 1.0)
+def test_lost_blocks_near_the_sun_as_in_jpls_simulation():
+    # JPL's research poster R21271p (2021), chart (b): the turbo code of rate 1/6, 8920 bits, index 0.96, 1000 and 8000 bit/s; share of lost blocks in % against Eb/N0 in dB.
+    # Its spectrum (1.1 Hz) has the same rms width as a bell curve that holds half of its power within 1.05 Hz. Without fading the code needs -0.26 dB
+    apart = []
+    for rate, rows in ((1000, {7.5: 22, 10: 6}), (8000, {5: 49.5, 7.5: 31, 10: 18.5, 15: 4.5})):
+        assert (np.diff([sw.fade_margin(0.96, s, 1.05 * 8920 / rate) for s in np.geomspace(0.0005, 0.5, 80)]) < 0).all()
+        apart += [sw.fade_margin(0.96, lost / 100, 1.05 * 8920 / rate) - 0.26 - db for db, lost in rows.items()]
+    assert np.max(np.abs(apart)) < 1.3 and -0.8 < np.mean(apart) < 0.1                                      # JPL needs about half a dB more for the same share
+    # the rule of older versions, that the mean power of a block decides, would lose 1 % at 8000 bit/s and 6.5 dB, where JPL loses a third of the blocks
+    assert sw.fade_margin(0.96, 0.01, 1.05 * 8920 / 8000) > 18
+
+
+def test_reserve_for_a_block_that_lasts_as_long_as_several_fades():
+    slow = {m: sw.fade_margin(m) for m in (0.05, 0.3, 0.6, 1.0)}
+    for m, s in slow.items():
+        assert sw.fade_margin(m, 0.01, 1e-4) == pytest.approx(s, rel=0.01)                                  # fades that last longer than a block
+        assert sw.fade_margin(m, 0.001, 1.0) > sw.fade_margin(m, 0.01, 1.0) > sw.fade_margin(m, 0.1, 1.0) > sw.fade_margin(m, 0.3, 1.0)
+    assert slow[1.0] < sw.fade_margin(1.0, 0.01, 0.2) < slow[1.0] + 6                                       # a null inside the block is worse than a weak block
+    long = [sw.fade_margin(1.0, 0.01, s) for s in (1, 3, 10, 30, 100)]
+    assert (np.diff(long) < 0).all() and long[1] > 12 and 3 < long[-1] < 7
+    for span in (1.0, 10.0, 100.0):                                                                         # the other three ways are better, and none beats the mean power
+        plain, ideal, mixed, both = (sw.fade_margin(0.9, 0.01, span, mixed=a, ideal=b) for a, b in ((False, False), (False, True), (True, False), (True, True)))
+        assert plain > ideal > both > 0 and plain > mixed > both
+    # the interleaver of CCSDS 131.0-B-6 spreads a fade over the whole block, and the one block in a hundred that fades most gains most
+    assert all(8 < sw.fade_margin(1.0, 0.01, s) - sw.fade_margin(1.0, 0.01, s, mixed=True) < 11.5 for s in (0.7, 1.5, 3.0))
+    # weak fading: the mean power of the block decides. Blocks of 0.8 s cut out of a record with a width of 2 Hz
+    h = sw.conjunction_fading(8.42e9, 1.0, 24000, 20, seed=5, m=0.2)
+    mean = (np.abs(h[:len(h) // 16 * 16]) ** 2).reshape(-1, 16).mean(1)
+    assert -10 * math.log10(np.quantile(mean, 0.01)) == pytest.approx(sw.fade_margin(0.2, 0.01, 1.6), abs=0.25)
     assert sw.fade_margin(0.0, span=1.0) == 0 and sw.fade_margin(0.002) < 0.03
 
 
