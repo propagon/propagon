@@ -80,6 +80,7 @@ GROUPS = {
     "hills": {
         "planets exact": ("check_planets.py exact --json", "fullwave-planets-benchmark"),
         "planets hills": ("check_planets.py hills --json", "fullwave-planets-benchmark"),
+        "planets shadows": ("check_planets.py shadows --json", "fullwave-planets-benchmark"),
         "planets joined": ("check_planets.py joined --json", "fullwave-planets-benchmark"),
         "planets warmth": ("check_planets.py warmth --json", "fullwave-planets-benchmark"),
         "planets air": ("check_planets.py air --json", "fullwave-planets-benchmark"),

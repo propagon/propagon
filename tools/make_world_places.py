@@ -12,6 +12,7 @@ import base64
 import json
 import math
 import time
+import warnings
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -24,6 +25,10 @@ from propagon.orbit import ecef_to_enu, lunar_relays
 
 FILE = Path(pg.__file__).parent / "data" / "world_places.json"
 FINE = {"jezero", "gale", "apollo17"}                                            # maps with a height every 1 to 1.5 m
+# A place can have "maps" of its own, the finest first: the address, and latitude and longitude of the place on that map. Parts of the address -> spacing used in m, credit
+KINDS = {"/hirise/": (5.0, "NASA/JPL-Caltech/University of Arizona, Mars Reconnaissance Orbiter HiRISE; USGS"),
+         "/ctx/": (20.0, "NASA/JPL-Caltech/MSSS, Mars Reconnaissance Orbiter Context Camera; USGS"),
+         "/lola/": (10.0, "NASA/GSFC/MIT, Lunar Orbiter Laser Altimeter")}
 SIZE, CELLS, MAST = 8000.0, 80, 10.0
 
 
@@ -43,7 +48,9 @@ def skylines():
     data = json.loads(FILE.read_text())
 
     def one(p):
-        p["skyline"] = [round(float(v), 1) for v in pp.skyline(p["world"], p["lat"], p["lon"], 2.0, 72)[1]]
+        # not from a map of the Context Camera close by: its noise of some metres looks like hills there
+        source = [tuple(q) for q in p["maps"]] + [None] if "maps" in p and "/ctx/" not in p["maps"][0][0] else None
+        p["skyline"] = [round(float(v), 1) for v in pp.skyline(p["world"], p["lat"], p["lon"], 2.0, 72, source=source)[1]]
         print(f"{p['id']:12s} {min(p['skyline']):5.1f} to {max(p['skyline']):5.1f} degrees", flush=True)
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(one, [p for p in data["places"] if "skyline" not in p]))
@@ -53,26 +60,30 @@ def skylines():
 
 def maps(out, only):
     out.mkdir(parents=True, exist_ok=True)
+    warnings.simplefilter("error", RuntimeWarning)                                 # no map with large gaps
     for p in places():
         if only and p["id"] not in only:
             continue
-        t, step = time.time(), 10.0 if p["id"] in FINE else 5.0 if p["lat"] < -87 else 60.0 if p["world"] == "moon" else 200.0
-        try:
-            ground = pp.fetch_heights(p["world"], p["lat"], p["lon"], SIZE + 4 * step, spacing=step)
-        except ValueError:                                                         # the fine map ends within these 8 km
-            step = 60.0 if p["world"] == "moon" else 200.0
-            ground = pp.fetch_heights(p["world"], p["lat"], p["lon"], SIZE + 4 * step, spacing=step)
+        t, coarse = time.time(), 60.0 if p["world"] == "moon" else 200.0
+        tries = [(*next(v for k, v in KINDS.items() if k in q[0]), *q) for q in p.get("maps", ())]
+        for step, credit, source, *at in [*tries, *((s, None, None, p["lat"], p["lon"]) for s in (10.0 if p["id"] in FINE else 5.0 if p["lat"] < -87 else coarse, coarse))]:
+            try:
+                ground = pp.fetch_heights(p["world"], *at, SIZE + 4 * step, spacing=step, source=source)
+                break
+            except (ValueError, RuntimeWarning):                                   # the fine map ends within these 8 km
+                continue
         scene = pg.Scene()
         ground.add_to(scene, mesh=False)
         cell = SIZE / CELLS
         grid = -SIZE / 2 + cell * (np.arange(CELLS) + 0.5)
         X, Y = np.meshgrid(grid, grid)
         z = ground.height(X.ravel(), Y.ravel()).reshape(X.shape)
-        e = dict(id=p["id"], size_m=SIZE, cells=CELLS, mast_m=MAST, spacing_m=step, credit=ground.source, height=[float(z.min()), float(z.max())],
+        e = dict(id=p["id"], size_m=SIZE, cells=CELLS, mast_m=MAST, spacing_m=step,
+                 credit=credit or ground.source, height=[float(z.min()), float(z.max())],
                  heights=pack(z, z.min(), z.max(), 16), gain_range=[-190, -50], gain={})
         mast = (0, 0, float(ground.height(0, 0)) + MAST)
         for name, fc in (("450 MHz", 450e6), ("2.4 GHz", 2.4e9)):
-            m = pg.RayTracer(scene, terrain_waves=dict(average=cell, detail=0.3)).coverage(mast, grid, grid, 1.5, fc)
+            m = pg.RayTracer(scene, terrain_waves=dict(average=cell)).coverage(mast, grid, grid, 1.5, fc)
             g = np.where(np.isfinite(m["gain_db"]), m["gain_db"], -190)
             e["gain"][name] = pack(g, -190, -50)
             e.setdefault("covered", {})[name] = round(float(np.mean(g > -135)), 3)

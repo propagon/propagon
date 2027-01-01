@@ -1,4 +1,6 @@
 """Antennas on layered ground and waves over hills (8.0) against exact and complete solutions."""
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -110,7 +112,7 @@ def test_flat_ground_against_the_exact_field():
 
 
 @pytest.mark.parametrize("pol, axis", [("vertical", (0, 0, 1.0)), ("horizontal", (0, 1.0, 0))])
-@pytest.mark.parametrize("ht, hr, near, far, depth, close", [(0.5, 0.3, 8, 66, -57, 0.25), (8.0, 1.0, 45, 120, -57, 1.0)])
+@pytest.mark.parametrize("ht, hr, near, far, depth, close", [(0.5, 0.3, 8, 66, -57, 0.25), (8.0, 1.0, 45, 120, -57, 1.0), (2.0, 1.0, 80, 110, -74, 0.8)])
 def test_round_ground_against_the_exact_series(pol, axis, ht, hr, near, far, depth, close):
     f, a = 1e9, 200.0
     d = np.linspace(near, far, 15)
@@ -194,6 +196,47 @@ def test_deep_shadows_do_not_depend_on_the_panels():
     z = sum(a * np.sin(2 * np.pi * x / L + rng.uniform(0, 6)) for L, a in ((400, 12), (170, 5), (60, 1.2)))
     a, b = (np.stack([w.loss_db(r, 1.5, p) for p in ("vertical", "horizontal")]) for w in (fw.TerrainWave(x, z, 9e8, 10.0, ground=SOIL, detail=q) for q in (0.15, 0.06)))
     assert b.max() > 60 and np.abs(a - b)[b < 45].max() < 0.2 and np.abs(a - b)[b < 65].max() < 1.5
+
+
+class DrySoil(OneImpedance):
+    def _impedance(self):
+        soil = 3.0 - 0.01j
+        return np.repeat(np.array([[np.sqrt(soil - 1) / soil], [np.sqrt(soil - 1)]]), self.panels, 1)
+
+
+@pytest.mark.parametrize("group, worst", [("450 MHz", (0.04, 0.6, 1.5)), ("2.5 GHz", (0.04, 0.5, None)),
+                                          ("round, 5000 m above the level of the Moon", (0.05, 1.0, 2.0)), ("round, 1000 m above a level of 20 km radius", (0.08, 0.15, None))])
+def test_deep_shadows_against_the_exact_field(group, worst):
+    """Steep slices of the Moon, solved with waves in all directions and spectral accuracy (tools/exact_ground.py), on flat and round worlds."""
+    data, e, loss = np.load(Path(__file__).parent / "data/exact_hills.npz"), [], []
+    for name in sorted({k.rsplit("/", 1)[0] for k in data.files if k.startswith(group + "/")}):
+        x, z, r, want = (data[f"{name}/{v}"] for v in ("x", "z", "r", "loss_db"))
+        fc, height, receiver, radius = data[f"{name}/setup"][:4]
+        k = (x > -height - 8) & (x < r[-1] + 16)
+        w = DrySoil(x[k], z[k], fc, height, radius=radius or None)
+        e.append(np.stack([w.loss_db(r[::2], receiver, p) for p in ("vertical", "horizontal")]) - want[:, ::2])
+        loss.append(want[:, ::2])
+    e, loss = np.concatenate(e, 1), np.concatenate(loss, 1)
+    assert np.abs(e[loss < 40]).max() < 0.15
+    for low, limit in zip((40, 60, 80), worst):
+        k = (loss >= low) & (loss < low + 20)
+        assert limit is None or k.sum() > 9 and np.sqrt(np.mean(e[k] ** 2)) < limit
+
+
+@pytest.mark.parametrize("radius", [None, 1737.4e3])
+def test_deep_shadows_are_the_same_from_either_end(radius):
+    data = np.load(Path(__file__).parent / "data/exact_hills.npz")
+    x, z, e, loss = data["450 MHz/apollo17_210_322/x"], data["450 MHz/apollo17_210_322/z"] + 5000.0, [], []
+    for a in (4, 12, 20):
+        for b in (44, 56, 60, 64):
+            one, two = x[a - 4:b + 5], x[a - 4:b + 5][::-1]
+            zz, d = z[a - 4:b + 5], [x[b] - x[a]]
+            there, back = fw.TerrainWave(one - x[a], zz, 4.5e8, 4.0, ground=SOIL, radius=radius), fw.TerrainWave(x[b] - two, zz[::-1], 4.5e8, 2.0, ground=SOIL, radius=radius)
+            for p in ("vertical", "horizontal"):
+                loss.append(there.loss_db(d, 2.0, p)[0])
+                e.append(back.loss_db(d, 4.0, p)[0] - loss[-1])
+    e, loss = np.abs(e), np.array(loss)
+    assert (loss > 60).sum() > 5 and e[loss < 60].max() < 0.5 and np.median(e[(loss >= 60) & (loss < 80)]) < 0.5
 
 
 def test_a_sharp_crest_against_a_solution_in_all_directions():
