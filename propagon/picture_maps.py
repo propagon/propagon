@@ -84,8 +84,24 @@ class PictureMap:
     noise: float = math.nan                                                #: in an average: rms difference to it, in m
 
 
+class _Grid:
+    """Heights ``z`` at evenly spaced points ``x`` and ``y`` around a place."""
+
+    def heights(self, lat, lon):
+        """Heights at any places, by cubic interpolation, NaN outside of the area."""
+        lat, lon = np.broadcast_arrays(np.asarray(lat, float), np.asarray(lon, float))
+        east, north = _from_middle(planets._world(self.world), self.lat, self.lon, lat, lon)
+        c, r = (east - self.x[0]) / self.spacing, (north - self.y[0]) / self.spacing
+        j, i = np.floor(c).astype(int) - 1, np.floor(r).astype(int) - 1
+        out, on = np.full(lat.shape, np.nan), (j >= 0) & (i >= 0) & (j + 4 <= len(self.x)) & (i + 4 <= len(self.y))
+        j, i = j[on], i[on]
+        wr, wc = _cubic(r[on] - i - 1), _cubic(c[on] - j - 1)
+        out[on] = sum(wr[m] * wc[n] * self.z[i + m, j + n] for m in range(4) for n in range(4))
+        return out
+
+
 @dataclasses.dataclass(eq=False)
-class AverageMap:
+class AverageMap(_Grid):
     """The mean of several height maps around a place (:func:`average_maps`), for ``source`` of the functions of :mod:`propagon.planets`."""
 
     world: str
@@ -99,18 +115,6 @@ class AverageMap:
     maps: tuple                                                            #: :class:`PictureMap` of each map in the mean
     noise: float                                                           #: uncertainty of the mean from the scatter of the maps, in m (NaN for one map)
     credit: str
-
-    def heights(self, lat, lon):
-        """Heights at any places, by cubic interpolation, NaN outside of the area."""
-        lat, lon = np.broadcast_arrays(np.asarray(lat, float), np.asarray(lon, float))
-        east, north = _from_middle(planets._world(self.world), self.lat, self.lon, lat, lon)
-        c, r = (east - self.x[0]) / self.spacing, (north - self.y[0]) / self.spacing
-        j, i = np.floor(c).astype(int) - 1, np.floor(r).astype(int) - 1
-        out, on = np.full(lat.shape, np.nan), (j >= 0) & (i >= 0) & (j + 4 <= len(self.x)) & (i + 4 <= len(self.y))
-        j, i = j[on], i[on]
-        wr, wc = _cubic(r[on] - i - 1), _cubic(c[on] - j - 1)
-        out[on] = sum(wr[m] * wc[n] * self.z[i + m, j + n] for m in range(4) for n in range(4))
-        return out
 
 
 def _from_middle(w, lat0, lon0, lat, lon):
@@ -126,7 +130,7 @@ def _get(url, first=None):
     """What a server answers, of a file only the ``first`` bytes. An HTTPError says that the file is not there, any other OSError that there was no answer."""
     for wait in (1, 3, None):
         try:
-            return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "propagon", **({"Range": f"bytes=0-{first - 1}"} if first else {})}), timeout=60).read()
+            return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "propagon", **({"Range": f"bytes=0-{first - 1}"} if first else {})}), timeout=20).read()
         except urllib.error.HTTPError as e:
             if e.code < 500:
                 raise

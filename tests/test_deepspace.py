@@ -498,5 +498,5 @@ def test_landing_with_other_numbers():
     assert base.silence(1.01 * fc)["side"] is None and base.silence(0.99 * fc)["side"] is not None
     with pytest.raises(ValueError):
         ds.landing(angle=8)
-    with pytest.raises(KeyError):
+    with pytest.raises(ValueError, match="unknown spacecraft"):
         ds.landing("Beagle 2")

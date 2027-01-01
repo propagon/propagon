@@ -28,6 +28,8 @@ import math
 
 import numpy as np
 
+from . import _limits
+
 __all__ = ["GroundLines", "Echoes", "ground_lines", "echoes", "ground_echo"]
 
 C = 299792458.0
@@ -96,6 +98,11 @@ def ground_lines(world, lat=None, lon=None, fc=433e6, height: float = 10.0, rece
     begin ``first`` m from the mast. ``profiles``: your own list of ``(x, z)`` in m instead of a map. Lines that leave the map are skipped;
     if all do, an error is raised. ``ground``: default :func:`propagon.planets.regolith`. ``detail``: size of the steps, as in
     :class:`propagon.fullwave.TerrainWave`, whose default is right to about 0.5 dB (rms) down to 80 dB below free space."""
+    _limits.frequency(fc)
+    if lat is not None:
+        _limits.place(lat, lon)
+    _limits.above("the height of an antenna in m", (height, receiver))
+    _limits.above("the length in m", length)
     from .fullwave import TerrainWave
     from .planets import _world, fetch_profile, regolith, travel
     w, fcs = _world(world), np.atleast_1d(np.asarray(fc, float))
@@ -106,8 +113,11 @@ def ground_lines(world, lat=None, lon=None, fc=433e6, height: float = 10.0, rece
         if lat is None or lon is None:
             raise ValueError("give lat and lon, or profiles")
         turn = np.arange(azimuths) * 360.0 / azimuths if np.ndim(azimuths) == 0 else np.asarray(azimuths, float)
-        for east, north in starts:
-            la, lo = (float(q) for q in travel(w, (lat, lon), math.degrees(math.atan2(east, north)), math.hypot(east, north)))
+        masts = [tuple(float(q) for q in travel(w, (lat, lon), math.degrees(math.atan2(east, north)), math.hypot(east, north))) for east, north in starts]
+        if isinstance(source, str) and source == "mars-20m":                             # one mean of these maps for all lines
+            from .picture_maps import _around
+            source = _around(w, *np.transpose([travel(w, mast, float(a), length) for mast in masts for a in turn] + masts), cache_dir)
+        for la, lo in masts:
             for a in turn:
                 try:
                     x, z = fetch_profile(w, (la, lo), azimuth=float(a), length=length, spacing=spacing, source=source, cache_dir=cache_dir)
@@ -145,6 +155,7 @@ def ground_echo(fc: float) -> tuple:
     :func:`echoes`, the careful choice for plans. Other radar work from the Earth found up to 6 dB more. Mountains with forest on the Earth gave -21 +- 3 dB at 0.9 GHz (Driessen 2000), here -20 dB.
     Expect errors of 6 dB, and more at single places: fields of fresh rock are brighter, smooth plains darker. Mars is taken to be the same, but its
     young lava is brighter. Mirror reflections from single cliffs are not included."""
+    _limits.frequency(fc)
     power = 1.75
     rough = min(0.1 * max(fc / 2.4e9, 1.0) ** 0.8, 1.0)
     return 0.07 * rough * (power + 1) / 2, power
@@ -261,6 +272,7 @@ def echoes(terrain, tx, rx, fc: float, echo=None, direct: bool = True, ground=No
     give the same within 1 dB. A map 20 km wide is enough for the strength; the spread of the delay still grows with 40 km, as single far slopes come very
     late. Left out: ground that only one antenna sees, and echoes of echoes. Nobody has measured echoes between two antennas on the ground of the Moon
     or Mars yet: expect errors of 6 dB (:func:`ground_echo`)."""
+    _limits.frequency(fc)
     if terrain.radius is not None:
         raise ValueError("the heights must be in plain coordinates: fetch_heights(..., flat=True)")
     strength, power = ground_echo(fc) if echo is None else echo

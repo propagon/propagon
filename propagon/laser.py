@@ -34,6 +34,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import _limits
 from . import deepspace as ds
 from .orbit import _utc
 
@@ -52,6 +53,9 @@ TELESCOPES = {
 def ppm_capacity(order: int, signal: float, noise: float) -> float:
     """Most bits that one symbol of pulse position modulation can carry: ``signal`` photons counted on average in the flash, ``noise`` other photons in each of the
     ``order`` slots, all at random times (a Poisson channel), and a receiver that uses the counts of all slots."""
+    _limits.between("the order", order, 2, 65536)
+    _limits.between("the signal in photons", signal, 0)
+    _limits.between("the noise in photons", noise, 0)
     m, ks, kb = int(order), float(signal), float(noise)
     if ks <= 0:
         return 0.0
@@ -100,6 +104,8 @@ def sky_light(angle, elevation, sun_elevation, wavelength: float = 1550e-9, haze
     changes tenfold from day to day) and by the air itself. Tenfold less for every 2.5 degrees that the Sun stands below the horizon, down to the glow of the night
     sky, 7e-5 near 1550 nm. JPL counts with 19 and 85 at 1550 nm near the Sun (report 42-183A); at 1064 nm the formula stays within a factor of 2 of JPL's
     curves for clear air of 23 km visibility between 5 and 40 degrees from the Sun (42-154L), and at larger angles it is up to 3 times too low."""
+    _limits.between("the angle from the Sun in degrees", angle, 0, 180)
+    _limits.between("the elevation in degrees", elevation, -90, 90)
     c = np.cos(np.radians(np.asarray(angle, float)))
     path = 1 / np.sin(np.radians(np.maximum(np.asarray(elevation, float), 5.0)))
     g = 0.7                                                                           # Henyey and Greenstein: how strongly haze scatters forward
@@ -123,6 +129,9 @@ def world_light(body, sun_distance, phase=0.0, wavelength: float = 1550e-9):
 def field_of_view(diameter: float, fried: float, elevation=90.0, wavelength: float = 1550e-9):
     """Angle in rad across the part of the sky that a telescope must look at to catch 91 % of the light of a point that turbulence has blurred (JPL's report 42-190A):
     the choice that costs at most 0.4 dB, however bright the sky is. ``fried``: Fried's length in m at 500 nm straight up."""
+    _limits.above("the diameter in m", diameter)
+    _limits.above("the length of Fried in m", fried)
+    _limits.between("the elevation in degrees", elevation, 0, 90)
     r0 = fried * (wavelength / 500e-9) ** 1.2 * np.sin(np.radians(elevation)) ** 0.6
     return 2 * 0.42 * math.sqrt(2 * 2.44) * wavelength * np.sqrt(1 / diameter ** 2 + 1 / r0 ** 2)
 

@@ -35,6 +35,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import _limits
+
 __all__ = ["BURSTS", "solar_flux", "burst_flux", "disc_noise", "moon_noise", "sun_noise", "corona_density", "corona_electrons", "plasma_delay", "faraday_rotation",
            "scintillation", "rician_factor", "fade_margin", "spectral_broadening", "conjunction_fading", "Ionosphere", "mars_ionosphere", "mars_rotation",
            "moon_ionosphere"]
@@ -61,6 +63,8 @@ def solar_flux(fc, distance=AU, activity=69.0):
     69: no spots; yearly means at the maximum of a cycle are 140 to 230. Without spots the flux is measured from 245 MHz to 15.4 GHz;
     above, the disc keeps the temperature that it has at 15.4 GHz (10,500 K), below, the last slope goes on. What spots add at 1 to
     9.4 GHz is the mean of six cycles, which differ by some 12 %."""
+    _limits.frequency(fc)
+    _limits.between("the distance from the Sun in m", distance, 1e9)
     f = np.asarray(fc, float) / 1e6
     lf, lq = np.log(_QUIET[:, 0]), np.log(_QUIET[:, 1])
     x = np.log(f)
@@ -78,6 +82,7 @@ def burst_flux(years: float) -> float:
     et al., arXiv:2205.09265). The other large study (Nita et al. 2002, exponent -1.83) gives 12 million
     units for 100 years, and for one year 47,000 in place of 11,000.
     Bursts are weaker at higher frequencies: at 8.8 GHz the greatest ones were about ten times weaker."""
+    _limits.above("the number of years", years)
     return 3.2e6 * (years / 100) ** (1 / 0.815)
 
 
@@ -121,6 +126,7 @@ def disc_noise(fc, gain_dbi, offset_deg, temperature, radius_deg, diameter=None)
 
     A dish of 34 m that looks at the middle of the Moon gets 0.8 of its temperature at 8.4 GHz and 0.74 at 32 GHz: the rest of its power goes to side
     lobes that look past the Moon."""
+    _limits.frequency(fc)
     off, radius = abs(float(offset_deg)), float(radius_deg)
     ring, share = _rings(gain_dbi, fc, diameter, off, radius)
     t, d, r = np.radians(ring), math.radians(off), math.radians(radius)
@@ -158,6 +164,7 @@ def moon_noise(fc, gain_dbi, hour=12.0, place=None, distance=3.844e8, diameter=N
     Against the 34 m dish DSS-13 (33 days in 2004 and 2005, IPN Progress Report 42-166C) the mean over the month is right within 1 % at 8.4 and 32 GHz
     and 7 % too high at 2.3 GHz. The side lobes near the beam were set with the same measurements; without any the noise would be 2, 9 and 18 % lower
     at 2.3, 8.4 and 32 GHz. The warmth of the ground was not fitted."""
+    _limits.frequency(fc)
     x, y = 0.0, 0.0
     if place is not None:
         lat, lon = np.radians(np.asarray(place, float)[:2])
@@ -178,6 +185,7 @@ def sun_noise(fc, gain_dbi, offset_deg=0.0, flux=None, distance=AU, diameter=Non
 
     ``flux`` in solar flux units at the antenna (default: the quiet Sun, :func:`solar_flux`); add a burst to it, divided
     by the square of the distance in au. ``distance`` in m sets the size of the disc: 0.27 degrees radius from Earth."""
+    _limits.frequency(fc)
     s = solar_flux(fc, distance) if flux is None else flux
     radius = math.degrees(math.asin(SUN_RADIUS / float(np.mean(distance))))
     omega = 2 * math.pi * (1 - math.cos(math.radians(radius)))
@@ -211,12 +219,14 @@ def corona_electrons(seen) -> np.ndarray:
 
 def plasma_delay(fc, electrons):
     """Extra delay in s of a signal through ``electrons`` per m2: 40.3 N / (c f^2). The phase runs ahead by as much."""
+    _limits.frequency(fc, 1e4)
     return 40.308 * np.asarray(electrons, float) / (C * np.asarray(fc, float) ** 2)
 
 
 def faraday_rotation(fc, electrons, field_t):
     """Turn of a linear polarization in degrees by ``electrons`` per m2 in a magnetic field of ``field_t`` tesla along
     the way: 2.36e4 N B / f^2 rad. For Mars and its magnetic rock take :func:`mars_rotation`."""
+    _limits.frequency(fc, 1e4)
     return np.degrees(2.365e4 * np.asarray(electrons, float) * field_t / np.asarray(fc, float) ** 2)
 
 
@@ -242,6 +252,8 @@ def scintillation(fc, sun_angle):
     that peak (Manoharan, arXiv:1104.0143). That puts it at 3.2 degrees at 2.3 GHz, where Galileo's telemetry was lost from 2.9
     degrees before to 5.8 degrees after a conjunction (JPL's TDA report 42-129A). Beyond 4 degrees (8.4 GHz) the index falls with the
     power -1.6 of the angle. A storm of the Sun can double it."""
+    _limits.frequency(fc)
+    _limits.between("the angle from the Sun in degrees", sun_angle, 0, 180)
     f = np.log(np.clip(np.asarray(fc, float), 1e8, 5e10))
     (fx, x), (fk, k) = _INDEX.items()
     w = (f - math.log(fx)) / math.log(fk / fx)
@@ -277,6 +289,8 @@ def fade_margin(m: float, outage: float = 0.01, span: float = 0.0, mixed: bool =
     The values come from a table that ``tools/make_fade_table.py`` computes with a decoder for this code. Chance moves them by 0.2 dB (rms) for an ``outage`` of 0.01 and by 0.3 dB for
     0.001. In the channel and with the receiver of JPL's own simulation (research poster R21271p, 2021) the decoder loses the same share of blocks within 2 percentage points on average and 6 at
     most. The spectrum used here has another shape than JPL's, and the same share needs about half a dB less."""
+    _limits.between("the scintillation index", m, 0, 2)
+    _limits.between("the share of the time without a signal", outage, 1e-9, 0.9)
     if span > 0:
         return fade_margin(m) * float(_in_block(m, span, outage, mixed, ideal))
     m = min(float(m), 1.0)
@@ -326,6 +340,8 @@ def spectral_broadening(fc, sun_angle):
     in order then needs more reserve. In 32 passes of Mars Express the power varied with half height at 0.7 Hz within 2 degrees, no faster close to the Sun (8.4 GHz,
     Stocker et al., Radio Sci. 53, 2018). Between the two bands the width falls here to one seventh, the ratio of the two values at 0.6 degrees; theory and most
     measurements give one fifth to one sixth, which changes the lowest rates at 32 GHz by less than 20 %."""
+    _limits.frequency(fc)
+    _limits.between("the angle from the Sun in degrees", sun_angle, 0, 180)
     lb = np.interp(np.log(np.asarray(sun_angle, float)), np.log([0.6, 1.0, 2.0, 6.0]), np.log([14.0, 2.0, 1.0, 0.33]))
     b = np.exp(lb) * (np.asarray(fc, float) / 8.42e9) ** (math.log(2 / 14) / math.log(32 / 8.42))
     return float(b) if np.ndim(b) == 0 else b
@@ -336,6 +352,8 @@ def conjunction_fading(fc, sun_angle, seconds=60.0, rate=100.0, seed=None, m=Non
 
     A steady wave and a scattered part whose spectrum is a bell curve as wide as :func:`spectral_broadening`; their
     shares follow from :func:`scintillation` or ``m``. ``rate``: samples per second."""
+    _limits.above("the time in s", seconds)
+    _limits.above("the rate in Hz", rate)
     m = float(scintillation(fc, sun_angle)) if m is None else float(m)
     n = max(int(round(seconds * rate)), 2)
     rng = np.random.default_rng(seed)
@@ -382,6 +400,8 @@ class Ionosphere:
 
     def loss_db(self, fc, elevation_deg=90.0) -> float:
         """Absorption in dB of a wave that passes once through all layers on a straight line; ``inf`` if it is turned back."""
+        _limits.frequency(fc, 1e4)
+        _limits.between("the elevation in degrees", elevation_deg, 0, 90)
         x = self.density * _E ** 2 / (_EPS0 * _ME) / (2 * math.pi * fc) ** 2
         if np.min(np.sqrt(np.maximum(1 - x, 0)) * (1 + self.height / self.radius)) <= math.cos(math.radians(elevation_deg)) + 1e-12 and fc < 20 * self.critical_frequency:
             return math.inf
@@ -390,11 +410,13 @@ class Ionosphere:
 
     def slant_electrons(self, elevation_deg=90.0) -> float:
         """Electrons per m2 on a straight line that rises at ``elevation_deg``."""
+        _limits.between("the elevation in degrees", elevation_deg, 0, 90)
         n = self.density * self._slant(elevation_deg)
         return float(np.sum(0.5 * (n[1:] + n[:-1]) * np.diff(self.height)))
 
     def delay(self, fc, elevation_deg=90.0) -> float:
         """Extra delay in s, for frequencies well above the critical one."""
+        _limits.frequency(fc, 1e4)
         return float(plasma_delay(fc, self.slant_electrons(elevation_deg)))
 
     def flicker(self, fc, elevation_deg=90.0, spread=0.25, largest=20e3, slope=2.0, satellite=300e3) -> float:
@@ -409,6 +431,8 @@ class Ionosphere:
         Nobody has measured this flicker on Mars yet. MAVEN met clouds of 10 to 20 km in which the density changed by 10 to 75 % at most (Fowler et al.,
         J. Geophys. Res. Space Phys. 124, 2019) with slopes of 2 to 5 (Chougule et al., Astrophys. J. 1000, 134, 2026). The defaults, an rms of 25 %
         everywhere in the layer, are a strong case. Between such events the air is calm."""
+        _limits.frequency(fc, 1e4)
+        _limits.between("the elevation in degrees", elevation_deg, 0, 90)
         lam, big = C / fc, 2 * math.pi / largest
         p = slope + 2.0                                                                  # of the spectrum in space
         if not 3 < p < 6:
@@ -432,6 +456,8 @@ class Ionosphere:
     def hop(self, fc, elevation_deg):
         """A wave that leaves the ground at ``elevation_deg`` and is bent back: ``distance`` m along the ground, ``top`` m,
         ``loss_db`` of absorption and ``path`` m. ``None`` if it passes into space."""
+        _limits.frequency(fc, 1e4)
+        _limits.between("the elevation in degrees", elevation_deg, 0, 90)
         out = self._hops(fc, np.array([float(elevation_deg)]))
         return None if np.isnan(out[0][0]) else dict(distance=float(out[0][0]), top=float(out[1][0]), loss_db=float(out[2][0]), path=float(out[3][0]))
 
@@ -467,6 +493,7 @@ class Ionosphere:
     def reach(self, fc, elevations=None) -> dict:
         """Distances on the ground that one hop at ``fc`` covers: ``shortest``, ``longest`` in m (``None`` if every wave passes into
         space) and the arrays ``elevation``, ``distance``, ``loss_db``. ``fc`` below the critical frequency has no silent zone."""
+        _limits.frequency(fc, 1e4)
         el = np.arange(1.0, 90.0, 1.0) if elevations is None else np.asarray(elevations, float)
         d, _, loss, _ = self._hops(fc, el)
         ok = ~np.isnan(d)
@@ -532,6 +559,8 @@ def mars_ionosphere(zenith_angle: float = 45.0, time: str = "morning", season: s
 
     Collisions: those of Schunk and Nagy (*Ionospheres*) for carbon dioxide. A later study of 3 to 5 MHz found measured absorption and
     models apart by a factor of 3.7 (Harada et al., Space Weather 2023): trust the absorption in dB only within that factor."""
+    _limits.between("the angle of the Sun from straight up in degrees", zenith_angle, 0, 180)
+    _limits.between("the solar activity", activity, 20, 1000)
     if (time, season) not in _LAYERS:
         raise ValueError('time is "morning" or "evening", season "near" or "far"')
     h = np.arange(0.0, 500e3 + 1, 500.0)
@@ -566,6 +595,9 @@ def mars_rotation(fc, lat, lon, elevation_deg=90.0, azimuth_deg=0.0, ionosphere=
     Way up and way down turn to the same side as seen along the field: a wave that comes back by the same way has turned twice as much. Two linear
     antennas lose ``-20 log10 |cos(turn)|`` dB; circular ones, which all relays of Mars use, lose nothing. With the Sun straight above the turn stays below
     0.25 degrees at 400 MHz even over the strongest rock, and a wave of 20 MHz straight up turns by 48 degrees there. The formula needs a frequency far above the critical one."""
+    _limits.frequency(fc, 1e4)
+    _limits.place(lat, lon)
+    _limits.between("the elevation in degrees", elevation_deg, 0, 90)
     from .planets import mars_field, travel
     io = mars_ionosphere(45.0) if ionosphere is None else ionosphere
     on = np.flatnonzero(io.density > 1e-3 * io.density.max())
@@ -594,5 +626,7 @@ def moon_ionosphere(peak: float = 3e8, scale: float = 15e3) -> Ionosphere:
     3e8 is what 4 % of the measurements of the Kaguya orbiter agree with (Imamura et al. 2012); the others saw nothing, and
     theory expects 1e6 to 1e7. At 3e8 only waves below 0.16 MHz are turned back. Recommendation ITU-R P.2170-0 (2025)
     gives about 220 kHz as the most at the ground, which is ``peak=6e8``, and treats the Moon's surroundings as free space above it."""
+    _limits.between("the peak in electrons per m3", peak, 0)
+    _limits.above("the scale in m", scale)
     h = np.arange(0.0, 150e3 + 1, 250.0)
     return Ionosphere(h, peak * np.exp(-h / scale), np.zeros(len(h)), 1737.4e3, "Moon, day")

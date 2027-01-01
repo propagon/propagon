@@ -85,10 +85,10 @@ class _Source:
                 v = urlsplit(proxy if "//" in proxy else "//" + proxy)
                 if not secure or v.username or v.scheme == "https":
                     return None                                # leave these to urllib
-                c = kind(v.hostname, v.port or 80, timeout=60)
+                c = kind(v.hostname, v.port or 80, timeout=20)
                 c.set_tunnel(u.hostname, u.port or 443)
             else:
-                c = kind(u.hostname, u.port, timeout=60)
+                c = kind(u.hostname, u.port, timeout=20)
             self._local.connection = c
             self._open.append(c)
         return c

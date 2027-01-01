@@ -11,6 +11,7 @@ import pytest
 
 from propagon import picture_maps as pm
 from propagon import planets as pp
+from propagon import surface
 from propagon.terrain import MapProjection
 from test_planets import write_map
 
@@ -200,6 +201,18 @@ def test_the_mean_as_source_of_heights_lines_and_skylines(maps):
         pp.fetch_heights("mars", *HERE, 9000, source="mars-20m", **cache)
     with pytest.raises(ValueError, match="unknown height map 'mars-20m'"):
         pp.fetch_heights("moon", *HERE, 4000, source="mars-20m", **cache)
+
+
+def test_many_lines_share_one_mean(monkeypatch):
+    made, x = [], np.arange(-4200, 4201, 20.0)
+    z = 5 * np.sin(x / 300)[None] * np.cos(x / 500)[:, None]
+
+    def mean(world, lat, lon, size, **_):
+        made.append(size)
+        return pm.AverageMap("mars", lat, lon, 20.0, x, x.copy(), z, np.ones(z.shape, int), (), 1.0, "nobody")
+    monkeypatch.setattr(pm, "average_maps", mean)
+    lines = surface.ground_lines("mars", 4.5, 135.62, 433e6, length=1500, azimuths=6, starts=((0, 0), (1000, 0)), source="mars-20m", detail=0.3)
+    assert made == [4000.0] and len(lines.loss_db) == 12                    # 2 km to each side of the middle between both masts
 
 
 def test_noise_is_taken_out_of_a_mean_but_not_hills():
