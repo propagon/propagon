@@ -152,7 +152,9 @@ def check(path, coarse=False, seed=1) -> dict:
     j = np.sort(rng.choice(len(grid), 25, replace=False))
     p = sc.make_tracer().trace(base[1], grid[j], 5.8e9)
     new = np.where(p.valid, 0.5 * np.sum(np.abs(p.a) ** 2, (2, 3)), 0).sum(1) * (4 * np.pi * d[1, j] * 5.8e9 / C) ** 2
-    out["traced_again_db"] = round(float(np.abs(_db(new) - _db(old[1, j])).max()), 3)
+    gap, strong = np.abs(_db(new) - _db(old[1, j])), _db(old[1, j]) > -60              # far behind hills the last digits of the heights count
+    out["traced_again_db"] = round(float(gap[strong].max(initial=0)), 3)
+    out["traced_again_weak_db"] = round(float(gap[~strong].max(initial=0)), 3)
     la, lo = sc.meta["origin"][:2]
     if coarse and sc.meta["fine"] and la > -86.6:                                   # nearer to the pole the coarse ground is the polar map of 5 m, too
         t, _ = worlds.site_terrain(sc.meta["world"], la, lo)
