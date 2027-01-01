@@ -206,6 +206,24 @@ def test_satellites_between_the_traced_directions(place):
         assert np.allclose(10 * np.log10(0.5 * both[see]), g.gain_db[see, t], atol=0.01)
 
 
+def test_the_middle_of_a_fine_map_that_lies_beside_its_true_place(monkeypatch):
+    def heights(name, la, lo, *a, **k):                                           # the fine map has the same ground 0.02 degrees further north, and ends
+        la = np.asarray(la) - (0.02 if name == "fine" else 0)
+        z = 1000 * np.sin(np.radians(la - 10) * 3000)
+        return np.where(np.abs(la - 10) < 0.03, z + 5, np.nan) if name == "fine" else z
+    monkeypatch.setattr(pp, "_heights", heights)
+    at = dict(fine=300.0, far=1000.0, step=20.0)
+    plain, moved = worlds.site_terrain("mars", 10.0, 40.0, **at)[0], worlds.site_terrain("mars", 10.0, 40.0, "fine", at=(10.02, 40.0), **at)[0]
+    assert moved.info["shift_m"] == 5 and np.allclose(plain.z, moved.z, atol=0.1)
+
+
+def test_false_hills_of_the_map_of_mars(monkeypatch):
+    monkeypatch.setattr(pp, "_heights", lambda name, la, lo, *a, **k: np.zeros(np.shape(la)))
+    p = worlds.world_places()
+    used = {n: worlds.site_terrain("mars", q["lat"], q["lon"], step=100.0)[0].info["coarse"] for n, q in p.items() if q["world"] == "mars"}
+    assert {n for n, m in used.items() if m == "mars-463m"} == {"mars-ares", "mars-gusev", "mars-meridiani"}
+
+
 def test_the_places_of_the_library():
     p = worlds.world_places()
     assert len(p) == 34 and sum(q["world"] == "moon" for q in p.values()) == 21

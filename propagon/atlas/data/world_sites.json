@@ -301,10 +301,11 @@
   "mars-ares": {
    "world": "mars",
    "title": "Ares Vallis",
-   "lat": 19.1,
-   "lon": 326.75,
-   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/mars/mro/ctx/controlled/usgs/P02_001890_1993_XI_19N033W__P03_002391_1993_XI_19N033W/P02_001890_1993_XI_19N033W__P03_002391_1993_XI_19N033W_dtm.tif",
-   "map_spacing_m": 20,
+   "lat": 19.0976,
+   "lon": 326.7536,
+   "map": "https://astrogeo-ard.s3.us-west-2.amazonaws.com/mars/mro/hirise/controlled/dtm/PSP_002391_1995_PSP_001890_1995/DTEEC_002391_1995_001890_1995_A01.tif",
+   "map_at": [19.0746, 326.7433],
+   "map_spacing_m": 1,
    "what": "Landing place of Pathfinder and its rover Sojourner, 1997"
   }
  }

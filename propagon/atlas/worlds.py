@@ -71,12 +71,13 @@ def _axis(fine, far, step, widest, growth=1.04):
 
 
 def site_terrain(world, lat: float, lon: float, source: str | None = None, *, fine: float = FINE_HALF, far: float = FAR_HALF, step: float = FINE_STEP,
-                 blend: float = 400.0, cache_dir=None):
+                 blend: float = 400.0, at=None, cache_dir=None):
     """Heights around a place from a fine map in the middle and a coarse one around it, as one :class:`~propagon.terrain.Terrain`.
 
     The points are ``step`` m apart up to ``fine`` m from the middle and up to 100 m apart at ``far``. ``source``: the fine map, a name of
     :data:`propagon.planets.HEIGHT_MAPS` or the address of a GeoTIFF; without, only the coarse map is used. The coarse map is moved up or down by the median
-    difference, and what is left of the step at the edge of the fine map fades out over ``blend`` m. Returns the terrain and which of its points lie wholly on the
+    difference, and what is left of the step at the edge of the fine map fades out over ``blend`` m. ``at``: latitude and longitude of the middle on the fine map, where
+    that map lies beside its true place. Where the 200 m map of Mars has hills that do not exist, the laser map with 463 m takes its place. Returns the terrain and which of its points lie wholly on the
     fine map (all, without one)."""
     from .. import planets as pp
     from ..terrain import Terrain
@@ -87,6 +88,8 @@ def site_terrain(world, lat: float, lon: float, source: str | None = None, *, fi
     X, Y = np.meshgrid(x, x)
     ground = w.radius * np.arcsin(np.hypot(X, Y) / w.radius)
     la, lo = pp.travel(w, (lat, lon), np.degrees(np.arctan2(X, Y)), ground)
+    if not moon and pp._wrong(base, la, lo).any():
+        base = "mars-463m"
     z = pp._heights(base, la, lo, cache_dir)
     if moon and la.min() < -87:                                                  # next to the pole a finer map of the same laser altimeter
         polar = pp._heights("moon-south-5m", la, lo, cache_dir, 20.0, inside=True)
@@ -94,7 +97,7 @@ def site_terrain(world, lat: float, lon: float, source: str | None = None, *, fi
     on, shift, credit = np.ones(z.shape, bool), 0.0, [pp.HEIGHT_MAPS[base].credit]
     if source is not None:
         from scipy.spatial import cKDTree
-        f = pp._heights(source, la, lo, cache_dir, step, inside=True)
+        f = pp._heights(source, *((la, lo) if at is None else pp.travel(w, tuple(at), np.degrees(np.arctan2(X, Y)), ground)), cache_dir, step, inside=True)
         ok = np.isfinite(f)
         if not ok[len(x) // 2, len(x) // 2]:
             raise ValueError("the fine map has no height in the middle")
@@ -204,7 +207,7 @@ def site_skyline(world, t, eyes, n_azimuth: int = 360, reach: float | None = Non
             left = np.isnan(z[:, k])
             if left.any():
                 part = z[:, k]
-                part[left] = pp._heights(q, la[:, k][left], lo[:, k][left], cache_dir, step, inside=True)
+                part[left] = pp._heights(q, la[:, k][left], lo[:, k][left], cache_dir, step, inside=True, given=False)
                 z[:, k] = part
     z = np.where(np.isnan(z), np.nanmin(z), z)
     if t.info["coarse"] and t.info["fine"]:
@@ -256,14 +259,14 @@ def _strongest(flat, sats, users, fc, max_paths, threshold_db):
                        for t in range(len(sats))])
 
 
-def world_scenario(name: str, world=None, lat: float | None = None, lon: float | None = None, source: str | None = None, *, map_spacing_m: float | None = None, ground_carriers=GROUND_CARRIERS, relay_carriers=None,
+def world_scenario(name: str, world=None, lat: float | None = None, lon: float | None = None, source: str | None = None, *, map_spacing_m: float | None = None, map_at=None, ground_carriers=GROUND_CARRIERS, relay_carriers=None,
                    elevations=RELAY_ELEVATIONS, n_azimuth: int = 20, echoes: int = ECHOES, max_paths: int = 14, threshold_db: float = 30.0, meta=None, terrain=None,
                    devices: dict | None = None, tracer: dict | None = None, cache_dir=None, seed: int = 0, progress=None, out=None) -> Scenario:
     """Compute the channels of a place on the Moon or Mars (see the module notes) and return them as a :class:`~propagon.atlas.Scenario`.
 
     A ``name`` of :func:`world_places` is enough for the places of the library; else give ``world`` (``"moon"`` or ``"mars"``), ``lat``, ``lon`` in degrees (east positive),
     and ``map_spacing_m``, how fine ``source`` is (default 5 m).
-    ``source``: the fine height map as in :func:`site_terrain`; ``terrain``: ``(terrain, mask)`` of your own instead; ``devices``: other settings of
+    ``source``, ``map_at``: the fine height map and the place on it, as ``source`` and ``at`` of :func:`site_terrain`; ``terrain``: ``(terrain, mask)`` of your own instead; ``devices``: other settings of
     :func:`site_devices`. ``echoes``: paths per link for the echoes of the slopes. Each link keeps its paths within ``threshold_db`` of the strongest one, and the
     echoes left out give their power to those that stay."""
     from .. import planets as pp
@@ -275,17 +278,18 @@ def world_scenario(name: str, world=None, lat: float | None = None, lon: float |
             raise KeyError(f"no place {name!r} in world_places(); give world, lat and lon")
         p = world_places()[name]
         world, lat, lon, source, map_spacing_m = (p[k] for k in ("world", "lat", "lon", "map", "map_spacing_m"))
+        map_at = p.get("map_at")
         meta = dict(dict(title=p["title"], what=p["what"]), **(meta or {}))
     w = pp._world(world)
     kind = w.name.lower()
-    t, on = terrain or site_terrain(w, lat, lon, source, cache_dir=cache_dir)
+    t, on = terrain or site_terrain(w, lat, lon, source, at=map_at, cache_dir=cache_dir)
     sets = site_devices(t, on, kind, seed=seed, **(devices or {}))
     scene = Scene(origin=(lat, lon))
     t.add_to(scene, mesh=False)
     relay_carriers = RELAY_CARRIERS[kind] if relay_carriers is None else relay_carriers
     spacing = float(pp.HEIGHT_MAPS[t.info["coarse"]].spacing if source is None else map_spacing_m or FINE_STEP)
     m = dict(meta or {}, kind="world", world=kind, origin=[lat, lon], attribution=t.source.split("; "), fine=spacing <= FINE_STEP, map=t.info, map_spacing_m=spacing,
-             setup=dict(kind="world", lat=lat, lon=lon, source=source, ground_carriers=[float(f) for f in ground_carriers], relay_carriers=[float(f) for f in relay_carriers],
+             setup=dict(kind="world", lat=lat, lon=lon, source=source, **({} if map_at is None else dict(map_at=[float(v) for v in map_at])), ground_carriers=[float(f) for f in ground_carriers], relay_carriers=[float(f) for f in relay_carriers],
                         elevations=[float(e) for e in elevations], n_azimuth=n_azimuth, echoes=echoes, deepest_db=DEEPEST, max_paths=max_paths, threshold_db=threshold_db, seed=seed))
     waves = dict(dict(split=True, echoes=echoes, deepest=DEEPEST), **(tracer or {}))
     rt = RayTracer(scene, terrain_waves=waves, seed=seed, scattering_xpd=0.0)

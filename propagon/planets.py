@@ -22,18 +22,22 @@ the dry ground decide how far a radio reaches.
 """
 from __future__ import annotations
 
+import base64
 import dataclasses
 import functools
 import json
 import math
+import warnings
+import zlib
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
 from .terrain import MapProjection, Terrain, coarser_copy, geotiff_info, goes_around, sample_map
 
 _C = 299792458.0
-__all__ = ["World", "EARTH", "MOON", "MARS", "HeightMap", "HEIGHT_MAPS", "fetch_heights", "fetch_profile", "skyline", "travel", "lunar_soil", "martian_soil", "rock",
+__all__ = ["World", "EARTH", "MOON", "MARS", "HeightMap", "HEIGHT_MAPS", "fetch_heights", "fetch_profile", "skyline", "MapFit", "locate_on_map", "travel", "lunar_soil", "martian_soil", "rock",
            "regolith", "rock_roughness", "SHIELDED_ZONE", "beyond_edge", "shielding_db", "quiet_from", "mars_field", "mars_air", "mars_pressure", "mars_dust", "dust_cloud", "mars_zenith_loss_db", "mars_clouds", "lunar_temperature", "ground_temperature",
            "moon_brightness", "DISCS", "disc_temperature", "sky_temperature", "antenna_temperature"]
 
@@ -101,6 +105,7 @@ def travel(world, start, azimuth, distance):
 class HeightMap:
     """A public height map: ``spacing`` in m, address of the GeoTIFF, credit line.
     ``copies``: the file also holds coarser copies, so that large areas are read quickly.
+    ``wrong``: the map has wrong areas, listed in a file of the package; there the next best map is used.
     ``spikes``: the file holds single wrong points; those more than this many metres off the ground around them are left out (see :func:`~propagon.terrain.sample_map`)."""
 
     world: str
@@ -110,6 +115,7 @@ class HeightMap:
     credit: str
     copies: bool = False
     spikes: float | None = None
+    wrong: str | None = None
 
 
 _S3 = "https://asc-pds-services.s3.us-west-2.amazonaws.com/mosaic/"
@@ -126,7 +132,8 @@ HEIGHT_MAPS = {
                                "NASA/GSFC/Arizona State University, Lunar Reconnaissance Orbiter Camera; USGS"),
     "mars-463m": HeightMap("mars", 463.09, _S3 + "Mars_MGS_MOLA_DEM_mosaic_global_463m.tif", "the whole of Mars", _MOLA),
     "mars-200m": HeightMap("mars", 200.0, _S3 + "Mars/HRSC_MOLA_Blend/Mars_HRSC_MOLA_BlendDEM_Global_200mp_v2.tif", "the whole of Mars",
-                           "ESA/DLR/FU Berlin, Mars Express HRSC; NASA/GSFC, Mars Orbiter Laser Altimeter; USGS"),
+                           "ESA/DLR/FU Berlin, Mars Express HRSC; NASA/GSFC, Mars Orbiter Laser Altimeter; USGS",
+                           wrong="mars_200m_wrong"),                           # false hills in strips and on smooth land, as in Gusev crater (tools/make_mars_wrong_areas.py)
     "jezero-1m": HeightMap("mars", 1.0, _S3 + "mars2020_trn/HiRISE/JEZ_hirise_soc_006_DTM_MOLAtopography_DeltaGeoid_1m_Eqc_latTs0_lon0_blend40.tif",
                            "Perseverance's landing site in Jezero crater", "NASA/JPL-Caltech/University of Arizona, HiRISE; USGS"),
     # Not 1 m everywhere: gaps between the images are filled with flat blocks of 20 m from coarser maps, and the ground jumps by up to 12 m at their edges.
@@ -136,10 +143,14 @@ HEIGHT_MAPS = {
 _INFO: dict = {}
 
 
-def _info(name):
-    if name not in _INFO:
-        _INFO[name] = geotiff_info(HEIGHT_MAPS[name].url)
-    return _INFO[name]
+def _info(source):
+    """Layout of a map; for a map on a server it is read only once."""
+    url = HEIGHT_MAPS[source].url if source in HEIGHT_MAPS else str(source)
+    if not url.startswith(("http://", "https://")):
+        return geotiff_info(url)
+    if url not in _INFO:
+        _INFO[url] = geotiff_info(url)
+    return _INFO[url]
 
 
 def _by_fit(world, spacing):
@@ -151,19 +162,43 @@ def _by_fit(world, spacing):
     return sorted(fine, key=lambda n: not HEIGHT_MAPS[n].copies) + [n for n in names[::-1] if n not in fine]
 
 
+@functools.lru_cache(maxsize=None)
+def _wrong_areas(name):
+    """Cells of equal size in degrees, the first at 90 degrees north and 180 degrees west, where a map is wrong."""
+    d = json.loads((Path(__file__).parent / "data" / f"{name}.json").read_text(encoding="utf-8"))
+    bits = np.unpackbits(np.frombuffer(zlib.decompress(base64.b64decode(d["cells"])), np.uint8))
+    return bits[:d["rows"] * d["columns"]].reshape(d["rows"], d["columns"]).astype(bool)
+
+
+def _wrong(source, lat, lon):
+    """Which places lie where a map is known to be wrong."""
+    lat, lon = np.broadcast_arrays(np.asarray(lat, float), np.asarray(lon, float))
+    if source not in HEIGHT_MAPS or HEIGHT_MAPS[source].wrong is None:
+        return np.zeros(lat.shape, bool)
+    cells = _wrong_areas(HEIGHT_MAPS[source].wrong)
+    rows, columns = cells.shape
+    return cells[np.clip((90 - lat) * rows / 180, 0, rows - 1).astype(int), ((lon + 180) % 360 * columns / 360).astype(int) % columns]
+
+
 def _choose(world, lat, lon, spacing, source):
-    """The map to use: the best of :func:`_by_fit` that covers all places."""
+    """The map to use: the best of :func:`_by_fit` that covers all places and is right at nearly all of them; :func:`_complete` corrects the rest."""
     if source is not None:
         if source not in HEIGHT_MAPS and not str(source).lower().endswith((".tif", ".tiff")):
             raise ValueError(f"unknown height map {source!r}; one of {', '.join(HEIGHT_MAPS)} or the path of a GeoTIFF")
+        if _wrong(source, lat, lon).any():
+            warnings.warn(f"the height map {source!r} shows hills here that do not exist; leave the choice of the map to this function", RuntimeWarning, stacklevel=3)
         return source
     for name in _by_fit(world, spacing):
-        if _covered(_info(name), lat, lon).all():
+        if _covered(_info(name), lat, lon).all() and _wrong(name, lat, lon).mean() < 0.2:
             return name
     raise ValueError("no height map covers this place")
 
 
-def _spacing(info) -> float:
+def _spacing(source) -> float:
+    """Size of a pixel in m."""
+    if source in HEIGHT_MAPS:
+        return HEIGHT_MAPS[source].spacing
+    info = _info(source)
     return info["dx"] * info["metres"]
 
 
@@ -175,21 +210,61 @@ def _covered(info, lat, lon):
     return (around | (c > 3) & (c < info["width"] - 3)) & (poles | (r > 3) & (r < info["height"] - 3))
 
 
-def _heights(source, lat, lon, cache_dir, spacing=None, inside=False):
-    """Heights from a map; ``inside``: NaN for places outside of it."""
+def _heights(source, lat, lon, cache_dir, spacing=None, inside=False, given=True):
+    """Heights from a map; ``inside``: NaN for places outside of it, and where it is wrong unless the user has ``given`` it."""
     from .scene import _default_cache
 
-    known = source in HEIGHT_MAPS
-    src, info = (HEIGHT_MAPS[source].url, _info(source)) if known else (source, geotiff_info(source))
+    known, info = source in HEIGHT_MAPS, _info(source)
+    src = HEIGHT_MAPS[source].url if known else source
     info, cache_dir = coarser_copy(src, info, spacing), cache_dir or (_default_cache("planets") if known else None)
     spikes = HEIGHT_MAPS[source].spikes if known else None
     if not inside:
         return sample_map(src, lat, lon, info, cache_dir, spikes=spikes)
     lat, lon = np.broadcast_arrays(np.asarray(lat, float), np.asarray(lon, float))
-    out, on = np.full(lat.shape, np.nan), _covered(info, lat, lon)
+    out, on = np.full(lat.shape, np.nan), _covered(info, lat, lon) & (given | ~_wrong(source, lat, lon))
     if on.any():
         out[on] = sample_map(src, lat[on], lon[on], info, cache_dir, spikes=spikes)
     return out
+
+
+def _complete(w, source, chosen, lat, lon, cache_dir, spacing):
+    """Heights at places in a row or on a grid, also where the map has none, and the credit. A map that the package has ``chosen`` goes on
+    with the shapes of the coarser ones, moved to fit at the edge of the gap, also where it is wrong; in others a gap is filled in from the
+    ground around it."""
+    z, credit = _heights(source, lat, lon, cache_dir, spacing, chosen, not chosen), [HEIGHT_MAPS[source].credit if source in HEIGHT_MAPS else str(source)]
+    share = np.isnan(z).mean()
+    for name in _by_fit(w, spacing) if chosen and share else ():
+        if name != source and np.isnan(z).any():
+            rest = _heights(name, lat, lon, cache_dir, spacing, True, False)
+            if (np.isnan(z) & np.isfinite(rest)).any():
+                z = np.where(np.isnan(z), rest + _filled(z - rest), z)
+                credit.append(HEIGHT_MAPS[name].credit)
+    if np.isnan(z).all():
+        raise ValueError("the height map has no heights here")
+    if not chosen and share > 0.01:
+        warnings.warn(f"the height map has no heights at {100 * share:.0f} % of these places; they are filled in from the ground around", RuntimeWarning, stacklevel=3)
+    return _filled(z), "; ".join(dict.fromkeys(credit))
+
+
+def _filled(z):
+    """Gaps of a row or grid: as a string or skin stretched over them. Zero if there is nothing else."""
+    hole = np.isnan(z)
+    if not hole.any():
+        return z
+    if hole.all():
+        return np.zeros(z.shape)
+    if z.ndim == 1:
+        return np.interp(np.arange(len(z)), np.flatnonzero(~hole), z[~hole])
+    rows, columns = z.shape                                                # first the mean of larger and larger squares, then what lies between the neighbours
+    squares = np.pad(z, ((0, rows % 2), (0, columns % 2)), constant_values=np.nan).reshape((rows + 1) // 2, 2, (columns + 1) // 2, 2)
+    n = np.isfinite(squares).sum((1, 3))
+    wide = _filled(np.where(n > 0, np.nansum(squares, (1, 3)) / np.maximum(n, 1), np.nan))
+    y, x = np.nonzero(hole)
+    z = z.copy()
+    z[y, x] = wide[y // 2, x // 2]
+    for _ in range(50):
+        z[y, x] = (z[np.maximum(y - 1, 0), x] + z[np.minimum(y + 1, rows - 1), x] + z[y, np.maximum(x - 1, 0)] + z[y, np.minimum(x + 1, columns - 1)]) / 4
+    return z
 
 
 def fetch_profile(world, start, end=None, azimuth: float | None = None, length: float | None = None, spacing: float | None = None,
@@ -209,10 +284,10 @@ def fetch_profile(world, start, end=None, azimuth: float | None = None, length: 
         length = 2 * w.radius * math.asin(min(1.0, math.sqrt(h)))
     if azimuth is None or not length:
         raise ValueError("give the end of the line, or its azimuth and length")
-    source = _choose(w, *travel(w, start, azimuth, np.linspace(0, length, 200)), spacing, source)
-    step = spacing or (HEIGHT_MAPS[source].spacing if source in HEIGHT_MAPS else _spacing(geotiff_info(source)))
+    chosen, source = source is None, _choose(w, *travel(w, start, azimuth, np.linspace(0, length, 200)), spacing, source)
+    step = spacing or _spacing(source)
     x = np.linspace(0, length, max(int(round(length / step)), 2) + 1)
-    return x, _heights(source, *travel(w, start, azimuth, x), cache_dir, spacing)
+    return x, _complete(w, source, chosen, *travel(w, start, azimuth, x), cache_dir, spacing)[0]
 
 
 def fetch_heights(world, lat: float, lon: float, size, spacing: float | None = None, source: str | None = None, cache_dir=None,
@@ -223,30 +298,31 @@ def fetch_heights(world, lat: float, lon: float, size, spacing: float | None = N
     ground there. ``flat=True`` gives ``z`` in the flat frame of a scene, where the
     ground falls away with the curve of the planet, so that straight rays are right.
     ``flat=False`` gives heights above the level surface and sets ``terrain.radius``.
-    ``material``: name of the ground (default: :func:`regolith` of that world)."""
+    ``material``: name of the ground (default: :func:`regolith` of that world).
+    Where a map has no heights or wrong ones, the next coarser one goes on; in a map of
+    your own (``source``) gaps are filled in from the ground around them."""
     w = _world(world)
     material = material or regolith(w).name
     wide, high = (size, size) if np.ndim(size) == 0 else size
-    X, Y = np.meshgrid(np.array([-1, 1]) * wide / 2, np.array([-1, 1]) * high / 2)
+    X, Y = np.meshgrid(np.linspace(-wide / 2, wide / 2, 33), np.linspace(-high / 2, high / 2, 33))
     azimuth, reach = np.degrees(np.arctan2(X, Y)), np.hypot(X, Y)
-    source = _choose(w, *travel(w, (lat, lon), azimuth, reach), spacing, source)
-    step = spacing or (HEIGHT_MAPS[source].spacing if source in HEIGHT_MAPS else _spacing(geotiff_info(source)))
+    chosen, source = source is None, _choose(w, *travel(w, (lat, lon), azimuth, reach), spacing, source)
+    step = spacing or _spacing(source)
     x, y = (np.arange(-int(q / 2 / step), int(q / 2 / step) + 1) * step for q in (wide, high))
     X, Y = np.meshgrid(x, y)
     d = np.hypot(X, Y)
     ground = 2 * w.radius * np.arcsin(np.minimum(d / (2 * w.radius), 1)) if not flat else w.radius * np.arcsin(np.minimum(d / w.radius, 1))
-    z = _heights(source, *travel(w, (lat, lon), np.degrees(np.arctan2(X, Y)), ground), cache_dir, spacing)
+    z, credit = _complete(w, source, chosen, *travel(w, (lat, lon), np.degrees(np.arctan2(X, Y)), ground), cache_dir, spacing)
     z0 = float(z[len(y) // 2, len(x) // 2])
     if flat:
         z = (w.radius + z) * np.cos(ground / w.radius) - (w.radius + z0)
     else:
         z = z - z0
-    credit = HEIGHT_MAPS[source].credit if source in HEIGHT_MAPS else str(source)
     return Terrain(x, y, z, origin=(lat, lon), material=material, elevation_at_origin=z0, source=credit,
                    radius=None if flat else w.effective_radius + z0, curve=w.radius + z0 if flat else None)
 
 
-def skyline(world, lat: float, lon: float, height: float = 2.0, azimuths=72, reach: float | None = None, source: str | None = None, cache_dir=None):
+def skyline(world, lat: float, lon: float, height: float = 2.0, azimuths=72, reach: float | None = None, source=None, cache_dir=None):
     """Elevation angle of the highest ground in every direction, in degrees above
     the level plane, seen from ``height`` m above the ground. Satellites, the Earth
     and the sun are hidden below it.
@@ -254,31 +330,122 @@ def skyline(world, lat: float, lon: float, height: float = 2.0, azimuths=72, rea
     ``azimuths``: a number of directions all around, or a list in degrees from
     north. ``reach``: how far to look in m, by default as far as a mountain of 6 km
     sticks out over a smooth horizon. Close ground is read from the finest map and
-    far ground, or what lies outside of that map, from coarser ones. Returns the
-    azimuths and the angles."""
+    far ground, or what lies outside of that map, from coarser ones. ``source``: the map
+    to use instead, a name of :data:`HEIGHT_MAPS` or a GeoTIFF, or a list of them: the
+    first that covers a place counts, and those after the first are moved up or down by
+    their median difference to it. In a list, None stands for the maps that the function
+    chooses by itself, and ``(map, lat, lon)`` for a map that lies beside its true place,
+    with the position of the place on it (:func:`locate_on_map`).
+    Returns the azimuths and the angles."""
     w = _world(world)
     az = np.arange(azimuths) * 360.0 / azimuths if np.ndim(azimuths) == 0 else np.asarray(azimuths, float)
-    R, here = w.effective_radius, (lat, lon)
-    near = _choose(w, *travel(w, here, az, 100.0), None, source)
+    maps = [q if isinstance(q, tuple) else (q, lat, lon) for q in (source if isinstance(source, list) else [source])]
+    (near, *here), R = maps[0], w.effective_radius
+    own, near = near is None, _choose(w, *travel(w, here, az, 100.0), None, near)
     known = near in HEIGHT_MAPS
-    b, reach = (HEIGHT_MAPS[near].spacing if known else _spacing(geotiff_info(near))), reach or math.sqrt(2 * R * 6000.0)
+    b, reach = _spacing(near), reach or math.sqrt(2 * R * 6000.0)
     eye = R + float(_heights(near, *travel(w, here, 0.0, 0.0), cache_dir)) + height
+    if math.isnan(eye):
+        raise ValueError("the height map has no height at this place")
+    others = maps[1:] or ([(None, lat, lon)] if known else [])
+    around, lift = (np.arange(0, 360, 15.0)[:, None], np.geomspace(20, 2000, 30) * b), {}
+
+    def above(name, there, given):                                        # how much higher the near map is than another one
+        if len(maps) == 1:
+            return 0.0
+        if name not in lift:
+            d = (_heights(near, *travel(w, here, *around), cache_dir, b, True, not own)
+                 - _heights(name, *travel(w, there, *around), cache_dir, b, True, given))
+            lift[name] = float(np.nanmedian(d)) if np.isfinite(d).any() else 0.0
+        return lift[name]
+
     top, start, step = np.full(len(az), -90.0), b, b
     while start < reach:
         stop = min(400 * step, reach)
         r = np.arange(start, stop + step / 2, step)
-        la, lo = travel(w, here, az[:, None], r)
-        z = np.full(la.shape, np.nan)
+        z = np.full((len(az), len(r)), np.nan)
         if not known or HEIGHT_MAPS[near].copies or step <= 16 * b:
-            z = _heights(near, la, lo, cache_dir, step, inside=True)
-        for name in _by_fit(w, max(step, 100.0)) if known else ():
-            out = np.isnan(z)
-            if name != near and out.any():
-                z[out] = _heights(name, la[out], lo[out], cache_dir, step, inside=True)
+            z = _heights(near, *travel(w, here, az[:, None], r), cache_dir, step, True, not own)
+        for given, *there in others:
+            for name in [_choose(w, *there, None, given)] if given else _by_fit(w, max(step, 100.0)):
+                out = np.isnan(z)
+                if name != near and out.any():
+                    la, lo = travel(w, there, az[:, None], r)
+                    z[out] = _heights(name, la[out], lo[out], cache_dir, step, True, given is not None) + above(name, there, given is not None)
         up = np.degrees(np.arctan2((R + z) * np.cos(r / R) - eye, (R + z) * np.sin(r / R)))
         top = np.fmax(top, np.where(np.isnan(up), -90.0, up).max(1))
         start, step = stop, 4 * step
     return az, top
+
+
+class MapFit(NamedTuple):
+    """Where a place lies on a height map (:func:`locate_on_map`)."""
+
+    lat: float                                                             #: latitude and longitude to use with this map
+    lon: float
+    east: float                                                            #: how far that is from the true place, in m
+    north: float
+    match: float                                                           #: how well the hills fit there, 1 is perfect
+    other: float                                                           #: how well they fit at the best other place
+
+
+def locate_on_map(world, lat: float, lon: float, source, reference=None, reach: float = 3000.0, cache_dir=None) -> MapFit:
+    """Where a place lies on a height map that is shifted sideways.
+
+    Maps made from pictures can lie beside their true place: the 1 m map (HiRISE) of
+    Pathfinder's landing place on Mars by 1.5 km, the 20 m maps (CTX) of Mars often
+    by 0.1 to 0.6 km. This moves the map ``source`` over a ``reference`` (default: the
+    map that :func:`fetch_heights` would use) by up to ``reach`` m until the hills fit
+    best. Use the returned ``lat`` and ``lon`` with that map, in :func:`fetch_heights`,
+    :func:`fetch_profile` or the list of :func:`skyline`. Good to about half a pixel of
+    the reference where there are hills; on flat ground ``match`` is hardly better than
+    ``other``, and a warning says that the result means nothing."""
+    w, given = _world(world), reference is not None
+    reference = _choose(w, lat, lon, None, reference) if given else next(
+        n for n in _by_fit(w, None) if n != source and _covered(_info(n), lat, lon).all() and not _wrong(n, lat, lon).any()
+        and HEIGHT_MAPS[n].covers.startswith("the whole"))
+    pixel = max(_spacing(source), _spacing(reference))
+    step = max(_spacing(source), _spacing(reference) / 2, reach / 200)
+    cells = max(160, int((reach + 3000) / step))
+    x = np.arange(-cells, cells + 1) * step
+    X, Y = np.meshgrid(x, x)
+    at = travel(w, (lat, lon), np.degrees(np.arctan2(X, Y)), np.hypot(X, Y))
+    a, b = _heights(reference, *at, cache_dir, step, True, given), _heights(source, *at, cache_dir, step, True)
+    a, b = (q - _mean_around(q, 2 * int(max(7.5 * pixel, 1000) / step) + 1) for q in (a, b))  # without the slope of the land
+    size, k = (2 * len(x),) * 2, int(reach / step)
+
+    def together(p, q):                                                    # sum of p(place) q(place + shift) for all shifts
+        return np.fft.irfft2(np.conj(np.fft.rfft2(p, size)) * np.fft.rfft2(q, size), size)
+    ma, mb = np.isfinite(a).astype(float), np.isfinite(b).astype(float)
+    a, b = np.nan_to_num(a), np.nan_to_num(b)
+    n = np.maximum(together(ma, mb), 1e-6)
+    sa, sb = together(a, mb), together(ma, b)
+    va, vb = (np.maximum(q, 1e-12) for q in (together(a * a, mb) - sa ** 2 / n, together(ma, b * b) - sb ** 2 / n))
+    fit = np.where(n > 0.5 * min(ma.sum(), mb.sum()), (together(a, b) - sa * sb / n) / np.sqrt(va * vb), -1.0)
+    shifts = np.arange(-k, k + 1)
+    near = fit[np.ix_(shifts, shifts)]
+    i, j = np.unravel_index(np.argmax(near), near.shape)
+
+    def top(row, column):                                                  # of a parabola through three values
+        l, c, r = (fit[shifts[i] + d * row, shifts[j] + d * column] for d in (-1, 0, 1))
+        return np.clip((l - r) / (2 * (l - 2 * c + r)), -0.5, 0.5) if l - 2 * c + r < 0 else 0.0
+    north, east = (shifts[i] + top(1, 0)) * step, (shifts[j] + top(0, 1)) * step
+    near = np.where(np.hypot(*np.meshgrid(shifts - shifts[j], shifts - shifts[i])) * step < max(2 * pixel, 400), -1.0, near)
+    la, lo = travel(w, (lat, lon), math.degrees(math.atan2(east, north)), math.hypot(east, north))
+    found = MapFit(float(la), lon + float((lo - lon + 180) % 360 - 180), float(east), float(north), float(fit[shifts[i], shifts[j]]), float(near.max()))
+    if found.match - found.other < 0.1:
+        warnings.warn(f"the ground is too flat, or the maps are too different, to place this map: {found}", RuntimeWarning, stacklevel=2)
+    return found
+
+
+def _mean_around(z, n):
+    """Mean of ``n`` x ``n`` cells around each cell, without those that hold no data; NaN where more than two thirds hold none."""
+    h, sums = n // 2, []
+    for q in (np.nan_to_num(z), np.isfinite(z).astype(float)):
+        c = np.pad(q, h).cumsum(0).cumsum(1)
+        c = np.pad(c, ((1, 0), (1, 0)))
+        sums.append(c[n:, n:] - c[:-n, n:] - c[n:, :-n] + c[:-n, :-n])
+    return np.where(np.isfinite(z) & (sums[1] > n * n / 3), sums[0] / np.maximum(sums[1], 1.0), np.nan)
 
 
 # ---- the ground ------------------------------------------------------------------------

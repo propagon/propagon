@@ -8,7 +8,7 @@
   cloud-optimised GeoTIFFs on AWS Open Data; only the 1024 x 1024 blocks that
   cover the box are read (HTTP range requests) and kept in a disk cache;
 * read from any local GeoTIFF in geographic coordinates with :func:`read_geotiff`
-  (float32/float64/int16 samples, tiled or striped, uncompressed or DEFLATE with
+  (float32/float64/int16 samples, tiled or striped, uncompressed, DEFLATE or LZW, with
   horizontal or floating-point predictor);
 * read for the Moon and Mars with :func:`propagon.planets.fetch_heights`;
 * built from an array with :class:`Terrain` directly.
@@ -171,6 +171,42 @@ def _read_ifd(src: _Source, at=None):
     return end, tags, (end, big, after) if after else None
 
 
+def _unpack(raw: bytes, compression: int) -> bytes:
+    """Undo the compression of a tile or strip: none, DEFLATE or LZW."""
+    if compression == 1:
+        return raw
+    if compression in (8, 32946):
+        return zlib.decompress(raw)
+    if compression == 5:
+        return _lzw(raw)
+    raise NotImplementedError(f"TIFF compression {compression} is not supported (only none, DEFLATE and LZW)")
+
+
+def _lzw(raw: bytes) -> bytes:
+    """Undo LZW as TIFF files use it (TIFF 6.0, section 13): codes of 9 to 12 bits, highest bit first."""
+    single = [bytes([i]) for i in range(256)] + [b"", b""]                 # 256 starts a new table, 257 ends the data
+    out, table, width, last, bits, have = [], list(single), 9, None, 0, 0
+    for byte in raw:
+        bits, have = bits << 8 | byte, have + 8
+        if have < width:
+            continue
+        have -= width
+        code, bits = bits >> have, bits & (1 << have) - 1
+        if code == 257:
+            break
+        if code == 256:
+            table, width, last = list(single), 9, None
+            continue
+        entry = table[code] if code < len(table) else last + last[:1]
+        if last is not None:
+            table.append(last + entry[:1])
+            if len(table) + 1 == 1 << width and width < 12:                # the width grows one code early
+                width += 1
+        out.append(entry)
+        last = entry
+    return b"".join(out)
+
+
 def _undo_predictor(buf: bytes, w: int, h: int, dtype: np.dtype, predictor: int, end: str):
     bps = dtype.itemsize
     if predictor == 3:                                 # floating-point predictor (byte planes)
@@ -256,13 +292,7 @@ def coarser_copy(src, info: dict, spacing: float | None) -> dict:
 
 
 def _read_block(s: _Source, info, offset: int, count: int, w: int, h: int):
-    raw = s.read(offset, count)
-    comp = info["compression"]
-    if comp in (8, 32946):
-        raw = zlib.decompress(raw)
-    elif comp != 1:
-        raise NotImplementedError(f"TIFF compression {comp} is not supported (only none and DEFLATE)")
-    return _undo_predictor(raw, w, h, info["dtype"], info["predictor"], info["end"])
+    return _undo_predictor(_unpack(s.read(offset, count), info["compression"]), w, h, info["dtype"], info["predictor"], info["end"])
 
 
 def read_window(src, r0: int, r1: int, c0: int, c1: int, info=None, cache_dir=None, threads: int = 16, spans=None,
@@ -555,7 +585,8 @@ class Terrain:
     ``z`` is relative to the ground at the origin. ``radius``: (8.0) set when ``z``
     counts from the level surface of a round planet of that radius in m; ``None``
     when ``x``, ``y``, ``z`` are plain straight coordinates. ``curve``: then the radius
-    of the world under the origin, which hides satellites that have set."""
+    of the world under the origin, which hides satellites that have set.
+    Places without a height (NaN), as the sea in many maps, get the lowest one."""
 
     x: np.ndarray
     y: np.ndarray
@@ -792,11 +823,7 @@ def _scattered(src, info, row, col, most: int = 4_000_000):
         raw = s.read_piece(a, b - a)
         for k in group:
             piece = raw[start[k] - a:start[k] - a + size[k]]
-            if info["compression"] in (8, 32946):
-                piece = zlib.decompress(piece)
-            elif info["compression"] != 1:
-                raise NotImplementedError(f"TIFF compression {info['compression']} is not supported (only none and DEFLATE)")
-            z = _undo_predictor(piece, W, min(rps, H - k * rps), info["dtype"], info["predictor"], info["end"])
+            z = _undo_predictor(_unpack(piece, info["compression"]), W, min(rps, H - k * rps), info["dtype"], info["predictor"], info["end"])
             m = np.flatnonzero(row // rps == k)
             out[m] = z[row[m] - k * rps, col[m]]
     try:
