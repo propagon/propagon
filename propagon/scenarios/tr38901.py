@@ -71,6 +71,7 @@ class Scenario:
     h_bs_default = 25.0
     los_corr_dist = 50.0  # spatial consistency of the LOS state (Table 7.6.3.1-2)
     o2i_corr_dist = 50.0
+    site_correlation = 0.0  # common part of the LOS state and of the shadow fading of one user to all sites (networks)
     r_min_scatterer = 10.0  # minimum last-bounce distance used by the drifting model
     indoor = False
     table_name: str | None = None   # a model of your own: the scenario whose further tables it takes

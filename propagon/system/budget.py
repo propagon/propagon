@@ -231,6 +231,9 @@ def link_budget(net: Network, ues: UEs, seed: int | None = 0, release: int = 19,
             sc = _scenario(scen, release)
             names = ("LOS", "NLOS", "O2I") if not sc.indoor else ("LOS", "NLOS", "NLOS")
             par = [sc.params(nm, fc / 1e9, 100.0, 1.5, h_bs) for nm in names]
+            if getattr(sc, "site_correlation", 0.0):
+                fields[("same", scen, fc, 0)] = GaussianField(sc.los_corr_dist, rng, n_sinusoids)
+                fields[("same", scen, fc, 1)] = GaussianField(float(par[1].corr_dist["SF"]), rng, n_sinusoids)
             for s in np.unique(site[np.asarray(idx)]):
                 if ("los", scen, fc, int(s)) not in fields:
                     fields[("los", scen, fc, int(s))] = GaussianField(sc.los_corr_dist, rng, n_sinusoids)
@@ -259,6 +262,12 @@ def link_budget(net: Network, ues: UEs, seed: int | None = 0, release: int = 19,
                 u_los[:, k] = _phi(fields[("los", scen, fc, int(s))](xy))
         else:
             u_los = rng.random(dd.shape)
+        same = float(getattr(sc, "site_correlation", 0.0))      # common part of all sites of a user (Mars and the Moon)
+        if same:
+            common = [fields[("same", scen, fc, k)](ues.position[:, :2]) if spatial_consistency else rng.standard_normal(U) for k in range(2)]
+            own = np.stack([fields[("los", scen, fc, int(s))](ues.position[:, :2] - (geo["image"][:, first[k]] - net.cells[first[k]].position[:2]))
+                            for k, s in enumerate(sites_g)], 1) if spatial_consistency else rng.standard_normal(dd.shape)
+            u_los = _phi(np.sqrt(1 - same) * own + np.sqrt(same) * common[0][:, None])
         lo = u_los < p_los
         u_env = rng.random((2,) + dd.shape)
         if los_mode == "expected":
@@ -285,6 +294,8 @@ def link_budget(net: Network, ues: UEs, seed: int | None = 0, release: int = 19,
                     z[m, k, 0] = fields[("sf", scen, fc, int(s), st)](xy[m])
         else:
             z = rng.standard_normal(dd.shape + (len(LSP_NAMES),))
+        if same:
+            z[..., 0] = np.sqrt(1 - same) * z[..., 0] + np.sqrt(same) * common[1][:, None]
         xs = np.zeros_like(z)
         for k in range(3):
             m = state == k

@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- New: channel models for whole networks on Mars and the Moon, `"Mars-plains"`, `"Mars-hills"` and `"Moon-pole"`. They work like `"UMa"`, in `Simulation`,
+  coverage maps, networks and studies, and `scenarios.worlds.name_for` tells which one fits a place. Until now Propagon computed single links and maps there.
+  - Nobody has measured such links yet. The models are statistics of computed ones: waves over hills and echoes along 1,800 lines of 5 km at 225 places of Mars
+    with a 1 m map and 1,616 lines at 176 places around the south pole of the Moon, for 0.15 to 5.8 GHz and masts of 2 to 30 m. The share of places that lose
+    less than 10 to 50 dB beyond free space is right within 4 points (rms) on Mars and 6 points on the Moon, also at places not used for the formulas.
+  - Who stands in a hollow is hidden from several masts at once. `link_budget` draws half of the chance once for all masts of a user of these models
+    (`Scenario.site_correlation`, 0 for all others). With three masts on the 1 m maps of Mars this is right within 2 points among hills (up to 120 dB of loss at
+    2.4 GHz). On plains the formulas promise 7 to 8 points too much. `Simulation` draws each mast by itself.
+  - `Network.hexagonal` puts the users of these models outside. `docs/world-ground.json`, `tools/world_ground/`, example 102.
 - New: typical small hills for places on Mars without a fine map, `small_hills.add_small_hills` (`propagon.small_hills`). The global maps show no hills
   narrower than about 1.5 km, and on them a radio seems to reach too far: at 225 places with a 1 m map 54 % of the places along lines of 2 km see a mast
   of 10 m, and the global maps say 77 %. The function adds hills that are drawn by chance, and its result goes as `source` into `planets.fetch_heights`,

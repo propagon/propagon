@@ -1078,6 +1078,29 @@ hills wider than 500 m, 80 % of it at 300 m and 26 % at 100 m. On it links lose 
 166 places).
 Checks: `tools/make_small_hills.py`, results in `docs/small-hills.json`. Example: `examples/101_mars_without_a_fine_map.py`.
 
+For whole networks there are channel models with names, `"Mars-plains"`, `"Mars-hills"` and `"Moon-pole"`. They work like `"UMa"`: in `Simulation`, in coverage
+maps (`method="3gpp"`), in networks and in studies.
+
+```python
+from propagon.scenarios.worlds import name_for
+from propagon.system import Network, link_budget
+
+name = name_for("mars", 18.44, 77.45)                       # Jezero crater: "Mars-hills", from the map of the whole planet
+net = Network.hexagonal(isd=2000, scenario=name, h_bs=10, fc=2.4e9)
+links = link_budget(net, net.drop_ues(per_cell=50))
+```
+
+Nobody has measured such links yet, hence these are statistics of computed ones: waves over hills and echoes along 1,800 lines of 5 km on the 1 m maps of
+Mars (225 places) and 1,616 lines on the 5 m maps around the south pole of the Moon (176 places). They hold for 0.15 to 5.8 GHz, masts of 2 to 30 m, users at
+0.5 to 5 m and distances up to 5 km. A mast of 10 m is in view of half of the ground at 0.9 km among the hills of Mars, at 1 km near the lunar south pole and
+at 1.7 km on the plains of Mars. The share of places that lose less than 10, 20, 30, 40 or 50 dB beyond free space is right within 4 points (rms) on Mars and
+6 points on the Moon, also at places that were not used for the formulas.
+
+Who stands in a hollow is hidden from several masts at once, which networks take into account. With three masts of 10 m, 1.5 km apart, on the 1 m maps, 78 % of
+the ground among hills loses less than 110 dB to the best mast at 2.4 GHz (formulas 78 %) and 83 % less than 120 dB (85 %). On plains the formulas promise too
+much: 85 % (92 %) and 90 % (97 %). The models say what is typical. For one place use its height map, and the small hills above where that map is coarse.
+Numbers: `docs/world-ground.json`, programs: `tools/world_ground/`. Example: `examples/102_network_on_mars_and_the_moon.py`.
+
 The maps of the Moon are better (`tools/check_moon_maps.py`, `docs/moon-maps.json`). Against the 1 m map of Haworth crater near the south pole the error is
 3 dB at 450 MHz and 4 dB at 2.4 GHz with the 5 m laser map, and 4 and 5.5 dB with the 118 m map, which the functions read between 60 and 87 degrees south. In the
 valley of Apollo 17 it is 7 and 11 dB with the 59 m map.
