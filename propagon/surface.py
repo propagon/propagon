@@ -138,9 +138,9 @@ def ground_echo(fc: float) -> tuple:
     """Strength and power of the echo that rough ground throws back in all directions: its radar cross section per square metre is
     ``strength * (cos a * cos b) ** (power / 2)`` for a wave that comes in at the angle ``a`` from the vertical of the ground and leaves at ``b``.
 
-    The middle of what was measured on the Moon. All of its echo is 7 % of that of a mirror ball of its size (Evans 1969). The part that comes back from
-    rough ground was put at 12 % of this at 0.43 GHz and at 8.5 % at 1.3 GHz (Hagfors 1967), and at 35 GHz nearly the whole Moon looks rough: taken here as
-    10 % up to 2.4 GHz and more above. Bistatic radar from the orbiter Clementine near the south pole found less, 0.004 cos a cos b (Simpson and Tyler
+    Between the values that were measured on the Moon. All of its echo is 7 % of that of a mirror ball of its size (Evans 1969). Rough ground brings 12 % of
+    this at 0.43 GHz after Hagfors (1967), or 20 % at 0.44 GHz, 30 % at 8.3 GHz and 85 % at 35 GHz after Evans (J. Res. NBS 69D, 1965, Table 4): taken here as
+    10 % up to 2.4 GHz and more above. With the shares of Evans the echoes are 3 dB stronger at 0.43 GHz, 4 dB at 2.4 GHz and 0.4 dB at 8.4 GHz. Bistatic radar from the orbiter Clementine near the south pole found less, 0.004 cos a cos b (Simpson and Tyler
     1999). That is the only law measured with two antennas apart, and it gives about 6 dB less behind hills (5 to 9 dB at single places): ``echo=(0.004, 2)`` in
     :func:`echoes`, the careful choice for plans. Other radar work from the Earth found up to 6 dB more. Mountains with forest on the Earth gave -21 +- 3 dB at 0.9 GHz (Driessen 2000), here -20 dB.
     Expect errors of 6 dB, and more at single places: fields of fresh rock are brighter, smooth plains darker. Mars is taken to be the same, but its

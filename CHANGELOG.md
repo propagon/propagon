@@ -38,7 +38,12 @@ results of earlier versions change: see the first section.
 - Fixed: `StreetNetwork.to_sumo` did not say that a network with traffic on the left needs netconvert's option `--lefthand`.
 - Fixed: `planets.lunar_temperature` stopped after 6 lunar days, and the ground below 10 cm still remembered its start value: away from the equator it
   was too warm, by up to 20 K at 60 degrees of latitude and 32 K at 85 degrees. It now agrees with 700 lunar days in a row within 0.05 K. Closer than
-  2 degrees to a pole it takes the yearly motion of the Sun into account. The noise from the ground at the poles is lower.
+  2 degrees to a pole it takes the yearly motion of the Sun into account.
+- Fixed: the noise from the ground of the Moon (`planets.ground_temperature`, `antenna_temperature`) was too high, most of all at low frequencies, which
+  come from deep in the ground. Below 1.3 m the ground became warmer by 3 K per metre, down to 60 m. After the boreholes of Apollo 15 and 17 it is
+  1.6 K per metre down to 10 m, and the rock below leads heat much better. With the point above the ground at 450 MHz is now 31 K colder at the equator,
+  48 K at 60 degrees of latitude and 60 K at 85 degrees, and at 2.4 GHz 6, 23 and 34 K. An antenna that hears ground and sky alike gets 137 K and not
+  152 K at 450 MHz.
 - Fixed: `planets.skyline` left out all ground beyond the map of the polar region (87 degrees south). From a ridge near the south pole of the Moon the
   Earth is in view for 51 % of the year and not 59 % (10 m mast).
 - Fixed: height maps that end at 180 degrees or at a pole gave holes in skylines and terrain near there. The hills around Von Karman crater
@@ -59,8 +64,8 @@ results of earlier versions change: see the first section.
   population. The files are the same. `tools/zenodo_library.py correct` changes the text of a published record like this.
 - Corrected: the wave over hills (`RayTracer(terrain_waves=True)`, `fullwave.TerrainWave`) is less exact in deep shadow on real ground than its
   description said. With the usual steps the loss is right to about 1 dB where the wave is up to 45 dB weaker than in free space. Deeper in the shadow
-  most places are still right, but single ones lose up to 44 dB more than computed, and beyond 65 dB the loss is mostly too low. `detail=0.0375` is
-  right to about 1 dB down to 80 dB and takes 4 to 6 times as long.
+  most places are still right, but single ones lose up to 48 dB more than computed. `detail=0.0375` is right to about 1 dB at most places down to 80 dB
+  and takes 4 to 6 times as long. Losses beyond about 65 dB are lower limits, whatever the steps are.
 
 ### The Moon, Mars and the planets
 - New: links from Mars and the Moon to the Earth (`propagon.deepspace`). Where the planets and the Moon stand, light time, Doppler,
