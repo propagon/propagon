@@ -211,6 +211,30 @@ def test_the_line_of_hills_around_a_place(tmp_path):
     assert abs(one[0] - up[9]) < 1e-9
 
 
+def test_a_fine_map_in_the_middle_of_a_coarse_one(tmp_path):
+    here = PLACE["polar"]
+    to_map = MapProjection(dict(keys=MAPS["polar"])).to_map
+    (e, _), (n, m) = ([float(v) for v in to_map(*pp.travel("moon", here, a, d))] for a, d in ((90.0, 300.0), (0.0, 4000.0)))
+    _, f = (float(v) for v in to_map(*pp.travel("moon", here, 90.0, 300.0)))
+
+    def near(X, Y):                                                                             # a hill of 30 m close by
+        return 30 * np.exp(-((X - e) ** 2 + (Y - f) ** 2) / 2 / 40 ** 2)
+
+    def far(X, Y):                                                                              # another 400 m high, 4 km away; this map lacks the first and lies 37 m too low
+        return -37 + 400 * np.exp(-((X - n) ** 2 + (Y - m) ** 2) / 2 / 300 ** 2)
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    fine, coarse = str(made(tmp_path / "a", "polar", step=10.0, n=160, height=near)[0]), str(made(tmp_path / "b", "polar", step=80.0, n=160, height=far)[0])
+    look = dict(height=5.0, azimuths=36, reach=6000)
+    both, alone = pp.skyline("moon", *here, source=[fine, coarse], **look)[1], pp.skyline("moon", *here, source=coarse, **look)[1]
+    assert abs(both[9] - 5.0) < 0.5 and alone[9] < 0                                            # the near hill is in the fine map alone
+    assert abs(both[0] - alone[0]) < 0.1 and both[0] > 5                                        # and the far one in the other, at the right height
+    level = -np.degrees(np.sqrt(2 * 5 / R))
+    assert np.all(np.abs(both[18:30] - level) < 0.05)
+    with pytest.raises(ValueError):
+        pp.skyline("moon", *here, source=[fine, "no such map"], **look)
+
+
 def test_profiles_and_terrains_from_a_map(tmp_path):
     f, P, height, _ = made(tmp_path, "polar")
     here = PLACE["polar"]

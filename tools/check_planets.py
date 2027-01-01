@@ -1,7 +1,8 @@
 """Checks of 8.0: antennas on layered ground, waves over hills and round worlds, the Moon and Mars.
 
     python tools/check_planets.py exact        # flat ground and balls, against exact solutions
-    python tools/check_planets.py hills        # rugged ground, against an integral equation with waves in all directions
+    python tools/check_planets.py hills        # rugged ground, against the exact field (waves in all directions)
+    python tools/check_planets.py shadows      # deep behind real hills of the Moon, against the exact field, and from either end
     python tools/check_planets.py joined       # the ray tracer over hills: from either end, and against plain rays
     python tools/check_planets.py sites        # real hills of the Moon and Mars, against the formula of ITU-R P.526
     python tools/check_planets.py resolution   # how fine a height map must be
@@ -36,6 +37,7 @@ import time
 import warnings
 from pathlib import Path
 
+import exact_ground
 import numpy as np
 
 import propagon as pg
@@ -43,7 +45,6 @@ from propagon import fullwave as fw
 from propagon import planets as pp
 from propagon.fullwave.ground import _free_field
 from propagon.fullwave.mie import sphere_dipole
-from propagon.fullwave.overland import _hankel, smooth_profile
 from propagon.itu.path_profile import PathProfile, delta_bullington
 from propagon.terrain import Terrain
 
@@ -102,68 +103,12 @@ def exact(fc=1e9):
 
 
 # --------------------------------------------------------------------------- #
-def _complete(x, z, fc, ht, imp, step=12):
-    """Field over rugged ground from the integral equation with waves in both directions: every
-    point of the ground acts on every other one. For short slices only (panels of a twelfth of a wave)."""
-    lam, k = C / fc, 2 * np.pi * fc / C
-    curve = smooth_profile(x, z)
-    a, b = x[0] + 2.0, x[-1] - 2.0
-    q = np.linspace(a, b, 100001)
-    m = curve(q)[1]
-    s = np.r_[0, np.cumsum(np.sqrt(1 + ((m[1:] + m[:-1]) / 2) ** 2) * np.diff(q))]
-    N = int(s[-1] / (lam / step))
-    e = np.interp(np.linspace(0, s[-1], N + 1), s, q)
-    d = np.hypot(np.diff(e), np.diff(curve(e)[0]))
-    mx = (e[1:] + e[:-1]) / 2
-    mz, slope = curve(mx)[:2]
-    nx, nz = -slope / np.hypot(1, slope), 1 / np.hypot(1, slope)
-    gauss, weight = np.polynomial.legendre.leggauss(5)
-
-    def kernels(px, pz):
-        S, D = np.empty((len(px), N), complex), np.empty((len(px), N), complex)
-        for i in range(0, len(px), 400):
-            rows = slice(i, i + 400)
-            dx, dz = px[rows, None] - mx, pz[rows, None] - mz
-            R = np.hypot(dx, dz) + 1e-30
-            h0, h1 = _hankel(k * R)
-            wave = np.exp(-1j * k * R)
-            S[rows], D[rows] = 0.25 * k * d * h0 * wave, 0.25j * k * d * h1 * wave * (nx * dx + nz * dz) / R
-            r, c = np.nonzero((R < 4 * d) & (R > 1e-9))
-            A, B = np.zeros(len(r), complex), np.zeros(len(r), complex)
-            for g, w in zip(gauss, weight / 2):
-                ax, az = px[rows][r] - mx[c] - nz[c] * g * d[c] / 2, pz[rows][r] - mz[c] + nx[c] * g * d[c] / 2
-                rr = np.hypot(ax, az)
-                h0, h1 = _hankel(k * rr)
-                wave = np.exp(-1j * k * rr)
-                A += w * 0.25 * k * d[c] * h0 * wave
-                B += w * 0.25j * k * d[c] * h1 * wave * (nx[c] * ax + nz[c] * az) / rr
-            S[rows][r, c], D[rows][r, c] = A, B
-        return S, D
-
-    def source(r):
-        return _hankel(k * r)[0] * np.exp(-1j * k * r)
-    S, D = kernels(mx, mz)
-    i = np.arange(N)
-    h = k * d / 2
-    S[i, i], D[i, i] = 0.5 * h * (1 - 2j / np.pi * (np.log(h / 2) + 0.5772156649 - 1)), 0
-    src = (0.0, float(curve(0.0)[0]) + ht)
-    fade = np.sin(np.pi / 2 * np.clip(np.minimum(mx - a, b - mx) / (8 * lam), 0, 1)) ** 2
-    inc = source(np.hypot(mx - src[0], mz - src[1])) * fade
-    sol = [np.linalg.solve(S * z_ + D + 0.5 * np.eye(N), inc) for z_ in imp]
-
-    def field(xr, hr):
-        pz = curve(xr)[0] + hr
-        s_, d_ = kernels(xr, pz)
-        r0 = np.hypot(xr - src[0], pz - src[1])
-        return np.stack([1 - (s_ * imp[p] + d_) @ sol[p] / source(r0) for p in (0, 1)])
-    return field, N
-
-
 class _Plain(fw.TerrainWave):
-    """The same surface impedance at every angle and no spreading to the sides, as in the complete solution."""
+    """The same surface impedance at every angle and no spreading to the sides, as in the exact solution."""
+    soil = SOIL
 
     def _impedance(self):
-        return np.stack([np.full(self.panels, v) for v in (np.sqrt(SOIL - 1) / SOIL, np.sqrt(SOIL - 1))])
+        return np.stack([np.full(self.panels, v) for v in (np.sqrt(self.soil - 1) / self.soil, np.sqrt(self.soil - 1))])
 
     def visible(self, x, z):
         return np.zeros(np.shape(x), bool)
@@ -179,7 +124,7 @@ def hills(fc=1e9):
         z -= np.interp(0, x, z)
         steep = float(np.degrees(np.arctan(np.abs(np.diff(z)))).max())
         t = time.time()
-        full, n = _complete(x, z, fc, 2.0, imp)
+        full, n = exact_ground.solve(exact_ground.ground(x, z), -7.0, 63.0, 6.0, fc, 2.0, imp, 8)
         r = np.linspace(4, 52, 241)
         want, t1 = full(r, 1.5), time.time() - t
         t = time.time()
@@ -196,6 +141,79 @@ def hills(fc=1e9):
         print(f"{name:40s}", out[name])
         web[f"{steep:.0f}"] = dict(x=r[::2].round(2).tolist(), z=w.surface(r[::2]).round(2).tolist(), exact=db(want[0, ::2]).round(2).tolist(), ours=db(got[0, ::2]).round(2).tolist())
     return dict(fc_ghz=fc / 1e9, cases=out, _web=web)
+
+
+class _Dry(_Plain):
+    soil = exact_ground.SOIL
+
+
+def shadows():
+    """16 steep slices of the Moon with the exact field (``tests/data/exact_hills.npz``) down to 93 dB below free space, and links over a mountain from either end."""
+    data, out = np.load(Path(__file__).parents[1] / "tests/data/exact_hills.npz"), {}
+    names, limits = sorted({k.rsplit("/", 1)[0] for k in data.files}), ((-30, 40), (40, 60), (60, 80), (80, 100))
+    for group in sorted({n.split("/")[0] for n in names}):
+        for detail in (0.2, 0.15, 0.1, 0.075, 0.05):
+            e, t = [], time.time()
+            mine = [n for n in names if n.startswith(group + "/")]
+            for n in mine:
+                x, z, r, loss, (fc, ht, hr, radius) = *(data[f"{n}/{v}"] for v in ("x", "z", "r", "loss_db")), data[f"{n}/setup"][:4]
+                k = (x >= 0) & (x < r.max() + 16)
+                w = _Dry(x[k], z[k], fc, ht, ground=fw.LayeredGround([(_Dry.soil, None)]), detail=detail, radius=radius or None)
+                e.append(np.stack([loss, [w.loss_db(r, hr, p) - q for p, q in zip(("vertical", "horizontal"), loss)]]).reshape(2, -1))
+            loss, e = np.concatenate(e, 1)
+            row = out.setdefault(group, dict(slices=len(mine))).setdefault(f"detail {detail:g}", {})
+            for a, b in limits:
+                k = (loss >= a) & (loss < b)
+                if k.any():
+                    row[f"{max(a, 0)} to {b} dB"] = dict(places=int(k.sum()), median_db=round(float(np.median(e[k])), 2), rms_db=rms(e[k]), worst_db=round(float(np.abs(e[k]).max()), 1))
+            row["per_slice_ms"] = round(1000 * (time.time() - t) / len(mine))
+            print(f"{group:50s} {detail:<6g}", " | ".join(f"{k}: {v['rms_db']} rms, {v['worst_db']} at most" for k, v in row.items() if k != "per_slice_ms"))
+    name = "450 MHz/apollo17_210_322"
+    n, worst = exact_ground.again(name, data)
+    out["solved again"] = dict(slice=name, points=n, largest_difference_db=round(worst, 3))
+    print("solved again", out["solved again"])
+    # the shadow of balls of 60 to 500 m radius, against the exact series, which has nothing in common with the equation of TerrainWave
+    for detail in (0.1, 0.05):
+        E, W = [], []
+        for fc, a, ht, hr, far in ((0.45e9, 60.0, 3.0, 1.0, 1.3), (0.45e9, 500.0, 3.0, 1.0, 0.6), (1e9, 60.0, 3.0, 1.0, 1.0), (1e9, 200.0, 3.0, 1.0, 0.7),
+                                   (1e9, 200.0, 0.5, 0.3, 0.6), (2.4e9, 100.0, 3.0, 1.0, 0.8)):
+            d = np.linspace(np.sqrt(2 * a * ht) + np.sqrt(2 * a * hr), far * a, 80)
+            turn, src = d / a, np.array([0, 0, a + ht])
+            obs = np.c_[(a + hr) * np.sin(turn), 0 * d, (a + hr) * np.cos(turn)]
+            for pol, ax, el in (("vertical", (0, 0, 1.0), _dipole(C / fc)), ("horizontal", (0, 1.0, 0), ((0, 1),))):
+                F = sphere_dipole(a, fc, src, obs, ax, SOIL)
+                W.append(-db((np.linalg.norm(F, axis=1) if pol == "vertical" else np.abs(F[:, 1])) * np.linalg.norm(obs - src, axis=1)))
+                w = fw.TerrainWave([0, (far + 0.1) * a], [0, 0], fc, ht, ground=fw.LayeredGround([(SOIL, None)]), radius=a, elements=el, detail=detail)
+                E.append(10 * np.log10(np.sin(turn) / turn) - db(w.field(d, hr, pol)) - W[-1])
+        E, W = np.concatenate(E), np.concatenate(W)
+        row = out.setdefault("behind a ball", {})[f"detail {detail:g}"] = {
+            f"{a} to {b} dB": dict(places=int(k.sum()), median_db=round(float(np.median(E[k])), 2), rms_db=rms(E[k]), worst_db=round(float(np.abs(E[k]).max()), 1))
+            for a, b in ((0, 40), (40, 60), (60, 70), (70, 80), (80, 90), (90, 100)) for k in ((W >= a) & (W < b),) if k.any()}
+        print(f"{'behind a ball':50s} {detail:<6g}", " | ".join(f"{k}: {v['rms_db']} rms, {v['worst_db']} at most" for k, v in row.items()))
+    # the same links from either end: up to 2 km over the South Massif of Apollo 17, from 10 m above the ground to 1.5 m, at 450 MHz
+    soil, R, rng, e = pp.lunar_soil(26), pp.MOON.effective_radius, np.random.default_rng(1), []
+
+    def loss(x, z, a, b, ht, hr):
+        """From point ``a`` of the line to the points ``b``, all on one side of it, with 80 m of ground beyond both ends."""
+        side = 1 if b[0] > a else -1
+        i = np.arange(a - 4 * side, b.max() + 5 if side > 0 else b.min() - 5, side)
+        w = fw.TerrainWave(side * (x[i] - x[a]), z[i], 0.45e9, ht, ground=soil, radius=R)
+        return np.stack([w.loss_db(np.abs(x[b] - x[a]), hr, p) for p in ("vertical", "horizontal")])
+    for azimuth in np.arange(8) * 45.0:
+        x, z = pp.fetch_profile("moon", (20.02, 30.55), azimuth=azimuth, length=6000.0, spacing=20.0, source="moon-59m")
+        for a in rng.integers(10, len(x) - 110, 3):
+            b = np.arange(a + 10, a + 100)
+            there = loss(x, z, a, b, 10.0, 1.5)
+            for low, high in limits[1:]:
+                near = np.flatnonzero((there[0] >= low) & (there[0] < high))
+                for j in rng.permutation(near)[:2]:
+                    e.append([there[:, j], loss(x, z, b[j], np.array([a]), 1.5, 10.0)[:, 0]])
+    e = np.array(e)
+    mean, apart = e.mean(1).ravel(), (e[:, 0] - e[:, 1]).ravel()
+    out["from either end"] = {f"{a} to {b} dB": dict(links=int(k.sum()), rms_db=rms(apart[k]), worst_db=round(float(np.abs(apart[k]).max()), 1))
+                              for a, b in limits[1:] for k in ((mean >= a) & (mean < b),) if k.any()}
+    print("from either end", out["from either end"])
+    return out
 
 
 # --------------------------------------------------------------------------- #
@@ -316,7 +334,7 @@ def sites(ht=5.0, hr=1.5):
             keep = {}
             for fc in (0.45e9, 2.4e9):
                 t = time.time()
-                w = fw.TerrainWave(x, z, fc, ht, ground=soil, radius=w_.effective_radius, detail=0.1)
+                w = fw.TerrainWave(x, z, fc, ht, ground=soil, radius=w_.effective_radius, detail=0.05)
                 L, t = _mean_loss(w, r, hr), time.time() - t
                 I = _formula(x, z, r, ht, hr, fc, w_.effective_radius)
                 rows.setdefault(fc, []).append(np.c_[r, w.visible(r, hr + w.surface(r)), L.T, I, np.full(len(r), t), np.full(len(r), mast)])
@@ -389,7 +407,7 @@ def atlas(data, ht=4.0, hr=1.5):
             x, z, steep = np.array(p["dist"]), np.array(p["terrain"], float), np.array(p["max_slope_deg"])
             n = int((steep <= 7).sum())
             if p["band"] == fc and n > 1:
-                w = fw.TerrainWave(x[:n + 12], z[:n + 12] - z[0], fc, ht, ground=soil, radius=R)
+                w = fw.TerrainWave(x[:n + 12], z[:n + 12] - z[0], fc, ht, ground=soil, radius=R, detail=0.05)
                 rows.append(np.c_[w.loss_db(x[1:n], hr) - np.array(p["pe"])[1:n], np.array(p["los"])[1:n], steep[1:n]])
         a = np.concatenate(rows)
         out[f"{fc / 1e9:g} GHz"] = dict(profiles=len(rows), **table(a[:, 0], a[:, 1] > 0, a[:, 2]))
@@ -401,8 +419,8 @@ def atlas(data, ht=4.0, hr=1.5):
                 n = int((steep <= 7).sum())
                 if n > 6:
                     m, at = min(n + 60, len(x)), np.arange(5, n, 5)
-                    fine = fw.TerrainWave(x[:m], z[:m], fc, ht, ground=soil, radius=R)
-                    thin = fw.TerrainWave(x[:m:5], z[:m:5], fc, ht, ground=soil, radius=R)
+                    fine = fw.TerrainWave(x[:m], z[:m], fc, ht, ground=soil, radius=R, detail=0.05)
+                    thin = fw.TerrainWave(x[:m:5], z[:m:5], fc, ht, ground=soil, radius=R, detail=0.05)
                     rows.append(np.c_[thin.loss_db(x[at], hr) - fine.loss_db(x[at], hr), fine.visible(x[at], hr + fine.surface(x[at])), steep[at]])
         a = np.concatenate(rows)
         out[f"{fc / 1e9:g} GHz, every fifth height against all of them"] = dict(profiles=len(rows), **table(a[:, 0], a[:, 1] > 0, a[:, 2]))
@@ -436,7 +454,7 @@ def echoes(fc=2.4e9, places=40):
         hills, rng, got = pp.fetch_heights(world, lat, lon, 20e3, spacing=40), np.random.default_rng(1), []
         for _ in range(places):
             r, a = 10 ** rng.uniform(np.log10(300), np.log10(6000)), rng.uniform(0, 2 * np.pi)
-            e = surface.echoes(hills, (0, 0, 10), (r * np.sin(a), r * np.cos(a), 1.5), fc)
+            e = surface.echoes(hills, (0, 0, 10), (r * np.sin(a), r * np.cos(a), 1.5), fc, detail=0.05)
             got.append((e.direct_db, e.total_db, e.direct_db - e.loss_db, 1e6 * e.delay_spread(), e.ceiling_db()))
         direct, total, gain, spread, ceiling = np.array(got).T
         view, better = direct < 10, total > -direct
@@ -463,7 +481,7 @@ def p2170():
         for k, (east, north) in enumerate(((0, 0), (2500, 0), (0, 2500), (-2500, -2500))):
             at = [float(q) for q in pp.travel("moon", (lat, lon), np.degrees(np.arctan2(east, north)), np.hypot(east, north))]
             lines += [pp.fetch_profile("moon", at, azimuth=turn + 45.0 * (k % 2), length=5000.0, spacing=fine) for turn in (0.0, 90.0, 180.0, 270.0)]
-        s = surface.ground_lines("moon", fc=fcs, step=50.0, first=500.0, profiles=lines)
+        s = surface.ground_lines("moon", fc=fcs, step=50.0, first=500.0, profiles=lines, detail=0.05)
         rough, rows = float(np.median([model(x, z, 433e6, 10, 1.5).roughness for x, z in lines])), []
         for f in fcs:
             waves = s.excess(f)
@@ -629,7 +647,7 @@ def denmark(data, ht=10.4, hr=2.4, fc=970e6):
 
 # --------------------------------------------------------------------------- #
 def main():
-    parts = {f.__name__: f for f in (exact, hills, joined, sites, resolution, coverage, echoes, p2170, maps, warmth, air, relays, atlas, apollo, denmark)}
+    parts = {f.__name__: f for f in (exact, hills, shadows, joined, sites, resolution, coverage, echoes, p2170, maps, warmth, air, relays, atlas, apollo, denmark)}
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("part", nargs="*", default=[], help=", ".join(parts))
     p.add_argument("--data", type=Path, help="the file with the data of atlas, apollo or denmark")

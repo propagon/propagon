@@ -11,3 +11,6 @@
 - `person_exact.npz`: fields behind a person of metal, and fields of small antennas 1 to 2 cm above
   limbs, a chest, a trunk and a person of metal, computed with the method of moments of
   `propagon.fullwave`. `python tools/check_people.py --solve` computes them again.
+- `exact_hills.npz`: 16 steep slices of the Moon around Apollo 17, Haworth crater and a ridge near the south pole (height maps of
+  NASA and the USGS, public domain), with the exact loss of a wave over them at 200 places each. `python tools/exact_ground.py`
+  computes them again.

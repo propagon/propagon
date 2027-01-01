@@ -156,7 +156,7 @@ def _ground_of(scene, terrain):
     return m.surface.ground if getattr(getattr(m, "surface", None), "always", False) else m
 
 
-def over_terrain(rt, tx, rx, fc, recs, side: float | None = None, detail: float = 0.15, average: float = 0.0, afar: bool | None = None):
+def over_terrain(rt, tx, rx, fc, recs, side: float | None = None, detail: float = 0.1, average: float = 0.0, afar: bool | None = None):
     """The path records of a :class:`~propagon.raytrace.RayTracer` with the waves over its terrain.
 
     The options are those of ``RayTracer(terrain_waves={...})``. ``side``: receivers

@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+- Corrected: the wave over hills (`fullwave.TerrainWave`, `RayTracer(terrain_waves=True)`, `surface.ground_lines`, `surface.echoes`) gave too little
+  loss deep behind hills. Where the wave is up to 60 dB weaker than in free space hardly anything changes. Against an exact solution with waves in all
+  directions, on 11 steep slices of the Moon at 450 MHz, the error (rms) was 0.2 dB at 40 to 60 dB, 3 dB at 60 to 80 dB and 11 dB at 80 to 93 dB. Now
+  it is 0.02, 0.4 and 1 dB. There were three causes: the ground behind the mast was taken as level, what the ground just ahead of a place sends back
+  was only counted roughly, and on round worlds the slope of ground far above or below the reference level was slightly wrong (5 km above the level of
+  the Moon that alone cost 1 dB at 40 to 60 dB).
+  - From either end a link now has the same loss also in deep shadow: over the South Massif of Apollo 17 the two differ by 0.4 dB (rms) at 60 to 80
+    dB, before by 7 dB.
+  - `detail` is 0.1 by default, not 0.15: a line of 4 km takes 0.2 to 0.4 s and a map of 10,000 places 26 s on 4 cores, before 12 s. `detail=0.2`
+    takes 15 s and is good to 60 dB. For losses beyond 80 dB, above 5 GHz beyond 70 dB, use `detail=0.05`.
+  - Behind balls of 60 to 500 m radius the error against the exact series, which has nothing in common with the equation of the solver, is 0.1 dB at
+    40 to 60 dB, 0.4 dB at 60 to 70 dB and 2 dB at 70 to 80 dB (before 0.4, 2 and 5 dB).
+  - What remains: behind smooth, steep hills losses of 80 to 90 dB are uncertain by 5 dB, and with an antenna less than one wavelength above the
+    ground those of more than 50 dB.
+  - Numbers of earlier notes that change: near the south pole of the Moon the hidden places that lose more than 60 dB lose 108 dB in the middle (2.4
+    GHz, 5 m mast), not 83. There the echoes of other slopes are stronger than the wave over the hill at 49 % of the hidden places (46 %), and then by
+    39 dB (16). In Gale crater they are at 29 % (24 %), by 19 dB (10). The path model of ITU-R P.2170 is 6 to 7 dB too low at hidden places with an
+    rms of 25 dB (4 to 5 dB, 16 dB).
+- Corrected: the hills around Ares Vallis, the landing place of Pathfinder (`deepspace.places("mars")["ares"]`). The global 200 m map of Mars has a
+  false hill there, and the skyline rose to 4.9 degrees in the east. With the 20 m map of the Context Camera the highest hill stands in the west, at
+  2.4 degrees. Elysium, Utopia, Gusev, Chryse, Phoenix and Malapert also use the finest public map for the ground close by now; they move by 0.1 to
+  0.8 degrees (rms) and by 2 degrees at most. The global map was also checked at the other places on Mars, or at most 70 km away from them: Jezero and
+  Gale are right to 0.1 degrees, Meridiani, Melas and Oxia to 0.2 to 0.4, the steep flank of Olympus Mons to 1.6.
+- New: `planets.skyline(source=[fine, coarse])` reads the ground close by from one map and the rest from others.
+- New: the exact field over hills for checks of your own (`tools/exact_ground.py`), 16 slices of the Moon solved with it
+  (`tests/data/exact_hills.npz`), and `tools/check_planets.py shadows`.
+
 ## 9.4.0 - Mars and the Moon, underground, under water, satellites over cities
 Radio links to, from and on the Moon and Mars, with the Sun, the ground and the air in them, checked against real missions. Communication under water,
 over the sea, in tunnels and through soil and rock. The ray tracer follows trees, several bounces and waves over the roofs, and was compared with

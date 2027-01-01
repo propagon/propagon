@@ -8,7 +8,7 @@
   "cases": {
    "flat, 5 m to 1.5 m, vertical": {
     "rms_db": 0.05,
-    "worst_field": 0.022
+    "worst_field": 0.021
    },
    "flat, 5 m to 1.5 m, horizontal": {
     "rms_db": 0.0,
@@ -16,7 +16,7 @@
    },
    "flat, 0.6 m to 0.3 m, vertical": {
     "rms_db": 0.04,
-    "worst_field": 0.027
+    "worst_field": 0.028
    },
    "flat, 0.6 m to 0.3 m, horizontal": {
     "rms_db": 0.01,
@@ -24,7 +24,7 @@
    },
    "flat sea water, 5 m to 1.5 m, vertical": {
     "rms_db": 0.06,
-    "worst_field": 0.035
+    "worst_field": 0.033
    },
    "flat sea water, 5 m to 1.5 m, horizontal": {
     "rms_db": 0.0,
@@ -42,17 +42,17 @@
    },
    "ball of 200 m, 3 m to 1 m, vertical": {
     "seen_rms_db": 0.11,
-    "shadow_rms_db": 0.1,
+    "shadow_rms_db": 0.05,
     "horizon_m": 54.6
    },
    "ball of 200 m, 3 m to 1 m, horizontal": {
     "seen_rms_db": 0.03,
-    "shadow_rms_db": 0.08,
+    "shadow_rms_db": 0.07,
     "horizon_m": 54.6
    },
    "ball of 200 m, 0.5 m to 0.3 m, vertical": {
     "seen_rms_db": 0.07,
-    "shadow_rms_db": 0.24,
+    "shadow_rms_db": 0.21,
     "horizon_m": 25.1
    },
    "ball of 200 m, 0.5 m to 0.3 m, horizontal": {
@@ -67,16 +67,16 @@
   "cases": {
    "slopes up to 36 degrees, ground 1": {
     "seen_rms_db": 0.02,
-    "shadow_rms_db": 0.04,
+    "shadow_rms_db": 0.0,
     "over_2m_rms_db": 0.01,
     "mean_level_db": -3.4,
     "unknowns": [
-     841,
-     2837
+     1261,
+     2350
     ],
     "seconds": [
-     0.33,
-     4.8
+     0.07,
+     3.5
     ]
    },
    "slopes up to 34 degrees, ground 2": {
@@ -85,58 +85,652 @@
     "over_2m_rms_db": 0.01,
     "mean_level_db": 1.1,
     "unknowns": [
-     725,
-     2810
+     1087,
+     2288
     ],
     "seconds": [
-     0.02,
-     3.4
+     0.04,
+     3.2
     ]
    },
    "slopes up to 55 degrees, ground 1": {
     "seen_rms_db": 0.49,
-    "shadow_rms_db": 2.22,
-    "over_2m_rms_db": 0.36,
+    "shadow_rms_db": 0.51,
+    "over_2m_rms_db": 0.14,
     "mean_level_db": -14.1,
     "unknowns": [
-     1186,
-     3129
+     1779,
+     3410
     ],
     "seconds": [
-     0.11,
-     4.6
+     0.07,
+     7.9
     ]
    },
    "slopes up to 54 degrees, ground 2": {
     "seen_rms_db": 0.36,
-    "shadow_rms_db": 0.17,
+    "shadow_rms_db": 0.01,
     "over_2m_rms_db": 0.19,
     "mean_level_db": -3.7,
     "unknowns": [
-     1030,
-     3038
+     1545,
+     3234
     ],
     "seconds": [
-     0.04,
-     4.8
+     0.06,
+     6.8
     ]
+   }
+  }
+ },
+ "shadows": {
+  "2.5 GHz": {
+   "slices": 3,
+   "detail 0.2": {
+    "0 to 40 dB": {
+     "places": 926,
+     "median_db": 0.0,
+     "rms_db": 0.07,
+     "worst_db": 1.0
+    },
+    "40 to 60 dB": {
+     "places": 184,
+     "median_db": -0.03,
+     "rms_db": 0.22,
+     "worst_db": 1.3
+    },
+    "60 to 80 dB": {
+     "places": 90,
+     "median_db": -0.37,
+     "rms_db": 3.68,
+     "worst_db": 18.3
+    },
+    "per_slice_ms": 97
+   },
+   "detail 0.15": {
+    "0 to 40 dB": {
+     "places": 926,
+     "median_db": 0.0,
+     "rms_db": 0.07,
+     "worst_db": 1.0
+    },
+    "40 to 60 dB": {
+     "places": 184,
+     "median_db": -0.01,
+     "rms_db": 0.06,
+     "worst_db": 0.3
+    },
+    "60 to 80 dB": {
+     "places": 90,
+     "median_db": 0.07,
+     "rms_db": 1.1,
+     "worst_db": 3.8
+    },
+    "per_slice_ms": 16
+   },
+   "detail 0.1": {
+    "0 to 40 dB": {
+     "places": 926,
+     "median_db": 0.0,
+     "rms_db": 0.07,
+     "worst_db": 1.0
+    },
+    "40 to 60 dB": {
+     "places": 184,
+     "median_db": -0.0,
+     "rms_db": 0.02,
+     "worst_db": 0.1
+    },
+    "60 to 80 dB": {
+     "places": 90,
+     "median_db": 0.03,
+     "rms_db": 0.26,
+     "worst_db": 0.7
+    },
+    "per_slice_ms": 20
+   },
+   "detail 0.075": {
+    "0 to 40 dB": {
+     "places": 926,
+     "median_db": 0.0,
+     "rms_db": 0.07,
+     "worst_db": 1.0
+    },
+    "40 to 60 dB": {
+     "places": 184,
+     "median_db": 0.0,
+     "rms_db": 0.01,
+     "worst_db": 0.1
+    },
+    "60 to 80 dB": {
+     "places": 90,
+     "median_db": 0.03,
+     "rms_db": 0.12,
+     "worst_db": 0.3
+    },
+    "per_slice_ms": 25
+   },
+   "detail 0.05": {
+    "0 to 40 dB": {
+     "places": 926,
+     "median_db": 0.0,
+     "rms_db": 0.07,
+     "worst_db": 1.0
+    },
+    "40 to 60 dB": {
+     "places": 184,
+     "median_db": 0.0,
+     "rms_db": 0.0,
+     "worst_db": 0.0
+    },
+    "60 to 80 dB": {
+     "places": 90,
+     "median_db": 0.01,
+     "rms_db": 0.04,
+     "worst_db": 0.1
+    },
+    "per_slice_ms": 45
+   }
+  },
+  "450 MHz": {
+   "slices": 11,
+   "detail 0.2": {
+    "0 to 40 dB": {
+     "places": 2914,
+     "median_db": -0.0,
+     "rms_db": 0.01,
+     "worst_db": 0.1
+    },
+    "40 to 60 dB": {
+     "places": 841,
+     "median_db": 0.0,
+     "rms_db": 0.12,
+     "worst_db": 1.0
+    },
+    "60 to 80 dB": {
+     "places": 514,
+     "median_db": 0.01,
+     "rms_db": 2.3,
+     "worst_db": 10.7
+    },
+    "80 to 100 dB": {
+     "places": 131,
+     "median_db": -7.64,
+     "rms_db": 8.34,
+     "worst_db": 15.4
+    },
+    "per_slice_ms": 13
+   },
+   "detail 0.15": {
+    "0 to 40 dB": {
+     "places": 2914,
+     "median_db": -0.0,
+     "rms_db": 0.0,
+     "worst_db": 0.1
+    },
+    "40 to 60 dB": {
+     "places": 841,
+     "median_db": -0.0,
+     "rms_db": 0.05,
+     "worst_db": 0.3
+    },
+    "60 to 80 dB": {
+     "places": 514,
+     "median_db": 0.03,
+     "rms_db": 1.97,
+     "worst_db": 16.9
+    },
+    "80 to 100 dB": {
+     "places": 131,
+     "median_db": -1.68,
+     "rms_db": 5.48,
+     "worst_db": 18.9
+    },
+    "per_slice_ms": 15
+   },
+   "detail 0.1": {
+    "0 to 40 dB": {
+     "places": 2914,
+     "median_db": -0.0,
+     "rms_db": 0.0,
+     "worst_db": 0.1
+    },
+    "40 to 60 dB": {
+     "places": 841,
+     "median_db": -0.0,
+     "rms_db": 0.02,
+     "worst_db": 0.1
+    },
+    "60 to 80 dB": {
+     "places": 514,
+     "median_db": 0.01,
+     "rms_db": 0.37,
+     "worst_db": 3.2
+    },
+    "80 to 100 dB": {
+     "places": 131,
+     "median_db": 0.06,
+     "rms_db": 0.99,
+     "worst_db": 3.0
+    },
+    "per_slice_ms": 21
+   },
+   "detail 0.075": {
+    "0 to 40 dB": {
+     "places": 2914,
+     "median_db": -0.0,
+     "rms_db": 0.0,
+     "worst_db": 0.1
+    },
+    "40 to 60 dB": {
+     "places": 841,
+     "median_db": -0.0,
+     "rms_db": 0.01,
+     "worst_db": 0.1
+    },
+    "60 to 80 dB": {
+     "places": 514,
+     "median_db": 0.01,
+     "rms_db": 0.2,
+     "worst_db": 0.9
+    },
+    "80 to 100 dB": {
+     "places": 131,
+     "median_db": -0.02,
+     "rms_db": 0.69,
+     "worst_db": 1.6
+    },
+    "per_slice_ms": 29
+   },
+   "detail 0.05": {
+    "0 to 40 dB": {
+     "places": 2914,
+     "median_db": -0.0,
+     "rms_db": 0.0,
+     "worst_db": 0.1
+    },
+    "40 to 60 dB": {
+     "places": 841,
+     "median_db": -0.0,
+     "rms_db": 0.01,
+     "worst_db": 0.1
+    },
+    "60 to 80 dB": {
+     "places": 514,
+     "median_db": 0.0,
+     "rms_db": 0.16,
+     "worst_db": 0.7
+    },
+    "80 to 100 dB": {
+     "places": 131,
+     "median_db": -0.03,
+     "rms_db": 0.9,
+     "worst_db": 3.4
+    },
+    "per_slice_ms": 41
+   }
+  },
+  "round, 1000 m above a level of 20 km radius": {
+   "slices": 1,
+   "detail 0.2": {
+    "0 to 40 dB": {
+     "places": 270,
+     "median_db": -0.0,
+     "rms_db": 0.0,
+     "worst_db": 0.0
+    },
+    "40 to 60 dB": {
+     "places": 86,
+     "median_db": -0.04,
+     "rms_db": 0.14,
+     "worst_db": 0.3
+    },
+    "60 to 80 dB": {
+     "places": 44,
+     "median_db": -0.15,
+     "rms_db": 0.21,
+     "worst_db": 0.3
+    },
+    "per_slice_ms": 13
+   },
+   "detail 0.15": {
+    "0 to 40 dB": {
+     "places": 270,
+     "median_db": -0.0,
+     "rms_db": 0.0,
+     "worst_db": 0.0
+    },
+    "40 to 60 dB": {
+     "places": 86,
+     "median_db": -0.01,
+     "rms_db": 0.06,
+     "worst_db": 0.2
+    },
+    "60 to 80 dB": {
+     "places": 44,
+     "median_db": 0.0,
+     "rms_db": 0.09,
+     "worst_db": 0.3
+    },
+    "per_slice_ms": 15
+   },
+   "detail 0.1": {
+    "0 to 40 dB": {
+     "places": 270,
+     "median_db": -0.0,
+     "rms_db": 0.0,
+     "worst_db": 0.0
+    },
+    "40 to 60 dB": {
+     "places": 86,
+     "median_db": 0.01,
+     "rms_db": 0.04,
+     "worst_db": 0.1
+    },
+    "60 to 80 dB": {
+     "places": 44,
+     "median_db": 0.01,
+     "rms_db": 0.06,
+     "worst_db": 0.2
+    },
+    "per_slice_ms": 20
+   },
+   "detail 0.075": {
+    "0 to 40 dB": {
+     "places": 270,
+     "median_db": -0.0,
+     "rms_db": 0.0,
+     "worst_db": 0.0
+    },
+    "40 to 60 dB": {
+     "places": 86,
+     "median_db": 0.0,
+     "rms_db": 0.01,
+     "worst_db": 0.0
+    },
+    "60 to 80 dB": {
+     "places": 44,
+     "median_db": -0.0,
+     "rms_db": 0.01,
+     "worst_db": 0.0
+    },
+    "per_slice_ms": 28
+   },
+   "detail 0.05": {
+    "0 to 40 dB": {
+     "places": 270,
+     "median_db": -0.0,
+     "rms_db": 0.0,
+     "worst_db": 0.0
+    },
+    "40 to 60 dB": {
+     "places": 86,
+     "median_db": 0.0,
+     "rms_db": 0.02,
+     "worst_db": 0.0
+    },
+    "60 to 80 dB": {
+     "places": 44,
+     "median_db": 0.01,
+     "rms_db": 0.02,
+     "worst_db": 0.0
+    },
+    "per_slice_ms": 41
+   }
+  },
+  "round, 5000 m above the level of the Moon": {
+   "slices": 1,
+   "detail 0.2": {
+    "0 to 40 dB": {
+     "places": 225,
+     "median_db": 0.0,
+     "rms_db": 0.01,
+     "worst_db": 0.1
+    },
+    "40 to 60 dB": {
+     "places": 44,
+     "median_db": -0.02,
+     "rms_db": 0.3,
+     "worst_db": 0.9
+    },
+    "60 to 80 dB": {
+     "places": 107,
+     "median_db": -0.5,
+     "rms_db": 2.89,
+     "worst_db": 8.5
+    },
+    "80 to 100 dB": {
+     "places": 24,
+     "median_db": -1.01,
+     "rms_db": 4.98,
+     "worst_db": 13.7
+    },
+    "per_slice_ms": 13
+   },
+   "detail 0.15": {
+    "0 to 40 dB": {
+     "places": 225,
+     "median_db": -0.0,
+     "rms_db": 0.0,
+     "worst_db": 0.0
+    },
+    "40 to 60 dB": {
+     "places": 44,
+     "median_db": -0.01,
+     "rms_db": 0.02,
+     "worst_db": 0.1
+    },
+    "60 to 80 dB": {
+     "places": 107,
+     "median_db": 0.02,
+     "rms_db": 3.15,
+     "worst_db": 14.8
+    },
+    "80 to 100 dB": {
+     "places": 24,
+     "median_db": 1.75,
+     "rms_db": 4.63,
+     "worst_db": 10.5
+    },
+    "per_slice_ms": 14
+   },
+   "detail 0.1": {
+    "0 to 40 dB": {
+     "places": 225,
+     "median_db": -0.0,
+     "rms_db": 0.0,
+     "worst_db": 0.0
+    },
+    "40 to 60 dB": {
+     "places": 44,
+     "median_db": -0.0,
+     "rms_db": 0.02,
+     "worst_db": 0.1
+    },
+    "60 to 80 dB": {
+     "places": 107,
+     "median_db": -0.0,
+     "rms_db": 0.66,
+     "worst_db": 2.6
+    },
+    "80 to 100 dB": {
+     "places": 24,
+     "median_db": 1.23,
+     "rms_db": 1.43,
+     "worst_db": 2.7
+    },
+    "per_slice_ms": 20
+   },
+   "detail 0.075": {
+    "0 to 40 dB": {
+     "places": 225,
+     "median_db": -0.0,
+     "rms_db": 0.0,
+     "worst_db": 0.0
+    },
+    "40 to 60 dB": {
+     "places": 44,
+     "median_db": -0.0,
+     "rms_db": 0.01,
+     "worst_db": 0.0
+    },
+    "60 to 80 dB": {
+     "places": 107,
+     "median_db": 0.01,
+     "rms_db": 0.34,
+     "worst_db": 1.1
+    },
+    "80 to 100 dB": {
+     "places": 24,
+     "median_db": 0.37,
+     "rms_db": 0.59,
+     "worst_db": 1.1
+    },
+    "per_slice_ms": 26
+   },
+   "detail 0.05": {
+    "0 to 40 dB": {
+     "places": 225,
+     "median_db": -0.0,
+     "rms_db": 0.0,
+     "worst_db": 0.0
+    },
+    "40 to 60 dB": {
+     "places": 44,
+     "median_db": 0.0,
+     "rms_db": 0.01,
+     "worst_db": 0.0
+    },
+    "60 to 80 dB": {
+     "places": 107,
+     "median_db": 0.0,
+     "rms_db": 0.17,
+     "worst_db": 0.6
+    },
+    "80 to 100 dB": {
+     "places": 24,
+     "median_db": 0.15,
+     "rms_db": 0.28,
+     "worst_db": 0.5
+    },
+    "per_slice_ms": 38
+   }
+  },
+  "solved again": {
+   "slice": "450 MHz/apollo17_210_322",
+   "points": 3778,
+   "largest_difference_db": 0.059
+  },
+  "behind a ball": {
+   "detail 0.1": {
+    "0 to 40 dB": {
+     "places": 288,
+     "median_db": 0.03,
+     "rms_db": 0.09,
+     "worst_db": 0.2
+    },
+    "40 to 60 dB": {
+     "places": 229,
+     "median_db": -0.02,
+     "rms_db": 0.14,
+     "worst_db": 0.6
+    },
+    "60 to 70 dB": {
+     "places": 115,
+     "median_db": -0.11,
+     "rms_db": 0.41,
+     "worst_db": 1.3
+    },
+    "70 to 80 dB": {
+     "places": 107,
+     "median_db": -0.08,
+     "rms_db": 1.75,
+     "worst_db": 5.9
+    },
+    "80 to 90 dB": {
+     "places": 95,
+     "median_db": -1.36,
+     "rms_db": 4.7,
+     "worst_db": 11.8
+    },
+    "90 to 100 dB": {
+     "places": 76,
+     "median_db": -5.99,
+     "rms_db": 10.2,
+     "worst_db": 23.8
+    }
+   },
+   "detail 0.05": {
+    "0 to 40 dB": {
+     "places": 288,
+     "median_db": 0.03,
+     "rms_db": 0.09,
+     "worst_db": 0.2
+    },
+    "40 to 60 dB": {
+     "places": 229,
+     "median_db": 0.0,
+     "rms_db": 0.13,
+     "worst_db": 0.5
+    },
+    "60 to 70 dB": {
+     "places": 115,
+     "median_db": -0.04,
+     "rms_db": 0.38,
+     "worst_db": 1.6
+    },
+    "70 to 80 dB": {
+     "places": 107,
+     "median_db": -0.09,
+     "rms_db": 1.61,
+     "worst_db": 6.6
+    },
+    "80 to 90 dB": {
+     "places": 95,
+     "median_db": -0.49,
+     "rms_db": 4.02,
+     "worst_db": 16.9
+    },
+    "90 to 100 dB": {
+     "places": 76,
+     "median_db": -1.19,
+     "rms_db": 8.36,
+     "worst_db": 24.1
+    }
+   }
+  },
+  "from either end": {
+   "40 to 60 dB": {
+    "links": 53,
+    "rms_db": 0.02,
+    "worst_db": 0.1
+   },
+   "60 to 80 dB": {
+    "links": 45,
+    "rms_db": 0.36,
+    "worst_db": 1.6
+   },
+   "80 to 100 dB": {
+    "links": 40,
+    "rms_db": 2.27,
+    "worst_db": 6.2
    }
   }
  },
  "joined": {
   "there_and_back": {
    "links": 66,
-   "median_db": 0.006,
-   "worst_above_minus_20_db": 0.3,
-   "worst_above_minus_40_db": 0.3
+   "median_db": 0.005,
+   "worst_above_minus_20_db": 0.27,
+   "worst_above_minus_40_db": 0.27
   },
   "from_the_receivers_60_m": {
-   "median_field": 0.0013,
+   "median_field": 0.0015,
    "worst_field": 0.035,
    "seen": 0.67
   },
   "from_the_receivers_400_m": {
-   "median_field": 0.01,
+   "median_field": 0.0102,
    "worst_field": 0.136,
    "seen": 1.0
   },
@@ -147,8 +741,8 @@
    "hidden_mean_db": -73.6,
    "hidden_spread_db": 16.1,
    "without_any_ray_percent": 3.6,
-   "seconds_waves": 1.5,
-   "seconds_rays": 6.9
+   "seconds_waves": 1.6,
+   "seconds_rays": 3.5
   }
  },
  "sites": {
@@ -158,7 +752,7 @@
    "south pole of the Moon": {
     "0.45 GHz": {
      "lines": 72,
-     "seconds_for_4_km": 0.13,
+     "seconds_for_4_km": 0.56,
      "seen": {
       "places": 720,
       "wave_loss_median_db": 1.2,
@@ -183,19 +777,19 @@
      },
      "hidden, loss above 60 dB": {
       "places": 1248,
-      "wave_loss_median_db": 81.4,
-      "formula_minus_wave_mean_db": -29.3,
-      "formula_minus_wave_median_db": -29.7,
-      "spread_db": 12.5,
+      "wave_loss_median_db": 102.7,
+      "formula_minus_wave_mean_db": -45.1,
+      "formula_minus_wave_median_db": -46.2,
+      "spread_db": 13.2,
       "masts": [
-       -35.3,
-       -21.3
+       -49.3,
+       -35.2
       ]
      }
     },
     "2.4 GHz": {
      "lines": 72,
-     "seconds_for_4_km": 0.22,
+     "seconds_for_4_km": 0.66,
      "seen": {
       "places": 720,
       "wave_loss_median_db": -1.9,
@@ -220,13 +814,13 @@
      },
      "hidden, loss above 60 dB": {
       "places": 1461,
-      "wave_loss_median_db": 83.4,
-      "formula_minus_wave_mean_db": -34.2,
-      "formula_minus_wave_median_db": -33.5,
-      "spread_db": 13.1,
+      "wave_loss_median_db": 108.3,
+      "formula_minus_wave_mean_db": -54.1,
+      "formula_minus_wave_median_db": -55.1,
+      "spread_db": 13.3,
       "masts": [
-       -44.7,
-       -24.5
+       -61.7,
+       -47.6
       ]
      }
     }
@@ -234,7 +828,7 @@
    "Apollo 17 valley": {
     "0.45 GHz": {
      "lines": 57,
-     "seconds_for_4_km": 0.19,
+     "seconds_for_4_km": 0.6,
      "seen": {
       "places": 567,
       "wave_loss_median_db": 9.8,
@@ -253,25 +847,25 @@
       "formula_minus_wave_median_db": -5.9,
       "spread_db": 6.0,
       "masts": [
-       -10.9,
+       -10.8,
        -3.6
       ]
      },
      "hidden, loss above 60 dB": {
       "places": 127,
-      "wave_loss_median_db": 69.5,
-      "formula_minus_wave_mean_db": -27.7,
-      "formula_minus_wave_median_db": -27.3,
-      "spread_db": 7.8,
+      "wave_loss_median_db": 71.2,
+      "formula_minus_wave_mean_db": -29.5,
+      "formula_minus_wave_median_db": -28.5,
+      "spread_db": 9.2,
       "masts": [
-       -32.0,
-       -24.5
+       -34.5,
+       -25.2
       ]
      }
     },
     "2.4 GHz": {
      "lines": 57,
-     "seconds_for_4_km": 0.32,
+     "seconds_for_4_km": 1.05,
      "seen": {
       "places": 567,
       "wave_loss_median_db": 0.9,
@@ -296,12 +890,12 @@
      },
      "hidden, loss above 60 dB": {
       "places": 346,
-      "wave_loss_median_db": 74.0,
-      "formula_minus_wave_mean_db": -35.1,
-      "formula_minus_wave_median_db": -32.3,
-      "spread_db": 11.7,
+      "wave_loss_median_db": 75.3,
+      "formula_minus_wave_mean_db": -38.9,
+      "formula_minus_wave_median_db": -33.9,
+      "spread_db": 15.4,
       "masts": [
-       -39.1,
+       -46.9,
        -28.2
       ]
      }
@@ -310,7 +904,7 @@
    "Gale crater on Mars": {
     "0.45 GHz": {
      "lines": 72,
-     "seconds_for_4_km": 0.24,
+     "seconds_for_4_km": 0.83,
      "seen": {
       "places": 1056,
       "wave_loss_median_db": 11.6,
@@ -336,18 +930,18 @@
      "hidden, loss above 60 dB": {
       "places": 8,
       "wave_loss_median_db": 63.5,
-      "formula_minus_wave_mean_db": -17.6,
-      "formula_minus_wave_median_db": -17.6,
+      "formula_minus_wave_mean_db": -17.5,
+      "formula_minus_wave_median_db": -17.5,
       "spread_db": 2.5,
       "masts": [
        -19.7,
-       -17.3
+       -17.2
       ]
      }
     },
     "2.4 GHz": {
      "lines": 72,
-     "seconds_for_4_km": 0.36,
+     "seconds_for_4_km": 1.39,
      "seen": {
       "places": 1056,
       "wave_loss_median_db": 1.0,
@@ -373,9 +967,9 @@
      "hidden, loss above 60 dB": {
       "places": 64,
       "wave_loss_median_db": 66.5,
-      "formula_minus_wave_mean_db": -28.6,
-      "formula_minus_wave_median_db": -26.4,
-      "spread_db": 6.6,
+      "formula_minus_wave_mean_db": -29.0,
+      "formula_minus_wave_median_db": -26.6,
+      "spread_db": 7.0,
       "masts": [
        -37.8,
        -24.5
@@ -420,7 +1014,7 @@
     "hidden, loss below 60 dB": {
      "places": 387,
      "median_db": -0.5,
-     "rms_db": 1.23
+     "rms_db": 1.24
     }
    },
    "48 m": {
@@ -803,7 +1397,7 @@
     "places": 106,
     "median_db": 0.51,
     "mean_db": 0.34,
-    "rms_db": 3.63
+    "rms_db": 3.61
    },
    "in view, slopes up to 7 degrees": {
     "places": 746,
@@ -813,9 +1407,9 @@
    },
    "hidden, slopes up to 7 degrees": {
     "places": 477,
-    "median_db": 0.77,
-    "mean_db": 1.51,
-    "rms_db": 5.88
+    "median_db": 0.78,
+    "mean_db": 1.54,
+    "rms_db": 5.92
    }
   },
   "1.8 GHz, every fifth height against all of them": {
@@ -829,8 +1423,8 @@
    "hidden, slopes up to 5 degrees": {
     "places": 41,
     "median_db": -1.19,
-    "mean_db": -1.5,
-    "rms_db": 2.86
+    "mean_db": -1.52,
+    "rms_db": 2.89
    },
    "in view, slopes up to 7 degrees": {
     "places": 72,
@@ -840,9 +1434,9 @@
    },
    "hidden, slopes up to 7 degrees": {
     "places": 97,
-    "median_db": -1.1,
-    "mean_db": -1.28,
-    "rms_db": 3.48
+    "median_db": -0.75,
+    "mean_db": -0.95,
+    "rms_db": 2.96
    }
   },
   "5.855 GHz": {
@@ -855,9 +1449,9 @@
    },
    "hidden, slopes up to 5 degrees": {
     "places": 106,
-    "median_db": 1.11,
-    "mean_db": 1.82,
-    "rms_db": 6.91
+    "median_db": 1.22,
+    "mean_db": 2.2,
+    "rms_db": 8.18
    },
    "in view, slopes up to 7 degrees": {
     "places": 746,
@@ -867,9 +1461,9 @@
    },
    "hidden, slopes up to 7 degrees": {
     "places": 477,
-    "median_db": 2.49,
-    "mean_db": 4.69,
-    "rms_db": 11.17
+    "median_db": 2.87,
+    "mean_db": 6.76,
+    "rms_db": 14.76
    }
   },
   "5.855 GHz, every fifth height against all of them": {
@@ -882,9 +1476,9 @@
    },
    "hidden, slopes up to 5 degrees": {
     "places": 41,
-    "median_db": -1.41,
-    "mean_db": -3.18,
-    "rms_db": 5.12
+    "median_db": -1.8,
+    "mean_db": -3.2,
+    "rms_db": 5.08
    },
    "in view, slopes up to 7 degrees": {
     "places": 72,
@@ -894,9 +1488,9 @@
    },
    "hidden, slopes up to 7 degrees": {
     "places": 97,
-    "median_db": -2.26,
-    "mean_db": -3.03,
-    "rms_db": 5.42
+    "median_db": -2.37,
+    "mean_db": -3.0,
+    "rms_db": 5.58
    }
   }
  },
@@ -908,30 +1502,30 @@
     "place": "ridge near the lunar south pole",
     "in_view": 0.075,
     "echoes_in_view_db": -42.25096953331037,
-    "spread_in_view_us": 0.0022382954427459093,
-    "hidden_loss_db": 75.48654943481252,
-    "echoes_stronger": 0.4594594594594595,
-    "gain_db": 15.581714973959876,
-    "spread_us": 8.730938702865528,
-    "ceiling_4g_db": 11.78903969971633
+    "spread_in_view_us": 0.0022383027489070945,
+    "hidden_loss_db": 88.90192585818652,
+    "echoes_stronger": 0.4864864864864865,
+    "gain_db": 38.56453695726182,
+    "spread_us": 4.728696374339927,
+    "ceiling_4g_db": 15.419703719652107
    },
    {
     "place": "valley of Apollo 17",
     "in_view": 0.375,
     "echoes_in_view_db": -40.24282398408184,
-    "spread_in_view_us": 0.07774979218532073,
-    "hidden_loss_db": 24.718946659225388,
+    "spread_in_view_us": 0.07775504273530723,
+    "hidden_loss_db": 24.717492430569756,
     "echoes_stronger": 0.28,
-    "gain_db": 7.398297491051494,
-    "spread_us": 10.274875092029616,
-    "ceiling_4g_db": 8.383556264815862
+    "gain_db": 7.39612248479213,
+    "spread_us": 10.27578762343539,
+    "ceiling_4g_db": 8.386069829272964
    },
    {
     "place": "Jezero crater",
     "in_view": 0.65,
     "echoes_in_view_db": -36.61318016378117,
-    "spread_in_view_us": 0.019873462879952432,
-    "hidden_loss_db": 26.87479369955031,
+    "spread_in_view_us": 0.019873636319224085,
+    "hidden_loss_db": 26.87158194798718,
     "echoes_stronger": 0.0,
     "gain_db": null,
     "spread_us": null,
@@ -941,12 +1535,12 @@
     "place": "Gale crater",
     "in_view": 0.475,
     "echoes_in_view_db": -33.68579947409421,
-    "spread_in_view_us": 0.01880259805583244,
-    "hidden_loss_db": 42.50792169943813,
-    "echoes_stronger": 0.23809523809523808,
-    "gain_db": 10.375631472623638,
-    "spread_us": 18.110906422086998,
-    "ceiling_4g_db": 4.742071675887939
+    "spread_in_view_us": 0.018802254136926058,
+    "hidden_loss_db": 42.49682293789764,
+    "echoes_stronger": 0.2857142857142857,
+    "gain_db": 19.378082265895912,
+    "spread_us": 12.981082657197975,
+    "ceiling_4g_db": 5.939537493921174
    }
   ],
   "note": "no measurements exist to compare with; the strength of the echoes is known within 6 dB"
@@ -957,7 +1551,7 @@
    "roughness_m": 576,
    "in_view": 0.18,
    "area_2km_2p4ghz_db": {
-    "waves": 74.1,
+    "waves": 94.2,
     "older_sign": 74.6,
     "printed": 10.4
    }
@@ -967,7 +1561,7 @@
    "roughness_m": 285,
    "in_view": 0.15,
    "area_2km_2p4ghz_db": {
-    "waves": 78.9,
+    "waves": 86.1,
     "older_sign": 54.6,
     "printed": 10.0
    }
@@ -1006,12 +1600,12 @@
   "hidden": {
    "places": 1666,
    "ground": {
-    "median_db": -3.5,
-    "rms_db": 16.4
+    "median_db": -5.6,
+    "rms_db": 25.5
    },
    "terrain": {
-    "median_db": -4.8,
-    "rms_db": 16.4
+    "median_db": -7.2,
+    "rms_db": 25.2
    }
   }
  }

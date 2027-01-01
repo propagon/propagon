@@ -246,7 +246,7 @@ def fetch_heights(world, lat: float, lon: float, size, spacing: float | None = N
                    radius=None if flat else w.effective_radius + z0, curve=w.radius + z0 if flat else None)
 
 
-def skyline(world, lat: float, lon: float, height: float = 2.0, azimuths=72, reach: float | None = None, source: str | None = None, cache_dir=None):
+def skyline(world, lat: float, lon: float, height: float = 2.0, azimuths=72, reach: float | None = None, source=None, cache_dir=None):
     """Elevation angle of the highest ground in every direction, in degrees above
     the level plane, seen from ``height`` m above the ground. Satellites, the Earth
     and the sun are hidden below it.
@@ -254,15 +254,21 @@ def skyline(world, lat: float, lon: float, height: float = 2.0, azimuths=72, rea
     ``azimuths``: a number of directions all around, or a list in degrees from
     north. ``reach``: how far to look in m, by default as far as a mountain of 6 km
     sticks out over a smooth horizon. Close ground is read from the finest map and
-    far ground, or what lies outside of that map, from coarser ones. Returns the
-    azimuths and the angles."""
+    far ground, or what lies outside of that map, from coarser ones. ``source``: the map
+    to use instead, a name of :data:`HEIGHT_MAPS` or a GeoTIFF, or a list of them: the
+    first that covers a place counts, and those after the first are moved up or down by
+    their median difference to it. Returns the azimuths and the angles."""
     w = _world(world)
     az = np.arange(azimuths) * 360.0 / azimuths if np.ndim(azimuths) == 0 else np.asarray(azimuths, float)
     R, here = w.effective_radius, (lat, lon)
+    source, others = (source, []) if source is None or isinstance(source, str) else (source[0], [_choose(w, lat, lon, None, s) for s in source[1:]])
     near = _choose(w, *travel(w, here, az, 100.0), None, source)
     known = near in HEIGHT_MAPS
     b, reach = (HEIGHT_MAPS[near].spacing if known else _spacing(geotiff_info(near))), reach or math.sqrt(2 * R * 6000.0)
     eye = R + float(_heights(near, *travel(w, here, 0.0, 0.0), cache_dir)) + height
+    at = travel(w, here, np.arange(0, 360, 15.0)[:, None], np.geomspace(20, 2000, 30) * b)
+    step_to = {name: _heights(near, *at, cache_dir, b, inside=True) - _heights(name, *at, cache_dir, b, inside=True) for name in others}
+    shift = {name: float(np.nanmedian(d)) if np.isfinite(d).any() else 0.0 for name, d in step_to.items()}
     top, start, step = np.full(len(az), -90.0), b, b
     while start < reach:
         stop = min(400 * step, reach)
@@ -271,10 +277,10 @@ def skyline(world, lat: float, lon: float, height: float = 2.0, azimuths=72, rea
         z = np.full(la.shape, np.nan)
         if not known or HEIGHT_MAPS[near].copies or step <= 16 * b:
             z = _heights(near, la, lo, cache_dir, step, inside=True)
-        for name in _by_fit(w, max(step, 100.0)) if known else ():
+        for name in others or (_by_fit(w, max(step, 100.0)) if known else ()):
             out = np.isnan(z)
             if name != near and out.any():
-                z[out] = _heights(name, la[out], lo[out], cache_dir, step, inside=True)
+                z[out] = _heights(name, la[out], lo[out], cache_dir, step, inside=True) + shift.get(name, 0.0)
         up = np.degrees(np.arctan2((R + z) * np.cos(r / R) - eye, (R + z) * np.sin(r / R)))
         top = np.fmax(top, np.where(np.isnan(up), -90.0, up).max(1))
         start, step = stop, 4 * step

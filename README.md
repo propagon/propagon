@@ -1018,12 +1018,14 @@ pp.lunar_soil(26, rock=18.0).wire_field(4e6, 51.0, 0.05, points)         # anten
 pg.fullwave.TerrainWave(x, z, 450e6, height=10, ground=soil).loss_db(d, 1.5)   # one profile, without a scene
 ```
 
-Over hills with slopes up to 36 degrees the field is within 0.04 dB (rms) of a complete solution, and behind the horizon of
-balls within 0.3 dB of the exact one, down to 60 dB below free space. Where hidden places lose less than 60 dB beyond free
-space, the usual formula of ITU-R P.526 gives 5 dB less loss at the lunar south pole, 4 dB less in the Apollo 17 valley and
-1 dB less in Gale crater (medians at 2.4 GHz around nine masts each; single masts lie between 10 dB less and 3 dB more).
+Over hills with slopes up to 36 degrees the field is within 0.02 dB (rms) of the exact one, and behind the horizon of balls within
+0.2 dB, down to 60 dB below free space. On steep slices of the Moon it is right to 0.4 dB at 60 to 80 dB and to 1 dB at 80 to 90 dB
+below free space, behind smooth balls to 2 dB at 70 to 80 dB and to 5 dB at 80 to 90 dB. Where hidden places lose less than 60 dB
+beyond free space, the usual formula of ITU-R P.526 gives 5 dB less loss at the lunar south pole, 4 dB less in the Apollo 17 valley
+and 1 dB less in Gale crater (medians at 2.4 GHz around nine masts each; single masts lie between 10 dB less and 3 dB more).
 Points every 5 to 10 m are enough for the height map. The solver compiles with
-`pip install propagon[fast]`: 4 km then take 0.1 to 0.2 s and a map of 10,000 places 12 s, without it 4 km take 0.6 to 3 s.
+`pip install propagon[fast]`: 4 km then take 0.2 to 0.4 s and a map of 10,000 places 26 s on 4 cores (15 s with
+`terrain_waves=dict(detail=0.2)`, which is good to 60 dB below free space), without it 4 km take 3 to 9 s.
 Checks: `tools/check_planets.py`, results in `docs/fullwave-planets-benchmark.json`.
 Example: `examples/87_moon_and_mars.py`.
 
