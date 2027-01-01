@@ -374,48 +374,30 @@ def goes_around(info: dict) -> tuple:
     return around, around and abs(math.pi * p.radius / info["dy"] - info["height"]) < 1.5
 
 
-def _without_spikes(z, pitch, limit):
-    """Single wrong samples of a height map, more than ``limit`` m above or below the ground around them on all sides, get the median of that ground. Changes ``z``
-    in place and returns how many there were. ``pitch``: per row, the columns that are as far apart as two rows (many near the poles of a map in degrees). Where these
-    are more than two, each sample also becomes the mean over that distance."""
-    rows, cols = z.shape
-    where, what = [], []
-    for i in range(rows):
-        k, row = int(pitch[i]), z[i]
-        if k >= cols:
-            continue
-        left, right = (np.full(cols, np.nan, z.dtype) for _ in range(2))
-        left[k:], right[:-k] = row[:-k], row[k:]
-        with np.errstate(invalid="ignore"):
-            c = np.flatnonzero((np.abs(row - left) > limit / 2) | (np.abs(row - right) > limit / 2) | (np.abs(row - z[max(i - 1, 0)]) > limit / 2))
-        if not len(c):
-            continue
-        ground = []
-        for far, most in ((1, limit), (2, 1.5 * limit)):
-            around = np.full((8, len(c)), np.nan)
-            for n, (a, b) in enumerate(((0, -1), (0, 1), (-1, 0), (1, 0), (-1, -1), (-1, 1), (1, -1), (1, 1))):
-                y, x = i + a * far, c + b * far * k
-                if 0 <= y < rows:
-                    ok = (x >= 0) & (x < cols)
-                    around[n, ok] = z[y, x[ok]]
-            enough = np.isfinite(around).sum(0) >= 5
-            m = np.full(len(c), np.nan)
-            m[enough] = np.nanmedian(around[:, enough], 0)
-            with np.errstate(invalid="ignore"):
-                ground.append((m, np.abs(row[c] - m) > most))
-        bad = ground[0][1] | ground[1][1]
-        new = np.where(np.isfinite(ground[1][0]), ground[1][0], ground[0][0])[bad]
-        where.append((i, c[bad]))
-        what.append(new)
-    for (i, c), new in zip(where, what):                                                  # all at once, so that the order does not matter
-        z[i, c] = new
-    for i in np.flatnonzero((pitch > 2) & (pitch < cols)):                                # columns much closer than the rows hold stripes of single tracks: their mean
-        half, row = int(pitch[i]) // 2, z[i]
-        ok = np.isfinite(row)
-        total, count = (np.pad(np.cumsum(np.pad(q, (half, half))), (1, 0)) for q in (np.where(ok, row, 0.0).astype(float), ok.astype(float)))
-        total, count = (q[2 * half + 1:] - q[:-2 * half - 1] for q in (total, count))
-        row[ok] = (total[ok] / count[ok]).astype(row.dtype)
-    return sum(len(c) for _, c in where)
+def _without_spikes(z, i, j, pitch, limit):
+    """Samples ``z[i, j]`` of a height map, where a single wrong one, more than ``limit`` m above or below the ground around it on all sides, gets the median of that
+    ground. ``pitch``: per row, the columns that are as far apart as two rows, many near the poles of a map in degrees. Such rows hold stripes of single laser
+    tracks: where ``pitch`` is above 2, each sample becomes the mean of nine over that distance."""
+    k = pitch[i]
+    half = np.where(k > 2, k // 2, 0)
+    c = j + np.rint(np.linspace(-1, 1, 9)[:, None] * half).astype(int) if half.any() else j[None]
+    i, k = np.broadcast_to(i, c.shape), np.broadcast_to(k, c.shape)
+
+    def at(a, b, i=i, c=c, k=k):                                                          # a rows down and b row distances to the right
+        y, x = i + a, c + b * k
+        ok = (y >= 0) & (y < z.shape[0]) & (x >= 0) & (x < z.shape[1])
+        return np.where(ok, z[np.where(ok, y, 0), np.where(ok, x, 0)], np.nan)
+    out = at(0, 0)
+    with np.errstate(invalid="ignore"):
+        odd = np.logical_or.reduce([np.abs(out - at(a, b)) > limit / 2 for a, b in ((0, -1), (0, 1), (-1, 0), (1, 0))])
+        if odd.any():
+            v, sides = out[odd], ((0, -1), (0, 1), (-1, 0), (1, 0), (-1, -1), (-1, 1), (1, -1), (1, 1))
+            rings = [np.array([at(a * n, b * n, i[odd], c[odd], k[odd]) for a, b in sides]) for n in (1, 2)]
+            near, far = (np.where(np.isfinite(q).sum(0) > 4, np.ma.median(np.ma.masked_invalid(q), 0).filled(np.nan), np.nan) for q in rings)
+            wrong = (np.abs(v - near) > limit) | (np.abs(v - far) > 1.5 * limit)
+            out[odd] = np.where(wrong, np.where(np.isfinite(far), far, near), v)
+    ok = np.isfinite(out)
+    return np.where(ok[len(out) // 2], np.where(ok, out, 0).sum(0) / np.maximum(ok.sum(0), 1), np.nan)
 
 
 def sample_map(src, lat, lon, info=None, cache_dir=None, spacing: float | None = None, spikes: float | None = None):
@@ -449,14 +431,15 @@ def sample_map(src, lat, lon, info=None, cache_dir=None, spacing: float | None =
         np.minimum.at(spans[:, 0], i + m - r0, j)
         np.maximum.at(spans[:, 1], i + m - r0, j + 4)
     if spikes:                                             # with the ground around
-        a, b = max(r0 - 2, 0), min(r1 + 2, info["height"])
-        down = np.cos(np.radians(np.clip(MapProjection(info).to_latlon(np.zeros(b - a), info["y0"] - (np.arange(a, b) + off) * info["dy"])[0], -90, 90)))
-        pitch = np.clip(np.rint(abs(info["dy"] / info["dx"]) / np.maximum(down, 1e-9)), 1, W // 8).astype(int)
-        more = np.pad(spans, ((r0 - a, b - r1), (0, 0)), "edge")
-        for m in range(1, 3):                              # a row needs what its neighbours need
-            more[m:, 0], more[m:, 1] = np.minimum(more[m:, 0], more[:-m, 0]), np.maximum(more[m:, 1], more[:-m, 1])
-            more[:-m, 0], more[:-m, 1] = np.minimum(more[:-m, 0], more[m:, 0]), np.maximum(more[:-m, 1], more[m:, 1])
-        spans = more + 2 * pitch[:, None] * np.array([-1, 1])
+        a, b, p = max(r0 - 2, 0), min(r1 + 2, info["height"]), MapProjection(info)
+        pitch = np.ones(b - a, int)
+        if p.kind == "equirectangular":                    # there, columns come closer together towards the poles
+            down = np.cos(np.radians(np.clip(p.to_latlon(np.zeros(b - a), info["y0"] - (np.arange(a, b) + off) * info["dy"])[0], -90, 90)))
+            pitch = np.clip(np.rint(abs(info["dy"] / info["dx"]) * math.cos(p.lat0) / np.maximum(down, 1e-9)), 1, max(W // 16, 1)).astype(int)
+        spans = np.pad(spans, ((r0 - a, b - r1), (0, 0)), "edge") + 3 * pitch[:, None] * np.array([-1, 1])
+        for m in range(2):                                 # a row needs what its neighbours need
+            wide = np.pad(spans, ((1, 1), (0, 0)), "edge")
+            spans = np.stack([np.minimum(np.minimum(wide[:-2, 0], wide[1:-1, 0]), wide[2:, 0]), np.maximum(np.maximum(wide[:-2, 1], wide[1:-1, 1]), wide[2:, 1])], 1)
         r0, r1, c0, c1 = a, b, int(spans[:, 0].min()), int(spans[:, 1].max())
         if not around:
             c0, c1 = max(c0, 0), min(c1, W)
@@ -465,7 +448,11 @@ def sample_map(src, lat, lon, info=None, cache_dir=None, spacing: float | None =
     z = np.concatenate([read_window(src, r0, r1, max(c0 - q, 0), min(c1 - q, W), info, cache_dir, spans=np.clip(spans - q, max(c0 - q, 0), min(c1 - q, W)))
                         for q in range(c0 // W * W, c1, W)], 1)
     if spikes:
-        _without_spikes(z, pitch, spikes)
+        need = np.zeros(z.shape, bool)
+        for m in range(16):
+            need[i - r0 + m // 4, j - c0 + m % 4] = True
+        y, x = np.nonzero(need)
+        z[y, x] = np.concatenate([_without_spikes(z, y[n:n + 200_000], x[n:n + 200_000], pitch, spikes) for n in range(0, len(y), 200_000)])
 
     wr, wc = _cubic(r - i - 1), _cubic(c - j - 1)
     out = sum(wr[a] * wc[b] * z[i - r0 + a, j - c0 + b] for a in range(4) for b in range(4))
@@ -646,8 +633,7 @@ class Terrain:
 
     @property
     def resolution(self):
-        """Distance of the points along x and y in m; the smallest one where they get wider towards the edge."""
-        return tuple(float(d.min() if np.ptp(d) > 1e-6 * d.mean() else d.mean()) for d in (np.diff(self.x), np.diff(self.y)))
+        return float(np.mean(np.diff(self.x))), float(np.mean(np.diff(self.y)))
 
     def to_dict(self):
         return dict(x=self.x, y=self.y, z=self.z, origin=self.origin, elevation_at_origin=self.elevation_at_origin)

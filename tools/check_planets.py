@@ -288,14 +288,30 @@ def _mean_loss(w, r, hr, over=20.0):
 
 
 def sites(ht=5.0, hr=1.5):
-    """4 km in eight directions from three places, antennas 5 m and 1.5 m high."""
+    """4 km in eight directions from nine masts at each of three places, antennas 5 m and 1.5 m high: one mast in the middle and eight around it, 2 km apart.
+
+    The masts differ by several dB, and one alone says little about a place: ``masts`` holds the lowest and the highest median of them. Lines that leave the map are left out."""
+    from concurrent.futures import ThreadPoolExecutor
     out, web = {}, {}
     for name, (world, start, source, step) in SITES.items():
-        w_, soil, rows = pp._world(world), None, {}
+        w_, rows = pp._world(world), {}
         soil = pp.lunar_soil(26 if "Apollo" in name else 8) if world == "moon" else pp.martian_soil()
+        steps = [(0, 0)] + [(n, e) for n in (-2000, 0, 2000) for e in (-2000, 0, 2000) if n or e]
+        masts = [start if not (n or e) else tuple(pp.travel(world, start, np.degrees(np.arctan2(e, n)), np.hypot(n, e))) for n, e in steps]
+        jobs = [(k, at, az) for k, at in enumerate(masts) for az in np.arange(8) * 45.0 + 10]
+
+        def heights(job, name=name, world=world, step=step, source=source):
+            try:
+                return pp.fetch_profile(world, job[1], azimuth=job[2], length=4000, spacing=step, source=source)
+            except ValueError:                                                         # outside the map
+                return None
+        with ThreadPoolExecutor(12) as pool:
+            lines = list(pool.map(heights, jobs))
         web[name] = {}
-        for az in np.arange(8) * 45.0 + 10:
-            x, z = pp.fetch_profile(world, start, azimuth=az, length=4000, spacing=step, source=source)
+        for (mast, _, az), line in zip(jobs, lines):
+            if line is None:
+                continue
+            x, z = line
             r = np.arange(100, 3900, 100.0)
             keep = {}
             for fc in (0.45e9, 2.4e9):
@@ -303,18 +319,22 @@ def sites(ht=5.0, hr=1.5):
                 w = fw.TerrainWave(x, z, fc, ht, ground=soil, radius=w_.effective_radius, detail=0.1)
                 L, t = _mean_loss(w, r, hr), time.time() - t
                 I = _formula(x, z, r, ht, hr, fc, w_.effective_radius)
-                rows.setdefault(fc, []).append(np.c_[r, w.visible(r, hr + w.surface(r)), L.T, I, np.full(len(r), t)])
+                rows.setdefault(fc, []).append(np.c_[r, w.visible(r, hr + w.surface(r)), L.T, I, np.full(len(r), t), np.full(len(r), mast)])
                 keep[f"{fc / 1e9:g}"] = dict(wave=L[0].round(1).tolist(), formula=I.round(1).tolist())
             n = int(round(10 / step)) if step < 10 else 1
-            web[name][f"{az:.0f}"] = dict(x=(x[::n]).round(0).tolist(), z=(z[::n] - z[0]).round(1).tolist(), r=r.tolist(), **keep)
+            if mast == 0:
+                web[name][f"{az:.0f}"] = dict(x=(x[::n]).round(0).tolist(), z=(z[::n] - z[0]).round(1).tolist(), r=r.tolist(), **keep)
         out[name] = {}
         for fc, a in rows.items():
+            lines = len(a)
             a = np.concatenate(a)
             see, e = a[:, 1] > 0, a[:, 4] - a[:, 2]
-            got = dict(seconds_for_4_km=round(float(a[:, 5].mean()), 2))
+            got = dict(lines=lines, seconds_for_4_km=round(float(a[:, 5].mean()), 2))
             for part, sel in (("seen", see), ("hidden, loss below 60 dB", ~see & (a[:, 2] < 60)), ("hidden, loss above 60 dB", ~see & (a[:, 2] >= 60))):
+                each = [float(np.median(e[sel & (a[:, 6] == k)])) for k in range(9) if (sel & (a[:, 6] == k)).any()]
                 got[part] = dict(places=int(sel.sum()), wave_loss_median_db=round(float(np.median(a[sel, 2])), 1), formula_minus_wave_mean_db=round(float(e[sel].mean()), 1),
-                                 formula_minus_wave_median_db=round(float(np.median(e[sel])), 1), spread_db=round(float(e[sel].std()), 1)) if sel.any() else dict(places=0)
+                                 formula_minus_wave_median_db=round(float(np.median(e[sel])), 1), spread_db=round(float(e[sel].std()), 1),
+                                 masts=[round(min(each), 1), round(max(each), 1)]) if sel.any() else dict(places=0)
             out[name][f"{fc / 1e9:g} GHz"] = got
             print(name, fc / 1e9, "GHz")
             for k_, v in got.items():

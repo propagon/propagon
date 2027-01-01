@@ -8,11 +8,166 @@
   `atlas.Sky.open("moon-apollo17").fly(lunar_relays(), 2.25e9, ...)`; `atlas.world_scenario` computes a place of your own. Example: `examples/100_moon_and_mars_library.py`.
 - New: `RayTracer(scene, terrain_waves=dict(echoes=12))` adds what the slopes of the hills throw back as paths of their own (`propagon.fullwave.slopes`), with
   the strength of `surface.echoes`, known to about 6 dB. Needs Numba.
-- Fixed: `RayTracer(scene, terrain_waves=True)` with a satellite low above a hill that still rises at the edge of the height map. The calculation stopped at the
-  open end of the hill, and the loss behind it was wrong: up to 30 dB too low in the valley of Apollo 17, and up to 70 dB too high behind an even slope. Level ground now follows beyond the edge.
-- Fixed: the two maps of the whole Moon that `propagon.planets` reads hold single wrong points, up to 8 km too high or low near the poles and up to 800 m elsewhere.
-  `planets.fetch_heights`, `fetch_profile` and `skyline` took them as they stand. They are now left out, and near the poles the stripes between single tracks of the
-  laser are averaged, which halves the difference from the map with a point every 5 m. `sample_map(..., spikes=118)` does this for a map of your own.
+
+## 9.4.0 - Mars and the Moon, underground, under water, satellites over cities
+Radio links to, from and on the Moon and Mars, with the Sun, the ground and the air in them, checked against real missions. Communication under water,
+over the sea, in tunnels and through soil and rock. The ray tracer follows trees, several bounces and waves over the roofs, and was compared with
+measured cities. Ready-made studies, channel models of your own, error bars, the draft 6G radio study, and faster tracing of whole cities. Several
+results of earlier versions change: see the first section.
+
+### Results that change
+- Fixed: walls of the generated offices and factory halls (`atlas.office_scene`, `factory_scene`, `indoor_scenario` and the
+  catalog's indoor entries) weakened a wave twice, because each was a box of two surfaces and the ray tracer counts the wall's
+  whole thickness at every surface. One wall also used up two of the wall crossings that a path may have. At 3.5 GHz a concrete wall
+  took 38 dB instead of 19, a glass one 6.3 instead of 3.2. They are single surfaces now. Make such scenarios again.
+- Fixed: reflections between two walls were missed when the transmitter is far outside the scene, as a satellite is. The
+  tracer sent its rays in all directions, and none met the scene. It now sends them at the scene when the transmitter is more
+  than three scene radii away. Channels of the `"satellite"` variant of `atlas.city_scenario` change.
+- Fixed: heights from PLATEAU and EUBUCCO could come from a small building inside a large footprint, such as a shed, instead of
+  the one that covers most of it.
+- Fixed: `from_osm` made several wrong buildings, or none, from an outline that the map cuts into several ways, and left out a
+  house whose middle lies in the bounding box of a part of another building.
+- Fixed: `from_geojson` left out raised building parts of unknown height; they get the default height, as in `from_osm`.
+- Fixed: scenario files forgot that a scene has no ground plane (`scene.ground_plane = False`), and an own terrain material that
+  has the name of a built-in one. New tracers on the scene of such a file added reflections off a ground that is not there.
+- Fixed: scenario files forgot the radius of the world under a terrain (`Terrain.radius`, `curve`) and that a terrain has no
+  triangles, thus new traces of hills on the Moon or over long ways on Earth were made on flat ground. They also forgot the
+  settings `terrain_waves`, `volume_rays`, `volume_walks` and `body_rays` of the ray tracer.
+- Fixed: `Scenario.retrace` with other settings left the old settings in the scenario, thus a check of the file could fail. It
+  also traces receivers in the groups of the file now.
+- Fixed: `place_base_stations` could put a roof mast inside a taller building that overlaps the roof.
+- Fixed: `SiteModel.from_scene` left out objects that are not boxes, and moved boxes whose position is not their middle.
+- Fixed: `RayTracer(scene, terrain_waves=True)` with a satellite low above a hill that still rises at the edge of the height map. The calculation
+  stopped at the open end of the hill, and the loss behind it was wrong: up to 30 dB too low in the valley of Apollo 17, and up to 70 dB too high
+  behind an even slope. Level ground now follows beyond the edge.
+- Fixed: `RayTracer(scene, terrain_waves=True)` stopped with an IndexError when the terrain was added with `mesh=False` and a
+  wave went around a corner of a building, as in the example of `propagon.fullwave.landscape`.
+- Fixed: the 3D viewer and the scene files left out a terrain that was added with `mesh=False` and showed flat ground. The
+  viewer stopped with `max_paths=0`.
+- Fixed: `StreetNetwork.to_sumo` did not say that a network with traffic on the left needs netconvert's option `--lefthand`.
+- Fixed: `planets.lunar_temperature` stopped after 6 lunar days, and the ground below 10 cm still remembered its start value: away from the equator it
+  was too warm, by up to 20 K at 60 degrees of latitude and 32 K at 85 degrees. It now agrees with 700 lunar days in a row within 0.05 K. Closer than
+  2 degrees to a pole it takes the yearly motion of the Sun into account.
+- Fixed: the noise from the ground of the Moon (`planets.ground_temperature`, `antenna_temperature`) was too high, most of all at low frequencies, which
+  come from deep in the ground. Below 1.3 m the ground became warmer by 3 K per metre, down to 60 m. After the boreholes of Apollo 15 and 17 it is
+  1.6 K per metre down to 10 m, and the rock below leads heat much better. With the point above the ground at 450 MHz is now 31 K colder at the equator,
+  48 K at 60 degrees of latitude and 60 K at 85 degrees, and at 2.4 GHz 6, 23 and 34 K. An antenna that hears ground and sky alike gets 137 K and not
+  152 K at 450 MHz.
+- Fixed: `planets.skyline` left out all ground beyond the map of the polar region (87 degrees south). From a ridge near the south pole of the Moon the
+  Earth is in view for 51 % of the year and not 59 % (10 m mast).
+- Fixed: height maps that end at 180 degrees or at a pole gave holes in skylines and terrain near there. The hills around Von Karman crater
+  (`deepspace.places("moon")["change4"]`) now come from as far as those of the other places, up to 2 degrees higher in the east.
+- Fixed: the two large height maps of the Moon (`"moon-118m"`, `"moon-59m"`) hold single wrong points, up to 8 km off near the south pole and up to
+  950 m at low latitudes, and near the poles also stripes between the tracks of the laser. `planets.fetch_heights`, `fetch_profile` and `skyline` took
+  them as they are. Now they leave out points that stand out by more than the distance between two points, and average the stripes
+  (`terrain.sample_map(spikes=)`). Against the 5 m map of the south pole nine of ten points are then within 2.3 m and not 4.5, and the largest error is
+  52 m. At 3 of 10 random places between 80 and 87 degrees south the hills in some directions move by more than 1 degree, up to 2.8; below 60 degrees
+  by 0.1 at most (15 places). The hills around Malapert massif (`deepspace.places("moon")["malapert"]`) move by 0.2 degrees on average and 0.7 at most.
+  Places south of 87 degrees use the 5 m map and hardly change. Patches of up to 2 km that are 150 m off remain in the 59 m map, on 0.01 % of the ground.
+- Corrected: the notes of 8.0.0 say that the formula of ITU-R P.526 gives 10 dB less loss than the wave at hidden places of the lunar south pole. That
+  came from a single mast. Around nine masts at each place it gives 5 dB less there, 4 dB less in the Apollo 17 valley and 1 dB less in Gale crater
+  (medians at 2.4 GHz, places that lose less than 60 dB beyond free space); single masts lie between 10 dB less and 3 dB more (`tools/check_planets.py
+  sites`).
+- Corrected: the Zenodo page of the city library (10.5281/zenodo.25701175) named Propagon 2.18.0 as the version that made it. It was
+  9.3.0. The page also says now where building heights come from, and that the files of 508 of the 608 places record the
+  population. The files are the same. `tools/zenodo_library.py correct` changes the text of a published record like this.
+- Corrected: the wave over hills (`RayTracer(terrain_waves=True)`, `fullwave.TerrainWave`) is less exact in deep shadow on real ground than its
+  description said. With the usual steps the loss is right to about 1 dB where the wave is up to 45 dB weaker than in free space. Deeper in the shadow
+  most places are still right, but single ones lose up to 48 dB more than computed. `detail=0.0375` is right to about 1 dB at most places down to 80 dB
+  and takes 4 to 6 times as long. Losses beyond about 65 dB are lower limits, whatever the steps are.
+
+### The Moon, Mars and the planets
+- New: links from Mars and the Moon to the Earth (`propagon.deepspace`). Where the planets and the Moon stand, light time, Doppler,
+  solar conjunctions, the Earth and the Sun in the sky of a place behind its hills, link budgets to the large ground stations,
+  relays around Mars and on the orbit of the Earth, what helps on a bad day (`remedies`), and 24 places with their skylines.
+  `mars_orbiters()` gives the two relays at work at the end of 2026; Mars Odyssey, whose mission ended in December, is there by name.
+- New: what the Sun does to a link (`propagon.spaceweather`). Noise of the quiet Sun and of bursts, scintillation and fading near the Sun, and the
+  ionosphere of Mars by day, at night and in a storm of energetic particles: delay, absorption, short waves that hop over the horizon. The storm of
+  September 2017 takes 9.5 dB from a wave of 20 MHz straight up, the least that the radar SHARAD lost when its echo vanished, and 0.3 dB at 400 MHz
+  (1.5 dB at 10 degrees); how deep its particles reach is not known, and with it the loss at 400 MHz lies between 0.03 and 1.6 dB.
+- Near the Sun `deepspace.Link` keeps a reserve for the fades: what the turbo code of Mars orbiters needs to lose no more than 1 % of its blocks
+  (`spaceweather.fade_margin(span=)`). It was computed with a decoder for that code (`tools/ccsds_turbo.py`). In the channel and with the receiver of
+  JPL's own simulation it loses the same share of blocks within 2 percentage points on average and 6 at most. One deep fade is enough to lose a block:
+  on 9 January 2026 the 34 m station gets 14 kbit/s at 8.4 GHz, and 15 with an ideal receiver that follows the strength inside a block
+  (`ideal_receiver`). Bits mixed within each block, as the standard offers since April 2026 (CCSDS 131.0-B-6, `interleaver="block"`), bring 49 kbit/s,
+  and a higher rate at which lost blocks are sent again 265 (`remedies`). These are upper limits for receivers that never lose the phase. Real ones
+  lost it closer than about 2.3 degrees: in five conjunctions of NEAR, Cassini and Dawn mostly half of the frames or more within 1.35 degrees, 0 to 24
+  % at 2.3 to 2.5 degrees, and never more than 7 % beyond 2.6. `proven` in the result tells on which days experience supports the rate. No link passes
+  through the Sun itself (November 2038).
+- New: links to the Earth follow the station. `deepspace.Link(site="goldstone")` (eleven stations, or `"any"` of NASA's three) turns with the Earth,
+  `weather=0.9` takes the clouds and rain that hold for that share of the time, and `place` says where on the Moon the far end stands. The weather at
+  NASA's stations was measured there (DSN handbook, module 105 rev. E, with values of their own at 26 GHz); at the seven stations of other agencies it
+  is computed from the ITU's world maps of vapour, clouds and rain (`tools/make_station_weather.py`). With a named code the rate stays below what
+  NASA's decoders take: 1 Mbit/s at the code rate 1/6, 1.6 Mbit/s with the other turbo codes. `deepspace.Uplink` is the way from the Earth. Gain,
+  noise and power of NASA's 34 m stations follow its newest handbook (module 104 rev. Q). Signals above -85 dBm, as from near the Moon, need a
+  receiver mode with more noise, which is counted. `deepspace.BANDS` and `allowed` list the bands for Mars and for the Moon, whose links use 8.475 and
+  26.25 GHz. The received levels of three missions agree within 0.3 dB with JPL's own link tables (`tools/check_missions.py`,
+  `docs/mars-moon-missions.json`).
+- New: the rate of a strong link fits into its band (`bandwidth` of `deepspace.Link` and `Uplink`, by default the whole band). One mission near the Moon
+  gets 10 MHz at 8.5 GHz (Recommendation SFCG 5-1R7). A lander with 5 W and a dish of 0.5 m reaches about 40 Mbit/s there, and about 800 at 26 GHz, where
+  the band is 1.5 GHz wide.
+- New: relays and masts on other worlds. `deepspace.contact` gives the minutes per day and the longest gap of relay satellites
+  behind real hills, `stationary_view` the satellites that stand still over Mars, `RelayLink` the data rate between ground and orbit.
+  `orbit.Constellation(frozen=True)` holds the lowest point of an orbit in its place, as that of Mars Reconnaissance Orbiter over the south pole.
+  `propagon.surface` solves many lines of real terrain and gives the path loss exponent, the spread and the share of places
+  that a radio reaches. `planets.dust_cloud` and `mars_zenith_loss_db` compare dust margins and the whole air of Mars.
+- New: `RelayLink(radio=deepspace.ELECTRA)` runs at the rates and levels of the relay radio in orbit around Mars, and `per_day` counts the
+  data that a place gets through passing satellites, behind its hills. For the lander Phoenix it gives 59 Mbit per pass, as many as were sent.
+- New: echoes of the hills (`surface.echoes`). Every piece of ground in sight of both antennas throws a little back. In view of a mast this hardly
+  counts. Behind a hill at the south pole of the Moon the echoes are stronger than the wave over the hill at 46 % of the places (2.4 GHz, 10 m mast),
+  and arrive over 9 microseconds, longer than the guard interval of 4G. Level, delay spread and a tapped delay line for link simulations. The strength
+  of rough ground, from radar and laser echoes of the Moon, is known within about 6 dB.
+- New: links on the ground of the Moon after Recommendation ITU-R P.2170-0 of September 2025 (`itu.p2170`, `itu.p2170_area`). One constant of the
+  printed text does not fit its own formulas, probably because the radius of the Moon was put in place of a fixed reference radius, and one sign makes
+  hills lower the horizon. The defaults are the values that fit (our reading, not confirmed by the ITU); the printed ones can be chosen.
+- New: laser links from Mars, the Moon and spacecraft (`propagon.laser`). `LaserLink` counts the photons of the beam, of the sky by day and night, of
+  Mars or the Moon behind the sender and of the detector itself, and picks the fastest mode of pulse position modulation that still works. Dust over a
+  sender on Mars, clouds over the telescope, the least angle to the Sun and the bits of a whole day are in it. `ppm_capacity` is the exact limit of
+  such a code. At the rates that NASA reached with Psyche and the Hale telescope from 0.37 to 2.68 times the distance between the Earth and the Sun
+  the link comes out 1.4 to 2.1 dB too weak, and 2.3 dB too strong with a 1 m telescope. By day a design study of JPL for Mars is met within a factor
+  of 2.2 up to 2.5 times that distance; beyond it we get 3.6 Mbit/s where the study has 0.95.
+- New: the Moon's own satellite navigation (`propagon.lunanet`), with the signal on which NASA, ESA and JAXA agreed (LunaNet, 2492 MHz).
+  `satellites()` holds NASA's five planned satellites and, with places of our own on one published orbit each, those of ESA and JAXA. `frozen_orbits`
+  builds a system of your own on orbits that keep their shape. `position` gives the satellites in view and the error of place and time, alone, with a
+  station nearby, with a height from a map or with transmitters on the ground. Compared with three studies by others: four satellites in view for a
+  share of the time that differs by 0.3 points (median of 1,439 cases). No receiver on the Moon has used this signal yet.
+- New: `Constellation.dilution`, how well a receiver finds its place from the satellites in view (HDOP, VDOP, PDOP, TDOP, GDOP), on any world, with a
+  skyline, ground transmitters or a known height.
+- The band of the satellite navigation of the Moon, 2483.5 to 2500 MHz, is in `deepspace.BANDS`.
+- New: GPS and Galileo on the Moon. `deepspace.navigation` tells which satellites a receiver there hears past the edge of the Earth, how strong, and how
+  badly they fix the distance. The beams follow what NASA's receiver LuGRE measured on the Moon in March 2025. On its last three days, which had
+  no part in the fit, it followed 1.7 satellites on average and the function expects 1.8; four or more at a time in 4 % of the time, as expected.
+- New: the quiet far side of the Moon. `planets.shielding_db` gives how many dB the Moon takes from the radio noise of the Earth, on the ground and in
+  orbit, and `planets.quiet_from` from which angle behind the edge on: at 30 MHz 80 dB are reached after 2 degrees, or 65 km. The zone agrees with
+  published simulations within 2 degrees of its width from 100 kHz on, and with the exact solution for a ball. `planets.beyond_edge` and
+  `deepspace.allowed(shielded=True)` follow Recommendation ITU-R RA.479-5, which keeps the zone from 23.2 degrees behind the edge free for radio
+  astronomy.
+- New: the way down to Mars (`deepspace.landing`). The hot gas around a spacecraft that enters the air at 5 to 7 km/s stops the relay radio for about
+  a minute. `landing("Perseverance").silence(401.6e6)` gives the seconds after the entry for a receiver behind the spacecraft and to its side, for
+  seven real landers or your own numbers. Compared with JPL's measurements, the times at which the signals of Pathfinder, Phoenix, Curiosity and
+  Perseverance went and came back are met within 7 seconds, and how long Schiaparelli and InSight were silent within 6 seconds. The formula for the
+  electrons is JPL's, good to a factor of ten; nothing was fitted. It does not tell how deep a signal falls.
+- New: the Moon and the planets as radio sources. `planets.moon_brightness` follows latitude and time of day, `spaceweather.moon_noise` gives the
+  noise in a dish: for a 34 m antenna 188 K at 8.4 GHz when it looks at the middle of the Moon and about 57 K at the pole. JPL measured 189 K; the
+  side lobes of the dish were set with the same measurements. `planets.disc_temperature` knows Mars, Venus, Jupiter, Saturn and the Earth. Between 1
+  and 100 GHz the Moon is within 3 % of eight measurements and 6 % of a ninth.
+- New: rock of the Moon and Mars (`planets.rock`), soil after Part C of Recommendation ITU-R P.2170-0 (`lunar_soil(model="itu")`,
+  `itu.p2170.regolith_permittivity`), and soil with the loss that the radiometer of Chang'E-2 found from 3 to 37 GHz (`model="radiometer"`), 2 to 3 times
+  that of the Apollo samples. Temperatures of the lunar ground use it above 2 GHz. `planets.rock_roughness` turns the share of ground covered by
+  rocks into a roughness.
+- New: air of Mars with carbon monoxide (lines at 115, 231 and 346 GHz) and `planets.mars_pressure` by height and season. In `planets.mars_air` the lines of
+  water are now 1.6 times wider, as in carbon dioxide.
+- New: `planets.mars_clouds`, the loss in clouds of water ice, falling dry ice and dry ice that lies on an antenna. Clouds and snow take less than a
+  thousandth of a dB below 40 GHz.
+- New: the magnetic rock of Mars. `planets.mars_field` is the published map of Langlais et al. (2019), and `spaceweather.mars_rotation` the turn of a linear
+  wave under it: below 0.25 degrees at 400 MHz, up to 48 degrees at 20 MHz (straight up).
+- New: `Ionosphere.flicker`, the scintillation of a satellite link in the ionosphere of Mars, from the clouds of electrons that MAVEN found. In a strong
+  case an index of 0.07 at 400 MHz straight up and 0.23 at 10 degrees, or 0.09 and 0.30 with many sunspots. Nobody has measured it there yet.
+- New: clocks on the Moon and Mars. `deepspace.clock_rate` and `clock_gain` give how much a clock there, or in orbit, gains on one on the Earth: 56 and
+  on average 488 microseconds a day. They agree with the clocks of GPS and with JPL's ephemeris DE440.
+- New: `activity` (F10.7) of the Sun in `solar_flux`, `mars_ionosphere` and the links. Scintillation below 8.4 GHz follows observations at 327 MHz.
+
+### Under water and at sea
 - New: communication under water (`propagon.ocean`) for submarines, ships, underwater vehicles, divers and sensors.
   - Sound: every path between two places over a real seabed (`Sea.paths`), maps of the loss, a wave solver for low frequencies
     (`LowFrequency`), waves that move, ships that move, noise, data rate (`SoundLink`), and a modem that sends text (`HoppingModem`).
@@ -26,147 +181,8 @@
   World Ocean Database. `place.ways` compares sound, light, coils and radio at each.
 - Not modelled at sea: ice, sound that bends sideways, turbulence in light, ships and cranes in the way. `tools/check_ocean.py` repeats
   the checks against theory, other programs and published measurements, and `tools/release_checks.py` runs it before every release.
-- New: ready-made studies (`propagon.studies`, command `propagon study`). A study answers one common question with a
-  complete simulation, from a setup file in which every setting is explained to a report with the answer, the charts, what
-  it assumes and what it does not tell you. There are eight: where to put base stations (`sites`), which band to use
-  (`band`), how far apart base stations can be (`spacing`), how many users a cell can serve (`users`), how many antennas
-  are worth it (`antennas`), whether a network outside is enough indoors (`indoor`), how much energy can be saved
-  (`night`), and whether a satellite reaches an ordinary phone (`satellite`). `@study` adds one of your own. See
-  `docs/studies.md`.
-- New: channel models of your own without changing Propagon (`propagon.models`). `@channel_model` turns formulas or measured
-  statistics into a scenario with a name: one method is enough, and a standard model fills in the rest. `@path_model` puts
-  your own program in the place of the ray tracer. Both work in links, networks, coverage maps, setup files and studies
-  (setting `channel_model`). `propagon model new` writes a model to start from, and `propagon model check` finds mistakes
-  such as wrong units. See `docs/own-models.md`.
-- Faster: `propagon.system.SystemSimulation` takes about half the time with large antenna panels. It finds the strongest
-  direction of a channel without forming a large matrix product, and uses the faster of the two ways to compute the channel
-  of a slot. In four networks from 700 MHz to 28 GHz the delivered bits are the same.
-- New: parts of the first full draft of 3GPP's 6G radio study, TR 38.760-1 V1.0.0 (December 2026). The draft may still
-  change, and there is no 6G radio specification yet.
-  - The channel between a mast and a drone over a suburb (`scenarios.tr36777.SMaAV`), and drone detection there:
-    `ISACSimulation("SMa")`, `SensingConfig(scenario="SMa")`.
-  - `system.bs_array_38760`: the base station antennas from 700 MHz to 30 GHz (arrays of one panel).
-  - `PowerModel(ref_set=4)` and `category=2.1`: the power of a base station around 7 GHz, and `partial_sleep` for one
-    whose transceivers sleep in part.
-  - `XRTraffic("gaming")` and `XRTraffic("UL-video")`: immersive games and video sent by the users.
-  - Example `examples/94_sixg_study.py`.
-- New: phones can sense drones. `ISACSimulation` has the links between a UE on the ground and a UAV of TR 38.901 Clause 7.9;
-  they raised `NotImplementedError` before.
-- New: `ISACSimulation(background_drop="height")`, the rule of TR 38.901 V19.6.0 for the steep rays of the background. The
-  default stays the older rule, and earlier results stay the same.
-- Checked against the newest documents, with no change to the results: TR 38.901 V19.6.0 (same tables), Recommendations
-  ITU-R P.676-13 and P.835-7, and the tables Propagon uses from TS 38.211, 38.212 and 38.214 V20.0.0.
-- New: loss over short links from the newest ITU recommendations. `itu.p1238` (P.1238-13) covers offices, corridors,
-  factories and conference rooms from 0.3 to 300 GHz, with `itu.p1238_floor_loss` for the floors in between. `itu.p1411`
-  (P.1411-13) covers links up to about 1 km in a town. More functions are for known places: along a street, round a corner, over
-  the roofs, and between two devices near the ground or among houses. Example: `examples/95_short_links.py`.
-- New: error bars. `propagon.uncertainty` keeps two things apart: the spread between random runs, which more runs reduce, and
-  the error of a model against the real world, which they do not. `mean_interval`, `paired_difference`,
-  `proportion_interval`, `pooled_interval` and `rare_rate_interval` are for the first, `ModelError` for the second.
-- New: `CoverageMap.error_bars` and `RadioMap.error_bars` give a band for the level and the SINR at every point, the
-  probability of coverage, and the covered share with its interval. Maps of a 3GPP path loss take the shadow fading of their
-  scenario, and draw a random line of sight again. For ray-traced maps, and for links with `Paths.gain_interval`, the error has
-  to be given, for example from a comparison with measurements (`ModelError.from_comparison`): the ray tracer claims no
-  accuracy of its own. `uncertainty.measured_errors()` lists what was measured so far: two drives over farm land, and one
-  transmitter in central London.
-- New: `bler_interval`, `throughput_interval` and `ber_interval` of link results. No error in 100 blocks is a rate of 0 to
-  3.7 %. `CodedLinkResult.as_dict()` also has `bler_low` and `bler_high`.
-- New: `KPIReport.intervals()` gives every network KPI with its interval over the user drops, and `table()` prints the main ones
-  when there are two drops or more. The KPIs themselves are the same as before.
-- New: `error_bars`, `error_sd_db`, `error_mean_db` and `error_corr_distance_m` in the `[coverage]` section of a setup file.
-- `tools/check_error_bars.py` counts how often the 95 % intervals hold the truth: in 92 to 99 % of the cases
-  (`docs/error-bars.json`). Its part for maps runs before every release.
-- Faster: scattering in large scenes. The ray tracer finds surfaces that lie on top of each other from pairs of coplanar
-  faces, instead of comparing every tile with every face. In 1.2 km of Vienna with terrain (74,000 triangles, 1.8 million
-  tiles) this step takes about 6 seconds for the first transmitter instead of about 5 minutes. The results are the same.
-  It works through the tiles in parts, so a 2.2 km piece of London (5.7 million tiles) fits in the memory of a normal computer.
-- Faster: ray tracing of whole cities, with the same paths: bit for bit in the parts of six library cities compared. With numba
-  (`pip install "propagon[fast]"`) on 4 CPU cores, tracing and saving the file, six carriers and all users: Havana 31 s before
-  and 9 s now, the City of London 116 s and 21 s, Goulburn 111 s and 45 s. In 1.7 km of dense blocks (4,592 buildings, 2,000
-  users, one transmitter) 53 s and 6 s. Drawing the scattering tiles, finding the edges and faces that reach a receiver
-  and testing points on faces with many triangles are compiled. The points of reflections and edges are worked out once
-  for all carriers of a file, and what depends on the transmitter alone once for all users. No GPU was used or timed.
-- Faster: with PyTorch on the CPU in double precision, the compiled ray queries are used when numba is installed. The rays
-  went through PyTorch before, which took several times longer. Without numba, rays now go through the CPU in smaller groups,
-  about 1.4 times faster.
-- Faster: `Scenario.save` compresses the arrays on several cores, 1.6 to 1.8 times faster on 4. The arrays in the file are the same.
-- `tools/retrace_library.py` says at the start when numba is missing.
-- New: links from Mars and the Moon to the Earth (`propagon.deepspace`). Where the planets and the Moon stand, light time, Doppler,
-  solar conjunctions, the Earth and the Sun in the sky of a place behind its hills, link budgets to the large ground stations,
-  relays around Mars and on the orbit of the Earth, what helps on a bad day (`remedies`), and 24 places with their skylines.
-  `mars_orbiters()` gives the two relays at work at the end of 2026; Mars Odyssey, whose mission ended in December, is there by name.
-- New: what the Sun does to a link (`propagon.spaceweather`). Noise of the quiet Sun and of bursts, scintillation and fading near the
-  Sun, and the ionosphere of Mars by day, at night and in a storm of energetic particles: delay, absorption, short waves
-  that hop over the horizon. The storm of September 2017 takes 10 dB from a wave of 20 MHz straight up, as the radar SHARAD measured, and 0.3 dB at 400 MHz (1.5 dB
-  at 10 degrees); how deep its particles reach is not known, and with it the loss at 400 MHz lies between 0.03 and 1.6 dB.
-- Near the Sun `deepspace.Link` keeps a reserve for the fades that depends on how long a block of the code lasts (`block_bits`, `spaceweather.fade_margin(span=)`): on 9 January 2026
-  the 34 m station still gets 57 kbit/s at 8.4 GHz, against 7.6 if every fade lasted longer than a block. This is an upper limit for a receiver that never loses the
-  phase. Real ones lost it: of the frames of the spacecraft NEAR 99.7 % arrived at 2.3 degrees from the Sun, 54 % at 1.3 and 3 % at 1.1 degrees. `proven` in the
-  result tells on which days experience supports the rate. No link passes through the Sun itself (November 2038).
-- New: relays and masts on other worlds. `deepspace.contact` gives the minutes per day and the longest gap of relay satellites
-  behind real hills, `stationary_view` the satellites that stand still over Mars, `RelayLink` the data rate between ground and orbit.
-  `propagon.surface` solves many lines of real terrain and gives the path loss exponent, the spread and the share of places
-  that a radio reaches. `planets.dust_cloud` and `mars_zenith_loss_db` compare dust margins and the whole air of Mars.
-- New: echoes of the hills (`surface.echoes`). Every piece of ground in sight of both antennas throws a little back. In view of a mast this hardly counts. Behind a hill at the
-  south pole of the Moon the echoes are stronger than the wave over the hill at 46 % of the places (2.4 GHz, 10 m mast), and arrive over 9 microseconds, longer than the guard
-  interval of 4G. Level, delay spread and a tapped delay line for link simulations. The strength of rough ground, from radar and laser echoes of the Moon, is known
-  within about 6 dB.
-- New: links on the ground of the Moon after Recommendation ITU-R P.2170-0 of September 2025 (`itu.p2170`, `itu.p2170_area`). One constant
-  of the printed text does not fit its own formulas, probably because the radius of the Moon was put in place of a fixed
-  reference radius, and one sign makes hills lower the horizon. The defaults are the values that fit (our reading, not confirmed by the ITU); the printed ones can be chosen.
-- New: links to the Earth follow the station. `deepspace.Link(site="goldstone")` (eleven stations, or `"any"` of NASA's three) turns with
-  the Earth, `weather=0.9` takes the clouds and rain that hold for that share of the time, and `place` says where on the
-  Moon the far end stands. The weather at NASA's stations was measured there; at the seven stations of other agencies it is computed from
-  the ITU's world maps of vapour, clouds and rain (`tools/make_station_weather.py`). `deepspace.Uplink` is the way from the Earth. `deepspace.BANDS` and `allowed` list the bands for Mars and for the
-  Moon, whose links use 8.475 and 26.25 GHz. The received levels of three missions agree within 0.3 dB with JPL's own link tables
-  (`tools/check_missions.py`, `docs/mars-moon-missions.json`).
-- New: `RelayLink(radio=deepspace.ELECTRA)` runs at the rates and levels of the relay radio in orbit around Mars, and `per_day` counts the
-  data that a place gets through passing satellites, behind its hills. For the lander Phoenix it gives 54 Mbit per pass; 59 were sent.
-- New: the Moon and the planets as radio sources. `planets.moon_brightness` follows latitude and time of day, `spaceweather.moon_noise` gives the noise in a
-  dish: for a 34 m antenna 188 K at 8.4 GHz when it looks at the middle of the Moon and about 57 K at the pole. JPL measured 189 K; the side lobes
-  of the dish were set with the same measurements.
-  `planets.disc_temperature` knows Mars, Venus, Jupiter, Saturn and the Earth. Between 1 and 100 GHz the Moon is within 3 % of eight measurements and 6 % of a ninth.
-- Fixed: `planets.lunar_temperature` stopped after 6 lunar days, and the ground below 10 cm still remembered its start value: away from the equator it was too warm,
-  by up to 20 K at 60 degrees of latitude and 32 K at 85 degrees. It now agrees with 700 lunar days in a row within 0.05 K. Closer than 2 degrees to a pole
-  it takes the yearly motion of the Sun into account. The noise from the ground at the poles is lower.
-- New: `planets.mars_clouds`, the loss in clouds of water ice, falling dry ice and dry ice that lies on an antenna. Clouds and snow take less than a
-  thousandth of a dB below 40 GHz.
-- New: air of Mars with carbon monoxide (lines at 115, 231 and 346 GHz) and `planets.mars_pressure` by height and season. In `planets.mars_air` the lines of
-  water are now 1.6 times wider, as in carbon dioxide.
-- New: rock of the Moon and Mars (`planets.rock`), soil after Part C of Recommendation ITU-R P.2170-0 (`lunar_soil(model="itu")`,
-  `itu.p2170.regolith_permittivity`), and soil with the loss that the radiometer of Chang'E-2 found from 3 to 37 GHz (`model="radiometer"`), 2 to 3 times
-  that of the Apollo samples. Temperatures of the lunar ground use it above 2 GHz. `planets.rock_roughness` turns the share of ground covered by
-  rocks into a roughness.
-- New: clocks on the Moon and Mars. `deepspace.clock_rate` and `clock_gain` give how much a clock there, or in orbit, gains on one on the Earth: 56 and
-  on average 488 microseconds a day. They agree with the clocks of GPS and with JPL's ephemeris DE440.
-- New: the magnetic rock of Mars. `planets.mars_field` is the published map of Langlais et al. (2019), and `spaceweather.mars_rotation` the turn of a linear
-  wave under it: below 0.25 degrees at 400 MHz, up to 48 degrees at 20 MHz (straight up).
-- New: `Ionosphere.flicker`, the scintillation of a satellite link in the ionosphere of Mars, from the clouds of electrons that MAVEN found. In a strong
-  case an index of 0.07 at 400 MHz straight up and 0.23 at 10 degrees, or 0.09 and 0.30 with many sunspots. Nobody has measured it there yet.
-- New: GPS and Galileo on the Moon. `deepspace.navigation` tells which satellites a receiver there hears past the edge of the Earth, how strong, and how
-  badly they fix the distance. The beams follow what NASA's receiver LuGRE measured on the Moon in March 2025. On its last three days, which had
-  no part in the fit, it followed 1.7 satellites on average and the function expects 1.8; four or more at a time in 4 % of the time, as expected.
-- New: the way down to Mars (`deepspace.landing`). The hot gas around a spacecraft that enters the air at 5 to 7 km/s stops the relay radio for about a minute.
-  `landing("Perseverance").silence(401.6e6)` gives the seconds after the entry for a receiver behind the spacecraft and to its side, for seven real landers
-  or your own numbers. Compared with JPL's measurements, the times at which the signals of Pathfinder, Phoenix, Curiosity and Perseverance went and came back are met within 7 seconds, and how long
-  Schiaparelli and InSight were silent within 6 seconds. The formula for the electrons is JPL's, good to a factor of ten; nothing was fitted. It does not tell how deep a signal falls.
-- New: `activity` (F10.7) of the Sun in `solar_flux`, `mars_ionosphere` and the links. Scintillation below 8.4 GHz follows observations at 327 MHz.
-- Fixed: `planets.skyline` left out all ground beyond the map of the polar region (87 degrees south). From a ridge near the south pole of the Moon the Earth is in view for 51 % of the
-  year and not 59 % (10 m mast).
-- Fixed: height maps that end at 180 degrees or at a pole gave holes in skylines and terrain near there. The hills around Von Karman crater
-  (`deepspace.places("moon")["change4"]`) now come from as far as those of the other places, up to 2 degrees higher in the east.
-- New: satellites over real cities (`propagon.atlas.sky`). `atlas.city_sky` traces a place once from directions all over the
-  sky, and `atlas.Sky.fly` flies any satellite, constellation or high-altitude platform through it without tracing again: gain,
-  line of sight, delay, Doppler shift, delay spread and the full paths of every user over time. Line of sight is exact for
-  every direction, from the skyline stored for each user. `tools/build_sky.py` builds a library of such places
-  (`atlas.search(satellite=True)`, `propagon atlas search --satellite`). Clear sky, outdoors, without trees and vehicles.
-- New: satellite library `sat-1`: 101 places in 53 countries and territories at 2, 20 and 30 GHz, 120 street users each, 42
-  million paths, 2.3 GB, DOI 10.5281/zenodo.25839807. Against new traces of satellites in random directions, line of sight differs
-  in at most 0.4 % of links. The gain differs by 0.3 to 0.4 dB (median) for users who see the satellite and by about 2 dB for
-  blocked ones, but by 3.5 dB between the towers of the Chicago Loop, where one link in ten is off by more than 17 dB. Not
-  compared with satellite measurements.
-- `tools/zenodo_library.py new-record` makes the draft of a new Zenodo record from a file of fields (`tools/zenodo/sat-1.json` for the
-  satellite library), and `pack --doi` writes the DOI of the draft into the packed index.
+
+### Under the ground
 - New: tunnels, mines and lava tubes of any shape (`propagon.underground`). Round, arched and rectangular cross-sections, bends,
   side streets, trains that stand in the tunnel, and uneven walls. The loss has an absolute level at every point, with the delay
   spread and the response of a wideband signal. 2.5 km of a road tunnel in France at 900 MHz: the loss per kilometre is 9.4 dB
@@ -188,41 +204,12 @@
 - New: 19 ready-made places under the ground (`underground.places`): metro, rail, road and accelerator tunnels, mines, caves, a
   field, a street, a glacier, three rescue calls, and lava tubes and settlements on the Moon and Mars. Each one says which
   of its sizes are published and which are assumed.
-- Fixed: reflections between two walls were missed when the transmitter is far outside the scene, as a satellite is. The
-  tracer sent its rays in all directions, and none met the scene. It now sends them at the scene when the transmitter is more
-  than three scene radii away. Channels of the `"satellite"` variant of `atlas.city_scenario` change.
-- New: `RayTracer(scattering_box=(x0, y0, x1, y1))` lets only surfaces inside a box scatter, which saves time in scenes that reach
-  far beyond their receivers. With `tiles_per_user`, the test for surfaces that lie on another one runs once per scene.
-- Fixed: walls of the generated offices and factory halls (`atlas.office_scene`, `factory_scene`, `indoor_scenario` and the
-  catalog's indoor entries) weakened a wave twice, because each was a box of two surfaces and the ray tracer counts the wall's
-  whole thickness at every surface. One wall also used up two of the wall crossings that a path may have. At 3.5 GHz a concrete wall
-  took 38 dB instead of 19, a glass one 6.3 instead of 3.2. They are single surfaces now. Make such scenarios again.
-- Fixed: heights from PLATEAU and EUBUCCO could come from a small building inside a large footprint, such as a shed, instead of
-  the one that covers most of it.
-- Fixed: `from_osm` made several wrong buildings, or none, from an outline that the map cuts into several ways, and left out a
-  house whose middle lies in the bounding box of a part of another building.
-- Fixed: `from_geojson` left out raised building parts of unknown height; they get the default height, as in `from_osm`.
-- Fixed: scenario files forgot that a scene has no ground plane (`scene.ground_plane = False`), and an own terrain material that
-  has the name of a built-in one. New tracers on the scene of such a file added reflections off a ground that is not there.
-- Fixed: scenario files forgot the radius of the world under a terrain (`Terrain.radius`, `curve`) and that a terrain has no
-  triangles, thus new traces of hills on the Moon or over long ways on Earth were made on flat ground. They also forgot the
-  settings `terrain_waves`, `volume_rays`, `volume_walks` and `body_rays` of the ray tracer.
-- Fixed: `Scenario.retrace` with other settings left the old settings in the scenario, thus a check of the file could fail. It
-  also traces receivers in the groups of the file now.
-- Fixed: `place_base_stations` could put a roof mast inside a taller building that overlaps the roof.
-- Fixed: `SiteModel.from_scene` left out objects that are not boxes, and moved boxes whose position is not their middle.
-- Fixed: `RayTracer(scene, terrain_waves=True)` stopped with an IndexError when the terrain was added with `mesh=False` and a
-  wave went around a corner of a building, as in the example of `propagon.fullwave.landscape`.
-- Fixed: the 3D viewer and the scene files left out a terrain that was added with `mesh=False` and showed flat ground. The
-  viewer stopped with `max_paths=0`.
-- Fixed: `StreetNetwork.to_sumo` did not say that a network with traffic on the left needs netconvert's option `--lefthand`.
+
+### Cities
 - New: the ray tracer against a measured city (`docs/city-measurements.json`, `tools/check_city.py`). In central London, at six frequencies from
   449 MHz to 5.85 GHz and with nothing in the ray tracer adjusted, the error is 15.4 dB (rms) with the city library and the transmitter as
   published. It is 10.2 dB with the town as it stood and the transmitter where `tools/find_city_transmitter.py` finds it without
   tracing rays. The 3GPP urban macro formula gets 11.9 and 10.5 dB. The README says where the errors come from.
-- Corrected: the Zenodo page of the city library (10.5281/zenodo.25701175) named Propagon 2.18.0 as the version that made it. It was
-  9.3.0. The page also says now where building heights come from, and that the files of 508 of the 608 places record the
-  population. The files are the same. `tools/zenodo_library.py correct` changes the text of a published record like this.
 - New: links behind many buildings, in three options that are off by default.
   - `RayTracer(scattering_depth=3)`: scattered paths with two and three contacts, reflections and scatterings in any order. They
     are drawn at random, each with the weight that keeps the expected power (`scattering_rays`, `scattering_paths`).
@@ -233,6 +220,94 @@
     error falls from 10.4 to 8.5 dB (3GPP formula: 10.5), and in a drive test of Vienna from 11.1 to 9.8 dB (10.5). The README says what is
     still wrong, and `docs/model.md` how it works.
   - Example: `examples/99_whole_town.py`. Checks: `tools/check_city.py --town`, `tools/check_vienna.py` and `tools/check_roofs.py`.
+- New: satellites over real cities (`propagon.atlas.sky`). `atlas.city_sky` traces a place once from directions all over the
+  sky, and `atlas.Sky.fly` flies any satellite, constellation or high-altitude platform through it without tracing again: gain,
+  line of sight, delay, Doppler shift, delay spread and the full paths of every user over time. Line of sight is exact for
+  every direction, from the skyline stored for each user. `tools/build_sky.py` builds a library of such places
+  (`atlas.search(satellite=True)`, `propagon atlas search --satellite`). Clear sky, outdoors, without trees and vehicles.
+- New: satellite library `sat-1`: 101 places in 53 countries and territories at 2, 20 and 30 GHz, 120 street users each, 42
+  million paths, 2.3 GB, DOI 10.5281/zenodo.25839807. Against new traces of satellites in random directions, line of sight differs
+  in at most 0.4 % of links. The gain differs by 0.3 to 0.4 dB (median) for users who see the satellite and by about 2 dB for
+  blocked ones, but by 3.5 dB between the towers of the Chicago Loop, where one link in ten is off by more than 17 dB. Not
+  compared with satellite measurements.
+- New: `RayTracer(scattering_box=(x0, y0, x1, y1))` lets only surfaces inside a box scatter, which saves time in scenes that reach
+  far beyond their receivers. With `tiles_per_user`, the test for surfaces that lie on another one runs once per scene.
+
+### Studies, channel models of your own, and error bars
+- New: ready-made studies (`propagon.studies`, command `propagon study`). A study answers one common question with a
+  complete simulation, from a setup file in which every setting is explained to a report with the answer, the charts, what
+  it assumes and what it does not tell you. There are eight: where to put base stations (`sites`), which band to use
+  (`band`), how far apart base stations can be (`spacing`), how many users a cell can serve (`users`), how many antennas
+  are worth it (`antennas`), whether a network outside is enough indoors (`indoor`), how much energy can be saved
+  (`night`), and whether a satellite reaches an ordinary phone (`satellite`). `@study` adds one of your own. See
+  `docs/studies.md`.
+- New: channel models of your own without changing Propagon (`propagon.models`). `@channel_model` turns formulas or measured
+  statistics into a scenario with a name: one method is enough, and a standard model fills in the rest. `@path_model` puts
+  your own program in the place of the ray tracer. Both work in links, networks, coverage maps, setup files and studies
+  (setting `channel_model`). `propagon model new` writes a model to start from, and `propagon model check` finds mistakes
+  such as wrong units. See `docs/own-models.md`.
+- New: error bars. `propagon.uncertainty` keeps two things apart: the spread between random runs, which more runs reduce, and
+  the error of a model against the real world, which they do not. `mean_interval`, `paired_difference`,
+  `proportion_interval`, `pooled_interval` and `rare_rate_interval` are for the first, `ModelError` for the second.
+- New: `CoverageMap.error_bars` and `RadioMap.error_bars` give a band for the level and the SINR at every point, the
+  probability of coverage, and the covered share with its interval. Maps of a 3GPP path loss take the shadow fading of their
+  scenario, and draw a random line of sight again. For ray-traced maps, and for links with `Paths.gain_interval`, the error has
+  to be given, for example from a comparison with measurements (`ModelError.from_comparison`): the ray tracer claims no
+  accuracy of its own. `uncertainty.measured_errors()` lists what was measured so far: two drives over farm land, and one
+  transmitter in central London.
+- New: `bler_interval`, `throughput_interval` and `ber_interval` of link results. No error in 100 blocks is a rate of 0 to
+  3.7 %. `CodedLinkResult.as_dict()` also has `bler_low` and `bler_high`.
+- New: `KPIReport.intervals()` gives every network KPI with its interval over the user drops, and `table()` prints the main ones
+  when there are two drops or more. The KPIs themselves are the same as before.
+- New: `error_bars`, `error_sd_db`, `error_mean_db` and `error_corr_distance_m` in the `[coverage]` section of a setup file.
+- `tools/check_error_bars.py` counts how often the 95 % intervals hold the truth: in 92 to 99 % of the cases
+  (`docs/error-bars.json`). Its part for maps runs before every release.
+
+### 6G and the documents of the ITU
+- New: parts of the first full draft of 3GPP's 6G radio study, TR 38.760-1 V1.0.0 (December 2026). The draft may still
+  change, and there is no 6G radio specification yet.
+  - The channel between a mast and a drone over a suburb (`scenarios.tr36777.SMaAV`), and drone detection there:
+    `ISACSimulation("SMa")`, `SensingConfig(scenario="SMa")`.
+  - `system.bs_array_38760`: the base station antennas from 700 MHz to 30 GHz (arrays of one panel).
+  - `PowerModel(ref_set=4)` and `category=2.1`: the power of a base station around 7 GHz, and `partial_sleep` for one
+    whose transceivers sleep in part.
+  - `XRTraffic("gaming")` and `XRTraffic("UL-video")`: immersive games and video sent by the users.
+  - Example `examples/94_sixg_study.py`.
+- New: phones can sense drones. `ISACSimulation` has the links between a UE on the ground and a UAV of TR 38.901 Clause 7.9;
+  they raised `NotImplementedError` before.
+- New: `ISACSimulation(background_drop="height")`, the rule of TR 38.901 V19.6.0 for the steep rays of the background. The
+  default stays the older rule, and earlier results stay the same.
+- New: loss over short links from the newest ITU recommendations. `itu.p1238` (P.1238-13) covers offices, corridors,
+  factories and conference rooms from 0.3 to 300 GHz, with `itu.p1238_floor_loss` for the floors in between. `itu.p1411`
+  (P.1411-13) covers links up to about 1 km in a town. More functions are for known places: along a street, round a corner, over
+  the roofs, and between two devices near the ground or among houses. Example: `examples/95_short_links.py`.
+- Checked against the newest documents, with no change to the results: TR 38.901 V19.6.0 (same tables), Recommendations
+  ITU-R P.676-13 and P.835-7, and the tables Propagon uses from TS 38.211, 38.212 and 38.214 V20.0.0.
+
+### Faster
+- Faster: ray tracing of whole cities, with the same paths: bit for bit in the parts of six library cities compared. With numba
+  (`pip install "propagon[fast]"`) on 4 CPU cores, tracing and saving the file, six carriers and all users: Havana 31 s before
+  and 9 s now, the City of London 116 s and 21 s, Goulburn 111 s and 45 s. In 1.7 km of dense blocks (4,592 buildings, 2,000
+  users, one transmitter) 53 s and 6 s. Drawing the scattering tiles, finding the edges and faces that reach a receiver
+  and testing points on faces with many triangles are compiled. The points of reflections and edges are worked out once
+  for all carriers of a file, and what depends on the transmitter alone once for all users. No GPU was used or timed.
+- Faster: scattering in large scenes. The ray tracer finds surfaces that lie on top of each other from pairs of coplanar
+  faces, instead of comparing every tile with every face. In 1.2 km of Vienna with terrain (74,000 triangles, 1.8 million
+  tiles) this step takes about 6 seconds for the first transmitter instead of about 5 minutes. The results are the same.
+  It works through the tiles in parts, so a 2.2 km piece of London (5.7 million tiles) fits in the memory of a normal computer.
+- Faster: with PyTorch on the CPU in double precision, the compiled ray queries are used when numba is installed. The rays
+  went through PyTorch before, which took several times longer. Without numba, rays now go through the CPU in smaller groups,
+  about 1.4 times faster.
+- Faster: `Scenario.save` compresses the arrays on several cores, 1.6 to 1.8 times faster on 4. The arrays in the file are the same.
+- Faster: `propagon.system.SystemSimulation` takes about half the time with large antenna panels. It finds the strongest
+  direction of a channel without forming a large matrix product, and uses the faster of the two ways to compute the channel
+  of a slot. In four networks from 700 MHz to 28 GHz the delivered bits are the same.
+
+### Tools
+- `tools/zenodo_library.py new-record` makes the draft of a new Zenodo record from a file of fields (`tools/zenodo/sat-1.json` for the
+  satellite library), and `pack --doi` writes the DOI of the draft into the packed index.
+- `tools/retrace_library.py` says at the start when numba is missing.
+- New: every release comes as a Docker image as well (`ghcr.io/propagon/propagon`), for Intel, AMD and ARM machines.
 
 ## 9.3.1 - One city library of all 608 places, and live twin traffic on the streets
 City library 3 holds the 608 places of libraries 1 and 2, made again with 9.3.0: building heights from open data

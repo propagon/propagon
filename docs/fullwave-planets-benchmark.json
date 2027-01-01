@@ -157,147 +157,229 @@
   "places": {
    "south pole of the Moon": {
     "0.45 GHz": {
-     "seconds_for_4_km": 0.19,
+     "lines": 72,
+     "seconds_for_4_km": 0.13,
      "seen": {
-      "places": 24,
-      "wave_loss_median_db": 9.0,
-      "formula_minus_wave_mean_db": -1.3,
-      "formula_minus_wave_median_db": -1.1,
-      "spread_db": 1.9
+      "places": 720,
+      "wave_loss_median_db": 1.2,
+      "formula_minus_wave_mean_db": 1.7,
+      "formula_minus_wave_median_db": 1.6,
+      "spread_db": 3.8,
+      "masts": [
+       -1.1,
+       4.0
+      ]
      },
      "hidden, loss below 60 dB": {
-      "places": 93,
-      "wave_loss_median_db": 40.0,
-      "formula_minus_wave_mean_db": -10.3,
-      "formula_minus_wave_median_db": -10.2,
-      "spread_db": 7.3
+      "places": 768,
+      "wave_loss_median_db": 33.4,
+      "formula_minus_wave_mean_db": -7.3,
+      "formula_minus_wave_median_db": -6.5,
+      "spread_db": 7.3,
+      "masts": [
+       -10.2,
+       -4.2
+      ]
      },
      "hidden, loss above 60 dB": {
-      "places": 187,
-      "wave_loss_median_db": 84.6,
-      "formula_minus_wave_mean_db": -35.9,
-      "formula_minus_wave_median_db": -35.3,
-      "spread_db": 10.1
+      "places": 1248,
+      "wave_loss_median_db": 81.4,
+      "formula_minus_wave_mean_db": -29.3,
+      "formula_minus_wave_median_db": -29.7,
+      "spread_db": 12.5,
+      "masts": [
+       -35.3,
+       -21.3
+      ]
      }
     },
     "2.4 GHz": {
-     "seconds_for_4_km": 0.19,
+     "lines": 72,
+     "seconds_for_4_km": 0.22,
      "seen": {
-      "places": 24,
-      "wave_loss_median_db": -0.3,
+      "places": 720,
+      "wave_loss_median_db": -1.9,
       "formula_minus_wave_mean_db": 2.6,
-      "formula_minus_wave_median_db": 2.5,
-      "spread_db": 2.6
+      "formula_minus_wave_median_db": 2.8,
+      "spread_db": 3.0,
+      "masts": [
+       2.2,
+       3.9
+      ]
      },
      "hidden, loss below 60 dB": {
-      "places": 63,
-      "wave_loss_median_db": 42.0,
-      "formula_minus_wave_mean_db": -10.8,
-      "formula_minus_wave_median_db": -10.5,
-      "spread_db": 7.6
+      "places": 555,
+      "wave_loss_median_db": 32.0,
+      "formula_minus_wave_mean_db": -6.1,
+      "formula_minus_wave_median_db": -4.8,
+      "spread_db": 8.6,
+      "masts": [
+       -10.5,
+       -2.1
+      ]
      },
      "hidden, loss above 60 dB": {
-      "places": 217,
-      "wave_loss_median_db": 87.9,
-      "formula_minus_wave_mean_db": -41.4,
-      "formula_minus_wave_median_db": -39.1,
-      "spread_db": 13.9
+      "places": 1461,
+      "wave_loss_median_db": 83.4,
+      "formula_minus_wave_mean_db": -34.2,
+      "formula_minus_wave_median_db": -33.5,
+      "spread_db": 13.1,
+      "masts": [
+       -44.7,
+       -24.5
+      ]
      }
     }
    },
    "Apollo 17 valley": {
     "0.45 GHz": {
-     "seconds_for_4_km": 0.18,
+     "lines": 57,
+     "seconds_for_4_km": 0.19,
      "seen": {
-      "places": 104,
-      "wave_loss_median_db": 10.4,
-      "formula_minus_wave_mean_db": -0.2,
-      "formula_minus_wave_median_db": 0.1,
-      "spread_db": 2.9
+      "places": 567,
+      "wave_loss_median_db": 9.8,
+      "formula_minus_wave_mean_db": -0.3,
+      "formula_minus_wave_median_db": -0.2,
+      "spread_db": 3.5,
+      "masts": [
+       -1.5,
+       4.2
+      ]
      },
      "hidden, loss below 60 dB": {
-      "places": 190,
-      "wave_loss_median_db": 29.8,
-      "formula_minus_wave_mean_db": -6.2,
-      "formula_minus_wave_median_db": -5.8,
-      "spread_db": 5.1
+      "places": 1472,
+      "wave_loss_median_db": 31.9,
+      "formula_minus_wave_mean_db": -6.3,
+      "formula_minus_wave_median_db": -5.9,
+      "spread_db": 6.0,
+      "masts": [
+       -10.9,
+       -3.6
+      ]
      },
      "hidden, loss above 60 dB": {
-      "places": 10,
-      "wave_loss_median_db": 68.2,
-      "formula_minus_wave_mean_db": -27.8,
-      "formula_minus_wave_median_db": -28.3,
-      "spread_db": 5.9
+      "places": 127,
+      "wave_loss_median_db": 69.5,
+      "formula_minus_wave_mean_db": -27.7,
+      "formula_minus_wave_median_db": -27.3,
+      "spread_db": 7.8,
+      "masts": [
+       -32.0,
+       -24.5
+      ]
      }
     },
     "2.4 GHz": {
-     "seconds_for_4_km": 0.35,
+     "lines": 57,
+     "seconds_for_4_km": 0.32,
      "seen": {
-      "places": 104,
-      "wave_loss_median_db": 0.2,
-      "formula_minus_wave_mean_db": 2.6,
-      "formula_minus_wave_median_db": 2.7,
-      "spread_db": 2.5
+      "places": 567,
+      "wave_loss_median_db": 0.9,
+      "formula_minus_wave_mean_db": 2.4,
+      "formula_minus_wave_median_db": 2.5,
+      "spread_db": 2.6,
+      "masts": [
+       1.3,
+       3.6
+      ]
      },
      "hidden, loss below 60 dB": {
-      "places": 171,
-      "wave_loss_median_db": 26.8,
-      "formula_minus_wave_mean_db": -3.2,
-      "formula_minus_wave_median_db": -2.0,
-      "spread_db": 7.0
+      "places": 1253,
+      "wave_loss_median_db": 30.5,
+      "formula_minus_wave_mean_db": -4.9,
+      "formula_minus_wave_median_db": -3.9,
+      "spread_db": 7.8,
+      "masts": [
+       -9.3,
+       -0.7
+      ]
      },
      "hidden, loss above 60 dB": {
-      "places": 29,
-      "wave_loss_median_db": 78.1,
-      "formula_minus_wave_mean_db": -34.6,
-      "formula_minus_wave_median_db": -34.7,
-      "spread_db": 10.7
+      "places": 346,
+      "wave_loss_median_db": 74.0,
+      "formula_minus_wave_mean_db": -35.1,
+      "formula_minus_wave_median_db": -32.3,
+      "spread_db": 11.7,
+      "masts": [
+       -39.1,
+       -28.2
+      ]
      }
     }
    },
    "Gale crater on Mars": {
     "0.45 GHz": {
-     "seconds_for_4_km": 0.18,
+     "lines": 72,
+     "seconds_for_4_km": 0.24,
      "seen": {
-      "places": 174,
-      "wave_loss_median_db": 16.4,
-      "formula_minus_wave_mean_db": -4.1,
-      "formula_minus_wave_median_db": -4.4,
-      "spread_db": 3.5
+      "places": 1056,
+      "wave_loss_median_db": 11.6,
+      "formula_minus_wave_mean_db": -0.5,
+      "formula_minus_wave_median_db": -0.3,
+      "spread_db": 3.6,
+      "masts": [
+       -4.4,
+       3.2
+      ]
      },
      "hidden, loss below 60 dB": {
-      "places": 130,
-      "wave_loss_median_db": 23.8,
-      "formula_minus_wave_mean_db": -4.0,
-      "formula_minus_wave_median_db": -4.0,
-      "spread_db": 3.8
+      "places": 1672,
+      "wave_loss_median_db": 27.0,
+      "formula_minus_wave_mean_db": -2.1,
+      "formula_minus_wave_median_db": -1.9,
+      "spread_db": 4.4,
+      "masts": [
+       -4.0,
+       0.3
+      ]
      },
      "hidden, loss above 60 dB": {
-      "places": 0
+      "places": 8,
+      "wave_loss_median_db": 63.5,
+      "formula_minus_wave_mean_db": -17.6,
+      "formula_minus_wave_median_db": -17.6,
+      "spread_db": 2.5,
+      "masts": [
+       -19.7,
+       -17.3
+      ]
      }
     },
     "2.4 GHz": {
-     "seconds_for_4_km": 0.27,
+     "lines": 72,
+     "seconds_for_4_km": 0.36,
      "seen": {
-      "places": 174,
-      "wave_loss_median_db": 1.7,
-      "formula_minus_wave_mean_db": 3.3,
-      "formula_minus_wave_median_db": 3.1,
-      "spread_db": 2.9
+      "places": 1056,
+      "wave_loss_median_db": 1.0,
+      "formula_minus_wave_mean_db": 2.6,
+      "formula_minus_wave_median_db": 2.6,
+      "spread_db": 2.7,
+      "masts": [
+       1.3,
+       3.5
+      ]
      },
      "hidden, loss below 60 dB": {
-      "places": 129,
-      "wave_loss_median_db": 17.2,
-      "formula_minus_wave_mean_db": 2.3,
-      "formula_minus_wave_median_db": 2.9,
-      "spread_db": 5.4
+      "places": 1616,
+      "wave_loss_median_db": 23.9,
+      "formula_minus_wave_mean_db": -1.5,
+      "formula_minus_wave_median_db": -0.6,
+      "spread_db": 6.8,
+      "masts": [
+       -5.1,
+       2.9
+      ]
      },
      "hidden, loss above 60 dB": {
-      "places": 1,
-      "wave_loss_median_db": 64.7,
-      "formula_minus_wave_mean_db": -24.5,
-      "formula_minus_wave_median_db": -24.5,
-      "spread_db": 0.0
+      "places": 64,
+      "wave_loss_median_db": 66.5,
+      "formula_minus_wave_mean_db": -28.6,
+      "formula_minus_wave_median_db": -26.4,
+      "spread_db": 6.6,
+      "masts": [
+       -37.8,
+       -24.5
+      ]
      }
     }
    }
@@ -836,12 +918,12 @@
    {
     "place": "valley of Apollo 17",
     "in_view": 0.375,
-    "echoes_in_view_db": -40.24281705934976,
-    "spread_in_view_us": 0.077780066221857,
+    "echoes_in_view_db": -40.24282398408184,
+    "spread_in_view_us": 0.07774979218532073,
     "hidden_loss_db": 24.718946659225388,
     "echoes_stronger": 0.28,
-    "gain_db": 7.398379308636592,
-    "spread_us": 10.280247869376758,
+    "gain_db": 7.398297491051494,
+    "spread_us": 10.274875092029616,
     "ceiling_4g_db": 8.383556264815862
    },
    {

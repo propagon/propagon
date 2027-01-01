@@ -9,7 +9,7 @@ only a few numbers for each station are kept here: P.836-6 (vapour), P.840-9 par
 The loss straight up at 32 GHz that is not passed in 90, 95 and 99 % of the time, above that of the median: vapour, plus the root of the squares of clouds and
 rain. Rain counts with the rate that P.837-8 gives for the same share of the time, up to the height of P.839-4. The method of P.618-14 for rain is not used: it
 scales the rain of 0.01 % of the time and gives rain in 5 % of the time also where it rains in 1 %. At NASA's three stations, where radiometers measured for 9
-to 16 years, it gives 0.6 dB too much at 95 % and 1.4 dB at 99 % (rms); the way used here is off by 0.02, 0.11 and 0.46 dB at 90, 95 and 99 %."""
+to more than 20 years, it gives 0.6 dB too much at 95 % and 1.4 dB at 99 % (rms); the way used here is off by 0.04, 0.12 and 0.44 dB at 90, 95 and 99 %."""
 import math
 import os
 import sys
