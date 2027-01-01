@@ -30,7 +30,7 @@ Intel, AMD and ARM machines:
 ```bash
 docker run -it --rm ghcr.io/propagon/propagon                                       # Python, ready for "import propagon"
 docker run --rm -v "$PWD:/work" ghcr.io/propagon/propagon propagon run setup.toml   # a setup file in this folder
-docker run --rm -v "$PWD:/work" ghcr.io/propagon/propagon:9.3.1 python study.py     # your script, with a fixed version
+docker run --rm -v "$PWD:/work" ghcr.io/propagon/propagon:9.4.0 python study.py     # your script, with a fixed version
 ```
 
 On Linux, add `--user "$(id -u):$(id -g)"` to own the files it writes. The image has no GPU packages. The live twin
@@ -1062,7 +1062,7 @@ had with the Hale telescope from up to 400 million km away. For the navigation s
 in view, most of them within one percentage point; nobody has measured with them yet. Near the Sun the reserve against fading comes from a decoder for the turbo code
 of Mars orbiters. It repeats JPL's own simulation of lost blocks within 2 percentage points on average and 6 at most (`tools/make_fade_table.py --check`). The data
 rates there are upper limits for a receiver that never loses the phase; `proven` in the result of `budget` marks the days on which the receivers of real missions
-kept it. The flicker in the ionosphere of Mars is theory that nobody has measured there, and the map of its magnetic rock shows
+kept it. The rate of a strong link fits into its band: a mission near the Moon gets 10 MHz at 8.5 GHz (`bandwidth`). The flicker in the ionosphere of Mars is theory that nobody has measured there, and the map of its magnetic rock shows
 nothing smaller than 160 km. Not modelled: radio noise of charged dust, damage to electronics. Checks: `tools/check_deepspace.py`. Example: `examples/93_mars_and_moon_links.py`.
 
 On the ground: `ds.contact` counts the minutes per day in which a relay stands above the hills, `ds.RelayLink` gives the rate between ground
