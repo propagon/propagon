@@ -524,3 +524,26 @@ def test_the_magnetic_rock_of_mars(monkeypatch):
         w = np.r_[0.5, np.ones(39), 0.5]
         total += np.sum(w * np.sum(f[:, :2] * ds_, -1))
     assert abs(total) < 1e-4 * np.linalg.norm(f, axis=-1).max() * 4 * 59e3
+
+
+def test_single_wrong_points_of_a_world_map_are_left_out(tmp_path):
+    keys = {**SPHERE, 3075: 17, 3078: 0.0, 3088: 0.0}
+    n, step = 720, 2 * math.pi * R / 720
+    lon, lat = np.meshgrid(-180 + (np.arange(n) + 0.5) / 2, 90 - (np.arange(n // 2) + 0.5) / 2)
+
+    def height(lat, lon):
+        return 1000 * np.sin(np.radians(3 * lat)) + 500 * np.cos(np.radians(lat)) ** 2 * np.cos(np.radians(2 * lon + 30))
+    good, z = height(lat, lon), height(lat, lon)
+    i, j = np.array([100, 200, 200, 352, 340]), np.array([300, 0, 719, 400, 10])                # two next to each other across 180 degrees, two near the pole
+    z[i, j] += np.array([8000, -3000, -3000, 5000, -700])
+    f = write_map(tmp_path / "world.tif", z, -n / 2 * step, n / 4 * step, step, keys, tile=48)
+    la, lo = (np.add.outer(q, np.linspace(-0.6, 0.6, 7)) for q in (lat[i, j], lon[i, j]))
+    want = height(la, lo)
+    assert np.abs(sample_map(f, la, lo) - want).max(1).min() > 300                              # as they stand in the file
+    got = sample_map(f, la, lo, spikes=250.0)
+    assert np.abs(got - want).max() < 25
+    for a, b, h in zip(la.ravel(), lo.ravel(), got.ravel()):                                    # alone as with the others
+        assert abs(float(sample_map(f, a, b, spikes=250.0)) - h) < 1e-2
+    clean = write_map(tmp_path / "clean.tif", good, -n / 2 * step, n / 4 * step, step, keys, tile=48)
+    la, lo = np.random.default_rng(0).uniform(-55, 55, 200), np.random.default_rng(1).uniform(-180, 180, 200)
+    assert np.allclose(sample_map(clean, la, lo, spikes=250.0), sample_map(clean, la, lo), atol=1e-2)

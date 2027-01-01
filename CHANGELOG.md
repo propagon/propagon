@@ -10,6 +10,9 @@
   the strength of `surface.echoes`, known to about 6 dB. Needs Numba.
 - Fixed: `RayTracer(scene, terrain_waves=True)` with a satellite low above a hill that still rises at the edge of the height map. The calculation stopped at the
   open end of the hill, and the loss behind it was wrong: up to 30 dB too low in the valley of Apollo 17, and up to 70 dB too high behind an even slope. Level ground now follows beyond the edge.
+- Fixed: the two maps of the whole Moon that `propagon.planets` reads hold single wrong points, up to 8 km too high or low near the poles and up to 800 m elsewhere.
+  `planets.fetch_heights`, `fetch_profile` and `skyline` took them as they stand. They are now left out, and near the poles the stripes between single tracks of the
+  laser are averaged, which halves the difference from the map with a point every 5 m. `sample_map(..., spikes=118)` does this for a map of your own.
 - New: communication under water (`propagon.ocean`) for submarines, ships, underwater vehicles, divers and sensors.
   - Sound: every path between two places over a real seabed (`Sea.paths`), maps of the loss, a wave solver for low frequencies
     (`LowFrequency`), waves that move, ships that move, noise, data rate (`SoundLink`), and a modem that sends text (`HoppingModem`).

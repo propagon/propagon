@@ -88,6 +88,9 @@ def site_terrain(world, lat: float, lon: float, source: str | None = None, *, fi
     ground = w.radius * np.arcsin(np.hypot(X, Y) / w.radius)
     la, lo = pp.travel(w, (lat, lon), np.degrees(np.arctan2(X, Y)), ground)
     z = pp._heights(base, la, lo, cache_dir)
+    if moon and la.min() < -87:                                                  # next to the pole a finer map of the same laser altimeter
+        polar = pp._heights("moon-south-5m", la, lo, cache_dir, 20.0, inside=True)
+        z = np.where(np.isfinite(polar), polar, z)
     on, shift, credit = np.ones(z.shape, bool), 0.0, [pp.HEIGHT_MAPS[base].credit]
     if source is not None:
         from scipy.spatial import cKDTree

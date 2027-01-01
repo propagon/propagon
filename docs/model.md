@@ -867,7 +867,7 @@ method of ITU-R P.526-16 Sec. 4.5.1 (eqs. 49-57) on an effective Earth of radius
 
 **Ground.** Heights every 5 m within 2.2 km of the middle and up to 100 m apart at 10 km. The middle comes from a fine map where a public one exists: the
 laser altimeter of LRO at the south pole of the Moon (5 m), stereo pictures of LROC at Apollo 17 (1.5 m) and of HiRISE on Mars (1 m), all CC0 from USGS
-Astrogeology. The coarse map of the whole world around it is moved by the median difference, and the step left at the edge of the fine map fades out
+Astrogeology. Single wrong points of the two maps of the whole Moon, up to kilometres off, are left out first, and within 87 degrees south the polar map of 5 m takes their place. The coarse map of the whole world around it is moved by the median difference, and the step left at the edge of the fine map fades out
 over 400 m. `meta["map_spacing_m"]` and `meta["fine"]` say which map a place has. Ground from a map with 59 m or more between its points is too smooth.
 Shadows of single boulders and of anything smaller than the map are missing everywhere.
 

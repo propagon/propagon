@@ -374,10 +374,57 @@ def goes_around(info: dict) -> tuple:
     return around, around and abs(math.pi * p.radius / info["dy"] - info["height"]) < 1.5
 
 
-def sample_map(src, lat, lon, info=None, cache_dir=None, spacing: float | None = None):
+def _without_spikes(z, pitch, limit):
+    """Single wrong samples of a height map, more than ``limit`` m above or below the ground around them on all sides, get the median of that ground. Changes ``z``
+    in place and returns how many there were. ``pitch``: per row, the columns that are as far apart as two rows (many near the poles of a map in degrees). Where these
+    are more than two, each sample also becomes the mean over that distance."""
+    rows, cols = z.shape
+    where, what = [], []
+    for i in range(rows):
+        k, row = int(pitch[i]), z[i]
+        if k >= cols:
+            continue
+        left, right = (np.full(cols, np.nan, z.dtype) for _ in range(2))
+        left[k:], right[:-k] = row[:-k], row[k:]
+        with np.errstate(invalid="ignore"):
+            c = np.flatnonzero((np.abs(row - left) > limit / 2) | (np.abs(row - right) > limit / 2) | (np.abs(row - z[max(i - 1, 0)]) > limit / 2))
+        if not len(c):
+            continue
+        ground = []
+        for far, most in ((1, limit), (2, 1.5 * limit)):
+            around = np.full((8, len(c)), np.nan)
+            for n, (a, b) in enumerate(((0, -1), (0, 1), (-1, 0), (1, 0), (-1, -1), (-1, 1), (1, -1), (1, 1))):
+                y, x = i + a * far, c + b * far * k
+                if 0 <= y < rows:
+                    ok = (x >= 0) & (x < cols)
+                    around[n, ok] = z[y, x[ok]]
+            enough = np.isfinite(around).sum(0) >= 5
+            m = np.full(len(c), np.nan)
+            m[enough] = np.nanmedian(around[:, enough], 0)
+            with np.errstate(invalid="ignore"):
+                ground.append((m, np.abs(row[c] - m) > most))
+        bad = ground[0][1] | ground[1][1]
+        new = np.where(np.isfinite(ground[1][0]), ground[1][0], ground[0][0])[bad]
+        where.append((i, c[bad]))
+        what.append(new)
+    for (i, c), new in zip(where, what):                                                  # all at once, so that the order does not matter
+        z[i, c] = new
+    for i in np.flatnonzero((pitch > 2) & (pitch < cols)):                                # columns much closer than the rows hold stripes of single tracks: their mean
+        half, row = int(pitch[i]) // 2, z[i]
+        ok = np.isfinite(row)
+        total, count = (np.pad(np.cumsum(np.pad(q, (half, half))), (1, 0)) for q in (np.where(ok, row, 0.0).astype(float), ok.astype(float)))
+        total, count = (q[2 * half + 1:] - q[:-2 * half - 1] for q in (total, count))
+        row[ok] = (total[ok] / count[ok]).astype(row.dtype)
+    return sum(len(c) for _, c in where)
+
+
+def sample_map(src, lat, lon, info=None, cache_dir=None, spacing: float | None = None, spikes: float | None = None):
     """Heights of a projected GeoTIFF (path or URL) at any places, by cubic
     interpolation. Only the parts of the file around the places are read, from a
-    smaller copy of the map in the file if samples every ``spacing`` m are enough."""
+    smaller copy of the map in the file if samples every ``spacing`` m are enough.
+    ``spikes``: single samples more than this many metres above or below the ground around them are
+    wrong and get the median of that ground. Near the poles of a map in degrees, samples closer together
+    along a row than the rows are also averaged."""
     info = coarser_copy(src, info or geotiff_info(src), spacing)
     lat, lon = np.broadcast_arrays(np.asarray(lat, float), np.asarray(lon, float))
     x, y = MapProjection(info).to_map(lat.ravel(), lon.ravel())
@@ -401,9 +448,24 @@ def sample_map(src, lat, lon, info=None, cache_dir=None, spacing: float | None =
     for m in range(4):
         np.minimum.at(spans[:, 0], i + m - r0, j)
         np.maximum.at(spans[:, 1], i + m - r0, j + 4)
+    if spikes:                                             # with the ground around
+        a, b = max(r0 - 2, 0), min(r1 + 2, info["height"])
+        down = np.cos(np.radians(np.clip(MapProjection(info).to_latlon(np.zeros(b - a), info["y0"] - (np.arange(a, b) + off) * info["dy"])[0], -90, 90)))
+        pitch = np.clip(np.rint(abs(info["dy"] / info["dx"]) / np.maximum(down, 1e-9)), 1, W // 8).astype(int)
+        more = np.pad(spans, ((r0 - a, b - r1), (0, 0)), "edge")
+        for m in range(1, 3):                              # a row needs what its neighbours need
+            more[m:, 0], more[m:, 1] = np.minimum(more[m:, 0], more[:-m, 0]), np.maximum(more[m:, 1], more[:-m, 1])
+            more[:-m, 0], more[:-m, 1] = np.minimum(more[:-m, 0], more[m:, 0]), np.maximum(more[:-m, 1], more[m:, 1])
+        spans = more + 2 * pitch[:, None] * np.array([-1, 1])
+        r0, r1, c0, c1 = a, b, int(spans[:, 0].min()), int(spans[:, 1].max())
+        if not around:
+            c0, c1 = max(c0, 0), min(c1, W)
+            spans = np.clip(spans, c0, c1)
     # columns beyond the last one come again from the first one
     z = np.concatenate([read_window(src, r0, r1, max(c0 - q, 0), min(c1 - q, W), info, cache_dir, spans=np.clip(spans - q, max(c0 - q, 0), min(c1 - q, W)))
                         for q in range(c0 // W * W, c1, W)], 1)
+    if spikes:
+        _without_spikes(z, pitch, spikes)
 
     wr, wc = _cubic(r - i - 1), _cubic(c - j - 1)
     out = sum(wr[a] * wc[b] * z[i - r0 + a, j - c0 + b] for a in range(4) for b in range(4))

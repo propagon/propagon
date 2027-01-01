@@ -2,7 +2,7 @@
 
     python tools/check_worlds.py DIR [--only names] [-j 4] [--coarse] [--out docs/worlds-benchmark.json]
 
-For each place: the file reads back whole; line of sight of the satellites as in the skyline; the wave over the ground against
+For each place: the file reads back whole; steps and lonely points of the ground; line of sight of the satellites as in the skyline; the wave over the ground against
 Recommendation ITU-R P.2170-0 (heights="terrain", see propagon.itu.p2170); the echoes against propagon.surface.echoes, which sums the
 pieces of ground in another way; satellites between the traced directions against a new trace; and some links traced once more. ``--coarse``: the places with a fine height map also over the coarse map of the
 whole world, which tells how far the other places can be trusted. Needs the height maps (network or cache).
@@ -32,6 +32,19 @@ def _share(flat, tx, rx, fc, pick):
 
 def _db(x):
     return 10 * np.log10(np.maximum(x, 1e-30))
+
+
+def ground(t, fine=2200.0) -> dict:
+    """The steepest step between two points of the ground in degrees, in the fine middle and around it, and points that stand alone: more than 10 m above or below
+    the median of their eight neighbours. Kilometres of false ground next to the pole were found this way."""
+    X, Y = np.meshgrid(t.x, t.y)
+    far = np.maximum(np.abs(X), np.abs(Y)) > fine + 1
+    gx, gy = np.abs(np.diff(t.z, axis=1) / np.diff(t.x)), np.abs(np.diff(t.z, axis=0) / np.diff(t.y)[:, None])
+    steep = [round(float(np.degrees(np.arctan(max(gx[far[:, 1:] == q].max(), gy[far[1:] == q].max())))), 1) for q in (False, True)]
+    z = t.z
+    around = np.stack([z[1 + a:len(z) - 1 + a, 1 + b:z.shape[1] - 1 + b] for a in (-1, 0, 1) for b in (-1, 0, 1) if a or b])
+    alone = np.abs(z[1:-1, 1:-1] - np.median(around, 0))[~far[1:-1, 1:-1]]
+    return dict(steepest_deg=steep, alone=int((alone > 10).sum()), farthest_alone_m=round(float(alone.max()), 1))
 
 
 def between(sc, n_users=50):
@@ -86,6 +99,7 @@ def check(path, coarse=False, seed=1) -> dict:
     out = dict(whole=bool(sc.verify()), paths=int(sum(q["n_paths"] for q in sc.links)), mbytes=round(os.path.getsize(path) / 1e6, 2), seconds=sc.meta["trace_seconds"],
                fine=sc.meta["fine"], map_spacing_m=sc.meta["map_spacing_m"])
     ter = sc.scene().terrain
+    out["ground"] = ground(ter)
     base, grid = sc.tx_sets["base"].positions, sc.rx_sets["grid"].positions
     d = np.linalg.norm(base[:, None] - grid[None], axis=-1)
     away = d > 150
