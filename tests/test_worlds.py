@@ -1,4 +1,7 @@
 """Places on the Moon and Mars (propagon.atlas.worlds) and echoes of hills as paths (propagon.fullwave.slopes)."""
+import json
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -211,6 +214,16 @@ def test_the_places_of_the_library():
         assert q["map"] is None or q["map"] in pp.HEIGHT_MAPS or q["map"].startswith("https://astrogeo-ard.s3")
     with pytest.raises(KeyError, match="world_places"):
         worlds.world_scenario("moon-nowhere")
+
+
+def test_the_index_of_the_library_fits_its_places():
+    idx = json.loads((Path(library.__file__).parent / "data" / "library_worlds-1.json").read_text(encoding="utf-8"))
+    e, p = idx["scenarios"], worlds.world_places()
+    assert not any(c.startswith("http") for c in idx["attribution"]) and idx["license"] == "CC-BY-4.0"
+    assert set(e) == set(p) and idx["n_scenarios"] == 34 and idx["total_bytes"] == sum(q["bytes"] for q in e.values())
+    for n, q in e.items():
+        assert (q["world"], q["lat"], q["lon"], q["directions"]) == (p[n]["world"], p[n]["lat"], p[n]["lon"], 169) and len(q["sha256"]) == 64
+        assert q["fine"] == (q["map_spacing_m"] <= 5)
 
 
 def test_search_for_other_worlds(monkeypatch):

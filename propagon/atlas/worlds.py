@@ -122,6 +122,8 @@ def site_terrain(world, lat: float, lon: float, source: str | None = None, *, fi
 def _credit(url: str) -> str:
     if "hirise" in url:
         return f"NASA/JPL-Caltech/University of Arizona, HiRISE terrain model {url.split('/')[-1].split('.')[0]}; USGS Astrogeology (CC0)"
+    if "/ctx/" in url:
+        return f"NASA/JPL-Caltech/MSSS, Context Camera terrain model {url.split('/')[-1].split('.')[0].removesuffix('_dtm')}; USGS Astrogeology (CC0)"
     if "barker" in url:
         return f"NASA/GSFC, Lunar Orbiter Laser Altimeter, map {url.split('/')[-1].split('.')[0]} of Barker et al.; USGS Astrogeology (CC0)"
     return str(url)

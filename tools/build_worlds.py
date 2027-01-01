@@ -93,7 +93,7 @@ def index(a):
     moon = sum(e["world"] == "moon" for e in scen.values())
     doc = dict(library=lib, title=f"Propagon Worlds: Radio Channels of {moon} Places on the Moon and {len(scen) - moon} on Mars", kind="world",
                base_url=BASE + lib, index_url=f"{BASE}{lib}/library_{lib}.json", doi=None, license="CC-BY-4.0", attribution=credit,
-               built_with=f"propagon {__version__}", n_scenarios=len(scen), total_bytes=int(sum(e["bytes"] for e in scen.values())), scenarios=dict(sorted(scen.items())))
+               built_with=a.built_with or f"propagon {__version__}", n_scenarios=len(scen), total_bytes=int(sum(e["bytes"] for e in scen.values())), scenarios=dict(sorted(scen.items())))
     with open(os.path.join(a.out, f"library_{lib}.json"), "w", encoding="utf-8") as f:
         json.dump(doc, f, indent=1)
         f.write("\n")
@@ -107,6 +107,7 @@ def main(argv=None):
     ap.add_argument("--only", help="comma-separated names")
     ap.add_argument("--one", help=argparse.SUPPRESS)
     ap.add_argument("--library", default="worlds-1")
+    ap.add_argument("--built-with", help="the code the files were computed with, when it is not the release that is installed")
     ap.add_argument("-j", "--jobs", type=int, default=3)
     a = ap.parse_args(argv)
     try:

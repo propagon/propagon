@@ -886,8 +886,14 @@ antenna, up to some 150 km away, decides exactly whether it sees the satellite; 
 than 30 dB at a single sharp edge in place of the hills nearer than that is left out, since real hills take some 20 dB more and the echoes are far stronger. Ridges more than 100,000
 wavelengths away (1.1 km at 27 GHz) count as sharp edges. Far slopes count as echoes, not as mirrors.
 
-**Limits.** The only measured links on the ground of another world are those of Apollo 17, and the model of the soil was set with them in view. Nobody has
-measured echoes between antennas there. The orbits of `lunar_relays` are plans, and the places of the satellites of `mars_orbiters` on their
+**Checks.** `docs/worlds-benchmark.json` has the results for every place of the library (`tools/check_worlds.py`). Recommendation ITU-R P.2170 differs from the
+losses by 2 to 12 dB (rms) in view and by 3 to 16 dB behind hills. Satellites between the traced directions, computed again: 0.4 dB off (median) above 20
+degrees, 1.5 dB between 6 and 20, and 2.8 dB between 2 and 6 degrees, where one link in ten is off by more than about 9 dB. A coarse map in place of the
+fine one changes the gain at 0.44 GHz by 2 to 17 dB (rms).
+
+**Limits.** The only measured links on the ground of another world that we could compare with are those of Apollo 17 below 20 MHz, and the model of the soil
+was set with them in view. We know of no measured echoes between antennas there. Losses more than about 60 dB beyond free space are uncertain. Beyond 2.2 km the
+ground of Mars comes from a map with points 200 m apart, which can hold false hills: one of 110 m at Ares Vallis, where the finer map shows flat ground. The orbits of `lunar_relays` are plans, and the places of the satellites of `mars_orbiters` on their
 orbits are assumed. The air and the dust of Mars are left out: below 0.1 dB on a clear day.
 
 ## Coverage and site planning (v1.12)
