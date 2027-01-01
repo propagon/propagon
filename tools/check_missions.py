@@ -11,9 +11,12 @@
     python tools/check_missions.py navigation # GPS and Galileo on the Moon, as NASA's receiver LuGRE heard them in March 2025
     python tools/check_missions.py conjunction # telemetry of the spacecraft NEAR near the Sun in 1997, and where our rates are only an upper limit
     python tools/check_missions.py landing    # when the hot gas around seven landers stopped their radio on the way down to Mars
+    python tools/check_missions.py laser      # the laser of NASA's spacecraft Psyche, JPL's design study for Mars, and the light of the sky
+    python tools/check_missions.py lunanet    # satellites in view and accuracy with a navigation system of the Moon, against three studies
+    python tools/check_missions.py farside    # how the Moon shields its far side from the waves of the Earth, against simulations and the exact ball
 
 Each prints a table and, with ``--json FILE``, updates its entry in the file (``docs/mars-moon-missions.json``). The numbers of the missions are typed in
-from the public reports that each row names; only single values are used, not their tables. All of it runs in about half a minute, without downloads.
+from the public reports that each row names; only single values are used, not their tables. All of it runs in about 40 seconds, without downloads.
 
 What this can and cannot show: the tables of JPL are predictions which their engineers checked in flight, so a good agreement says that the two ways to
 calculate agree. The noise and the heat were measured, and the clocks of GPS prove their formula every day. Near the Sun the measurements show a limit of the model.
@@ -28,6 +31,8 @@ from pathlib import Path
 import numpy as np
 
 from propagon import deepspace as ds
+from propagon import laser as ls
+from propagon import lunanet as net
 from propagon import planets as pp
 from propagon import spaceweather as sw
 
@@ -299,8 +304,137 @@ def landing():
     return dict(rows=out, note="entry data from NASA's Planetary Mission Entry Vehicles Quick Reference Guide 4.1; the formula for the electrons is JPL's, and nothing was fitted to these landings")
 
 
+def _far(au, sun_angle, phase=30.0):
+    """The view of a spacecraft ``au`` times as far away as the Sun, near the orbit of Mars."""
+    r = au * ds.AU
+    return ds.View(distance=r, light_time=r / ds.C, speed=0.0, sun_angle=sun_angle, far_sun_angle=phase, sun_distance=ds.AU, receiver_to_sun=ds.AU, far_to_sun=1.524 * ds.AU)
+
+
+def laser():
+    """Laser links: the rates that NASA reached with Psyche, JPL's design study of 2010, the limit of the code, the light of the sky and the counts at night."""
+    psyche, wollman = [], "https://arxiv.org/abs/2409.02356"
+    # distance (Earth to Sun = 1), telescope, format in use: rate, order, slot, code rate; half the power of the laser in this first year
+    for au, telescope, rate, m, slot, code in ((0.37, "hale", 267e6, 16, 0.5e-9, 2 / 3), (1.5, "hale", 25e6, 16, 4e-9, 1 / 2), (2.68, "hale", 8.33e6, 16, 8e-9, 1 / 3), (0.13, "octl", 61.25e6, 32, 1e-9, 1 / 2)):
+        link = ls.LaserLink("a spacecraft", power_w=2.0, telescope=telescope, elevation=45, margin_db=0.0)
+        b = link.budget(None, _far(au, 90))
+        left = 10 * np.log10(b["signal"] * 1.25 * m * slot / ls.photons_needed(m, code, b["noise"] * slot)) - link.gap_db
+        psyche.append(dict(distance_au=au, telescope=telescope, mbit_s=rate / 1e6, margin_db=round(float(left), 1), counted_per_s=round(b["signal"]), source=wollman))
+        print(f"Psyche at {au} au, {telescope:4s}: NASA reached {rate / 1e6:6.2f} Mbit/s; with the losses planned in 2016 our link has {left:+.1f} dB in reserve for it")
+    study = []
+    for au, rate in ((0.42, 267), (0.48, 200), (0.54, 175), (0.65, 125), (0.73, 100), (0.85, 77), (0.96, 45), (1.2, 30), (1.5, 22), (1.65, 15), (2.0, 10), (2.25, 5), (2.5, 3.7), (2.67, 0.95)):
+        angle = max(5.0, float(np.degrees(np.arccos(np.clip((au ** 2 + 1 - 1.524 ** 2) / (2 * au), -1, 1)))))
+        link = ls.LaserLink("mars", telescope=(32.70, -109.89, 3200.0, 11.8, 0.0), send_db=5.47, pointing_db=0.0, receive_db=5.27 + 5.71, efficiency=1 / 0.913, dark_counts=2.25e5, saturation=np.inf,
+                            fried=(0.154, 0.03), gap_db=0.0, min_sun_angle=3)
+        ours = [dataclasses.replace(link, dark=dark, air=air, elevation=up).budget(None, _far(au, angle, min(180 - angle, 40)))["data_rate"] / 1e6 for dark, air, up in ((True, 0.97, 30), (False, 0.93, 50))]
+        study.append(dict(distance_au=au, sun_angle_deg=round(angle), jpl_mbit_s=rate, night_mbit_s=round(ours[0], 1), day_mbit_s=round(ours[1], 1)))
+        print(f"JPL's study, Mars at {au:4.2f} au, 11.8 m telescope: {rate:6.2f} Mbit/s; Propagon {ours[0]:6.1f} at night, {ours[1]:6.1f} by day")
+    b = dataclasses.replace(link, elevation=30, air=0.97, margin_db=4.0).budget(None, _far(0.42, 150))
+    table = dict(signal_jpl=1.22e8, signal=round(b["signal"] / 10 ** 0.4, -5), capacity_jpl=2.96e8, capacity=round(ls.ppm_capacity(16, 1.22e8 * 8e-9, 1.21e7 * 0.5e-9) / 8e-9, -5), source=IPN + "42-183/183A.pdf")
+    print(f"the same study, table 8: {table['signal_jpl']:.3g} photons a second counted, Propagon {table['signal']:.3g}; limit of the channel {table['capacity_jpl'] / 1e6:.0f} Mbit/s, Propagon {table['capacity'] / 1e6:.0f}")
+    limit = []
+    for m, signal, noise, bits in ((256, 0.03, 0.9, 0.01103), (64, 0.08, 0.2, 0.0444), (64, 0.13, 0.05, 0.07905)):
+        ours = ls.ppm_capacity(m, m * signal / 10 ** 0.475, noise) / m
+        limit.append(dict(order=m, signal=signal, noise=noise, jpl=bits, propagon=round(ours, 5)))
+        print(f"limit of the channel, {m}-PPM, {signal} and {noise} photons per slot: JPL {bits} bit per slot, Propagon {ours:.5f}")
+    sky = [dict(where=f"1550 nm, 5 degrees from the Sun, {90 - up} degrees from straight up, {name}", jpl=want, propagon=round(float(ls.sky_light(5, up, 45, haze=haze)), 1))
+           for name, up, haze, want in (("nominal", 50, 0.04, 19), ("worst", 20, 0.08, 85))]
+    sky += [dict(where=f"1064 nm, {a} degrees from the Sun, air of 23 km visibility", jpl=want, propagon=round(float(ls.sky_light(a, 90 - abs(57 - a), 33, 1064e-9, 0.05)), 1))
+            for a, want in ((5, 80), (10, 50), (20, 27), (40, 10), (60, 5))]
+    for r in sky:
+        print(f"light of the sky, {r['where']}: JPL {r['jpl']}, Propagon {r['propagon']} W/m2/sr/um")
+    night = ls.LaserLink("a spacecraft", telescope="hale", elevation=60, filter_nm=1.8)
+    glow = [night.budget(None, _far(1, 90))["sky_noise"] * (50e-6 / ls.field_of_view(5.08, 0.11, 60)) ** 2 + dark for dark in (3.7e3, 22e3)]
+    print(f"counts at night at the Hale telescope, filter of 1.8 nm, whole field: measured 10,000 to 50,000 a second, Propagon {glow[0]:.0f} to {glow[1]:.0f}")
+    return dict(psyche=psyche, study=study, table=table, limit=limit, sky=sky, night=dict(measured=[10000, 50000], propagon=[round(q, -2) for q in glow], source=wollman),
+                sources=[IPN + "42-205/205D.pdf", IPN + "42-183/183A.pdf", IPN + "42-154/154L.pdf"],
+                note="a rate that was reached is a lower limit of what the link could carry. The rates of the study are read from its figure 14, the light of the sky at 1064 nm from figure 23 of 42-154L; "
+                     "the haze was chosen to meet them. JPL's team reports that Psyche's link carried more than predicted because the losses planned for the sender were careful (Biswas et al., SPIE 12877, 2024)")
+
+
+def lunanet():
+    """Navigation satellites of the Moon: four in view and good geometry (PDOP at most 6) in three studies by others, and the error of a place near the south pole."""
+    def places(n, south=False):
+        z = -1 + (np.arange(n) + 0.5) / n * (2 if not south else 1 - np.sin(np.radians(70)))
+        return np.degrees(np.arcsin(z)), np.degrees(np.pi * (1 + 5 ** 0.5) * (np.arange(n) + 0.5)) % 360
+
+    def shares(c, at, step=300.0):
+        d = c.dilution(*at, np.arange(0, c.orbit_period()[0], step))
+        return round(100 * float(np.mean(d["satellites"] >= 4)), 1), round(100 * float(np.mean(d["position"] <= 6)), 1)
+
+    whole, south, pole, stanford = [], [], [], "https://arxiv.org/abs/2510.16030"
+    # circles of 48 hours, Table 4: planes, satellites, share of the time and of the whole Moon with four in view, and with a PDOP of 6 or less
+    for planes, n, four, good in ((2, 8, 38.05, 23.98), (3, 9, 54.89, 31.96), (5, 10, 78.58, 58.74), (3, 12, 93.78, 84.65), (4, 12, 96.91, 27.85), (6, 12, 91.31, 39.39), (4, 16, 99.58, 89.44), (5, 20, 100.0, 91.32)):
+        ours = shares(net.frozen_orbits(planes, n // planes, 15478e3, 39.232), places(400))
+        whole.append(dict(planes=planes, satellites=n, four_in_view=four, propagon_four=ours[0], pdop_6=good, propagon_pdop_6=ours[1]))
+        print(f"whole Moon, {n:2d} satellites on {planes} planes: four in view {four:6.2f} % of the time, Propagon {ours[0]:5.1f}; good geometry {good:5.2f} %, Propagon {ours[1]:5.1f}")
+    # long orbits, Figure 3: planes, satellites in each, km, degrees, share of the time with four in view south of 70 degrees
+    for planes, each, km, tilt, four in ((2, 3, 6000, 50, 67.47), (2, 3, 10000, 55, 80.36), (2, 3, 16000, 60, 85.73), (2, 4, 6000, 50, 79.41), (2, 4, 10000, 55, 90.66), (3, 3, 6000, 50, 84.56), (3, 3, 10000, 55, 93.51),
+                                         (3, 4, 5000, 45, 91.90), (3, 4, 8000, 50, 99.83)):
+        c = net.frozen_orbits(planes, each, km * 1e3, tilt)
+        even = shares(c, places(150, True))[0]
+        c.true_anomaly = net._spread(planes, each)[1] % 360
+        ours = shares(c, places(150, True))[0]
+        south.append(dict(planes=planes, each=each, km=km, tilt=tilt, four_in_view=four, propagon=ours, propagon_equal_times=even))
+        print(f"south of 70 degrees, {planes} x {each} satellites, {km} km, {tilt} degrees: four in view {four:5.2f} % of the time; Propagon {ours:5.1f} with equal angles between them, {even:5.1f} with equal times")
+    # one satellite on each plane, 6142 km, eccentricity 0.6, 57.7 degrees, seen from the pole: median GDOP and share of the time below 6 (its Table 1)
+    for n, median, below in ((5, 9.6, 21), (6, 21.5, 16), (8, 7.3, 40), (10, 8.9, 45), (12, 5.2, 80), (16, 4.3, 96), (24, 3.4, 100)):
+        rows = []
+        for planes in (n,) if n % 2 else (n, 2):
+            node, mean = net._spread(planes, n // planes)
+            d = net._fleet(6142e3, 0.6, 57.7, node, 90.0, mean, [""] * len(node)).dilution(-90, 0, np.arange(0, 43194, 60.0))
+            rows.append((round(float(np.median(d["total"][d["satellites"] >= 4])), 1), round(100 * float(np.mean(d["total"] < 6)))))
+        pole.append(dict(satellites=n, gdop=median, below_6=below, propagon_gdop=rows[0][0], propagon_below_6=rows[0][1], **{k: q for r in rows[1:] for k, q in zip(("two_planes_gdop", "two_planes_below_6"), r)}))
+        print(f"at the pole, {n:2d} satellites on {n:2d} planes: GDOP {median:4.1f}, below 6 in {below:3d} % of the time; Propagon {rows[0][0]:4.1f}, {rows[0][1]:3d} %" + "".join(f"; on two planes {a:4.1f}, {b:3d} %" for a, b in rows[1:]))
+    # NASA's five satellites and a rover near the pole, hills of 15 degrees: second round after 18 March 2027, 6 h
+    five = net.satellites("LCRNS")
+    t = 17.25 * 86400 + np.arange(3600, 7200) * 30.0
+    d, v = five.dilution(-89.45, 221.56, t, 15.0), five.ue_perspective(-89.45, 221.56, 0.0, t, 15.0)
+    level = 23.0 - 20 * np.log10(4 * np.pi * v["range"][v["visible"]] * 2.2e9 / net.C)
+    ok, draw = d["vertical"] < 6, np.random.default_rng(1)
+    rover = [dict(what="noise of the receiver", study=0.34, propagon=round(float(np.percentile(np.abs(draw.normal(0, net.distance_noise(level + 204, 1 / 977.5e-9, 0.1, 0.01))), 68)), 2))]
+    for name, station, high, flat in (("alone", False, 14.2, 10.6), ("with a station", True, 1.3, 2.8)):
+        e = net.position(-89.45, 221.56, t, five, station=station, min_elevation=15)
+        up = np.percentile(np.abs(draw.normal(0, e["vertical"][ok], (100, ok.sum()))), 68)
+        out = np.percentile(np.hypot(*draw.normal(0, e["horizontal"][ok] / 2 ** 0.5, (2, 100, ok.sum()))), 68)
+        rover += [dict(what=f"height, {name}", study=high, propagon=round(float(up), 1)), dict(what=f"horizontal, {name}", study=flat, propagon=round(float(out), 1))]
+    for r in rover:
+        print(f"rover near the pole, five satellites of NASA, 68 % of the time: {r['what']:28s} {r['study']:5.2f} m in the study, Propagon {r['propagon']:5.2f} m")
+    return dict(whole_moon=whole, south=south, pole=pole, rover=rover, sources=[stanford, "https://arxiv.org/abs/2607.06212", "https://arxiv.org/abs/2610.25720"],
+                note="all of it is calculation against calculation. The first study says that its satellites start with equal steps of the mean anomaly, which are equal times; its numbers fit equal angles (our reading). With the "
+                     "tilt of its frame against the equator, 1,439 values of its Figure 3 meet ours with a typical difference of 0.3 points. The second puts each satellite on a plane of its own; two planes do much better. "
+                     "The third also uses the speed of the rover and its wheels, which bridge the gaps between two fixes, and our numbers do not")
+
+
+def farside():
+    """The quiet far side of the Moon: how wide the zone is where the Moon takes 80 dB from the waves of the Earth."""
+    from propagon.fullwave.mie import sphere_dipole
+    a, away, ground = pp.MOON.radius, 384400e3, 8.82 - 0.297j                                    # ground of the study: solid rock of 3.34 g/cm3
+
+    def exact(fc, height, guess):
+        """The same from the exact field around a ball, for a small antenna as far away as the Earth."""
+        b = guess + np.linspace(-6, 6, 9)
+        at = np.radians(b + np.degrees(np.arccos(a / away)))
+        P, S, up = (a + max(height, 1.0)) * np.stack([np.cos(at), np.sin(at), 0 * at], 1), np.array([away, 0.0, 0.0]), np.array([0, 1.0, 0])
+        v = P - S
+        d = np.linalg.norm(v, axis=1)
+        free = np.linalg.norm(up - (v @ up / d ** 2)[:, None] * v, axis=1) / d
+        lost = -20 * np.log10(np.linalg.norm(sphere_dipole(a, fc, S, P, up, ground, most=10 ** 6), axis=1) / free)
+        return float(np.interp(80, lost, b))
+
+    rows = []
+    # Tables 1 and 2. The study simulated up to 100 kHz and extended that to higher frequencies with a power law
+    for fc, height, study in ((10e3, 0, 58.7), (100e3, 0, 135.7), (100e3, 50e3, 111.6), (100e3, 100e3, 101.6), (1e6, 0, 162.6), (1e6, 50e3, 136.8), (1e6, 100e3, 126.6), (10e6, 0, 172.1), (10e6, 50e3, 146.0),
+                              (10e6, 100e3, 135.6), (100e6, 0, 175.4), (100e6, 50e3, 149.4), (100e6, 100e3, 138.8)):
+        edge = float(pp.quiet_from(fc, 80, height, permittivity=ground))
+        ball = round(180 - 2 * exact(fc, height, edge), 1) if fc <= 1e6 else None
+        rows.append(dict(khz=fc / 1e3, height_km=height / 1e3, study=study, propagon=round(180 - 2 * edge, 1), exact=ball))
+        print(f"{fc / 1e3:7.0f} kHz, {height / 1e3:3.0f} km over the ground: {study:5.1f} degrees wide in the study, Propagon {180 - 2 * edge:5.1f}" + (f", exact ball {ball:5.1f}" if ball else ""))
+    return dict(rows=rows, largest_difference_deg=round(max(abs(r["study"] - r["propagon"]) for r in rows), 1), source="https://arxiv.org/abs/2003.03468",
+                note="calculation against calculation. Three ways: the ITU's formula for smooth ground (P.526-16) in Propagon, the exact series for a ball, and simulations by Bassett et al. up to 100 kHz")
+
+
 def main():
-    parts = {f.__name__: f for f in (links, noise, heat, weather, relays, clocks, rock, flicker, navigation, conjunction, landing)}
+    parts = {f.__name__: f for f in (links, noise, heat, weather, relays, clocks, rock, flicker, navigation, conjunction, landing, laser, lunanet, farside)}
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("part", nargs="*", default=[], help=", ".join(parts))
     p.add_argument("--json", type=Path)

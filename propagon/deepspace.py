@@ -84,10 +84,11 @@ _CENTRE = dict(S=(2.295, 2.115), X=(8.42, 7.17), Ka=(32.0, 34.4))               
 
 # Bands for space research in MHz. The Moon counts as near the Earth: the bands of deep space are only for spacecraft beyond 2 million km. Near the Earth:
 # ITU-R SA.364-6, Table 5. At the Moon: the frequency plan SFCG 32-2R6 (2025) as shown by ITU-R working party 7B; 390-405, 2400-2480, 2503.5-2655, 3500-3800
-# and 5855-5925 MHz are in the plan without an allocation for it yet. At Mars: Proximity-1 (CCSDS 211.1).
+# and 5855-5925 MHz are in the plan without an allocation for it yet. 2483.5-2500 MHz: the navigation signal of the Moon (LunaNet Interoperability
+# Specification, version 5, Table B-25; propagon.lunanet). At Mars: Proximity-1 (CCSDS 211.1).
 BANDS = {
     "moon": {"to the earth": ((2200, 2290), (8450, 8500), (25500, 27000)), "from the earth": ((2025, 2110), (7190, 7235), (22550, 23150)),
-             "ground to orbit": ((435, 450), (2200, 2290), (27000, 27500)), "orbit to ground": ((390, 450), (2025, 2110), (23150, 23550)),
+             "ground to orbit": ((435, 450), (2200, 2290), (27000, 27500)), "orbit to ground": ((390, 450), (2025, 2110), (2483.5, 2500), (23150, 23550)),
              "on the ground": ((390, 405), (410, 420), (435, 450), (2400, 2480), (2503.5, 2655), (3500, 3800), (5150, 5835), (5855, 5925), (25250, 25500),
                                (27225, 28350))},
     "mars": {"to the earth": ((2290, 2300), (8400, 8450), (31800, 32300)), "from the earth": ((2110, 2120), (7145, 7190), (34200, 34700)),
@@ -600,7 +601,8 @@ class Landing:
 
     def silence(self, fc) -> dict:
         """When the gas stops a wave of ``fc`` Hz: first and last second after the entry, or ``None``, towards the ``"back"`` and the ``"side"``. The signal
-        fades then or breaks off; how deep it falls, the formula does not tell. Ten times more or fewer electrons move each end by 9 to 17 s."""
+        fades then or breaks off; how deep it falls, the formula does not tell. For the seven landers at 401.6 MHz ten times more electrons start it 11 to 21 s
+        earlier and end it 7 to 13 s later. Ten times fewer start it 12 to 27 s later and end it 7 to 19 s earlier, and two landers then lose nothing to the back."""
         out = {}
         for way in ("back", "side"):
             shut = self.time[self.electrons(way) > float(fc) ** 2 / 80.6]
@@ -762,13 +764,14 @@ def _band(fc) -> str:
     return "S" if fc < 4e9 else "X" if fc < 20e9 else "Ka"
 
 
-def allowed(fc: float, body="mars", way: str = "to the earth") -> bool:
+def allowed(fc: float, body="mars", way: str = "to the earth", shielded: bool = False) -> bool:
     """Whether the frequency ``fc`` in Hz lies in a band for space research of that ``way`` (the keys of :data:`BANDS`): the Moon has other bands
-    than Mars and the planets."""
+    than Mars and the planets. ``shielded``: for a radio in the shielded zone of the Moon, more than 23.2 degrees behind its edge
+    (:func:`propagon.planets.beyond_edge`), or one that shines into it. Recommendation ITU-R RA.479-5 keeps everything below 2 GHz free there for radio astronomy."""
     rows = BANDS["moon" if _name(body) == "moon" else "mars"]
     if way not in rows:
         raise ValueError(f"unknown way {way!r}; one of {', '.join(rows)}")
-    return any(a <= fc / 1e6 <= b for a, b in rows[way])
+    return any(a <= fc / 1e6 <= b for a, b in rows[way]) and not (shielded and fc < 2e9)
 
 
 def weather_loss_db(fc, share: float = 0.9, site=None) -> float:

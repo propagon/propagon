@@ -1047,6 +1047,9 @@ sw.mars_rotation(20e6, -54, 175); sw.mars_ionosphere(30).flicker(401e6, 10)     
 ds.clock_rate("mars", "2027-02-19")                                      # microseconds a day that a clock there gains
 ds.navigation(18.56, 61.81, times, gain_dbi=15)["share"]                 # GPS and Galileo on the Moon: part of the time with 1, 2, 3, 4 satellites
 ds.landing("Perseverance").silence(401.6e6)                              # seconds in which the hot gas around a lander stops its radio
+laser.LaserLink("mars", telescope="hale").budget("2027-02-19T08:00")     # light instead of radio: photons, bit/s, clouds in .day(), from propagon import laser
+lunanet.position(-89.45, 221.56, range(0, 108000, 60))["vertical"]       # the Moon's own satellite navigation: error of the height in m, from propagon import lunanet
+pp.shielding_db(30e6, 3)                                                 # dB that the Moon takes from the noise of the Earth, 3 degrees behind its edge
 ```
 
 Seen from the Earth, Mars and the Moon are within 0.05 and 0.02 degrees of JPL's DE440. The received levels of MarCO, Mars Global Surveyor and
@@ -1054,10 +1057,12 @@ Mars Odyssey agree within 0.3 dB with JPL's link tables. The noise of the Moon i
 JPL's measurements, with which the side lobes of the dish were set (`tools/check_missions.py`, results in `docs/mars-moon-missions.json`). NASA's receiver on
 the Moon followed 1.7 GPS and Galileo satellites on average on three days in March 2025, and 1.8 are expected. On the way down through the air of Mars the signals of
 four landers went and came back within 7 seconds of the computed times. The absorption by solar storms
-is known only within a factor of about 4, and at 400 MHz it depends on how deep the particles reach. Near the Sun the reserve against fading comes from a decoder for
-the turbo code of Mars orbiters. It repeats JPL's own simulation of lost blocks within 2 percentage points on average and 6 at most (`tools/make_fade_table.py
---check`). The data rates there are upper limits for a receiver that never loses the phase; `proven` in the result of `budget` marks the days on which the receivers
-of real missions kept it. The flicker in the ionosphere of Mars is theory that nobody has measured there, and the map of its magnetic rock shows
+is known only within a factor of about 4, and at 400 MHz it depends on how deep the particles reach. Laser links come out 0.5 to 2.1 dB weaker than those that NASA
+had with the Hale telescope from up to 400 million km away. For the navigation satellites of the Moon three studies by others give the same shares of time with four
+in view, most of them within one percentage point; nobody has measured with them yet. Near the Sun the reserve against fading comes from a decoder for the turbo code
+of Mars orbiters. It repeats JPL's own simulation of lost blocks within 2 percentage points on average and 6 at most (`tools/make_fade_table.py --check`). The data
+rates there are upper limits for a receiver that never loses the phase; `proven` in the result of `budget` marks the days on which the receivers of real missions
+kept it. The flicker in the ionosphere of Mars is theory that nobody has measured there, and the map of its magnetic rock shows
 nothing smaller than 160 km. Not modelled: radio noise of charged dust, damage to electronics. Checks: `tools/check_deepspace.py`. Example: `examples/93_mars_and_moon_links.py`.
 
 On the ground: `ds.contact` counts the minutes per day in which a relay stands above the hills, `ds.RelayLink` gives the rate between ground

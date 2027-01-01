@@ -147,6 +147,20 @@
   `landing("Perseverance").silence(401.6e6)` gives the seconds after the entry for a receiver behind the spacecraft and to its side, for seven real landers
   or your own numbers. Compared with JPL's measurements, the times at which the signals of Pathfinder, Phoenix, Curiosity and Perseverance went and came back are met within 7 seconds, and how long
   Schiaparelli and InSight were silent within 6 seconds. The formula for the electrons is JPL's, good to a factor of ten; nothing was fitted. It does not tell how deep a signal falls.
+- New: laser links from Mars, the Moon and spacecraft (`propagon.laser`). `LaserLink` counts the photons of the beam, of the sky by day and night, of Mars or the Moon behind the sender and of the
+  detector itself, and picks the fastest mode of pulse position modulation that still works. Dust over a sender on Mars, clouds over the telescope, the least angle to the Sun and the
+  bits of a whole day are in it. `ppm_capacity` is the exact limit of such a code. At the rates that NASA reached with Psyche and the Hale telescope from 0.37 to 2.68 times the distance
+  between the Earth and the Sun the link comes out 0.5 to 2.1 dB too weak, and 2.3 dB too strong with a 1 m telescope. A design study of JPL for Mars is met within a factor of 2 up to 2.5 times
+  that distance; beyond it, by day, we get 3.6 Mbit/s where the study has 0.95.
+- New: the Moon's own satellite navigation (`propagon.lunanet`), with the signal on which NASA, ESA and JAXA agreed (LunaNet, 2492 MHz). `satellites()` holds NASA's five planned satellites
+  and, with places of our own on one published orbit each, those of ESA and JAXA. `frozen_orbits` builds a system of your own on orbits that keep their shape.
+  `position` gives the satellites in view and the error of place and time, alone, with a station nearby, with a height from a map or with transmitters on the ground. Compared with three
+  studies by others: four satellites in view for a share of the time that differs by 0.3 points (median of 1,439 cases). No receiver on the Moon has used this signal yet.
+- New: `Constellation.dilution`, how well a receiver finds its place from the satellites in view (HDOP, VDOP, PDOP, TDOP, GDOP), on any world, with a skyline, ground transmitters or a known height.
+- The band of the satellite navigation of the Moon, 2483.5 to 2500 MHz, is in `deepspace.BANDS`.
+- New: the quiet far side of the Moon. `planets.shielding_db` gives how many dB the Moon takes from the radio noise of the Earth, on the ground and in orbit, and `planets.quiet_from`
+  from which angle behind the edge on: at 30 MHz 80 dB are reached after 2 degrees, or 65 km. The zone agrees with published simulations within 2 degrees of its width from 100 kHz on, and with the exact
+  solution for a ball. `planets.beyond_edge` and `deepspace.allowed(shielded=True)` follow Recommendation ITU-R RA.479-5, which keeps the zone from 23.2 degrees behind the edge free for radio astronomy.
 - New: `activity` (F10.7) of the Sun in `solar_flux`, `mars_ionosphere` and the links. Scintillation below 8.4 GHz follows observations at 327 MHz.
 - Fixed: `planets.skyline` left out all ground beyond the map of the polar region (87 degrees south). From a ridge near the south pole of the Moon the Earth is in view for 51 % of the
   year and not 59 % (10 m mast).

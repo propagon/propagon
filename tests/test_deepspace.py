@@ -247,6 +247,9 @@ def test_bands_for_space_research():
         assert ds.allowed(ds.Uplink(world).fc, world, "from the earth")
         assert all(a < b for rows in ds.BANDS[world].values() for a, b in rows)
     assert ds.allowed(401.6e6, "mars", "ground to orbit") and not ds.allowed(2.4e9, "moon", "to the earth")
+    # nothing below 2 GHz in the shielded zone behind the Moon
+    assert ds.allowed(400e6, "moon", "on the ground") and not ds.allowed(400e6, "moon", "on the ground", shielded=True)
+    assert ds.allowed(2.45e9, "moon", "on the ground", shielded=True)
     with pytest.raises(ValueError, match="unknown way"):
         ds.allowed(1e9, "moon", "sideways")
 
