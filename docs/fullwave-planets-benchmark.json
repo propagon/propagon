@@ -918,12 +918,12 @@
    {
     "place": "valley of Apollo 17",
     "in_view": 0.375,
-    "echoes_in_view_db": -40.24281705934976,
-    "spread_in_view_us": 0.077780066221857,
+    "echoes_in_view_db": -40.24282398408184,
+    "spread_in_view_us": 0.07774979218532073,
     "hidden_loss_db": 24.718946659225388,
     "echoes_stronger": 0.28,
-    "gain_db": 7.398379308636592,
-    "spread_us": 10.280247869376758,
+    "gain_db": 7.398297491051494,
+    "spread_us": 10.274875092029616,
     "ceiling_4g_db": 8.383556264815862
    },
    {

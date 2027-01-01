@@ -43,6 +43,13 @@ results of earlier versions change: see the first section.
   Earth is in view for 51 % of the year and not 59 % (10 m mast).
 - Fixed: height maps that end at 180 degrees or at a pole gave holes in skylines and terrain near there. The hills around Von Karman crater
   (`deepspace.places("moon")["change4"]`) now come from as far as those of the other places, up to 2 degrees higher in the east.
+- Fixed: the two large height maps of the Moon (`"moon-118m"`, `"moon-59m"`) hold single wrong points, up to 8 km off near the south pole and up to
+  950 m at low latitudes, and near the poles also stripes between the tracks of the laser. `planets.fetch_heights`, `fetch_profile` and `skyline` took
+  them as they are. Now they leave out points that stand out by more than the distance between two points, and average the stripes
+  (`terrain.sample_map(spikes=)`). Against the 5 m map of the south pole nine of ten points are then within 2.3 m and not 4.5, and the largest error is
+  52 m. At 3 of 10 random places between 80 and 87 degrees south the hills in some directions move by more than 1 degree, up to 2.8; below 60 degrees
+  by 0.1 at most (15 places). The hills around Malapert massif (`deepspace.places("moon")["malapert"]`) move by 0.2 degrees on average and 0.7 at most.
+  Places south of 87 degrees use the 5 m map and hardly change. Patches of up to 2 km that are 150 m off remain in the 59 m map, on 0.01 % of the ground.
 - Corrected: the notes of 8.0.0 say that the formula of ITU-R P.526 gives 10 dB less loss than the wave at hidden places of the lunar south pole. That
   came from a single mast. Around nine masts at each place it gives 5 dB less there, 4 dB less in the Apollo 17 valley and 1 dB less in Gale crater
   (medians at 2.4 GHz, places that lose less than 60 dB beyond free space); single masts lie between 10 dB less and 3 dB more (`tools/check_planets.py

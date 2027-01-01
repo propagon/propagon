@@ -549,3 +549,39 @@ def test_quiet_far_side():
     assert pp.shielding_db(1e6, -10) == 0 and pp.shielding_db(1e6, 5, 100e3) == 0
     assert pp.shielding_db(1e6, 5) < pp.shielding_db(1e7, 5) and pp.shielding_db(1e6, 5) < pp.shielding_db(1e6, 5, pol="horizontal")
     assert pp.shielding_db(1e6, 5) < pp.shielding_db(1e6, 5, world="mars")
+
+
+def test_single_wrong_points_of_a_world_map_are_left_out(tmp_path):
+    keys = {**SPHERE, 3075: 17, 3078: 0.0, 3088: 0.0}
+    n, step = 720, 2 * math.pi * R / 720
+    lon, lat = np.meshgrid(-180 + (np.arange(n) + 0.5) / 2, 90 - (np.arange(n // 2) + 0.5) / 2)
+
+    def height(lat, lon):
+        return 1000 * np.sin(np.radians(3 * lat)) + 500 * np.cos(np.radians(lat)) ** 2 * np.cos(np.radians(2 * lon + 30))
+    good, z = height(lat, lon), height(lat, lon)
+    i, j = np.array([100, 200, 200, 352, 340]), np.array([300, 0, 719, 400, 10])                # two next to each other across 180 degrees, two near the pole
+    z[i, j] += np.array([8000, -3000, -3000, 5000, -700])
+    f = write_map(tmp_path / "world.tif", z, -n / 2 * step, n / 4 * step, step, keys, tile=48)
+    la, lo = (np.add.outer(q, np.linspace(-0.6, 0.6, 7)) for q in (lat[i, j], lon[i, j]))
+    want = height(la, lo)
+    assert np.abs(sample_map(f, la, lo) - want).max(1).min() > 300                              # as they stand in the file
+    got = sample_map(f, la, lo, spikes=250.0)
+    assert np.abs(got - want).max() < 25
+    for a, b, h in zip(la.ravel(), lo.ravel(), got.ravel()):                                    # alone as with the others
+        assert abs(float(sample_map(f, a, b, spikes=250.0)) - h) < 1e-2
+    clean = write_map(tmp_path / "clean.tif", good, -n / 2 * step, n / 4 * step, step, keys, tile=48)
+    la, lo = np.random.default_rng(0).uniform(-55, 55, 200), np.random.default_rng(1).uniform(-180, 180, 200)
+    assert np.allclose(sample_map(clean, la, lo, spikes=250.0), sample_map(clean, la, lo), atol=1e-2)
+
+
+def test_wrong_points_in_a_polar_map_and_places_without_data(tmp_path):
+    X, Y = np.meshgrid(np.linspace(-4000, 4000, 9), np.linspace(-4000, 4000, 9))
+    P = MapProjection(dict(keys=MAPS["polar"]))
+    c = (np.arange(120) + 0.5) * 100 - 6000
+    z = 0.1 * c[None] + 0.2 * c[::-1, None]                                                     # a slope: the correction must not touch it
+    good = write_map(tmp_path / "slope.tif", z, -6000, 6000, 100, MAPS["polar"], tile=48)
+    assert np.allclose(sample_map(good, *P.to_latlon(X, Y), spikes=100.0), 0.1 * X + 0.2 * Y, atol=1e-2)
+    z[59:61, 79] += 900                                                                         # two wrong points at about x = 1950, y = 0
+    bad = write_map(tmp_path / "wrong.tif", z, -6000, 6000, 100, MAPS["polar"], tile=48)
+    here = P.to_latlon(1950.0, 0.0)
+    assert float(sample_map(bad, *here)) > 1000 and abs(float(sample_map(bad, *here, spikes=100.0)) - 195) < 15
