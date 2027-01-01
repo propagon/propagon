@@ -411,7 +411,13 @@ def locate_on_map(world, lat: float, lon: float, source, reference=None, reach: 
     X, Y = np.meshgrid(x, x)
     at = travel(w, (lat, lon), np.degrees(np.arctan2(X, Y)), np.hypot(X, Y))
     a, b = _heights(reference, *at, cache_dir, step, True, given), _heights(source, *at, cache_dir, step, True)
-    a, b = (q - _mean_around(q, 2 * int(max(7.5 * pixel, 1000) / step) + 1) for q in (a, b))  # without the slope of the land
+    whole, wide = (a, b), 2 * int(max(7.5 * pixel, 1000) / step) + 1
+    for share in (0.95, 0.8, 0.6, 0.3):                                    # without the slope of the land; near an edge or gap of one map this comes out differently
+        a, b = (q - _mean_around(q, wide, share) for q in whole)
+        if all(np.isfinite(q).sum() > 0.25 * np.isfinite(p).sum() for q, p in zip((a, b), whole)):
+            break
+    if not (np.isfinite(a).any() and np.isfinite(b).any()):
+        raise ValueError("one of the maps has too few heights around this place")
     size, k = (2 * len(x),) * 2, int(reach / step)
 
     def together(p, q):                                                    # sum of p(place) q(place + shift) for all shifts
@@ -438,14 +444,14 @@ def locate_on_map(world, lat: float, lon: float, source, reference=None, reach: 
     return found
 
 
-def _mean_around(z, n):
-    """Mean of ``n`` x ``n`` cells around each cell, without those that hold no data; NaN where more than two thirds hold none."""
+def _mean_around(z, n, share):
+    """Mean of ``n`` x ``n`` cells around each cell, without those that hold no data; NaN where less than this ``share`` of them holds data."""
     h, sums = n // 2, []
     for q in (np.nan_to_num(z), np.isfinite(z).astype(float)):
         c = np.pad(q, h).cumsum(0).cumsum(1)
         c = np.pad(c, ((1, 0), (1, 0)))
         sums.append(c[n:, n:] - c[:-n, n:] - c[n:, :-n] + c[:-n, :-n])
-    return np.where(np.isfinite(z) & (sums[1] > n * n / 3), sums[0] / np.maximum(sums[1], 1.0), np.nan)
+    return np.where(np.isfinite(z) & (sums[1] > share * n * n), sums[0] / np.maximum(sums[1], 1.0), np.nan)
 
 
 # ---- the ground ------------------------------------------------------------------------

@@ -22,7 +22,7 @@ the rest, the model that it comes from, or measurements, and are choices here:
 * the angle up to the horizon over rough ground, eq. (A-13), has the other sign before the roughness than the model for the Earth. As printed, hills would lower the
   horizon below that of a smooth Moon, and eq. (A-16) then always takes its second term, thus eq. (A-13) would never have an effect. The default of
   :func:`p2170_area` is the sign of the older model; ``printed=True`` follows the print. Near the south pole the real ground speaks for the older one: 10 m masts at two
-  places there have a median loss of 74 and 79 dB over free space at 2 km and 2.4 GHz (:class:`~propagon.fullwave.TerrainWave`, 16 lines each). The older sign gives
+  places there have a median loss of 94 and 86 dB over free space at 2 km and 2.4 GHz (:class:`~propagon.fullwave.TerrainWave`, 16 lines each). The older sign gives
   75 and 55 dB, the print 10 dB for both. In smoother areas they differ less: 23 dB in the plain of Apollo 11 against 12 and 8 dB, 12 dB in the valley of Apollo 17 against 24
   and 9 dB. Our reading, not confirmed by the ITU.
 * ``location``: the text adds sigma times the inverse of the complementary normal distribution, which gives *less* loss for a larger share of
@@ -40,7 +40,7 @@ The loss over a line is a median over many similar lines. At places in view over
 the height of the antenna over the ground at its foot. ``heights="terrain"`` takes horizons and heights as the model for the Earth does: over a straight line
 fitted to the ground, the whole line in view and the part in front of each antenna behind a hill. That is not in the Recommendation. Against
 :class:`propagon.fullwave.TerrainWave` along 64 lines of real ground (0.75 to 4.75 km, 10 m mast, 433 MHz and 2.4 GHz) the text is 12 dB too high at places in view
-(median; rms 14 dB) and ``"terrain"`` right in the middle (rms 5 dB). At hidden places both are 4 to 5 dB too low, with an rms of 16 dB (``tools/check_planets.py p2170``).
+(median; rms 14 dB) and ``"terrain"`` right in the middle (rms 5 dB). At hidden places both are 6 to 7 dB too low (median), with an rms of 25 dB (``tools/check_planets.py p2170``).
 For one given line, :class:`~propagon.fullwave.TerrainWave` is the better tool."""
 from __future__ import annotations
 

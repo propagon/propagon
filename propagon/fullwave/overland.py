@@ -18,16 +18,18 @@ the ground follows the angles at which waves arrive and leave: some tenths of a
 wavelength in front of a cliff, hundreds of wavelengths on a plain. Ground far
 behind acts through a few sources: 128 steps of it can send only as many different
 waves over the hills as fit into the angle under which they see them, some 5 to 30.
-4 km at 2.4 GHz take 0.1 to 0.2 seconds on one core, 100 km some 2 seconds.
+4 km at 2.4 GHz take 0.3 seconds on one core, 100 km some 12 seconds.
 
 What it includes: reflection, shadows, several crests, focusing in bowls, the
 round planet (``radius``), layered ground, both polarizations. What it leaves
 out: waves that come back from slopes behind the receiver, and waves that go
 around a hill sideways. Antennas should stand at least half a wavelength above
-the ground; for lower ones see :mod:`~propagon.fullwave.ground`.
+the ground, and a whole one where losses of more than 50 dB behind a steep hill
+count; for lower ones see :mod:`~propagon.fullwave.ground`.
 
-Checks (``tools/check_planets.py``): exact solutions for a sphere, a wedge and a
-flat plane, and a full solution in all directions for rugged ground.
+Checks (``tools/check_planets.py``): exact solutions for a sphere and a flat plane, and
+the exact field with waves in all directions (``tools/exact_ground.py``) for rugged
+ground and for 16 steep slices of the Moon, down to 93 dB below free space.
 """
 from __future__ import annotations
 
@@ -916,11 +918,14 @@ class TerrainWave:
     ``detail``: size of the pieces of ground in periods of the interference on it. Over 11
     steep slices of the Moon (450 MHz, 4 m mast) the default differs from the exact solution
     with waves in all directions by 0.02 dB (rms) where the wave is 40 to 60 dB weaker than
-    in free space, by 0.4 dB at 60 to 80 dB and by 1 dB at 80 to 90 dB. ``0.075`` gives 0.01,
-    0.2 and 0.7 dB in 1.4 times the time, ``0.2`` (for fast maps) 0.1, 2.5 and 9 dB in 0.6 of
-    it. With an antenna less than one wavelength above the ground, losses beyond 50 dB behind
-    a steep hill stay uncertain by several dB, whatever the ``detail``. A profile may begin at
-    the mast; the ground behind it then goes on straight.
+    in free space, by 0.4 dB at 60 to 80 dB and by 1 dB at 80 to 90 dB; ``0.2`` (for fast
+    maps) by 0.1, 2.5 and 9 dB in 0.6 of the time. Over kilometres and at high frequencies
+    the errors of more pieces add up: on real lines of 4 km the default is good to 80 dB below
+    free space (70 dB at 26 GHz), ``0.05`` to 90 dB in twice the time. Deeper values are
+    usually too little loss. Whatever the ``detail``, behind smooth round hills (balls of 60 to
+    500 m radius) 2 dB (rms) remain at 70 to 80 dB and 5 dB at 80 to 90 dB, and with an antenna less
+    than one wavelength above the ground several dB beyond 50 dB behind a steep hill.
+    A profile may begin at the mast; the ground behind it then goes on straight.
     ``elements``: ``(height, weight)`` of several sources around the antenna's middle, for an
     upright array. ``length``: solve only up to this distance.
     ``roughness``: standard deviation in m of the height of stones and ripples too

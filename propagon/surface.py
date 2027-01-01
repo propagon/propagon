@@ -95,7 +95,7 @@ def ground_lines(world, lat=None, lon=None, fc=433e6, height: float = 10.0, rece
     or a list in degrees from north. ``spacing`` of the ground in m (default: that of the map ``source``), ``step`` of the results, which
     begin ``first`` m from the mast. ``profiles``: your own list of ``(x, z)`` in m instead of a map. Lines that leave the map are skipped;
     if all do, an error is raised. ``ground``: default :func:`propagon.planets.regolith`. ``detail``: size of the steps, as in
-    :class:`propagon.fullwave.TerrainWave`, whose default is right to 0.4 dB (rms) down to 80 dB below free space."""
+    :class:`propagon.fullwave.TerrainWave`, whose default is right to about 0.5 dB (rms) down to 80 dB below free space."""
     from .fullwave import TerrainWave
     from .planets import _world, fetch_profile, regolith, travel
     w, fcs = _world(world), np.atleast_1d(np.asarray(fc, float))
