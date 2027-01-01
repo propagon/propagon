@@ -1,6 +1,8 @@
 """8.0: the Moon and Mars: height maps, soils, air, dust, temperatures, satellites."""
+import json
 import math
 import struct
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -233,6 +235,135 @@ def test_a_fine_map_in_the_middle_of_a_coarse_one(tmp_path):
     assert np.all(np.abs(both[18:30] - level) < 0.05)
     with pytest.raises(ValueError):
         pp.skyline("moon", *here, source=[fine, "no such map"], **look)
+
+
+def test_a_map_that_lies_beside_its_true_place(tmp_path, monkeypatch):
+    """The 1 m map of Pathfinder's landing place on Mars is 1.5 km off; the hills of a coarser map show it."""
+    here, P = PLACE["equirectangular"], MapProjection(dict(keys=MAPS["equirectangular"]))
+    (x, y), rng = (float(v) for v in P.to_map(*here)), np.random.default_rng(4)
+    hills = [(x + 900.0, y, 150.0, 250.0)] + [(x + a, y + b, h, s) for a, b, h, s in zip(*rng.uniform([[-9e3]] * 2 + [[20], [200]], [[9e3]] * 2 + [[120], [500]], (4, 60)))]
+
+    def ground(X, Y):
+        return sum(h * np.exp(-((X - a) ** 2 + (Y - b) ** 2) / 2 / s ** 2) for a, b, h, s in hills)
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    fine = str(made(tmp_path / "a", "equirectangular", step=50.0, n=160, height=lambda X, Y: 55 + ground(X - 1300.0, Y + 750.0))[0])
+    coarse = str(made(tmp_path / "b", "equirectangular", step=200.0, n=160, height=ground)[0])
+    fit = pp.locate_on_map("moon", *here, fine, reference=coarse)
+    assert abs(fit.east - 1300) < 30 and abs(fit.north + 750) < 30 and fit.match > 0.95 and fit.other < 0.8
+    right, beside = (pp.fetch_heights("moon", *q, 2400, spacing=50, source=fine) for q in ((fit.lat, fit.lon), here))
+    true = pp.fetch_heights("moon", *here, 2400, spacing=50, source=coarse)
+    off = [np.std(q.z - true.z) for q in (right, beside)]
+    assert off[0] < 6 and off[1] > 25
+    look, r, az = dict(height=5.0, azimuths=36, reach=8000.0), np.arange(50.0, 8000, 25), np.radians(np.arange(0, 360, 10.0))[:, None]
+    up = np.degrees(np.arctan2(ground(x + r * np.sin(az), y + r * np.cos(az)) - ground(x, y) - 5 - r ** 2 / 2 / R, r)).max(1)
+    placed, unplaced = (pp.skyline("moon", *here, source=[s, coarse], **look)[1] for s in ((fine, fit.lat, fit.lon), fine))
+    assert np.std(placed - up) < 0.5 and np.std(unplaced - up) > 1.5
+    monkeypatch.setattr(pp, "HEIGHT_MAPS", {"rest": pp.HeightMap("moon", 200.0, coarse, "the whole Moon", "nobody")})      # None: the maps of the package
+    assert np.allclose(pp.skyline("moon", *here, source=[(fine, fit.lat, fit.lon), None], **look)[1], placed)
+    assert pp.locate_on_map("moon", *here, fine) == fit
+    hills[:] = [(x, y, 1.0, 4000.0)]
+    flat = str(made(tmp_path / "a", "equirectangular", step=50.0, n=160, height=ground)[0])
+    with pytest.warns(RuntimeWarning, match="too flat"):
+        pp.locate_on_map("moon", *here, flat, reference=coarse)
+
+
+def test_place_on_a_narrow_map_of_a_steep_slope(tmp_path):
+    """Near the edge of a map the mean height around a place is that of one side only. On a slope this looked like hills of its own, and moved the place."""
+    here = PLACE["equirectangular"]
+    x, y = (float(v) for v in MapProjection(dict(keys=MAPS["equirectangular"])).to_map(*here))
+
+    hills = np.random.default_rng(3).uniform([-5000, -5000, -40, 150], [5000, 5000, 40, 400], (150, 4))
+
+    def ground(X, Y):
+        return 0.3 * (X - x) + sum(h * np.exp(-((X - x - a) ** 2 + (Y - y - b) ** 2) / w ** 2) for a, b, h, w in hills)
+    (tmp_path / "strip").mkdir()
+    whole = str(made(tmp_path, "equirectangular", step=50.0, n=200, height=ground)[0])
+    strip = str(made(tmp_path / "strip", "equirectangular", step=50.0, n=200,
+                     height=lambda X, Y: np.where(np.abs(X - x - 400) < 2000, ground(X - 300, Y + 200), np.nan))[0])
+    fit = pp.locate_on_map("moon", *here, strip, reference=whole, reach=1000)
+    assert abs(fit.east - 300) < 15 and abs(fit.north + 200) < 15 and fit.match > 0.85 and fit.other < 0.5
+    empty = str(made(tmp_path / "strip", "equirectangular", step=50.0, height=lambda X, Y: np.where(np.abs(X - x) < 300, ground(X, Y), np.nan))[0])
+    with pytest.raises(ValueError, match="too few heights"):
+        pp.locate_on_map("moon", *here, empty, reference=whole, reach=1000)
+
+
+def test_gaps_of_a_map_are_filled_from_the_ground_around(tmp_path, monkeypatch):
+    """Before, they became pits as deep as the lowest ground in the area."""
+    here = PLACE["equirectangular"]
+    x, y = (float(v) for v in MapProjection(dict(keys=MAPS["equirectangular"])).to_map(*here))
+
+    def ground(X, Y):
+        return 300 + 0.1 * (X - x) + 50 * np.cos((X - x) / 400) * np.cos((Y - y) / 500)
+    (tmp_path / "whole").mkdir()
+    gap = made(tmp_path, "equirectangular", height=lambda X, Y: np.where(np.hypot(X - x - 300, Y - y + 200) < 120, np.nan, ground(X, Y)))[0]
+    whole = made(tmp_path / "whole", "equirectangular", height=ground)[0]
+    with pytest.warns(RuntimeWarning, match="no heights at 3 %"):
+        t = pp.fetch_heights("moon", *here, 1600, spacing=20, source=str(gap))
+    off = t.z - pp.fetch_heights("moon", *here, 1600, spacing=20, source=str(whole)).z
+    assert 0.1 < np.abs(off).max() < 6 and np.mean(off == 0) > 0.95                             # a pit would be 150 m deep
+    with pytest.warns(RuntimeWarning, match="no heights"):
+        line, full = (pp.fetch_profile("moon", here, azimuth=123.7, length=700, spacing=20, source=str(f))[1] for f in (gap, whole))
+    assert 0.1 < np.abs(line - full).max() < 20
+    inside = pp.travel("moon", here, 123.7, 360)
+    with pytest.raises(ValueError, match="no height at this place"):
+        pp.skyline("moon", *inside, source=str(gap), azimuths=4, reach=500)
+    with pytest.raises(ValueError, match="no heights here"):
+        pp.fetch_heights("moon", *inside, 60, spacing=20, source=str(gap))
+    (tmp_path / "rest").mkdir()                                                                 # maps of the package: the coarser one goes on in the gap
+    rest = made(tmp_path / "rest", "equirectangular", step=100.0, height=lambda X, Y: 37 + ground(X, Y))[0]
+    monkeypatch.setattr(pp, "HEIGHT_MAPS", {"fine": pp.HeightMap("moon", 20.0, str(gap), "here", "A"), "rest": pp.HeightMap("moon", 100.0, str(rest), "the whole Moon", "B")})
+    t = pp.fetch_heights("moon", *here, 1600, spacing=20)
+    off = t.z - pp.fetch_heights("moon", *here, 1600, spacing=20, source=str(whole)).z
+    assert np.abs(off).max() < 0.2 and t.source == "A; B"
+    assert np.abs(pp.fetch_profile("moon", here, azimuth=123.7, length=700, spacing=20)[1] - full).max() < 0.2
+    assert abs(pp.fetch_heights("moon", *inside, 60, spacing=20).elevation_at_origin - 37 - sample_map(whole, *inside)) < 0.2
+
+
+def test_wrong_heights_in_the_middle_of_an_area(tmp_path, monkeypatch):
+    """A false hill that does not reach the corners of the area. The map is still used around it, and the coarser one in its place."""
+    here = PLACE["equirectangular"]
+
+    def ground(X, Y):
+        return 40 * np.sin(X / 900) + 30 * np.cos(Y / 700)
+    (tmp_path / "rest").mkdir()
+    true, P = made(tmp_path, "equirectangular", step=20.0, height=ground)[:2]
+    rest = made(tmp_path / "rest", "equirectangular", step=100.0, height=ground)[0]
+    z = pp.fetch_heights("moon", *here, 3000, spacing=20, source=str(true))
+    x0, y0 = P.to_map(*here)
+    (tmp_path / "bad").mkdir()
+    bad = made(tmp_path / "bad", "equirectangular", step=20.0, height=lambda X, Y: ground(X, Y) + 200 * np.exp(-((X - x0) ** 2 + (Y - y0) ** 2) / 150 ** 2))[0]
+
+    def wrong(name, lat, lon):
+        X, Y = P.to_map(np.asarray(lat, float), np.asarray(lon, float))
+        return (name == "fine") & (np.hypot(X - x0, Y - y0) < 500)
+    monkeypatch.setattr(pp, "HEIGHT_MAPS", {"fine": pp.HeightMap("moon", 20.0, str(bad), "here", "A"), "rest": pp.HeightMap("moon", 100.0, str(rest), "the whole Moon", "B"),
+                                            "elsewhere": pp.HeightMap("moon", 50.0, str(made(tmp_path, "polar", step=50.0)[0]), "the pole", "C")})
+    monkeypatch.setattr(pp, "_wrong", wrong)
+    t = pp.fetch_heights("moon", *here, 3000, spacing=20)
+    assert np.abs(t.z + t.elevation_at_origin - z.z - z.elevation_at_origin).max() < 1 and t.source == "A; B"
+    line, full = (pp.fetch_profile("moon", pp.travel("moon", here, 250.0, 1400), azimuth=70.0, length=2800, spacing=20, source=q)[1] for q in (None, str(true)))
+    assert np.abs(line - full).max() < 1
+    small, full = (pp.fetch_heights("moon", *here, 600, spacing=20, source=q) for q in (None, str(true)))    # wrong everywhere: all of it from the other map
+    assert small.source == "B" and np.abs(small.z + small.elevation_at_origin - full.z - full.elevation_at_origin).max() < 1
+
+
+def test_wrong_areas_of_the_200_m_map_of_mars(monkeypatch):
+    """That map shows false hills in strips, as in Gusev crater, and on smooth land, as where Pathfinder and Opportunity landed."""
+    gusev, jezero = (-14.57, 175.48), (18.9, 77.45)
+    assert pp._wrong("mars-200m", [gusev[0], 19.1, -1.95], [gusev[1], 326.75, -5.53]).all() and not pp._wrong("mars-463m", *gusev)
+    assert not pp._wrong("mars-200m", [jezero[0], -4.59, 18.4, 68.22], [jezero[1], 137.44, 226.6, 234.25]).any()
+    assert 0.02 < json.loads((Path(pp.__file__).parent / "data" / "mars_200m_wrong.json").read_text())["share"] < 0.4
+    monkeypatch.setattr(pp, "_info", lambda name: name)
+    monkeypatch.setattr(pp, "_covered", lambda info, lat, lon: np.full(np.shape(lat), info in ("mars-200m", "mars-463m")))
+    assert pp._choose(pp.MARS, *gusev, None, None) == "mars-463m" and pp._choose(pp.MARS, *jezero, None, None) == "mars-200m"
+    with pytest.warns(RuntimeWarning, match="do not exist"):
+        assert pp._choose(pp.MARS, *gusev, None, "mars-200m") == "mars-200m"
+    lat = np.array([gusev[0], jezero[0]])
+    monkeypatch.setattr(pp, "coarser_copy", lambda src, info, spacing: info)
+    monkeypatch.setattr(pp, "sample_map", lambda src, lat, lon, *a, **k: np.ones(np.shape(lat)))
+    assert np.isnan(pp._heights("mars-200m", lat, [gusev[1], jezero[1]], None, None, True, given=False)).tolist() == [True, False]
+    assert np.all(pp._heights("mars-200m", lat, [gusev[1], jezero[1]], None, None, True) == 1)
 
 
 def test_profiles_and_terrains_from_a_map(tmp_path):
@@ -504,7 +635,7 @@ def test_the_skyline_near_a_pole_reads_past_the_polar_map(monkeypatch):
     """A ridge outside the fine map of the south pole hides more than the ground on it, as the review of our Moon paper found."""
     read = []
 
-    def heights(source, lat, lon, cache_dir, spacing=None, inside=False):
+    def heights(source, lat, lon, cache_dir, spacing=None, inside=False, given=True):
         lat, lon = np.broadcast_arrays(np.asarray(lat, float), np.asarray(lon, float))
         read.append(source)
         z = np.where(lat > -87.0, 6000.0, 0.0)                                              # high ground begins where the polar map ends

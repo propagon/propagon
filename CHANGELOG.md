@@ -10,7 +10,8 @@
   - From either end a link now has the same loss also in deep shadow: over the South Massif of Apollo 17 the two differ by 0.4 dB (rms) at 60 to 80
     dB, before by 7 dB.
   - `detail` is 0.1 by default, not 0.15: a line of 4 km takes 0.2 to 0.4 s and a map of 10,000 places 26 s on 4 cores, before 12 s. `detail=0.2`
-    takes 15 s and is good to 60 dB. For losses beyond 80 dB, above 5 GHz beyond 70 dB, use `detail=0.05`.
+    takes 15 s and is good to 60 dB. For losses beyond 80 dB, above 5 GHz beyond 70 dB, use `detail=0.05`. The advice in the notes of 9.4.0 to use
+    `detail=0.0375` in deep shadow did not help there, because the error was in the equation.
   - Behind balls of 60 to 500 m radius the error against the exact series, which has nothing in common with the equation of the solver, is 0.1 dB at
     40 to 60 dB, 0.4 dB at 60 to 70 dB and 2 dB at 70 to 80 dB (before 0.4, 2 and 5 dB).
   - What remains: behind smooth, steep hills losses of 80 to 90 dB are uncertain by 5 dB, and with an antenna less than one wavelength above the
@@ -19,12 +20,31 @@
     GHz, 5 m mast), not 83. There the echoes of other slopes are stronger than the wave over the hill at 49 % of the hidden places (46 %), and then by
     39 dB (16). In Gale crater they are at 29 % (24 %), by 19 dB (10). The path model of ITU-R P.2170 is 6 to 7 dB too low at hidden places with an
     rms of 25 dB (4 to 5 dB, 16 dB).
-- Corrected: the hills around Ares Vallis, the landing place of Pathfinder (`deepspace.places("mars")["ares"]`). The global 200 m map of Mars has a
-  false hill there, and the skyline rose to 4.9 degrees in the east. With the 20 m map of the Context Camera the highest hill stands in the west, at
-  2.4 degrees. Elysium, Utopia, Gusev, Chryse, Phoenix and Malapert also use the finest public map for the ground close by now; they move by 0.1 to
-  0.8 degrees (rms) and by 2 degrees at most. The global map was also checked at the other places on Mars, or at most 70 km away from them: Jezero and
-  Gale are right to 0.1 degrees, Meridiani, Melas and Oxia to 0.2 to 0.4, the steep flank of Olympus Mons to 1.6.
-- New: `planets.skyline(source=[fine, coarse])` reads the ground close by from one map and the rest from others.
+- Corrected: heights of Mars. The global 200 m map (`"mars-200m"`), which joins pictures of ESA's Mars Express with NASA's laser altimeter, shows hills
+  that do not exist on 13 % of the planet: hills and holes of 100 m and more in strips, as in Gusev crater, where Spirit landed, and bumps of 20 to 50 m
+  on smooth land, as where Pathfinder and Opportunity landed. There `planets.fetch_heights`, `fetch_profile` and `skyline` now read the laser's own 463 m
+  map (`"mars-463m"`). Who names the other map for such a place gets a warning. The areas were found by a comparison of both maps all over Mars
+  (`tools/make_mars_wrong_areas.py`). 304 finer maps from other pictures confirm them: inside the 200 m map is off by 20 m (rms in areas of 20 km,
+  median) and the laser's map by 12 m, outside by 24 and 31 m.
+  - What a map means for a radio link was compared at twelve places with that of a 1 m map (`tools/check_mars_maps.py`, `docs/mars-maps.json`): loss of
+    links up to 2 km, up to 60 dB below free space, 2.4 GHz. At the three landing places the error (rms) falls from 15, 42 and 26 dB with the 200 m map
+    to 8, 17 and 8 dB with the laser's map (Spirit, Pathfinder, Opportunity).
+  - The maps of the Moon are better (`tools/check_moon_maps.py`, `docs/moon-maps.json`): near the south pole the error is 4 dB with the 5 m laser map and
+    5.5 dB with the global 118 m map, against the 1 m map of Haworth crater, and in the valley of Apollo 17 it is 11 dB with the 59 m map.
+- Corrected: gaps in a height map became pits as deep as the lowest ground of the area in `planets.fetch_heights`. This concerns maps of your own
+  (`source="map.tif"`) and areas of 12 km and more around Jezero crater, whose 1 m map has a ragged edge. Now the next coarser map goes on there, and in
+  a map of your own the ground around a gap is stretched over it, with a warning when more than 1 % of the places have no height.
+- New: `planets.locate_on_map` tells where a place lies on a height map that is shifted sideways. Maps made from pictures can lie beside their true
+  place: the 1 m map of Pathfinder's landing place by 1.5 km, the 20 m maps of the Context Camera often by 0.1 to 0.6 km. It moves the map over a coarser
+  one until the hills fit, and warns where the ground is too flat for that.
+- New: `planets.skyline(source=[...])` reads the ground close by from one map and the rest from others: `None` in the list stands for the maps that the
+  function chooses by itself, `(map, lat, lon)` for a map on which the place has other coordinates.
+- New: height maps in GeoTIFF files that are packed with LZW can be read.
+- Corrected: the hills around three landing places of `deepspace.places("mars")`, which came from that map. Around Pathfinder in Ares Vallis they rose
+  to 4.9 degrees in the east; now the Twin Peaks of its pictures are the highest, 2.1 degrees in the west-southwest. Around Spirit in Gusev crater a
+  false ridge of 2.5 degrees stood in the southwest; now the Columbia Hills are the highest, 1.8 degrees in the east-southeast. Around Opportunity they
+  reached 1.1 degrees; now the plain is flat to 0.1 degrees. Elysium, Utopia, Chryse, Phoenix and Malapert also use the finest public map for the ground
+  close by; they move by 0.1 to 0.8 degrees (rms) and by 2 degrees at most.
 - New: the exact field over hills for checks of your own (`tools/exact_ground.py`), 16 slices of the Moon solved with it
   (`tests/data/exact_hills.npz`), and `tools/check_planets.py shadows`.
 

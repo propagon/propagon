@@ -1013,6 +1013,8 @@ rt = pg.RayTracer(scene, terrain_waves=True)                             # kind 
 rt.trace(tx_pos, rx_pos, 2.4e9); rt.coverage(tx_pos, x, y, 1.5, 2.4e9)   # links and maps
 pg.orbit.lunar_relays()                                                  # satellites that rise and set, body="moon"
 pp.skyline("moon", -89.67, 129.78, height=5)                             # hills around a place, by direction in degrees
+fit = pp.locate_on_map("mars", 19.1, 326.75, "my_map.tif")               # where a place lies on a fine map that is shifted sideways
+pp.skyline("mars", 19.1, 326.75, source=[("my_map.tif", fit.lat, fit.lon), None])      # this map close by, the public ones beyond it
 pp.antenna_temperature(2.4e9); pp.mars_air(); pp.mars_dust(8.5, 4.1)     # noise, air and dust storms
 pp.lunar_soil(26, rock=18.0).wire_field(4e6, 51.0, 0.05, points)         # antennas that lie on layered ground
 pg.fullwave.TerrainWave(x, z, 450e6, height=10, ground=soil).loss_db(d, 1.5)   # one profile, without a scene
@@ -1028,6 +1030,24 @@ Points every 5 to 10 m are enough for the height map. The solver compiles with
 `terrain_waves=dict(detail=0.2)`, which is good to 60 dB below free space), without it 4 km take 3 to 9 s.
 Checks: `tools/check_planets.py`, results in `docs/fullwave-planets-benchmark.json`.
 Example: `examples/87_moon_and_mars.py`.
+
+On Mars the height map decides how good the result is. At twelve places with a 1 m map, `tools/check_mars_maps.py` compares the loss of links up to 2 km
+(up to 60 dB below free space) with the one that the 1 m map gives. Error (rms, median of the places; results in `docs/mars-maps.json`):
+
+| height map | 450 MHz | 2.4 GHz |
+|---|---|---|
+| 1 m map (HiRISE), read every 20 m | 0.6 dB | 1.8 dB |
+| 20 m map (Context Camera), put in its place with `locate_on_map` | 5 dB | 8 dB |
+| the same map as it is | 6 dB | 13 dB |
+| global maps, as the functions choose them | 8 dB | 17 dB |
+
+On plains the global maps are as good as the 20 m maps (4 and 7.5 dB), whose noise of some metres looks like small hills; among hills the 20 m maps are
+twice as good. The global 200 m map of Mars shows hills that do not exist on 13 % of the planet, as in Gusev crater; the functions leave these areas out and
+read the 463 m map of the laser altimeter there.
+
+The maps of the Moon are better (`tools/check_moon_maps.py`, `docs/moon-maps.json`). Against the 1 m map of Haworth crater near the south pole the error is
+3 dB at 450 MHz and 4 dB at 2.4 GHz with the 5 m laser map, and 4 and 5.5 dB with the 118 m map, which the functions read between 60 and 87 degrees south. In the
+valley of Apollo 17 it is 7 and 11 dB with the 59 m map.
 
 Links from Mars and the Moon to the Earth, and what the Sun does to them. `propagon.deepspace` knows where the planets, the
 ground stations and the hills around 24 places are; `propagon.spaceweather` holds the Sun and the ionospheres:

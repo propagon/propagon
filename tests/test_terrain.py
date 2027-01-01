@@ -1,5 +1,6 @@
 """Terrain: GeoTIFF reader (synthetic files), terrain grids, buildings on the ground,
 ray tracing over hills and ITU-R P.526 Bullington diffraction."""
+import base64
 import struct
 import zlib
 
@@ -11,8 +12,27 @@ from propagon import terrain as T
 from propagon.mesh import knife_edge_loss_db
 
 
-def _write_geotiff(path, z, lon0, lat0, step, tiled=True, predictor=3, tile=16):
-    """Tiny little-endian GeoTIFF writer (float32, DEFLATE, PixelIsPoint) for tests."""
+def _lzw(data):
+    """LZW after section 13 of the TIFF 6.0 specification."""
+    table, following, width, known, codes = {bytes([i]): i for i in range(256)}, 258, 9, b"", [(256, 9)]
+    for byte in data:
+        if known + bytes([byte]) in table:
+            known += bytes([byte])
+            continue
+        codes.append((table[known], width))
+        table[known + bytes([byte])], known, following = following, bytes([byte]), following + 1
+        width += following in (512, 1024, 2048)                       # wider codes as soon as entry 511, 1023 or 2047 is there
+        if following == 4095:                                         # full: a new table
+            codes.append((256, width))
+            table, following, width = {bytes([i]): i for i in range(256)}, 258, 9
+    codes += [(table[known], width), (257, width)]
+    bits = "".join(f"{code:0{w}b}" for code, w in codes)
+    size = -(-len(bits) // 8)
+    return int(bits.ljust(8 * size, "0"), 2).to_bytes(size, "big")
+
+
+def _write_geotiff(path, z, lon0, lat0, step, tiled=True, predictor=3, tile=16, lzw=False):
+    """Tiny little-endian GeoTIFF writer (float32, DEFLATE or LZW, PixelIsPoint) for tests."""
     h, w = z.shape
     blocks, tw, th = [], (tile if tiled else w), (tile if tiled else h)
     for ty in range(0, h, th):
@@ -26,14 +46,14 @@ def _write_geotiff(path, z, lon0, lat0, step, tiled=True, predictor=3, tile=16):
                 data = raw.tobytes()
             else:
                 data = b.astype("<f4").tobytes()
-            blocks.append(zlib.compress(data))
+            blocks.append(_lzw(data) if lzw else zlib.compress(data))
     entries = []
     extra = bytearray()
     base = 8
 
     def add(tag, typ, vals):
         entries.append((tag, typ, vals))
-    add(256, 3, [w]); add(257, 3, [h]); add(258, 3, [32]); add(259, 3, [8]); add(277, 3, [1])  # noqa: E702
+    add(256, 3, [w]); add(257, 3, [h]); add(258, 3, [32]); add(259, 3, [5 if lzw else 8]); add(277, 3, [1])  # noqa: E702
     add(317, 3, [predictor]); add(339, 3, [3])                                                  # noqa: E702
     add(322, 3, [tw]); add(323, 3, [th])                                                        # noqa: E702
     add(324, 4, [0] * len(blocks)); add(325, 4, [len(b) for b in blocks])                       # noqa: E702
@@ -74,12 +94,12 @@ def _write_geotiff(path, z, lon0, lat0, step, tiled=True, predictor=3, tile=16):
     path.write_bytes(bytes(out))
 
 
-@pytest.mark.parametrize("tiled,predictor", [(True, 3), (True, 1), (False, 3)])
-def test_geotiff_reader_roundtrip(tmp_path, tiled, predictor):
+@pytest.mark.parametrize("tiled,predictor,lzw", [(True, 3, False), (True, 1, False), (False, 3, False), (True, 3, True), (False, 1, True)])
+def test_geotiff_reader_roundtrip(tmp_path, tiled, predictor, lzw):
     rng = np.random.default_rng(0)
     z = (100 + rng.normal(0, 20, (40, 37))).astype(np.float32)
     f = tmp_path / "dem.tif"
-    _write_geotiff(f, z, lon0=-88.0, lat0=42.0, step=1 / 3600, tiled=tiled, predictor=predictor)
+    _write_geotiff(f, z, lon0=-88.0, lat0=42.0, step=1 / 3600, tiled=tiled, predictor=predictor, lzw=lzw)
     info = T.geotiff_info(f)
     assert (info["width"], info["height"], info["pixel_is_point"]) == (37, 40, True)
     lat, lon, zz = T.read_geotiff(f)
@@ -88,6 +108,18 @@ def test_geotiff_reader_roundtrip(tmp_path, tiled, predictor):
     r = np.round((42 - lat2) * 3600).astype(int)
     c = np.round((lon2 + 88) * 3600).astype(int)
     assert np.array_equal(z2, z[np.ix_(r, c)])
+
+
+def test_lzw_as_another_program_writes_it():
+    """A strip that libtiff wrote, and long data that fill the table of codes more than once."""
+    strip = base64.b85decode("fB*nsU`Q|?5(<U`Vc`gnPAV3R24i8!1PBKO1402Xuw*zN5eY>Cv2es_HyuUeF}Uo0LnD&O$3xgG9uo_O!{RY9$nbtbmPe!#DI}UuJs=Rs#F`Yoi!!8Ai6p{#N*xf1MJL"
+                            "1}DIk_kD3uE3qU{=INu|{aMN+|Ry#j(-Ds@|By5Tj11}ru*>3{?U1Omaq5TIN%9S{h_!k8W6Zw#x>>rkwO>a#tc*K6ewc*trv9gm14LOCd!P$`v*CBpnz4_>fXte5Nt3kinAU"
+                            "+_3QE*}$%7H4zgx*WpIQMBC)5D)")
+    assert T._lzw(strip) == (np.add.outer(np.arange(16) ** 2, 3 * np.arange(20)) % 97).astype(np.uint8).tobytes()
+    data = np.random.default_rng(3).integers(0, 9, 60000).astype(np.uint8).tobytes()
+    assert T._lzw(_lzw(data)) == data and T._lzw(_lzw(b"a" * 9000)) == b"a" * 9000
+    with pytest.raises(NotImplementedError, match="LZW"):
+        T._unpack(b"", 7)
 
 
 def test_terrain_grid_buildings_and_rays():
