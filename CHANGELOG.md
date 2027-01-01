@@ -3,7 +3,7 @@
 ## 9.4.1 - Deep shadows behind hills, and false hills on Mars
 Corrects three errors that 8.0.0 to 9.4.0 have: too little loss deep behind hills, on the Earth as on the Moon and Mars; hills in the global height
 map of Mars that do not exist, among others where Spirit, Opportunity and Pathfinder landed; and deep pits where a height map has gaps. Results with
-losses of less than 60 dB beyond free space hardly change, except on Mars where the map was wrong.
+losses of less than 60 dB beyond free space hardly change, except on Mars where the map was wrong. New are finer hills for 21 % of Mars.
 - Corrected: the wave over hills (`fullwave.TerrainWave`, `RayTracer(terrain_waves=True)`, `surface.ground_lines`, `surface.echoes`) gave too little
   loss deep behind hills. Where the wave is up to 60 dB weaker than in free space hardly anything changes. Against an exact solution with waves in all
   directions, on 11 steep slices of the Moon at 450 MHz, the error (rms) was 0.2 dB at 40 to 60 dB, 3 dB at 60 to 80 dB and 11 dB at 80 to 93 dB. Now
@@ -37,6 +37,20 @@ losses of less than 60 dB beyond free space hardly change, except on Mars where 
 - Corrected: gaps in a height map became pits as deep as the lowest ground of the area in `planets.fetch_heights`. This concerns maps of your own
   (`source="map.tif"`) and areas of 12 km and more around Jezero crater, whose 1 m map has a ragged edge. Now the next coarser map goes on there, and in
   a map of your own the ground around a gap is stretched over it, with a warning when more than 1 % of the places have no height.
+- New: finer hills for Mars, `source="mars-20m"` in `planets.fetch_heights`, `fetch_profile` and `skyline` (`propagon.picture_maps`). On Mars the height map
+  decides how good a radio map is. The U.S. Geological Survey has 126,618 maps with a height every 20 m, made from pairs of pictures, but a single one has a
+  noise of 2 to 4 m, which looks like small hills, and lies some 100 m beside its true place. The function finds the maps of a place in about 5 s, those that
+  agree best with the laser altimeter first, moves up to eight of them on top of each other, takes the mean and removes the noise on which they do not
+  agree. With a single map it estimates the noise from the shortest wavelengths, which hold no hills. On some plains, as where Opportunity landed, these
+  maps are bent by 5 to 20 m over some km; where they do not agree on such long waves the laser altimeter decides. The result stays on the disk.
+  - At eleven places with a map that has a height every meter, the error of the loss over hills up to 2 km away is 4 dB at 450 MHz and 7 dB at 2.4 GHz
+    (rms, the middle of the places), with the global maps 8 and 17 dB (`tools/check_mars_maps.py`, `docs/mars-maps.json`). At 2.4 GHz it is smaller at
+    each of the eleven, at 450 MHz at ten. Two or three maps do as well as eight, a single one is 1 to 2 dB worse.
+  - These maps cover 21 % of Mars, mostly places that missions have looked at, and nothing beyond 60 degrees of latitude. Elsewhere the function says so.
+  - `picture_maps.find_maps` lists the maps of a place, `picture_maps.average_maps` gives the mean with its uncertainty and the maps in it.
+    `planets.locate_on_map` finds a place on the mean.
+  - The same was tried on the Moon, with the 32 m maps of Japan's Kaguya in the valley of Apollo 17. It brings nothing there: the global 59 m map is
+    made from the same pictures.
 - New: `planets.locate_on_map` tells where a place lies on a height map that is shifted sideways. Maps made from pictures can lie beside their true
   place: the 1 m map of Pathfinder's landing place by 1.5 km, the 20 m maps of the Context Camera often by 0.1 to 0.6 km. It moves the map over a coarser
   one until the hills fit, and warns where the ground is too flat for that.
@@ -47,7 +61,8 @@ losses of less than 60 dB beyond free space hardly change, except on Mars where 
   to 4.9 degrees in the east; now the Twin Peaks of its pictures are the highest, 2.1 degrees in the west-southwest. Around Spirit in Gusev crater a
   false ridge of 2.5 degrees stood in the southwest; now the Columbia Hills are the highest, 1.8 degrees in the east-southeast. Around Opportunity they
   reached 1.1 degrees; now the plain is flat to 0.1 degrees. Elysium, Utopia, Chryse, Phoenix and Malapert also use the finest public map for the ground
-  close by; they move by 0.1 to 0.8 degrees (rms) and by 2 degrees at most.
+  close by; they move by 0.1 to 0.8 degrees (rms) and by 2 degrees at most. Valles Marineris, Olympus Mons and Oxia Planum use the mean of the 20 m maps and
+  move by 0.1 to 0.3 degrees (rms).
 - New: the exact field over hills for checks of your own (`tools/exact_ground.py`), 16 slices of the Moon solved with it
   (`tests/data/exact_hills.npz`), and `tools/check_planets.py shadows`.
 

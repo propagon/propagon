@@ -1,11 +1,12 @@
 """Which public height map of Mars gives the right loss of a radio link? Writes docs/mars-maps.json.
 
-    python tools/check_mars_maps.py [--only ares jezero]        # about 6 minutes on 4 cores
+    python tools/check_mars_maps.py [--only ares jezero]        # about 9 minutes on 4 cores
 
 At twelve places with a 1 m map (HiRISE) the loss from a mast of 10 m to 1.5 m above the
 ground is computed for 1,600 squares of 100 m within 2 km, with the 1 m map read every
-5 m as the truth. Then the same with that map read every 20 m, with a 20 m map (CTX) as
-it is and after :func:`propagon.planets.locate_on_map` has put it in its place, and with
+5 m as the truth. Then the same with that map read every 20 m, with the mean of eight 20 m
+maps (``source="mars-20m"``) and with a single one (CTX), both as they are and after
+:func:`propagon.planets.locate_on_map` has put them in the place of the 1 m map, and with
 both global maps. Losses are compared up to 60 dB below free space."""
 import argparse
 import json
@@ -17,6 +18,7 @@ from pathlib import Path
 import numpy as np
 
 import propagon as pg
+from propagon import picture_maps as pm
 from propagon import planets as pp
 
 FILE = Path(__file__).resolve().parents[1] / "docs" / "mars-maps.json"
@@ -70,7 +72,10 @@ def one(name):
     world = (lat, lon) if name != "ares" else tuple(pp.locate_on_map("mars", lat, lon, "mars-200m", reference=hirise)[:2])
     maps = {"1 m map, every 5 m": (hirise, 5.0, lat, lon), "1 m map, every 20 m": (hirise, 20.0, lat, lon)}
     if ctx:
-        maps.update({"20 m map, put in its place": (ctx, 20.0, *there[:2]), "20 m map, as it is": (ctx, 20.0, lat, lon)})
+        mean = pm.average_maps("mars", *world, 2 * HALF + 1000)
+        moved = pp.locate_on_map("mars", lat, lon, mean, reference=hirise, reach=2000.0)
+        maps.update({"mean of 20 m maps, put in its place": (mean, 20.0, *moved[:2]), "mean of 20 m maps, as it is": (mean, 20.0, *world),
+                     "20 m map, put in its place": (ctx, 20.0, *there[:2]), "20 m map, as it is": (ctx, 20.0, lat, lon)})
     maps.update({"global 200 m map": ("mars-200m", 200.0, *world), "global 463 m map": ("mars-463m", 463.0, *world)})
     grounds = {k: pp.fetch_heights("mars", la, lo, 2 * HALF + 8 * step, spacing=step, source=source) for k, (source, step, la, lo) in maps.items()}
     q = np.arange(-HALF, HALF + 1, 20.0)
@@ -86,8 +91,9 @@ def one(name):
             e = db - truth[1][fc][0]
             rows[k][f"{fc / 1e9:g} GHz"] = dict(rms_db=round(float(np.sqrt(np.mean(e ** 2))), 1), mean_db=round(float(e.mean()), 1))
     z = truth[0] - plane @ np.linalg.lstsq(plane, truth[0], rcond=None)[0]
-    lies = there and dict(east_m=round(there.east), north_m=round(there.north), match=round(there.match, 2), other=round(there.other, 2))
-    return name, dict(lat=lat, lon=lon, hirise=hirise, ctx=ctx, hills_rms_m=round(float(z.std()), 1), ctx_lies=lies,
+    lies, mean_lies = (q and dict(east_m=round(q.east), north_m=round(q.north), match=round(q.match, 2), other=round(q.other, 2)) for q in (there, ctx and moved))
+    mean = ctx and dict(maps=[m.name for m in mean.maps], noise_m=round(mean.noise, 2), lies=mean_lies)
+    return name, dict(lat=lat, lon=lon, hirise=hirise, ctx=ctx, hills_rms_m=round(float(z.std()), 1), ctx_lies=lies, mean=mean,
                       left_out=bool(pp._wrong("mars-200m", *world)), maps=rows, seconds=round(time.time() - start))
 
 
@@ -101,7 +107,7 @@ if __name__ == "__main__":
             out[name] = r
             print(f"{name}: hills {r['hills_rms_m']} m, 20 m map {r['ctx_lies']}, 200 m map left out {r['left_out']}, {r['seconds']} s")
             for k, m in r["maps"].items():
-                print(f"   {k:28s} heights {m['height_rms_m']:6.1f} m | 450 MHz {m['0.45 GHz']['rms_db']:5.1f} dB | 2.4 GHz {m['2.4 GHz']['rms_db']:5.1f} dB", flush=True)
+                print(f"   {k:36s} heights {m['height_rms_m']:6.1f} m | 450 MHz {m['0.45 GHz']['rms_db']:5.1f} dB | 2.4 GHz {m['2.4 GHz']['rms_db']:5.1f} dB", flush=True)
     out = {k: out[k] for k in PLACES if k in out}
     for r in out.values():                                                       # what the functions of planets.py choose by themselves
         r["maps"]["global map, chosen by itself"] = r["maps"]["global 463 m map" if r["left_out"] else "global 200 m map"]
