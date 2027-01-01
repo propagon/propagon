@@ -553,7 +553,10 @@ def mars_zenith_loss_db(fc: float, elevation_deg: float = 90.0, optical_depth: f
                         scale_height: float = 11100.0, height: float = -1200.0, season: float | None = None, water_ppm: float = 150.0) -> dict:
     """What the whole air of Mars takes from a wave between a place at ``height`` m and space, at ``elevation_deg`` above 10 degrees: ``gas`` and ``dust``
     in dB. The dust thins out over ``scale_height`` m. The gas is summed over layers of 1 km up to 90 km, 214 K at the bottom and 2 K colder with each km down
-    to 140 K. ``height`` and ``season`` as in :func:`mars_pressure`; the default is a place with 6.1 hPa."""
+    to 140 K. ``height`` and ``season`` as in :func:`mars_pressure`; the default is a place with 6.1 hPa.
+
+    Below 50 GHz only water counts, in a line at 22.235 GHz that is some 10 MHz wide: about 0.1 dB straight up in its middle, and less than 0.0003 dB farther than 0.25 GHz from it.
+    A curve over the frequency needs 22.23508 GHz among its points, or it misses the line."""
     way = 1 / math.sin(math.radians(elevation_deg))
     p, gas = mars_pressure(height, season), 0.0
     for km in range(90):

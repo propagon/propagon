@@ -120,15 +120,16 @@ def heat():
 def weather():
     """Loss of the air straight up over NASA's three stations that is not passed in 50, 90, 95 and 99 % of the time."""
     out = []
-    for site, ghz, elevation, row in (("goldstone", 8.4, 90, (0.040, 0.047, 0.050, 0.069)), ("madrid", 8.4, 90, (0.045, 0.055, 0.074, 0.146)),
-                                      ("canberra", 8.4, 90, (0.046, 0.058, 0.069, 0.134)), ("goldstone", 26, 20, (0.439, 0.716, 0.830, 1.822)),
-                                      ("goldstone", 32, 90, (0.167, 0.260, 0.304, 0.586)), ("madrid", 32, 90, (0.217, 0.361, 0.636, 1.670)),
-                                      ("canberra", 32, 90, (0.229, 0.403, 0.558, 1.502))):
+    for site, ghz, elevation, row in (("goldstone", 8.4, 90, (0.040, 0.045, 0.048, 0.070)), ("madrid", 8.4, 90, (0.045, 0.058, 0.075, 0.132)),
+                                      ("canberra", 8.4, 90, (0.047, 0.057, 0.069, 0.132)), ("goldstone", 26, 90, (0.150, 0.232, 0.284, 0.623)),
+                                      ("madrid", 26, 90, (0.186, 0.385, 0.616, 1.132)), ("canberra", 26, 90, (0.212, 0.387, 0.548, 1.213)),
+                                      ("goldstone", 32, 90, (0.171, 0.239, 0.281, 0.602)), ("madrid", 32, 90, (0.221, 0.407, 0.657, 1.478)),
+                                      ("canberra", 32, 90, (0.238, 0.384, 0.555, 1.471))):
         ours = [round(float(ds._clear_air_db(ghz * 1e9, elevation, site) + ds.weather_loss_db(ghz * 1e9, p, site) / np.sin(np.radians(elevation))), 3)
                 for p in (0.5, 0.9, 0.95, 0.99)]
         out.append(dict(site=site, ghz=ghz, elevation=elevation, measured_db=list(row), propagon_db=ours))
         print(f"{site:10s} {ghz:4.1f} GHz, {elevation} degrees: measured {row}, Propagon {tuple(ours)} dB")
-    return dict(rows=out, source=IPN + "42-199/199D.pdf")
+    return dict(rows=out, source="https://deepspace.jpl.nasa.gov/dsndocs/810-005/105/105E.pdf")
 
 
 def relays():
@@ -248,19 +249,37 @@ def navigation():
                 note="mean number of satellites, then the share of the time with at least 1, 2, 3 and 4; beams and losses fitted to 3 and 4 March 2025, tested on 14 to 16 March")
 
 
+# Frames lost in %, by degrees from the Sun, at 8.4 GHz: read from chart (a) of JPL's research poster R21271p (2021), within about 0.03 degrees and 0.5 %. Its values of NEAR are in `conjunction`
+FRAMES = {"Cassini 2001": ((0.75, 98.4), (1.32, 83.4), (1.44, 0.5), (1.82, 18.2), (2.02, 1.0), (2.81, 1.9), (3.52, 2.1), (4.29, 2.7)),
+          "Cassini 2003": ((1.09, 92.2), (1.51, 38.2), (1.87, 1.5), (2.3, 23.7), (2.7, 0.5), (2.99, 0.4), (3.11, 1.2), (3.19, 4.2), (3.58, 3.4), (3.72, 2.9), (3.92, 1.5), (3.98, 1.1), (4.27, 0.8),
+                           (4.51, 2.7), (4.71, 1.0), (4.82, 1.7)),
+          "Cassini 2004": ((0.53, 100.0), (0.95, 87.9), (0.99, 61.1), (1.01, 71.3), (1.02, 78.2), (1.02, 0.2), (1.03, 86.1), (1.29, 84.3), (1.48, 94.5), (1.54, 96.1), (1.56, 27.7), (1.56, 32.4),
+                           (1.56, 100.0), (1.58, 97.7), (1.6, 68.9), (1.62, 41.8), (1.65, 87.9), (1.66, 9.2), (1.68, 78.6), (1.69, 1.7), (1.69, 3.2), (1.69, 76.3), (1.73, 51.1), (1.75, 44.2),
+                           (1.79, 0.3), (2.02, 43.4), (2.19, 0.0), (2.3, 0.0), (2.4, 8.8), (2.41, 12.2), (2.43, 17.4), (2.44, 2.8), (2.47, 0.0), (2.49, 3.3)),
+          "Dawn 2014": ((1.31, 81.4), (1.79, 21.3), (3.5, 0.0), (3.57, 6.5))}
+
+
 def conjunction():
-    """Telemetry of NEAR near the Sun in 1997 at 8.4 GHz: the frames that came through against the share that the level alone would let through."""
+    """Telemetry near the Sun at 8.4 GHz. NEAR in 1997: the frames that came through against the share that the level alone would let through. Then the frames lost in five conjunctions."""
     out, source = [], IPN + "42-147/147C.pdf"
     # degrees from the Sun, bit/s, dB more than the link needs without fading, share of the frames received
     for angle, rate, margin, got in ((3.4, 1104.0, 6.0, 1.0), (3.0, 1104.0, 6.0, 1.0), (2.3, 1104.0, 6.0, 0.997), (1.3, 39.4, 19.0, 0.54), (1.1, 1104.0, 6.0, 0.03), (1.1, 39.4, 19.0, 0.0)):
         m = float(sw.scintillation(8.44e9, angle))
-        lost = np.geomspace(0.001, 0.1, 41)
+        lost = np.geomspace(0.001, 0.5, 61)
         need = np.array([sw.fade_margin(m, q, 8920 / rate * sw.spectral_broadening(8.44e9, angle)) for q in lost])
         level = 1 - (float(np.interp(-margin, -need, lost)) if margin < need[0] else 0.001)
-        out.append(dict(angle_deg=angle, bit_per_s=rate, margin_db=margin, received=got, index=round(m, 2), level_allows=round(level, 3), proven=m < 0.3))
+        out.append(dict(angle_deg=angle, bit_per_s=rate, margin_db=margin, received=got, index=round(m, 2), level_allows=round(level, 3), proven=m < ds._PROVEN))
         print(f"{angle} degrees, {rate:6.1f} bit/s, {margin:.0f} dB in reserve: {got:.1%} of the frames came through; index {m:.2f}, the level allows at least {level:.1%}; "
-              + ("proven" if m < 0.3 else "upper limit only"))
-    return dict(rows=out, source=source, note="below an index of 0.3 the level decides. Above it the receiver of 1997 lost the phase of the carrier, whatever the level, and our rates are an upper limit")
+              + ("proven" if m < ds._PROVEN else "upper limit only"))
+    every = np.array([q for row in FRAMES.values() for q in row] + [(r["angle_deg"], 100 * (1 - r["received"])) for r in out])
+    bands = []
+    for a, b in ((0.5, 1.35), (1.35, 2.27), (2.27, 2.6), (2.6, 5.0)):
+        q = every[(every[:, 0] >= a) & (every[:, 0] < b), 1]
+        bands.append(dict(from_deg=a, to_deg=b, values=len(q), lost_percent=dict(lowest=round(q.min(), 1), median=round(float(np.median(q)), 1), highest=round(q.max(), 1)),
+                          index=[round(float(sw.scintillation(8.42e9, x)), 2) for x in (a, b)]))
+        print(f"{a} to {b} degrees: {len(q)} values, frames lost {q.min():.1f} to {q.max():.1f} %, median {np.median(q):.1f} %; index {bands[-1]['index'][0]} to {bands[-1]['index'][1]}")
+    return dict(rows=out, source=source, frames_lost=dict(bands=bands, points=FRAMES, source="https://www.jpl.nasa.gov/site/research/media/posters/2021/R21271p.pdf"),
+                note="below an index of 0.27 the level decides. Above it the receivers lost the phase of the carrier, whatever the level, and our rates are an upper limit")
 
 
 def landing():

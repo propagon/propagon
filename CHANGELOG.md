@@ -85,14 +85,19 @@
   `mars_orbiters()` gives the two relays at work at the end of 2026; Mars Odyssey, whose mission ended in December, is there by name.
 - New: what the Sun does to a link (`propagon.spaceweather`). Noise of the quiet Sun and of bursts, scintillation and fading near the
   Sun, and the ionosphere of Mars by day, at night and in a storm of energetic particles: delay, absorption, short waves
-  that hop over the horizon. The storm of September 2017 takes 10 dB from a wave of 20 MHz straight up, as the radar SHARAD measured, and 0.3 dB at 400 MHz (1.5 dB
-  at 10 degrees); how deep its particles reach is not known, and with it the loss at 400 MHz lies between 0.03 and 1.6 dB.
-- Near the Sun `deepspace.Link` keeps a reserve for the fades that depends on how long a block of the code lasts (`block_bits`, `spaceweather.fade_margin(span=)`): on 9 January 2026
-  the 34 m station still gets 57 kbit/s at 8.4 GHz, against 7.6 if every fade lasted longer than a block. This is an upper limit for a receiver that never loses the
-  phase. Real ones lost it: of the frames of the spacecraft NEAR 99.7 % arrived at 2.3 degrees from the Sun, 54 % at 1.3 and 3 % at 1.1 degrees. `proven` in the
-  result tells on which days experience supports the rate. No link passes through the Sun itself (November 2038).
+  that hop over the horizon. The storm of September 2017 takes 9.5 dB from a wave of 20 MHz straight up, the least that the radar SHARAD lost when its echo vanished, and 0.3 dB
+  at 400 MHz (1.5 dB at 10 degrees); how deep its particles reach is not known, and with it the loss at 400 MHz lies between 0.03 and 1.6 dB.
+- Near the Sun `deepspace.Link` keeps a reserve for the fades: what the turbo code of Mars orbiters needs to lose no more than 1 % of its blocks
+  (`spaceweather.fade_margin(span=)`). It was computed with a decoder for that code (`tools/ccsds_turbo.py`). In the channel and with the receiver of JPL's own simulation it
+  loses the same share of blocks within 2 percentage points on average and 6 at most. One deep fade is enough to lose a block: on 9 January 2026 the 34 m station gets 14
+  kbit/s at 8.4 GHz, and 15 with an ideal receiver that follows the strength inside a block (`ideal_receiver`). Bits mixed within each block, as the standard offers since
+  April 2026 (CCSDS 131.0-B-6, `interleaver="block"`), bring 49 kbit/s, and a higher rate at which lost blocks are sent again 266 (`remedies`). These are upper limits for
+  receivers that never lose the phase. Real ones lost it closer than about 2.3 degrees: in five conjunctions of NEAR, Cassini and Dawn mostly half of the frames or more within
+  1.35 degrees, 0 to 24 % at 2.3 to 2.5 degrees, and never more than 7 % beyond 2.6. `proven` in the result tells on which days experience supports the rate. No link passes
+  through the Sun itself (November 2038).
 - New: relays and masts on other worlds. `deepspace.contact` gives the minutes per day and the longest gap of relay satellites
   behind real hills, `stationary_view` the satellites that stand still over Mars, `RelayLink` the data rate between ground and orbit.
+  `orbit.Constellation(frozen=True)` holds the lowest point of an orbit in its place, as that of Mars Reconnaissance Orbiter over the south pole.
   `propagon.surface` solves many lines of real terrain and gives the path loss exponent, the spread and the share of places
   that a radio reaches. `planets.dust_cloud` and `mars_zenith_loss_db` compare dust margins and the whole air of Mars.
 - New: echoes of the hills (`surface.echoes`). Every piece of ground in sight of both antennas throws a little back. In view of a mast this hardly counts. Behind a hill at the
@@ -104,16 +109,20 @@
   reference radius, and one sign makes hills lower the horizon. The defaults are the values that fit (our reading, not confirmed by the ITU); the printed ones can be chosen.
 - New: links to the Earth follow the station. `deepspace.Link(site="goldstone")` (eleven stations, or `"any"` of NASA's three) turns with
   the Earth, `weather=0.9` takes the clouds and rain that hold for that share of the time, and `place` says where on the
-  Moon the far end stands. The weather at NASA's stations was measured there; at the seven stations of other agencies it is computed from
-  the ITU's world maps of vapour, clouds and rain (`tools/make_station_weather.py`). `deepspace.Uplink` is the way from the Earth. `deepspace.BANDS` and `allowed` list the bands for Mars and for the
+  Moon the far end stands. The weather at NASA's stations was measured there (DSN handbook, module 105 rev. E, with values of their own at 26 GHz); at the seven stations of other agencies it is computed from
+  the ITU's world maps of vapour, clouds and rain (`tools/make_station_weather.py`). With a named code the rate stays below what NASA's decoders take: 1 Mbit/s at the
+  code rate 1/6, 1.6 Mbit/s with the other turbo codes. `deepspace.Uplink` is the way from the Earth. `deepspace.BANDS` and `allowed` list the bands for Mars and for the
   Moon, whose links use 8.475 and 26.25 GHz. The received levels of three missions agree within 0.3 dB with JPL's own link tables
   (`tools/check_missions.py`, `docs/mars-moon-missions.json`).
 - New: `RelayLink(radio=deepspace.ELECTRA)` runs at the rates and levels of the relay radio in orbit around Mars, and `per_day` counts the
-  data that a place gets through passing satellites, behind its hills. For the lander Phoenix it gives 54 Mbit per pass; 59 were sent.
+  data that a place gets through passing satellites, behind its hills. For the lander Phoenix it gives 59 Mbit per pass, as many as were sent.
 - New: the Moon and the planets as radio sources. `planets.moon_brightness` follows latitude and time of day, `spaceweather.moon_noise` gives the noise in a
   dish: for a 34 m antenna 188 K at 8.4 GHz when it looks at the middle of the Moon and about 57 K at the pole. JPL measured 189 K; the side lobes
   of the dish were set with the same measurements.
   `planets.disc_temperature` knows Mars, Venus, Jupiter, Saturn and the Earth. Between 1 and 100 GHz the Moon is within 3 % of eight measurements and 6 % of a ninth.
+- Corrected: the notes of 8.0.0 say that the formula of ITU-R P.526 gives 10 dB less loss than the wave at hidden places of the lunar south pole. That came from a single mast. Around nine masts at
+  each place it gives 5 dB less there, 4 dB less in the Apollo 17 valley and 1 dB less in Gale crater (medians at 2.4 GHz, places that lose less than 60 dB beyond free space);
+  single masts lie between 10 dB less and 3 dB more (`tools/check_planets.py sites`).
 - Fixed: `planets.lunar_temperature` stopped after 6 lunar days, and the ground below 10 cm still remembered its start value: away from the equator it was too warm,
   by up to 20 K at 60 degrees of latitude and 32 K at 85 degrees. It now agrees with 700 lunar days in a row within 0.05 K. Closer than 2 degrees to a pole
   it takes the yearly motion of the Sun into account. The noise from the ground at the poles is lower.

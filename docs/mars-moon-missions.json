@@ -7,7 +7,7 @@
     "unit": "dBm",
     "jpl": -145.5,
     "propagon": -145.5,
-    "difference_db": -0.0,
+    "difference_db": 0.0,
     "source": "https://descanso.jpl.nasa.gov/DPSummary/DESCANSO18_MarCO.pdf"
    },
    {
@@ -25,7 +25,7 @@
     "unit": "dBm",
     "jpl": -139.5,
     "propagon": -139.5,
-    "difference_db": -0.0,
+    "difference_db": 0.0,
     "source": "https://descanso.jpl.nasa.gov/DPSummary/DESCANSO18_MarCO.pdf"
    },
    {
@@ -33,8 +33,8 @@
     "what": "over noise",
     "unit": "dB-Hz",
     "jpl": 45.2,
-    "propagon": 45.22,
-    "difference_db": 0.02,
+    "propagon": 45.23,
+    "difference_db": 0.03,
     "source": "https://descanso.jpl.nasa.gov/DPSummary/DESCANSO18_MarCO.pdf"
    },
    {
@@ -42,8 +42,8 @@
     "what": "received",
     "unit": "dBm",
     "jpl": -129.0,
-    "propagon": -128.7,
-    "difference_db": 0.3,
+    "propagon": -128.69,
+    "difference_db": 0.31,
     "source": "https://descanso.jpl.nasa.gov/DPSummary/DESCANSO18_MarCO.pdf"
    },
    {
@@ -87,8 +87,8 @@
     "what": "over noise",
     "unit": "dB-Hz",
     "jpl": 72.71,
-    "propagon": 72.85,
-    "difference_db": 0.14,
+    "propagon": 72.86,
+    "difference_db": 0.15,
     "source": "https://descanso.jpl.nasa.gov/DPSummary/odyssey_telecom.pdf"
    },
    {
@@ -96,8 +96,8 @@
     "what": "best - worst case",
     "unit": "dB",
     "jpl": 4.15,
-    "propagon": 4.16,
-    "difference_db": 0.01,
+    "propagon": 4.2,
+    "difference_db": 0.05,
     "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-222/42-222B.pdf"
    },
    {
@@ -105,8 +105,8 @@
     "what": "best - worst case",
     "unit": "dB",
     "jpl": 3.25,
-    "propagon": 3.36,
-    "difference_db": 0.11,
+    "propagon": 3.37,
+    "difference_db": 0.12,
     "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-222/42-222B.pdf"
    },
    {
@@ -114,8 +114,8 @@
     "what": "best - worst case",
     "unit": "dB",
     "jpl": 2.95,
-    "propagon": 3.11,
-    "difference_db": 0.16,
+    "propagon": 3.12,
+    "difference_db": 0.17,
     "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-222/42-222B.pdf"
    },
    {
@@ -123,13 +123,13 @@
     "what": "best - worst case",
     "unit": "dB",
     "jpl": 2.55,
-    "propagon": 2.86,
-    "difference_db": 0.31,
+    "propagon": 2.87,
+    "difference_db": 0.32,
     "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-222/42-222B.pdf"
    }
   ],
-  "rms_db": 0.15,
-  "largest_db": 0.3
+  "rms_db": 0.16,
+  "largest_db": 0.31
  },
  "noise": {
   "moon": [
@@ -240,15 +240,15 @@
     "elevation": 90,
     "measured_db": [
      0.04,
-     0.047,
-     0.05,
-     0.069
+     0.045,
+     0.048,
+     0.07
     ],
     "propagon_db": [
      0.038,
-     0.044,
-     0.047,
-     0.066
+     0.042,
+     0.045,
+     0.067
     ]
    },
    {
@@ -257,15 +257,15 @@
     "elevation": 90,
     "measured_db": [
      0.045,
-     0.055,
-     0.074,
-     0.146
+     0.058,
+     0.075,
+     0.132
     ],
     "propagon_db": [
      0.041,
-     0.051,
-     0.07,
-     0.141
+     0.054,
+     0.071,
+     0.127
     ]
    },
    {
@@ -273,33 +273,67 @@
     "ghz": 8.4,
     "elevation": 90,
     "measured_db": [
-     0.046,
-     0.058,
+     0.047,
+     0.057,
      0.069,
-     0.134
+     0.132
     ],
     "propagon_db": [
      0.043,
-     0.055,
+     0.053,
      0.065,
-     0.13
+     0.128
     ]
    },
    {
     "site": "goldstone",
     "ghz": 26,
-    "elevation": 20,
+    "elevation": 90,
     "measured_db": [
-     0.439,
-     0.716,
-     0.83,
-     1.822
+     0.15,
+     0.232,
+     0.284,
+     0.623
     ],
     "propagon_db": [
-     0.518,
-     0.79,
-     0.919,
-     1.743
+     0.177,
+     0.259,
+     0.311,
+     0.65
+    ]
+   },
+   {
+    "site": "madrid",
+    "ghz": 26,
+    "elevation": 90,
+    "measured_db": [
+     0.186,
+     0.385,
+     0.616,
+     1.132
+    ],
+    "propagon_db": [
+     0.242,
+     0.441,
+     0.672,
+     1.188
+    ]
+   },
+   {
+    "site": "canberra",
+    "ghz": 26,
+    "elevation": 90,
+    "measured_db": [
+     0.212,
+     0.387,
+     0.548,
+     1.213
+    ],
+    "propagon_db": [
+     0.271,
+     0.446,
+     0.607,
+     1.272
     ]
    },
    {
@@ -307,16 +341,16 @@
     "ghz": 32,
     "elevation": 90,
     "measured_db": [
-     0.167,
-     0.26,
-     0.304,
-     0.586
+     0.171,
+     0.239,
+     0.281,
+     0.602
     ],
     "propagon_db": [
      0.169,
-     0.262,
-     0.306,
-     0.588
+     0.237,
+     0.279,
+     0.6
     ]
    },
    {
@@ -324,16 +358,16 @@
     "ghz": 32,
     "elevation": 90,
     "measured_db": [
-     0.217,
-     0.361,
-     0.636,
-     1.67
+     0.221,
+     0.407,
+     0.657,
+     1.478
     ],
     "propagon_db": [
      0.21,
-     0.354,
-     0.629,
-     1.663
+     0.396,
+     0.646,
+     1.467
     ]
    },
    {
@@ -341,25 +375,25 @@
     "ghz": 32,
     "elevation": 90,
     "measured_db": [
-     0.229,
-     0.403,
-     0.558,
-     1.502
+     0.238,
+     0.384,
+     0.555,
+     1.471
     ],
     "propagon_db": [
      0.229,
-     0.403,
-     0.558,
-     1.502
+     0.375,
+     0.546,
+     1.462
     ]
    }
   ],
-  "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-199/199D.pdf"
+  "source": "https://deepspace.jpl.nasa.gov/dsndocs/810-005/105/105E.pdf"
  },
  "relays": {
   "phoenix": {
    "actual_mbit_per_pass": 58.9,
-   "propagon_mbit_per_pass": 54.4,
+   "propagon_mbit_per_pass": 58.9,
    "source": "https://descanso.jpl.nasa.gov/DPSummary/PhxArticle_--RC101013DocX_COMPRESSED_AcronFixBU.pdf",
    "note": "actual: 6.84 Mbit or 13.13 % above the prediction for a mask of 15 degrees; the passes were chosen, at most two a day"
   },
@@ -369,8 +403,8 @@
     600
    ],
    "propagon_mbit_per_pass": [
-    210,
-    371
+    213,
+    369
    ],
    "expected_mbit_per_day": [
     100,
@@ -638,7 +672,7 @@
     "margin_db": 6.0,
     "received": 0.03,
     "index": 1.0,
-    "level_allows": 0.999,
+    "level_allows": 0.575,
     "proven": false
    },
    {
@@ -652,7 +686,326 @@
    }
   ],
   "source": "https://ipnpr.jpl.nasa.gov/progress_report/42-147/147C.pdf",
-  "note": "below an index of 0.3 the level decides. Above it the receiver of 1997 lost the phase of the carrier, whatever the level, and our rates are an upper limit"
+  "frames_lost": {
+   "bands": [
+    {
+     "from_deg": 0.5,
+     "to_deg": 1.35,
+     "values": 15,
+     "lost_percent": {
+      "lowest": 0.2,
+      "median": 84.3,
+      "highest": 100.0
+     },
+     "index": [
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "from_deg": 1.35,
+     "to_deg": 2.27,
+     "values": 25,
+     "lost_percent": {
+      "lowest": 0.0,
+      "median": 38.2,
+      "highest": 100.0
+     },
+     "index": [
+      1.0,
+      0.27
+     ]
+    },
+    {
+     "from_deg": 2.27,
+     "to_deg": 2.6,
+     "values": 9,
+     "lost_percent": {
+      "lowest": 0.0,
+      "median": 3.3,
+      "highest": 23.7
+     },
+     "index": [
+      0.27,
+      0.18
+     ]
+    },
+    {
+     "from_deg": 2.6,
+     "to_deg": 5.0,
+     "values": 19,
+     "lost_percent": {
+      "lowest": 0.0,
+      "median": 1.5,
+      "highest": 6.5
+     },
+     "index": [
+      0.18,
+      0.05
+     ]
+    }
+   ],
+   "points": {
+    "Cassini 2001": [
+     [
+      0.75,
+      98.4
+     ],
+     [
+      1.32,
+      83.4
+     ],
+     [
+      1.44,
+      0.5
+     ],
+     [
+      1.82,
+      18.2
+     ],
+     [
+      2.02,
+      1.0
+     ],
+     [
+      2.81,
+      1.9
+     ],
+     [
+      3.52,
+      2.1
+     ],
+     [
+      4.29,
+      2.7
+     ]
+    ],
+    "Cassini 2003": [
+     [
+      1.09,
+      92.2
+     ],
+     [
+      1.51,
+      38.2
+     ],
+     [
+      1.87,
+      1.5
+     ],
+     [
+      2.3,
+      23.7
+     ],
+     [
+      2.7,
+      0.5
+     ],
+     [
+      2.99,
+      0.4
+     ],
+     [
+      3.11,
+      1.2
+     ],
+     [
+      3.19,
+      4.2
+     ],
+     [
+      3.58,
+      3.4
+     ],
+     [
+      3.72,
+      2.9
+     ],
+     [
+      3.92,
+      1.5
+     ],
+     [
+      3.98,
+      1.1
+     ],
+     [
+      4.27,
+      0.8
+     ],
+     [
+      4.51,
+      2.7
+     ],
+     [
+      4.71,
+      1.0
+     ],
+     [
+      4.82,
+      1.7
+     ]
+    ],
+    "Cassini 2004": [
+     [
+      0.53,
+      100.0
+     ],
+     [
+      0.95,
+      87.9
+     ],
+     [
+      0.99,
+      61.1
+     ],
+     [
+      1.01,
+      71.3
+     ],
+     [
+      1.02,
+      78.2
+     ],
+     [
+      1.02,
+      0.2
+     ],
+     [
+      1.03,
+      86.1
+     ],
+     [
+      1.29,
+      84.3
+     ],
+     [
+      1.48,
+      94.5
+     ],
+     [
+      1.54,
+      96.1
+     ],
+     [
+      1.56,
+      27.7
+     ],
+     [
+      1.56,
+      32.4
+     ],
+     [
+      1.56,
+      100.0
+     ],
+     [
+      1.58,
+      97.7
+     ],
+     [
+      1.6,
+      68.9
+     ],
+     [
+      1.62,
+      41.8
+     ],
+     [
+      1.65,
+      87.9
+     ],
+     [
+      1.66,
+      9.2
+     ],
+     [
+      1.68,
+      78.6
+     ],
+     [
+      1.69,
+      1.7
+     ],
+     [
+      1.69,
+      3.2
+     ],
+     [
+      1.69,
+      76.3
+     ],
+     [
+      1.73,
+      51.1
+     ],
+     [
+      1.75,
+      44.2
+     ],
+     [
+      1.79,
+      0.3
+     ],
+     [
+      2.02,
+      43.4
+     ],
+     [
+      2.19,
+      0.0
+     ],
+     [
+      2.3,
+      0.0
+     ],
+     [
+      2.4,
+      8.8
+     ],
+     [
+      2.41,
+      12.2
+     ],
+     [
+      2.43,
+      17.4
+     ],
+     [
+      2.44,
+      2.8
+     ],
+     [
+      2.47,
+      0.0
+     ],
+     [
+      2.49,
+      3.3
+     ]
+    ],
+    "Dawn 2014": [
+     [
+      1.31,
+      81.4
+     ],
+     [
+      1.79,
+      21.3
+     ],
+     [
+      3.5,
+      0.0
+     ],
+     [
+      3.57,
+      6.5
+     ]
+    ]
+   },
+   "source": "https://www.jpl.nasa.gov/site/research/media/posters/2021/R21271p.pdf"
+  },
+  "note": "below an index of 0.27 the level decides. Above it the receivers lost the phase of the carrier, whatever the level, and our rates are an upper limit"
  },
  "landing": {
   "rows": [

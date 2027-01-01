@@ -190,6 +190,9 @@ class Constellation:
 
     All arrays have one entry per satellite. ``epoch`` is the UTC time at
     which the true anomalies (and the other elements) are given.
+    ``frozen``: true, or one value for each satellite, if the lowest point of the
+    orbit stays over the same latitude. Low satellites of Mars and the Moon fly
+    such orbits; without it the lowest point drifts around the orbit.
     """
     semi_major_axis: np.ndarray
     eccentricity: np.ndarray
@@ -201,6 +204,7 @@ class Constellation:
     names: list = field(default_factory=list)
     station_keeping: bool = False
     body: object = None                       # the Earth, "moon", "mars" or a propagon.planets.World (8.0)
+    frozen: object = False
 
     def __post_init__(self):
         arrs = [np.atleast_1d(np.asarray(getattr(self, k), dtype=float)) for k in
@@ -212,6 +216,7 @@ class Constellation:
         if np.any(self.eccentricity >= 1) or np.any(self.eccentricity < 0):
             raise ValueError("eccentricity must be in [0, 1)")
         self.epoch = _utc(self.epoch)
+        self.frozen = np.broadcast_to(np.asarray(self.frozen, bool), self.semi_major_axis.shape).copy()
         if not self.names:
             self.names = [f"sat{i}" for i in range(self.n_sat)]
 
@@ -331,7 +336,7 @@ class Constellation:
         return Constellation(self.semi_major_axis[idx], self.eccentricity[idx],
                              self.inclination[idx], self.raan[idx], self.arg_perigee[idx],
                              self.true_anomaly[idx], self.epoch,
-                             [self.names[i] for i in idx], self.station_keeping, self.body)
+                             [self.names[i] for i in idx], self.station_keeping, self.body, self.frozen[idx])
 
     def __add__(self, other: Constellation) -> Constellation:
         o = other
@@ -345,7 +350,8 @@ class Constellation:
                              cat([self.inclination, o.inclination]), cat([self.raan, o.raan]),
                              cat([self.arg_perigee, o.arg_perigee]),
                              cat([self.true_anomaly, o.true_anomaly]), self.epoch,
-                             self.names + o.names, self.station_keeping and o.station_keeping, self.body)
+                             self.names + o.names, self.station_keeping and o.station_keeping, self.body,
+                             cat([self.frozen, o.frozen]))
 
     # ---------------- propagation ----------------
     def _nu_from_mean(self, M):
@@ -359,7 +365,9 @@ class Constellation:
 
     def j2_rates(self):
         """Secular rates (rad/s) of RAAN, argument of perigee and mean anomaly
-        (the latter includes the mean motion), first-order J2."""
+        (the latter includes the mean motion), first-order J2. In a ``frozen`` orbit the
+        difference between north and south of the body (J3) holds the perigee still, and
+        the satellite crosses the equator as often as before."""
         a, e, i = self.semi_major_axis, self.eccentricity, np.deg2rad(self.inclination)
         n = self.mean_motion()
         if self.station_keeping:
@@ -370,7 +378,7 @@ class Constellation:
         d_raan = -k * np.cos(i)
         d_argp = 0.5 * k * (5 * np.cos(i) ** 2 - 1)
         d_m = n + 0.5 * k * np.sqrt(1 - e ** 2) * (3 * np.cos(i) ** 2 - 1)
-        return d_raan, d_argp, d_m
+        return d_raan, np.where(self.frozen, 0.0, d_argp), np.where(self.frozen, d_m + d_argp, d_m)
 
     def _elements_at(self, t):
         d_raan, d_argp, d_m = self.j2_rates()

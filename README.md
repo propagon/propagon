@@ -1020,9 +1020,9 @@ pg.fullwave.TerrainWave(x, z, 450e6, height=10, ground=soil).loss_db(d, 1.5)   #
 
 Over hills with slopes up to 36 degrees the field is within 0.04 dB (rms) of a complete solution, and behind the horizon of
 balls within 0.3 dB of the exact one, down to 60 dB below free space. Where hidden places lose less than 60 dB beyond free
-space, the usual formula of ITU-R P.526 gives 10 dB less loss at the lunar south pole and 2 dB less in the Apollo 17 valley
-(medians at 2.4 GHz). Points every 5 to 10 m are enough for the
-height map. The solver compiles with
+space, the usual formula of ITU-R P.526 gives 5 dB less loss at the lunar south pole, 4 dB less in the Apollo 17 valley and
+1 dB less in Gale crater (medians at 2.4 GHz around nine masts each; single masts lie between 10 dB less and 3 dB more).
+Points every 5 to 10 m are enough for the height map. The solver compiles with
 `pip install propagon[fast]`: 4 km then take 0.1 to 0.2 s and a map of 10,000 places 12 s, without it 4 km take 0.6 to 3 s.
 Checks: `tools/check_planets.py`, results in `docs/fullwave-planets-benchmark.json`.
 Example: `examples/87_moon_and_mars.py`.
@@ -1054,8 +1054,10 @@ Mars Odyssey agree within 0.3 dB with JPL's link tables. The noise of the Moon i
 JPL's measurements, with which the side lobes of the dish were set (`tools/check_missions.py`, results in `docs/mars-moon-missions.json`). NASA's receiver on
 the Moon followed 1.7 GPS and Galileo satellites on average on three days in March 2025, and 1.8 are expected. On the way down through the air of Mars the signals of
 four landers went and came back within 7 seconds of the computed times. The absorption by solar storms
-is known only within a factor of about 4, and at 400 MHz it depends on how deep the particles reach. Near the Sun the data rates are upper limits for a receiver that never loses
-the phase; `proven` in the result of `budget` marks the days on which the receivers of real missions kept it. The flicker in the ionosphere of Mars is theory that nobody has measured there, and the map of its magnetic rock shows
+is known only within a factor of about 4, and at 400 MHz it depends on how deep the particles reach. Near the Sun the reserve against fading comes from a decoder for
+the turbo code of Mars orbiters. It repeats JPL's own simulation of lost blocks within 2 percentage points on average and 6 at most (`tools/make_fade_table.py
+--check`). The data rates there are upper limits for a receiver that never loses the phase; `proven` in the result of `budget` marks the days on which the receivers
+of real missions kept it. The flicker in the ionosphere of Mars is theory that nobody has measured there, and the map of its magnetic rock shows
 nothing smaller than 160 km. Not modelled: radio noise of charged dust, damage to electronics. Checks: `tools/check_deepspace.py`. Example: `examples/93_mars_and_moon_links.py`.
 
 On the ground: `ds.contact` counts the minutes per day in which a relay stands above the hills, `ds.RelayLink` gives the rate between ground
