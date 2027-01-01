@@ -11,8 +11,9 @@ terrain between two antennas, for any frequency and any slope::
     w.picture(x_cells, z_cells)                             # the field above the hills
 
 The unknown is the field on the ground. Green's theorem gives an integral
-equation for it, and because the wave runs forward over terrain, it is solved in
-one pass from the mast outward, like Hufford's classic equation. The step along
+equation for it, and because the wave runs forward over terrain, it is solved
+from the mast outward, like Hufford's classic equation. A second pass adds how the
+ground bends and the field changes just ahead of each point. The step along
 the ground follows the angles at which waves arrive and leave: some tenths of a
 wavelength in front of a cliff, hundreds of wavelengths on a plain. Ground far
 behind acts through a few sources: 128 steps of it can send only as many different
@@ -912,14 +913,14 @@ class TerrainWave:
     ground), ...]`` when it changes along the way. ``radius``: radius of the planet
     in m (``None``: flat); with air, multiply it by the usual factor (4/3 on Earth).
     ``smooth=False`` keeps the corners between the points of the profile.
-    ``detail``: size of the pieces of ground in periods of the interference on it. Over
-    smooth ground the default is right to about 1 dB where the wave is 60 dB weaker than
-    in free space, and to about 3 dB at 70 dB. Over real ground this holds down to 45 dB.
-    Deeper in the shadow most places are still right, but single ones lose up to 48 dB
-    more than computed. ``0.075`` reaches 10 dB further, ``0.0375`` is right to about 1 dB
-    at most places down to 80 dB (4 to 6 times the computing time), ``0.2`` (for fast maps)
-    reaches 10 dB less. Take losses beyond about 65 dB as lower limits, whatever the steps
-    are: the waves go outward once, and small errors of the lit ground pass through the hill.
+    ``detail``: size of the pieces of ground in periods of the interference on it. Over 11
+    steep slices of the Moon (450 MHz, 4 m mast) the default differs from the exact solution
+    with waves in all directions by 0.02 dB (rms) where the wave is 40 to 60 dB weaker than
+    in free space, by 0.4 dB at 60 to 80 dB and by 1 dB at 80 to 90 dB. ``0.075`` gives 0.01,
+    0.2 and 0.7 dB in 1.4 times the time, ``0.2`` (for fast maps) 0.1, 2.5 and 9 dB in 0.6 of
+    it. With an antenna less than one wavelength above the ground, losses beyond 50 dB behind
+    a steep hill stay uncertain by several dB, whatever the ``detail``. A profile may begin at
+    the mast; the ground behind it then goes on straight.
     ``elements``: ``(height, weight)`` of several sources around the antenna's middle, for an
     upright array. ``length``: solve only up to this distance.
     ``roughness``: standard deviation in m of the height of stones and ripples too
@@ -927,7 +928,7 @@ class TerrainWave:
     """
 
     def __init__(self, x, z, fc: float, height: float, ground="medium-dry-ground", radius: float | None = None,
-                 position: float = 0.0, smooth: bool = True, detail: float = 0.15, elements=((0.0, 1.0),), length: float | None = None,
+                 position: float = 0.0, smooth: bool = True, detail: float = 0.1, elements=((0.0, 1.0),), length: float | None = None,
                  roughness: float = 0.0):
         self.fc, self.height = float(fc), float(height)
         self.k = 2 * np.pi * self.fc / SPEED_OF_LIGHT
@@ -972,8 +973,7 @@ class TerrainWave:
 
     def _panels(self):
         lam, p = self.wavelength, self.position
-        before = min(p - self._x[0], 4 * lam + 1.0 * self.height) if self._x[0] < p else 0.0
-        a, b = p - max(before, 4 * lam), self.end
+        a, b = p - min(4 * lam + self.height, 12 * lam), self.end                  # the wave fades in over some ground behind the mast
         # angles between the ground and the lowest and highest waves, at the points of the profile and between them
         nodes = self._x[(self._x > a) & (self._x < b)]
         q = np.unique(np.r_[a, b, nodes, (nodes[1:] + nodes[:-1]) / 2, np.linspace(a, b, 401), p + np.geomspace(0.02, 30, 60) * self.height])
@@ -981,10 +981,11 @@ class TerrainWave:
         z, m, c = self._ends(q)
         X, Z = self._plane(q, z)
         xs, zs = self._plane(p, float(self.surface(p)) + self.height)
-        tilt = np.arctan(m) - (((q - p) / self.radius) if self.radius else 0.0)
+        tilt = self._tilt(q, z, m)
         back = np.maximum(_horizon(X, Z), np.arctan2(zs - Z, np.maximum(np.abs(X - xs), 1e-9)))
         ahead = _horizon(-X[::-1], Z[::-1])[::-1]
-        up_b, up_f = np.clip(back + tilt, 0, np.pi / 2), np.clip(ahead - tilt, 0, np.pi / 2)
+        # where the ground rises from the mast, its wave meets the first metres at more than a right angle
+        up_b, up_f = np.clip(back + tilt, 0, np.pi), np.clip(ahead - tilt, 0, np.pi / 2)
         up_b = np.where(q < p, np.pi - np.clip(np.arctan2(zs - Z, np.abs(X - xs)) - tilt, 0, np.pi / 2), up_b)
         rate = (1 - np.cos(up_b)) + (1 - np.cos(up_f))
         width = self.detail * lam / np.maximum(rate, 1e-12)
@@ -1017,28 +1018,33 @@ class TerrainWave:
         g, w = np.array([-np.sqrt(0.6), 0, np.sqrt(0.6)]), np.array([5, 8, 5]) / 18
         half = np.diff(edge) / 2
         zz, mm, _ = self._ends((edge[1:] + edge[:-1])[:, None] / 2 + half[:, None] * g)
-        self.ds = 2 * half * (np.sqrt(1 + mm ** 2) @ w)                             # length along the ground
-        if self.radius:
-            self.ds = self.ds * (1 + zz.mean(1) / self.radius)
+        wide = 1 + zz / self.radius if self.radius else 1.0                        # a metre of the level surface is longer higher up
+        self.ds = 2 * half * (np.sqrt(wide ** 2 + mm ** 2) @ w)                     # length along the ground
         self.edge = np.r_[0, np.cumsum(self.ds)]
         self.s = (self.edge[1:] + self.edge[:-1]) / 2
         self.x = (edge[1:] + edge[:-1]) / 2
         z, m, c = self._ends(self.x)
         self.z = z
         self.X, self.Z = self._plane(self.x, z)
-        self.tilt = np.arctan(m) - ((self.x - p) / self.radius if self.radius else 0.0)
+        self.tilt = self._tilt(self.x, z, m)
         self.NX, self.NZ = -np.sin(self.tilt), np.cos(self.tilt)
-        self.bend = -c / (1 + m * m) ** 1.5 + (1 / self.radius if self.radius else 0.0)
+        wide = 1 + z / self.radius if self.radius else 1.0
+        self.bend = (((wide ** 2 + 2 * m * m) / self.radius if self.radius else 0.0) - wide * c) / (wide ** 2 + m * m) ** 1.5
         self.source = (float(xs), float(zs))
         self.arrive = np.interp(self.x, q, up_b)
         self.r1 = np.hypot(self.X - xs, self.Z - zs)
         self.panels = N
 
+    def _tilt(self, x, z, m):
+        """Angle of the ground at ``x`` in flat coordinates, from its slope ``m`` over the level surface."""
+        return np.arctan2(m, 1 + z / self.radius) - (x - self.position) / self.radius if self.radius else np.arctan(m)
+
     def _ends(self, q):
-        """The curve, continued level beyond its ends."""
-        z, m, c = self._curve(np.clip(q, self._x[0], self._x[-1]))
-        out = (q < self._x[0]) | (q > self._x[-1])
-        return z, np.where(out, 0.0, m), np.where(out, 0.0, c)
+        """The curve, continued straight beyond its ends: a profile may begin at the mast. Level ground there would make a corner at its
+        foot, and even a small error of the lit ground shows deep in the shadow behind a hill."""
+        at = np.clip(q, self._x[0], self._x[-1])
+        z, m, c = self._curve(at)
+        return z + m * (q - at), m, np.where(at == q, c, 0.0)
 
     def _impedance(self):
         """Surface impedance for upright and admittance for level polarization on every panel."""
@@ -1075,18 +1081,46 @@ class TerrainWave:
         k = self.k
         self.imp = self._impedance()
         inc = np.stack([self._send(self.X, self.Z)] * 2)
-        # behind the mast the wave runs away from the receiver: its local reflection is enough there
+        # behind the mast the wave runs away from the receiver and the ground is taken as straight: 1 + R + j R'' / (2kr), R'' over the angle
         first = max(int(np.searchsorted(self.x, self.position)), 2)
         dx, dz = self.X[:first] - self.source[0], self.Z[:first] - self.source[1]
         down = np.maximum(-(self.NX[:first] * dx + self.NZ[:first] * dz) / self.r1[:first], 0)
-        window = np.sin(0.5 * np.pi * np.clip(self.edge[1:first + 1] / max(self.edge[first], 1e-9), 0, 1)) ** 2
+        u, y = np.clip(self.edge[1:first + 1] / max(self.edge[first], 1e-9), 0, 1), self.imp[:, :first]
+        flat = 2 * down / (down + y) - 1j / (k * self.r1[:first]) * y / (down + y) ** 2 * (down + 2 * (1 - down ** 2) / (down + y))
         start = np.zeros((2, self.panels), complex)
-        start[:, :first] = 2 * down / (down + self.imp[:, :first]) * inc[:, :first] * window
+        start[:, :first] = flat * inc[:, :first] * u ** 3 * (10 - 15 * u + 6 * u * u)        # fading in
         up = np.clip(self.arrive, 1e-9, np.pi - 1e-9)
         self.turn = k * (1 - np.cos(up))                                         # how fast the field times exp(jks) turns
-        ahead = 2 / np.pi * up / np.sin(up)                                      # the ground just beyond each point
-        diag = 0.5 + self.imp * ahead / 4
-        self._U, self._V, self._W = _march(k, self.X, self.Z, self.NX, self.NZ, self.bend, self.s, self.ds, self.turn, inc, self.imp, diag, start, first)
+        # the ground just beyond each point: F = int_0^inf H0(t) exp(-jt cos(up)) dt, and its slope and bow over cos(up) for the next terms
+        near = np.clip(up, 0.02, 2.2)
+        c, s2, F = np.cos(near), np.sin(near) ** 2, 2 / np.pi * near / np.sin(near)
+        F1 = (c * F - 2 / np.pi) / s2
+        F2 = (F + 3 * c * F1) / s2
+        diag = 0.5 + self.imp * up / np.sin(up) / (2 * np.pi) - 0.125j / k * self.bend * (F + c * F1)
+
+        def march(wave):
+            return _march(k, self.X, self.Z, self.NX, self.NZ, self.bend, self.s, self.ds, self.turn, wave, self.imp, diag, start, first)
+        U, V, W = march(inc)
+        if self.panels > first + 8:                                              # once more, now that the slope and bow of the field are known
+            v, w = self._lean(U, first)
+            more = self.imp * (1j * v * F1 - w * F2) + np.gradient(self.imp, self.s, axis=1) / k * (1j * U * F1 - v * F2)
+            more = (more / 4 + self.bend / (8 * k) * v * (2 * F1 + c * F2)) * np.exp(-1j * k * self.s)
+            more[:, :first] = more[:, -2:] = 0
+            U, V, W = march(inc - more)
+        self._U, self._V, self._W = U, V, W
+
+    def _lean(self, U, first):
+        """``v, w`` of the field ``U (1 + ...) = U + v t + w t^2`` around each panel after its turn, ``t`` in radians of the wave. The three panels
+        for it lie at least two radians apart, where there are such: over shorter steps small errors would grow."""
+        k, s, last = self.k, self.s, self.panels - 1
+        i = np.arange(last + 1)
+        mid = np.clip(i, first + 1, last - 1)
+        low = np.maximum(np.minimum(np.searchsorted(s, s[mid] - 2 / k, side="right") - 1, mid - 1), first)
+        high = np.minimum(np.maximum(np.searchsorted(s, s[mid] + 2 / k), mid + 1), last)
+        (t0, a), (t1, b), (t2, d) = ((k * (s[j] - s), U[:, j] * np.exp(-1j * self.turn * (s[j] - s))) for j in (low, mid, high))
+        before, after = (b - a) / (t1 - t0), (d - b) / (t2 - t1)
+        w = (after - before) / (t2 - t0)
+        return before - w * (t0 + t1), w
 
     def _radiate_numpy(self, xr, zr, reach, foot, taper, fine, scale, size=128):
         """The same sum as the compiled one. Pieces of ground far from many points send through a few sources (:func:`_fewer_numpy`)."""

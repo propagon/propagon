@@ -88,14 +88,14 @@ class GroundLines:
 
 def ground_lines(world, lat=None, lon=None, fc=433e6, height: float = 10.0, receiver: float = 1.5, length: float = 4000.0, azimuths=12, starts=((0.0, 0.0),),
                  spacing: float | None = None, step: float = 10.0, first: float = 100.0, source: str | None = None, pol: str = "vertical", ground=None,
-                 profiles=None, cache_dir=None, detail: float = 0.15) -> GroundLines:
+                 profiles=None, cache_dir=None, detail: float = 0.1) -> GroundLines:
     """Loss from masts of ``height`` m to antennas ``receiver`` m above the ground on straight lines over real terrain.
 
     ``lat``, ``lon``: middle of the area; ``starts``: places of the masts, m east and north of it; ``azimuths``: a number of directions
     or a list in degrees from north. ``spacing`` of the ground in m (default: that of the map ``source``), ``step`` of the results, which
     begin ``first`` m from the mast. ``profiles``: your own list of ``(x, z)`` in m instead of a map. Lines that leave the map are skipped;
     if all do, an error is raised. ``ground``: default :func:`propagon.planets.regolith`. ``detail``: size of the steps, as in
-    :class:`propagon.fullwave.TerrainWave`; the default is right down to 45 dB below free space, ``0.0375`` down to 80 dB."""
+    :class:`propagon.fullwave.TerrainWave`, whose default is right to 0.4 dB (rms) down to 80 dB below free space."""
     from .fullwave import TerrainWave
     from .planets import _world, fetch_profile, regolith, travel
     w, fcs = _world(world), np.atleast_1d(np.asarray(fc, float))
@@ -248,7 +248,7 @@ def _pieces(terrain, ends):
     return np.concatenate(done, 1)
 
 
-def echoes(terrain, tx, rx, fc: float, echo=None, direct: bool = True, ground=None, pol: str = "vertical", detail: float = 0.15) -> Echoes:
+def echoes(terrain, tx, rx, fc: float, echo=None, direct: bool = True, ground=None, pol: str = "vertical", detail: float = 0.1) -> Echoes:
     """What the hills in sight of both antennas throw back, and when.
 
     ``terrain``: heights from :func:`propagon.planets.fetch_heights` or any :class:`propagon.terrain.Terrain` in plain coordinates. ``tx``, ``rx``: m
