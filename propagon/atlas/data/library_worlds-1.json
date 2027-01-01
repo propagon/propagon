@@ -4,7 +4,7 @@
  "kind": "world",
  "base_url": "https://github.com/propagon/propagon/releases/download/worlds-1",
  "index_url": "https://github.com/propagon/propagon/releases/download/worlds-1/library_worlds-1.json",
- "doi": null,
+ "doi": "10.5281/zenodo.25870787",
  "license": "CC-BY-4.0",
  "attribution": [
   "NASA/GSFC, Lunar Orbiter Laser Altimeter, map Site01 of Barker et al.",
