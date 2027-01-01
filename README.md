@@ -1050,6 +1050,34 @@ looked at closely; elsewhere the function says so, and the global maps remain.
 The global 200 m map of Mars shows hills that do not exist on 13 % of the planet, as in Gusev crater; the functions leave these areas out and
 read the 463 m map of the laser altimeter there.
 
+Where no fine map exists a radio seems to reach too far, because the global maps show no hills narrower than about 1.5 km. `propagon.small_hills` adds
+typical ones, drawn by chance:
+
+```python
+from propagon.small_hills import add_small_hills
+from propagon.surface import ground_lines
+maps = [add_small_hills("mars", 4.5, 135.62, 5000, seed) for seed in range(12)]                     # 5 km wide; source="mars-20m" fills up the 20 m maps
+loss = [ground_lines("mars", 4.5, 135.62, 433e6, length=2400, source=m).loss_db for m in maps]      # the middle is the estimate, the range its uncertainty
+```
+
+Mean of 225 places with a 1 m map, on lines of 2 km from a mast of 10 m to antennas of 1.5 m (loss below free space, counted up to 60 dB):
+
+| | sees the mast | loss at 450 MHz | loss at 2.4 GHz | loses less than 20 dB at 2.4 GHz |
+|---|---|---|---|---|
+| 1 m map (HiRISE) | 54 % | 18.3 dB | 18.3 dB | 63 % |
+| global map | 77 % | 13.2 dB | 8.8 dB | 80 % |
+| global map with typical small hills | 54 % | 18.5 dB | 18.5 dB | 63 % |
+
+How high the waves from 2 km down to 22 m are was measured at these places. It follows from the larger hills around, which the global maps do show. Beyond 30 degrees
+of latitude the small hills are lower, near the poles less than half as high: a young mantle with much ice has smoothed the ground there (Kreslavsky and Head,
+J. Geophys. Res. 105, 26695, 2000). 1,659 other places with a 20 m map, up to 60 degrees north and south, agree with both. For this comparison the hills of a place
+came from the other half of the places, and only what is in view was used to set their strength, not the losses. Drawn hills are right on average, not at one place:
+there the mean loss at 2.4 GHz is still off by 11 dB (rms; 15 dB without them), and the truth lies in the range of twelve drawings at 73 % of the places. In groups
+from flat to rough land and from the equator to the poles the share of the ground in view is right within 7 points. The mean of the 20 m maps has the full height of
+hills wider than 500 m, 80 % of it at 300 m and 26 % at 100 m. On it links lose 16.6 dB where the 1 m maps say 18.9 dB, with small hills on top 19.4 dB (2.4 GHz,
+166 places).
+Checks: `tools/make_small_hills.py`, results in `docs/small-hills.json`. Example: `examples/101_mars_without_a_fine_map.py`.
+
 The maps of the Moon are better (`tools/check_moon_maps.py`, `docs/moon-maps.json`). Against the 1 m map of Haworth crater near the south pole the error is
 3 dB at 450 MHz and 4 dB at 2.4 GHz with the 5 m laser map, and 4 and 5.5 dB with the 118 m map, which the functions read between 60 and 87 degrees south. In the
 valley of Apollo 17 it is 7 and 11 dB with the 59 m map.

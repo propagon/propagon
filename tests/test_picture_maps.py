@@ -191,7 +191,8 @@ def test_the_mean_as_source_of_heights_lines_and_skylines(maps):
     assert fine < 0.6 and coarse > 2.5
     x, z = pp.fetch_profile("mars", HERE, azimuth=90.0, length=3000, source="mars-20m", **cache)
     assert x[1] - x[0] == 20 and np.std(z - T.z[150, 150:301] - T.z.mean()) < 1.5
-    wide = pp.fetch_heights("mars", *HERE, 12000, spacing=40, source=pm.average_maps("mars", *HERE, 4000, **cache), flat=False, **cache)
+    with pytest.warns(RuntimeWarning, match="mean of the 20 m maps does not cover 8[89] % of these places"):
+        wide = pp.fetch_heights("mars", *HERE, 12000, spacing=40, source=pm.average_maps("mars", *HERE, 4000, **cache), flat=False, **cache)
     assert np.isfinite(wide.z).all() and "nobody" in wide.source            # beyond the mean the global map goes on
     edge = np.abs(np.diff(wide.z, axis=1))
     assert edge[:, 99:102].max() < 1.5 * edge.max()

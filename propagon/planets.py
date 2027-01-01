@@ -249,6 +249,9 @@ def _complete(w, source, chosen, lat, lon, cache_dir, spacing):
     chosen = chosen or mean
     z, credit = _heights(source, lat, lon, cache_dir, spacing, chosen, not chosen), [source.credit if mean else HEIGHT_MAPS[source].credit if source in HEIGHT_MAPS else str(source)]
     share = np.isnan(z).mean()
+    if share > 0.01 and hasattr(source, "ends"):
+        warnings.warn(f"{source.ends} {100 * share:.0f} % of these places. The global map goes on there, and it shows no hills narrower than about 1.5 km",
+                      RuntimeWarning, stacklevel=3)
     for name in _by_fit(w, spacing) if chosen and share else ():
         if name != source and np.isnan(z).any():
             rest = _heights(name, lat, lon, cache_dir, spacing, True, False)

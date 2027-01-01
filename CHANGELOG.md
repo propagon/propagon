@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+- New: typical small hills for places on Mars without a fine map, `small_hills.add_small_hills` (`propagon.small_hills`). The global maps show no hills
+  narrower than about 1.5 km, and on them a radio seems to reach too far: at 225 places with a 1 m map 54 % of the places along lines of 2 km see a mast
+  of 10 m, and the global maps say 77 %. The function adds hills that are drawn by chance, and its result goes as `source` into `planets.fetch_heights`,
+  `fetch_profile`, `skyline` and `surface.ground_lines`. With them it is 54 %, and the mean loss below free space is 18.5 dB at 450 MHz and at 2.4 GHz.
+  The 1 m maps give 18.3 dB, the global maps alone 13.2 and 8.8 dB.
+  - How high the hills are was measured at these places: the waves of each half octave from 2 km down to 22 m, against the larger hills around, which the
+    global maps do show. Beyond 30 degrees of latitude they are lower, near the poles less than half as high, because a young mantle with much ice has
+    smoothed the ground there. 1,659 other places with a 20 m map, up to 60 degrees north and south, agree. Each drawing differs from the typical ground
+    like one of the measured places.
+  - It is an estimate. At a single place the mean loss at 2.4 GHz is still off by 11 dB (rms; 15 dB without the hills), and the truth lies in the range of
+    twelve drawings at 73 % of the places. Take about twelve drawings: the middle is the estimate, the range its uncertainty.
+  - With `source="mars-20m"` the hills come on top of the mean of the 20 m maps. That mean has the full height of hills wider than 500 m, 80 % of it at 300 m
+    and 26 % at 100 m, and links on it lose 16.6 dB where the 1 m maps say 18.9 dB (2.4 GHz, 166 places); with the small hills 19.4 dB.
+  - One number, which makes all drawn hills 30 % lower than the measured ones, was chosen so that the share in view is right: hills drawn by chance hide more
+    than real ones of the same height. The losses above were not used for it. `tools/make_small_hills.py`, `docs/small-hills.json`, example 101.
+- New: wrong input gets a clear message in more than 60 functions of `planets`, `deepspace`, `spaceweather`, `laser`, `lunanet`, `surface` and `orbit`. Before,
+  many of them gave a wrong number without a word: for a frequency in GHz instead of Hz, a latitude of 120 degrees, a density in kg/m3 instead of g/cm3, a
+  distance in m instead of astronomical units, an orbit height in km instead of m, or the height map of the other world. An unknown spacecraft is a
+  `ValueError` now, not a `KeyError`. For years outside 1800 to 2050, where the positions of the planets are not good, there is a warning.
+- New: a warning where a line or an area goes beyond the mean of the 20 m maps of Mars or a map with drawn hills. The global map goes on there and shows no
+  small hills. Before, nothing said so.
+- Faster: `surface.ground_lines(source="mars-20m")` makes the mean of the 20 m maps once for all its lines. Before it did so for each line, which took minutes.
+- Faster: a map server that stops answering is given up after 20 seconds instead of 60, and asked again.
+
 ## 9.4.1 - Deep shadows behind hills, and false hills on Mars
 Corrects three errors that 8.0.0 to 9.4.0 have: too little loss deep behind hills, on the Earth as on the Moon and Mars; hills in the global height
 map of Mars that do not exist, among others where Spirit, Opportunity and Pathfinder landed; and deep pits where a height map has gaps. Results with

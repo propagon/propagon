@@ -104,6 +104,7 @@ class _Grid:
 class AverageMap(_Grid):
     """The mean of several height maps around a place (:func:`average_maps`), for ``source`` of the functions of :mod:`propagon.planets`."""
 
+    ends = "the mean of the 20 m maps does not cover"                      # start of the warning of these functions
     world: str
     lat: float
     lon: float
