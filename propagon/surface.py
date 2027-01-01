@@ -88,13 +88,14 @@ class GroundLines:
 
 def ground_lines(world, lat=None, lon=None, fc=433e6, height: float = 10.0, receiver: float = 1.5, length: float = 4000.0, azimuths=12, starts=((0.0, 0.0),),
                  spacing: float | None = None, step: float = 10.0, first: float = 100.0, source: str | None = None, pol: str = "vertical", ground=None,
-                 profiles=None, cache_dir=None) -> GroundLines:
+                 profiles=None, cache_dir=None, detail: float = 0.15) -> GroundLines:
     """Loss from masts of ``height`` m to antennas ``receiver`` m above the ground on straight lines over real terrain.
 
     ``lat``, ``lon``: middle of the area; ``starts``: places of the masts, m east and north of it; ``azimuths``: a number of directions
     or a list in degrees from north. ``spacing`` of the ground in m (default: that of the map ``source``), ``step`` of the results, which
     begin ``first`` m from the mast. ``profiles``: your own list of ``(x, z)`` in m instead of a map. Lines that leave the map are skipped;
-    if all do, an error is raised. ``ground``: default :func:`propagon.planets.regolith`."""
+    if all do, an error is raised. ``ground``: default :func:`propagon.planets.regolith`. ``detail``: size of the steps, as in
+    :class:`propagon.fullwave.TerrainWave`; the default is right down to 45 dB below free space, ``0.0375`` down to 80 dB."""
     from .fullwave import TerrainWave
     from .planets import _world, fetch_profile, regolith, travel
     w, fcs = _world(world), np.atleast_1d(np.asarray(fc, float))
@@ -126,7 +127,7 @@ def ground_lines(world, lat=None, lon=None, fc=433e6, height: float = 10.0, rece
     for i, (x, z) in enumerate(lines):
         z = z - z[0]
         for j, f in enumerate(fcs):
-            t = TerrainWave(x, z, float(f), height=height, ground=ground, radius=w.effective_radius)
+            t = TerrainWave(x, z, float(f), height=height, ground=ground, radius=w.effective_radius, detail=detail)
             loss[i, j] = t.loss_db(r, receiver, pol)
         seen[i] = t.visible(r, np.interp(r, x, z) + receiver)
     return GroundLines(fcs, r, loss, seen, np.array(where, float))
@@ -139,8 +140,9 @@ def ground_echo(fc: float) -> tuple:
 
     The middle of what was measured on the Moon. All of its echo is 7 % of that of a mirror ball of its size (Evans 1969). The part that comes back from
     rough ground was put at 12 % of this at 0.43 GHz and at 8.5 % at 1.3 GHz (Hagfors 1967), and at 35 GHz nearly the whole Moon looks rough: taken here as
-    10 % up to 2.4 GHz and more above. Bistatic radar from the orbiter Clementine near the south pole found 4 to 6 dB less (0.004 cos a cos b, Simpson and Tyler
-    1999), other radar work from the Earth up to 6 dB more. Mountains with forest on the Earth gave -21 +- 3 dB at 0.9 GHz (Driessen 2000), here -20 dB.
+    10 % up to 2.4 GHz and more above. Bistatic radar from the orbiter Clementine near the south pole found less, 0.004 cos a cos b (Simpson and Tyler
+    1999). That is the only law measured with two antennas apart, and it gives about 6 dB less behind hills (5 to 9 dB at single places): ``echo=(0.004, 2)`` in
+    :func:`echoes`, the careful choice for plans. Other radar work from the Earth found up to 6 dB more. Mountains with forest on the Earth gave -21 +- 3 dB at 0.9 GHz (Driessen 2000), here -20 dB.
     Expect errors of 6 dB, and more at single places: fields of fresh rock are brighter, smooth plains darker. Mars is taken to be the same, but its
     young lava is brighter. Mirror reflections from single cliffs are not included."""
     power = 1.75
@@ -246,13 +248,14 @@ def _pieces(terrain, ends):
     return np.concatenate(done, 1)
 
 
-def echoes(terrain, tx, rx, fc: float, echo=None, direct: bool = True, ground=None, pol: str = "vertical") -> Echoes:
+def echoes(terrain, tx, rx, fc: float, echo=None, direct: bool = True, ground=None, pol: str = "vertical", detail: float = 0.15) -> Echoes:
     """What the hills in sight of both antennas throw back, and when.
 
     ``terrain``: heights from :func:`propagon.planets.fetch_heights` or any :class:`propagon.terrain.Terrain` in plain coordinates. ``tx``, ``rx``: m
     east and north of its middle and m above the ground, both antennas without direction. ``echo``: ``(strength, power)`` as in
     :func:`ground_echo`, by default its values for ``fc``. With ``direct`` the wave straight from one to the other is solved over the
-    ground with :class:`propagon.fullwave.TerrainWave` (``ground``: its soil, by default that of the map); without, it is taken as in free space.
+    ground with :class:`propagon.fullwave.TerrainWave` (``ground``: its soil, by default that of the map; ``detail``: size of its steps); without, it is taken as in
+    free space.
 
     Each piece of ground of the map counts as rough: its echo follows from the radar equation with its own tilt, size and distances. Points of 20 to 80 m
     give the same within 1 dB. A map 20 km wide is enough for the strength; the spread of the delay still grows with 40 km, as single far slopes come very
@@ -282,7 +285,7 @@ def echoes(terrain, tx, rx, fc: float, echo=None, direct: bool = True, ground=No
         step = min(min(terrain.resolution), max(flat / 40, 1.0))
         beyond = ends[1] + (ends[1] - ends[0]) / flat * 6 * step
         s, h = terrain.profile(ends[0], beyond, int(round((flat + 6 * step) / step)) + 1)
-        wave = TerrainWave(s, h - h[0], fc, height=tx[2], ground=terrain.material if ground is None else ground)
+        wave = TerrainWave(s, h - h[0], fc, height=tx[2], ground=terrain.material if ground is None else ground, detail=detail)
         near = np.linspace(-1, 1, 21) * min(0.02 * flat, 25.0)                                 # mean power around the place
         loss = float(-10 * np.log10(np.mean(10 ** (-wave.loss_db(flat + near, rx[2], pol) / 10))))
     return Echoes((r1 + r2 - d) / C, share, np.c_[x[seen], y[seen]], loss, d)

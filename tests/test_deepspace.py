@@ -176,6 +176,18 @@ def test_noise_of_the_ground_stations():
         assert ds.Link(station=station, fc=fc, elevation=10).antenna()[1] > high
 
 
+def test_the_ground_station_at_26_ghz():
+    # DSN handbook 810-005, module 104 rev. Q, Tables 3 to 5 and 9: 77.2 dBi, 40.9 to 48.4 K straight up at Goldstone, 127.7 dBm up at 22.85 GHz and 133.6 at 34.45
+    gain, kelvin, _ = ds.Link("moon", fc=26.25e9, site="goldstone").antenna(90)
+    assert gain == pytest.approx(77.2, abs=0.01) and 40.9 < kelvin < 48.4
+    assert ds.Uplink("moon", fc=22.85e9).eirp_dbm() == pytest.approx(127.7) and ds.Uplink(fc=34.45e9).eirp_dbm() == pytest.approx(133.6)
+    # above -85 dBm the receiver works with less gain and more noise: 156 K in place of 33 at 26 GHz, 20 K more at 8.4 GHz
+    for fc, more in ((26.25e9, 123), (8.475e9, 20)):
+        low, high = (ds.Link("moon", fc=fc, power_w=10 ** (p / 10), tx_gain_dbi=0).budget("2027-03-01") for p in (43 + 20 * math.log10(fc / 26.25e9), 53))
+        assert low["received_dbm"] < -85 < high["received_dbm"] and high["noise_k"] - low["noise_k"] == pytest.approx(more)
+    assert ds.Link().budget("2027-02-19")["noise_k"] < 40                                 # from Mars every signal is weak
+
+
 def test_contact_with_relays():
     from propagon.orbit import Constellation
     from propagon.planets import MARS
