@@ -1057,7 +1057,7 @@ Mars Odyssey agree within 0.3 dB with JPL's link tables. The noise of the Moon i
 JPL's measurements, with which the side lobes of the dish were set (`tools/check_missions.py`, results in `docs/mars-moon-missions.json`). NASA's receiver on
 the Moon followed 1.7 GPS and Galileo satellites on average on three days in March 2025, and 1.8 are expected. On the way down through the air of Mars the signals of
 four landers went and came back within 7 seconds of the computed times. The absorption by solar storms
-is known only within a factor of about 4, and at 400 MHz it depends on how deep the particles reach. Laser links come out 0.5 to 2.1 dB weaker than those that NASA
+is known only within a factor of about 4, and at 400 MHz it depends on how deep the particles reach. Laser links come out 1.4 to 2.1 dB weaker than those that NASA
 had with the Hale telescope from up to 400 million km away. For the navigation satellites of the Moon three studies by others give the same shares of time with four
 in view, most of them within one percentage point; nobody has measured with them yet. Near the Sun the reserve against fading comes from a decoder for the turbo code
 of Mars orbiters. It repeats JPL's own simulation of lost blocks within 2 percentage points on average and 6 at most (`tools/make_fade_table.py --check`). The data

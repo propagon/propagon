@@ -83,8 +83,8 @@ results of earlier versions change: see the first section.
   26.25 GHz. The received levels of three missions agree within 0.3 dB with JPL's own link tables (`tools/check_missions.py`,
   `docs/mars-moon-missions.json`).
 - New: the rate of a strong link fits into its band (`bandwidth` of `deepspace.Link` and `Uplink`, by default the whole band). One mission near the Moon
-  gets 10 MHz at 8.5 GHz (Recommendation SFCG 5-1R7). A lander with 5 W and a dish of 0.5 m reaches 40 Mbit/s there, and 760 Mbit/s at 26 GHz, where the
-  band is 1.5 GHz wide.
+  gets 10 MHz at 8.5 GHz (Recommendation SFCG 5-1R7). A lander with 5 W and a dish of 0.5 m reaches about 40 Mbit/s there, and about 800 at 26 GHz, where
+  the band is 1.5 GHz wide.
 - New: relays and masts on other worlds. `deepspace.contact` gives the minutes per day and the longest gap of relay satellites
   behind real hills, `stationary_view` the satellites that stand still over Mars, `RelayLink` the data rate between ground and orbit.
   `orbit.Constellation(frozen=True)` holds the lowest point of an orbit in its place, as that of Mars Reconnaissance Orbiter over the south pole.
@@ -103,8 +103,8 @@ results of earlier versions change: see the first section.
   Mars or the Moon behind the sender and of the detector itself, and picks the fastest mode of pulse position modulation that still works. Dust over a
   sender on Mars, clouds over the telescope, the least angle to the Sun and the bits of a whole day are in it. `ppm_capacity` is the exact limit of
   such a code. At the rates that NASA reached with Psyche and the Hale telescope from 0.37 to 2.68 times the distance between the Earth and the Sun
-  the link comes out 0.5 to 2.1 dB too weak, and 2.3 dB too strong with a 1 m telescope. A design study of JPL for Mars is met within a factor of 2 up
-  to 2.5 times that distance; beyond it, by day, we get 3.6 Mbit/s where the study has 0.95.
+  the link comes out 1.4 to 2.1 dB too weak, and 2.3 dB too strong with a 1 m telescope. By day a design study of JPL for Mars is met within a factor
+  of 2.2 up to 2.5 times that distance; beyond it we get 3.6 Mbit/s where the study has 0.95.
 - New: the Moon's own satellite navigation (`propagon.lunanet`), with the signal on which NASA, ESA and JAXA agreed (LunaNet, 2492 MHz).
   `satellites()` holds NASA's five planned satellites and, with places of our own on one published orbit each, those of ESA and JAXA. `frozen_orbits`
   builds a system of your own on orbits that keep their shape. `position` gives the satellites in view and the error of place and time, alone, with a
