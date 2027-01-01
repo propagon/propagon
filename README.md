@@ -30,7 +30,7 @@ Intel, AMD and ARM machines:
 ```bash
 docker run -it --rm ghcr.io/propagon/propagon                                       # Python, ready for "import propagon"
 docker run --rm -v "$PWD:/work" ghcr.io/propagon/propagon propagon run setup.toml   # a setup file in this folder
-docker run --rm -v "$PWD:/work" ghcr.io/propagon/propagon:9.4.0 python study.py     # your script, with a fixed version
+docker run --rm -v "$PWD:/work" ghcr.io/propagon/propagon:9.4.1 python study.py     # your script, with a fixed version
 ```
 
 On Linux, add `--user "$(id -u):$(id -g)"` to own the files it writes. The image has no GPU packages. The live twin

@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 9.4.1 - Deep shadows behind hills, and false hills on Mars
+Corrects three errors that 8.0.0 to 9.4.0 have: too little loss deep behind hills, on the Earth as on the Moon and Mars; hills in the global height
+map of Mars that do not exist, among others where Spirit, Opportunity and Pathfinder landed; and deep pits where a height map has gaps. Results with
+losses of less than 60 dB beyond free space hardly change, except on Mars where the map was wrong.
 - Corrected: the wave over hills (`fullwave.TerrainWave`, `RayTracer(terrain_waves=True)`, `surface.ground_lines`, `surface.echoes`) gave too little
   loss deep behind hills. Where the wave is up to 60 dB weaker than in free space hardly anything changes. Against an exact solution with waves in all
   directions, on 11 steep slices of the Moon at 450 MHz, the error (rms) was 0.2 dB at 40 to 60 dB, 3 dB at 60 to 80 dB and 11 dB at 80 to 93 dB. Now
