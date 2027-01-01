@@ -1008,6 +1008,7 @@ archives, and one path carries the whole wave over them: around crests, off slop
 ```python
 from propagon import planets as pp
 terrain = pp.fetch_heights("moon", -89.45, -137.3, 8000, spacing=5)      # 8 x 8 km at the south pole, or "mars", ...
+hills = pp.fetch_heights("mars", 4.5, 135.62, 4000, source="mars-20m")   # the mean of eight public 20 m maps, found for this place
 scene = pg.Scene(); terrain.add_to(scene, mesh=False)                    # with the soil of the place
 rt = pg.RayTracer(scene, terrain_waves=True)                             # kind 11: over the hills; buildings and people as before
 rt.trace(tx_pos, rx_pos, 2.4e9); rt.coverage(tx_pos, x, y, 1.5, 2.4e9)   # links and maps
@@ -1037,12 +1038,16 @@ On Mars the height map decides how good the result is. At twelve places with a 1
 | height map | 450 MHz | 2.4 GHz |
 |---|---|---|
 | 1 m map (HiRISE), read every 20 m | 0.6 dB | 1.8 dB |
-| 20 m map (Context Camera), put in its place with `locate_on_map` | 5 dB | 8 dB |
-| the same map as it is | 6 dB | 13 dB |
+| mean of eight 20 m maps (Context Camera), `source="mars-20m"` | 4 dB | 7 dB |
+| the best single one of them | 6 dB | 13 dB |
 | global maps, as the functions choose them | 8 dB | 17 dB |
 
-On plains the global maps are as good as the 20 m maps (4 and 7.5 dB), whose noise of some metres looks like small hills; among hills the 20 m maps are
-twice as good. The global 200 m map of Mars shows hills that do not exist on 13 % of the planet, as in Gusev crater; the functions leave these areas out and
+At 2.4 GHz `source="mars-20m"` is better than the global maps at each of these places, on plains (6 instead of 7.5 dB) and among hills (10 instead of 18 dB).
+A single 20 m map has a noise of 2 to 4 m, which looks like small hills, and lies some 100 m beside its true place. `propagon.picture_maps` finds the maps of a
+place among 126,618 public ones, moves them on top of each other, takes the mean and removes what noise is left. That takes 10 to 30 s, then the result
+stays on the disk. Two or three maps do as well as eight, a single one is 1 to 2 dB worse. These maps cover 21 % of Mars, mostly places that missions have
+looked at closely; elsewhere the function says so, and the global maps remain.
+The global 200 m map of Mars shows hills that do not exist on 13 % of the planet, as in Gusev crater; the functions leave these areas out and
 read the 463 m map of the laser altimeter there.
 
 The maps of the Moon are better (`tools/check_moon_maps.py`, `docs/moon-maps.json`). Against the 1 m map of Haworth crater near the south pole the error is
