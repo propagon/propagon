@@ -44,6 +44,7 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
+from . import _limits
 from .layout import Track
 
 GM_EARTH = 3.986004418e14          # m^3/s^2
@@ -177,6 +178,7 @@ def orbit_period(semi_major_axis_m=None, altitude_m=None, body=None) -> float:
     """Orbital period in seconds, 2 pi sqrt(a^3 / GM)."""
     gm, radius = _body(body)[:2]
     a = semi_major_axis_m if semi_major_axis_m is not None else radius + altitude_m
+    _limits.above("the size of the orbit in m", a)
     return float(2 * np.pi * np.sqrt(np.asarray(a, dtype=float) ** 3 / gm))
 
 
@@ -215,6 +217,7 @@ class Constellation:
          self.arg_perigee, self.true_anomaly) = (a.astype(float).copy() for a in arrs)
         if np.any(self.eccentricity >= 1) or np.any(self.eccentricity < 0):
             raise ValueError("eccentricity must be in [0, 1)")
+        _limits.between("the lowest height of an orbit in m", self.semi_major_axis * (1 - self.eccentricity) - self.radius, 5e3)
         self.epoch = _utc(self.epoch)
         self.frozen = np.broadcast_to(np.asarray(self.frozen, bool), self.semi_major_axis.shape).copy()
         if not self.names:
@@ -438,6 +441,7 @@ class Constellation:
         and azimuth (deg; azimuth counter-clockwise from east, as in the rest
         of Propagon), slant range, radial velocity (m/s, positive when moving
         away) and the visibility mask ``elevation >= min_elevation_deg``."""
+        _limits.place(lat_deg, lon_deg)
         pos, vel = self.ecef(times, velocity=True)
         enu = ecef_to_enu(pos, lat_deg, lon_deg, height_m, self.radius)
         venu = vel @ enu_basis(lat_deg, lon_deg).T
@@ -468,6 +472,7 @@ class Constellation:
         ``(latitude, longitude, height in m)``. They count like satellites where the round world
         does not hide them; hills between them are left out. ``height_error``: the height is known
         from a map, to this many times the error of a distance; then three satellites are enough."""
+        _limits.place(lat_deg, lon_deg)
         la, lo, hu = (np.ravel(q) for q in np.broadcast_arrays(*(np.asarray(q, float) for q in (lat_deg, lon_deg, height_m))))
         shape = np.broadcast_shapes(np.shape(lat_deg), np.shape(lon_deg), np.shape(height_m))
         if skyline is not None and la.size > 1:
@@ -548,6 +553,9 @@ def satellite_from_ue(lat_deg, lon_deg, elevation_deg, azimuth_deg, altitude_m,
     The orbit plane goes through the satellite's sub-point with the given
     ``inclination`` (default: the smallest inclination that reaches the
     sub-point's latitude, ascending pass)."""
+    _limits.place(lat_deg, lon_deg)
+    _limits.above("the height of the orbit in m", altitude_m)
+    _limits.between("the elevation in degrees", elevation_deg, 0, 90)
     Rs = EARTH_RADIUS + altitude_m
     el, az = np.deg2rad(elevation_deg), np.deg2rad(azimuth_deg)
     # slant range on the sphere (law of cosines)

@@ -11,6 +11,7 @@ import pytest
 
 from propagon import picture_maps as pm
 from propagon import planets as pp
+from propagon import surface
 from propagon.terrain import MapProjection
 from test_planets import write_map
 
@@ -190,7 +191,8 @@ def test_the_mean_as_source_of_heights_lines_and_skylines(maps):
     assert fine < 0.6 and coarse > 2.5
     x, z = pp.fetch_profile("mars", HERE, azimuth=90.0, length=3000, source="mars-20m", **cache)
     assert x[1] - x[0] == 20 and np.std(z - T.z[150, 150:301] - T.z.mean()) < 1.5
-    wide = pp.fetch_heights("mars", *HERE, 12000, spacing=40, source=pm.average_maps("mars", *HERE, 4000, **cache), flat=False, **cache)
+    with pytest.warns(RuntimeWarning, match="mean of the 20 m maps does not cover 8[89] % of these places"):
+        wide = pp.fetch_heights("mars", *HERE, 12000, spacing=40, source=pm.average_maps("mars", *HERE, 4000, **cache), flat=False, **cache)
     assert np.isfinite(wide.z).all() and "nobody" in wide.source            # beyond the mean the global map goes on
     edge = np.abs(np.diff(wide.z, axis=1))
     assert edge[:, 99:102].max() < 1.5 * edge.max()
@@ -200,6 +202,18 @@ def test_the_mean_as_source_of_heights_lines_and_skylines(maps):
         pp.fetch_heights("mars", *HERE, 9000, source="mars-20m", **cache)
     with pytest.raises(ValueError, match="unknown height map 'mars-20m'"):
         pp.fetch_heights("moon", *HERE, 4000, source="mars-20m", **cache)
+
+
+def test_many_lines_share_one_mean(monkeypatch):
+    made, x = [], np.arange(-4200, 4201, 20.0)
+    z = 5 * np.sin(x / 300)[None] * np.cos(x / 500)[:, None]
+
+    def mean(world, lat, lon, size, **_):
+        made.append(size)
+        return pm.AverageMap("mars", lat, lon, 20.0, x, x.copy(), z, np.ones(z.shape, int), (), 1.0, "nobody")
+    monkeypatch.setattr(pm, "average_maps", mean)
+    lines = surface.ground_lines("mars", 4.5, 135.62, 433e6, length=1500, azimuths=6, starts=((0, 0), (1000, 0)), source="mars-20m", detail=0.3)
+    assert made == [4000.0] and len(lines.loss_db) == 12                    # 2 km to each side of the middle between both masts
 
 
 def test_noise_is_taken_out_of_a_mean_but_not_hills():

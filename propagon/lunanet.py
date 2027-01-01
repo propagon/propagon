@@ -22,6 +22,7 @@ import math
 
 import numpy as np
 
+from . import _limits
 from .orbit import Constellation
 
 __all__ = ["SIGNAL", "satellites", "frozen_orbits", "distance_noise", "position"]
@@ -99,6 +100,9 @@ def frozen_orbits(planes: int, each: int, semi_major_axis: float = 9751e3, incli
 def distance_noise(cn0_db, chips: float = 5.115e6, loop: float = 1.0, seconds: float = 0.02):
     """Error in m (rms) of one measured distance by the noise of the receiver: a delay loop of ``loop`` Hz that compares a chip early and late after adding up for
     ``seconds``, at ``cn0_db`` in dB-Hz of that part of the signal (Kaplan and Hegarty)."""
+    _limits.above("the chips per second", chips)
+    _limits.above("the bandwidth of the loop in Hz", loop)
+    _limits.above("the time in s", seconds)
     q = 10 ** (np.asarray(cn0_db, float) / 10)
     return C / chips * np.sqrt(loop / (2 * q) * (1 + 2 / (seconds * q)))
 
@@ -119,6 +123,7 @@ def position(lat, lon, times=0.0, satellites: Constellation | None = None, *, si
     Returns ``satellites`` in view (with the beacons), ``horizontal`` and ``vertical`` error in m and ``time`` in ns, all rms and infinite without enough satellites, and
     ``distance_error`` in m, the rms error of one distance. The shape is that of the places, then of the times. An error of the kind that stays for hours, as that of
     an orbit does, moves the place for hours too: it does not average out. A rover that also counts its wheels does better between two fixes."""
+    _limits.place(lat, lon)
     fleet = _default() if satellites is None else satellites
     level = SIGNAL["least_dbw"] + receive_dbi - 10 * math.log10(1.380649e-23 * noise_k) - 3.0103                                    # the half without data
     noise = float(distance_noise(level))

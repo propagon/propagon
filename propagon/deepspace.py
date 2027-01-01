@@ -25,11 +25,13 @@ import dataclasses
 import functools
 import json
 import math
+import warnings
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
 
+from . import _limits
 from .orbit import EARTH_RADIUS, Constellation, _utc, ecef_to_enu, gmst, julian_date
 from .planets import MARS, MOON, _world
 
@@ -124,7 +126,10 @@ def _days(times):
     single = isinstance(times, (str, datetime, np.datetime64)) or np.ndim(times) == 0
     each = [times] if single else list(times)
     each = [t.astype("datetime64[us]").item() if isinstance(t, np.datetime64) else t for t in each]
-    return np.array([julian_date(t) - 2451545.0 for t in each]) + 69.184 / 86400, single
+    d = np.array([julian_date(t) - 2451545.0 for t in each]) + 69.184 / 86400
+    if d.size and (d.min() < -73049 or d.max() > 18628):                        # 1800 and 2051
+        warnings.warn("the orbits of the planets are known here from 1800 to 2050", RuntimeWarning, stacklevel=3)
+    return d, single
 
 
 def _equatorial(x, y, z):
@@ -249,6 +254,7 @@ class View:
 
     def doppler(self, fc):
         """Shift in Hz of a carrier ``fc``, without the turning of the two worlds."""
+        _limits.frequency(fc)
         return -np.asarray(self.speed) / C * fc
 
 
@@ -282,6 +288,8 @@ def conjunctions(start, end, body="mars", limit: float = 2.3) -> list:
     handbook 810-005, module 106). Returns dicts with ``start``, ``end``, ``closest`` (UTC), ``angle``
     (smallest angle in degrees) and ``days``, in steps of 0.05 days."""
     a, b = _utc(start), _utc(end)
+    if b <= a:
+        raise ValueError("the end must lie after the start")
     step = 0.05
     n = int((b - a).total_seconds() / 86400 / step) + 1
     d = julian_date(a) - 2451545.0 + 69.184 / 86400 + step * np.arange(n)
@@ -327,6 +335,7 @@ def sky(world, lat: float, lon: float, times, height: float = 0.0, target="earth
     ``elevation``, ``distance``, ``sun_azimuth``, ``sun_elevation``, ``sun_angle`` between both, and
     ``visible``: above the horizon, or above ``skyline = (azimuths, elevations)`` from :func:`propagon.planets.skyline`.
     The world is a sphere: on Mars the direction of "up" differs from the true one by up to 0.35 degrees."""
+    _limits.place(lat, lon)
     d, single = _days(times)
     here = _place(world, d)
     az, el, r = _direction(world, lat, lon, height, _place(target, d) - here, d)
@@ -353,6 +362,7 @@ def sun_height(world, lat, lon, times):
 def local_time(world, lon: float, times):
     """Local solar time in hours at longitude ``lon`` of ``"mars"`` or the ``"moon"``: 12 when the Sun stands highest. One hour is 1/24 of its solar day.
     At longitude 0 of the Moon, the middle of its near side, it is 0 at new Moon and 12 at full Moon."""
+    _limits.place(0.0, lon)
     d, single = _days(times)
     sun = np.einsum("tjk,tk->tj", _axes(world, d), -_place(world, d))
     h = (12 + (lon - np.degrees(np.arctan2(sun[:, 1], sun[:, 0]))) / 15) % 24
@@ -491,6 +501,9 @@ def contact(satellites: Constellation, lat: float, lon: float, skyline=None, min
     ground is smooth. ``min_elevation`` in degrees holds as well (use -90 with a skyline from a mountain top, where the horizon lies below 0).
     ``days``: local days to follow, ``step`` in s. Near the Moon the pull of the Earth, which is left out, turns high orbits by up to 100 degrees
     within 120 days: follow them for days or weeks, not for a year."""
+    _limits.place(lat, lon)
+    _limits.above("the number of days", days)
+    _limits.above("the step in s", step)
     world = _world(satellites.body or "earth")
     seen = np.concatenate([up.any(0) for _, _, up in _overhead(satellites, lat, lon, skyline, min_elevation, days, step, start)])
     n = len(seen)
@@ -504,6 +517,7 @@ def contact(satellites: Constellation, lat: float, lon: float, skyline=None, min
 def stationary_view(world, lat: float, lon: float, skyline=None) -> dict:
     """Satellites over the equator that turn with their world, as seen from a place: ``height`` of their orbit in m, the
     ``best_elevation`` in degrees, and the ``longitudes`` of the equator (degrees of the circle) over which a satellite is in view."""
+    _limits.place(lat, lon)
     w = _world(world)
     if w.name == "Moon":
         raise ValueError("the Moon turns too slowly: a stationary orbit would lie where the Earth pulls satellites away")
@@ -554,6 +568,7 @@ class RelayLink:
     def budget(self, elevation_deg=30.0) -> dict:
         """``distance`` m, ``delay`` s one way, ``free_space_db``, ``received_dbm``, ``snr_db``, ``data_rate`` bit/s, and ``doppler``: Hz at most, when
         the satellite passes the horizon on a round orbit, without the turning of the world."""
+        _limits.between("the elevation in degrees", elevation_deg, 0, 90)
         w, e = _world(self.world), np.radians(np.asarray(elevation_deg, float))
         still = self.height == "stationary"
         h = stationary_view(w, 0, 0)["height"] if still else float(self.height)
@@ -568,6 +583,9 @@ class RelayLink:
         """Data that a place gets through relay satellites that pass over it, with the link following the distance: ``volume`` in bits per local day,
         ``per_pass`` (mean) and ``best_pass`` in bits, ``passes`` per local day, ``minutes`` of contact per local day, and ``rate``: bit/s every ``step``
         seconds. With several satellites in view the link takes the fastest. The arguments are those of :func:`contact`; ``height`` of this link is not used."""
+        _limits.place(lat, lon)
+        _limits.above("the number of days", days)
+        _limits.above("the step in s", step)
         rate = np.concatenate([np.where(up, self._rate(r)[1], 0.0).max(0) for _, r, up in _overhead(satellites, lat, lon, skyline, min_elevation, days, step, start)])
         edge = np.flatnonzero(np.diff(np.r_[False, rate > 0, False].astype(int)))
         each = np.array([rate[i:j].sum() * step for i, j in zip(edge[::2], edge[1::2])])
@@ -611,6 +629,7 @@ class Landing:
         """When the gas stops a wave of ``fc`` Hz: first and last second after the entry, or ``None``, towards the ``"back"`` and the ``"side"``. The signal
         fades then or breaks off; how deep it falls, the formula does not tell. For the seven landers at 401.6 MHz ten times more electrons start it 11 to 21 s
         earlier and end it 7 to 13 s later. Ten times fewer start it 12 to 27 s later and end it 7 to 19 s earlier, and two landers then lose nothing to the back."""
+        _limits.frequency(fc)
         out = {}
         for way in ("back", "side"):
             shut = self.time[self.electrons(way) > float(fc) ** 2 / 80.6]
@@ -636,6 +655,8 @@ def landing(spacecraft: str = "Perseverance", *, speed=None, angle=None, ballist
     and Curiosity lost nothing, as computed. Nothing here was fitted to them. Pathfinder is the warning: its antenna looked to the back, where the formula
     stays below the limit, and yet it was lost at 8.4 GHz. JPL calls a wave safe only at three times :meth:`Landing.critical_frequency`."""
     from .spaceweather import _air_density
+    if spacecraft not in LANDERS:
+        raise ValueError(f"unknown spacecraft {spacecraft!r}; one of {', '.join(LANDERS)}")
     v, down, load, up = (a if b is None else float(b) for a, b in zip(LANDERS[spacecraft], (speed, angle, ballistic, lift)))
     h = np.arange(0.0, 200e3 + 1, 1000.0)
     ln_rho = np.log(air * _air_density(h)[0] * 44.0 * 1.66053907e-27)
@@ -712,6 +733,7 @@ def navigation(lat: float, lon: float, times, gain_dbi=15.0, noise_k: float = 29
     strong; its team also reports lower levels than planned. With these losses the function expects 1.8 satellites on its last three days, which had no part
     in the fit of the beams, and four or more in 4 % of the time. It followed 1.7, and four or more in 4 %. Only a receiver that finds L5 by itself hears all
     that is counted here: LuGRE looked for L1 first."""
+    _limits.place(lat, lon)
     d, single = _days(times)
     fleet = navigation_satellites() if satellites is None else satellites
     earth = _place("earth", d)
@@ -754,12 +776,18 @@ def navigation(lat: float, lon: float, times, gain_dbi=15.0, noise_k: float = 29
 
 def dish_gain(diameter: float, fc: float, efficiency: float = 0.6) -> float:
     """Gain in dBi of a dish of ``diameter`` m."""
+    _limits.above("the diameter in m", diameter)
+    _limits.frequency(fc)
+    _limits.above("the efficiency", efficiency)
+    _limits.between("the efficiency", efficiency, 0, 1)
     return 10 * math.log10(efficiency * (math.pi * diameter * fc / C) ** 2)
 
 
 def noise_free_delay(delay_1, fc_1, delay_2, fc_2):
     """The delay of a link without the plasma on its way, from delays (s) measured at two frequencies.
     A plasma delays a signal in proportion to 1 / f^2, and two frequencies are enough to take that out."""
+    _limits.frequency(fc_1)
+    _limits.frequency(fc_2)
     a, b = float(fc_1) ** 2, float(fc_2) ** 2
     return (a * np.asarray(delay_1) - b * np.asarray(delay_2)) / (a - b)
 
@@ -776,6 +804,7 @@ def allowed(fc: float, body="mars", way: str = "to the earth", shielded: bool = 
     """Whether the frequency ``fc`` in Hz lies in a band for space research of that ``way`` (the keys of :data:`BANDS`): the Moon has other bands
     than Mars and the planets. ``shielded``: for a radio in the shielded zone of the Moon, more than 23.2 degrees behind its edge
     (:func:`propagon.planets.beyond_edge`), or one that shines into it. Recommendation ITU-R RA.479-5 keeps everything below 2 GHz free there for radio astronomy."""
+    _limits.frequency(fc)
     rows = BANDS["moon" if _name(body) == "moon" else "mars"]
     if way not in rows:
         raise ValueError(f"unknown way {way!r}; one of {', '.join(rows)}")
@@ -789,6 +818,7 @@ def weather_loss_db(fc, share: float = 0.9, site=None) -> float:
     NASA measured it for 9 to more than 20 years at Goldstone, Madrid and Canberra (31.4 GHz). For the other stations it is computed from the ITU's world maps of vapour,
     clouds and rain. At NASA's three the same calculation comes within 0.07 dB in 90 % of the time, within 0.2 dB in 95 % and within a factor of 1.6 in 99 %.
     NASA's handbook also gives 26 GHz for its three, and the ratio to 32 GHz found there serves for the others. At 8.4 GHz the loss is 0.07 of that at 32 GHz, as that of clouds."""
+    _limits.frequency(fc)
     if not 0.5 <= share <= 0.99:
         raise ValueError("the share of the time must lie between 0.5 and 0.99")
     if share == 0.5:
@@ -889,6 +919,9 @@ class Link:
     def __post_init__(self):
         if self.fc is None:
             self.fc = 8.475e9 if _name(self.body) == "moon" else 8.42e9
+        _limits.frequency(self.fc)
+        if self.place is not None:
+            _limits.place(*self.place)
 
     def antenna(self, elevation=None):
         """Gain in dBi, noise temperature in K under clear air at ``elevation`` (default: that of the link), and diameter in m of the receiving antenna."""
@@ -1031,6 +1064,7 @@ class Uplink:
     def __post_init__(self):
         if self.fc is None:
             self.fc = 7.21e9 if _name(self.body) == "moon" else 7.17e9
+        _limits.frequency(self.fc)
 
     def eirp_dbm(self) -> float:
         """What the station sends, in dBm."""

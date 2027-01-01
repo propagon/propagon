@@ -326,7 +326,8 @@ class Network:
         isotropic-azimuth cell for 1). Wrap-around (default for 19 sites) uses
         the six mirror clusters of the geographical-distance method of
         TR 38.901 Table 7.8-1. ``antenna`` defaults to the Table 7.8-1 column
-        of ten 3GPP elements with ``electrical_tilt`` (zenith degrees).
+        of ten 3GPP elements with ``electrical_tilt`` (zenith degrees). Users stand
+        outside where the scenario is one of Mars or the Moon (:mod:`propagon.scenarios.worlds`).
 
         ``rotation`` (degrees, counter-clockwise) turns the site lattice, not
         the sector azimuths. With 0 the neighbouring sites lie at 0, 60, ...
@@ -352,7 +353,9 @@ class Network:
             for k in range(sectors):
                 cells.append(Cell(np.r_[xy, h_bs], s, az0[k] % 360.0, downtilt, antenna, power_dbm, fc,
                                   bandwidth, scenario, layer, bs_noise_figure_db, f"{layer}-{s}-{k + 1}"))
-        rule = ue_rule or DropRule(min_distance=35.0 if h_bs > 15 else 10.0)
+        from ..scenarios.worlds import SCENARIOS_WORLDS
+        outside = {"indoor": 0.0} if isinstance(scenario, str) and scenario in SCENARIOS_WORLDS else {}
+        rule = ue_rule or DropRule(min_distance=35.0 if h_bs > 15 else 10.0, **outside)
         wrap = _wrap_offsets(isd, n_rings) if wrap_around else None
         if wrap is not None and rot:
             wrap = wrap @ R2.T

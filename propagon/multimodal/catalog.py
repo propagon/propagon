@@ -356,6 +356,8 @@ def scenario_catalog() -> list:
     for name in ("SMa-SparseVegetation", "SMa-DenseVegetation"):
         if name in SCENARIOS:
             add(f"38.901/{name}", "Suburban macro, " + ("sparse" if "Sparse" in name else "dense") + " vegetation", s901, "stochastic", 7e9, _drop(name, 35.0, (35, 700), 1.5))
+    for name, title in (("Mars-plains", "Plains of Mars"), ("Mars-hills", "Hills of Mars"), ("Moon-pole", "Around the south pole of the Moon")):
+        add(f"worlds/{name}", title, "Propagon, links computed on height maps", "stochastic", 2.4e9, _drop(name, 10.0, (50, 3000), 1.5))
     add("38.901/UMa-near-field", "Urban macro with spherical waves (Rel-19 near field)", s901, "stochastic", 7e9,
         _drop("UMa", 25.0, (35, 300), 1.5, dict(near_field="3gpp")))
     for m in MODELS:

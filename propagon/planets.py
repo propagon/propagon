@@ -34,6 +34,7 @@ from typing import NamedTuple
 
 import numpy as np
 
+from . import _limits
 from .terrain import MapProjection, Terrain, coarser_copy, geotiff_info, goes_around, sample_map
 
 _C = 299792458.0
@@ -94,6 +95,7 @@ def _world(world) -> World:
 def travel(world, start, azimuth, distance):
     """Latitude and longitude after ``distance`` m from ``start (lat, lon)`` along the
     great circle that leaves at ``azimuth`` degrees clockwise from north."""
+    _limits.place(*start)
     la, lo = np.radians(np.asarray(start, float))
     az, d = np.broadcast_arrays(np.radians(np.asarray(azimuth, float)), np.asarray(distance, float) / _world(world).radius)
     lat = np.arcsin(np.clip(np.sin(la) * np.cos(d) + np.cos(la) * np.sin(d) * np.cos(az), -1, 1))
@@ -189,6 +191,8 @@ def _choose(world, lat, lon, spacing, source, cache_dir=None):
 
         return _around(world, lat, lon, cache_dir)
     if source is not None:
+        if source in HEIGHT_MAPS and HEIGHT_MAPS[source].world != world.name.lower():
+            raise ValueError(f"{source!r} is a map of the {'Moon' if HEIGHT_MAPS[source].world == 'moon' else 'planet Mars'}, the place is on {world.name}")
         if source not in HEIGHT_MAPS and not str(source).lower().endswith((".tif", ".tiff")):
             raise ValueError(f"unknown height map {source!r}; one of {', '.join(HEIGHT_MAPS)}, mars-20m or the path of a GeoTIFF")
         if _wrong(source, lat, lon).any():
@@ -245,6 +249,9 @@ def _complete(w, source, chosen, lat, lon, cache_dir, spacing):
     chosen = chosen or mean
     z, credit = _heights(source, lat, lon, cache_dir, spacing, chosen, not chosen), [source.credit if mean else HEIGHT_MAPS[source].credit if source in HEIGHT_MAPS else str(source)]
     share = np.isnan(z).mean()
+    if share > 0.01 and hasattr(source, "ends"):
+        warnings.warn(f"{source.ends} {100 * share:.0f} % of these places. The global map goes on there, and it shows no hills narrower than about 1.5 km",
+                      RuntimeWarning, stacklevel=3)
     for name in _by_fit(w, spacing) if chosen and share else ():
         if name != source and np.isnan(z).any():
             rest = _heights(name, lat, lon, cache_dir, spacing, True, False)
@@ -288,6 +295,11 @@ def fetch_profile(world, start, end=None, azimuth: float | None = None, length: 
     map), ready for :class:`~propagon.fullwave.TerrainWave` with ``radius=world.radius``.
     ``spacing``: distance of the points (default: that of the finest map there).
     ``source``: a name of :data:`HEIGHT_MAPS`, ``"mars-20m"`` (:func:`fetch_heights`) or the path of a GeoTIFF."""
+    _limits.place(*start)
+    if end is not None:
+        _limits.place(*end)
+    _limits.above("the length in m", length)
+    _limits.above("the spacing in m", spacing)
     w = _world(world)
     if end is not None:
         (a, b), (c, d) = np.radians(np.asarray(start, float)), np.radians(np.asarray(end, float))
@@ -317,6 +329,9 @@ def fetch_heights(world, lat: float, lon: float, size, spacing: float | None = N
     which the global maps miss, decide how far a radio reaches.
     Where a map has no heights or wrong ones, the next coarser one goes on; in a map of
     your own gaps are filled in from the ground around them."""
+    _limits.place(lat, lon)
+    _limits.above("the size in m", size)
+    _limits.above("the spacing in m", spacing)
     w = _world(world)
     material = material or regolith(w).name
     wide, high = (size, size) if np.ndim(size) == 0 else size
@@ -353,6 +368,8 @@ def skyline(world, lat: float, lon: float, height: float = 2.0, azimuths=72, rea
     chooses by itself, and ``(map, lat, lon)`` for a map that lies beside its true place,
     with the position of the place on it (:func:`locate_on_map`).
     Returns the azimuths and the angles."""
+    _limits.place(lat, lon)
+    _limits.between("the height in m", height, 0)
     w = _world(world)
     az = np.arange(azimuths) * 360.0 / azimuths if np.ndim(azimuths) == 0 else np.asarray(azimuths, float)
     maps = [q if isinstance(q, tuple) else (q, lat, lon) for q in (source if isinstance(source, list) else [source])]
@@ -418,6 +435,7 @@ def locate_on_map(world, lat: float, lon: float, source, reference=None, reach: 
     :func:`fetch_profile` or the list of :func:`skyline`. Good to about half a pixel of
     the reference where there are hills; on flat ground ``match`` is hardly better than
     ``other``, and a warning says that the result means nothing."""
+    _limits.place(lat, lon)
     w, given = _world(world), reference is not None
     around = travel(w, (lat, lon), np.arange(0, 360, 90.0), 4000.0)
     source = _choose(w, *around, None, source, cache_dir) if source == "mars-20m" else source
@@ -522,6 +540,9 @@ def lunar_soil(iron_titanium: float = 8.0, rock: float | None = None, name: str 
       in arXiv:2203.02840), for the highlands or, with ``titanium`` in percent of TiO2, for the plains. Take it above 2 GHz where the
       depth of the wave in the ground counts: it loses 2 to 3 times more than the samples.
     * ``"itu"``: density and loss of ITU-R P.2170-0, Part C (:mod:`propagon.itu.p2170`), far too lossy above about 8 GHz."""
+    _limits.between("iron and titanium in percent", iron_titanium, 0, 40)
+    _limits.between("titanium in percent", titanium, 0, 20)
+    _limits.above("the depth of the rock in m", rock)
     from .fullwave.ground import LayeredGround
     if model not in ("samples", "radiometer", "itu"):
         raise ValueError(f"unknown model {model!r}; one of samples, radiometer, itu")
@@ -545,6 +566,9 @@ def martian_soil(permittivity: float = 3.6, loss_tangent: float = 0.0087, rock: 
     upper 5 m of Utopia Planitia (Geophys. Res. Lett. 50, July 2023). The radar of
     Perseverance found 0.014 (Q = 70) in the floor of Jezero crater. ``rock``:
     depth in m of solid basalt below. Returns a :class:`~propagon.fullwave.LayeredGround`."""
+    _limits.between("the permittivity", permittivity, 1, 100)
+    _limits.between("the loss tangent", loss_tangent, 0, 10)
+    _limits.above("the depth of the rock in m", rock)
     from .fullwave.ground import LayeredGround
     soil = complex(permittivity, -permittivity * loss_tangent)
     return LayeredGround([(soil, None)] if rock is None else [(soil, float(rock)), (complex(_basalt(3.0, 19.0)), None)], name or "Martian soil")
@@ -570,6 +594,8 @@ def rock(world="moon", density: float = 3.0, loss_tangent: float | None = None, 
       (Q = 70.4 +- 7.7, or 2.6 dB/m at 675 MHz; Eide et al., Geophys. Res. Lett. 50, 2023). Salty or wet rock would lose far more.
 
     Returns a :class:`~propagon.fullwave.LayeredGround`: ``.permittivity(fc)`` gives the numbers and ``.material()`` the material of a scene."""
+    _limits.between("the density in g/cm3", density, 0.5, 6)
+    _limits.between("the temperature in K", temperature, 20, 1500)
     from .fullwave.ground import LayeredGround
     w = _world(world)
     if w is EARTH:
@@ -596,7 +622,9 @@ def rock_roughness(share: float) -> float:
 def regolith(world):
     """The usual ground of a world as a material: ``"lunar-regolith"`` or ``"martian-regolith"``."""
     from .materials import MATERIALS
-    key = {"moon": "lunar-regolith", "mars": "martian-regolith"}[_world(world).name.lower()]
+    key = {"moon": "lunar-regolith", "mars": "martian-regolith"}.get(_world(world).name.lower())
+    if key is None:
+        raise ValueError("regolith covers the Moon and Mars; for the Earth use propagon.materials")
     if key not in MATERIALS:
         {"lunar-regolith": lunar_soil, "martian-regolith": martian_soil}[key]().material(key)
     return MATERIALS[key]
@@ -612,6 +640,7 @@ SHIELDED_ZONE = 23.2
 def beyond_edge(lat, lon):
     """Degrees by which a place on the Moon lies behind its mean edge as seen from the Earth, negative on the near side. The edge itself moves by up to 8 degrees within
     a month. Places more than :data:`SHIELDED_ZONE` behind it belong to the shielded zone."""
+    _limits.place(lat, lon)
     lat, lon = np.radians(lat), np.radians(lon)
     return np.degrees(np.arccos(np.clip(np.cos(lat) * np.cos(lon), -1, 1))) - 90
 
@@ -640,12 +669,16 @@ def shielding_db(fc: float, beyond, height=0.0, world="moon", permittivity: comp
 
     ``permittivity``: 7 for solid rock, which long waves reach; soil of 3 shields 2 to 3 dB more. ``pol``: ``"vertical"`` waves creep furthest. Waves of a
     satellite or a rover behind the edge are not shielded at all."""
+    _limits.frequency(fc, 1e4)
+    _limits.between("the height in m", height, 0)
     each, extra = _around(fc, height, world, permittivity, pol)
     return np.maximum(each * np.asarray(beyond, float) + extra, 0.0)
 
 
 def quiet_from(fc: float, loss_db: float = 80.0, height=0.0, world="moon", permittivity: complex = 7.0, pol: str = "vertical"):
     """Degrees behind the edge of a world from which on it takes at least ``loss_db`` from a wave from far away (:func:`shielding_db`)."""
+    _limits.frequency(fc, 1e4)
+    _limits.between("the height in m", height, 0)
     each, extra = _around(fc, height, world, permittivity, pol)
     return np.maximum((loss_db - extra) / each, 0.0)
 
@@ -670,6 +703,7 @@ def mars_field(lat, lon, height=150e3):
     Model of Langlais et al. (J. Geophys. Res. Planets 124, 2019), made from the measurements of Mars Global Surveyor and MAVEN
     from 90 km upwards. It shows nothing smaller than about 160 km, so trust it at the height of the ionosphere and not at the ground: the lander InSight
     measured about 2e-6 T where the model gives 3e-7 T, and the rover Zhurong 1e-8 to 3e-8 T where it gives 8e-8 T (Du et al., Nature Astronomy 7, 2023)."""
+    _limits.place(lat, lon)
     lat, lon, height = np.broadcast_arrays(*(np.asarray(v, float) for v in (lat, lon, height)))
     a, g, h = _mars_rock()
     flat = np.clip(lat, -89.999, 89.999).ravel()
@@ -758,6 +792,8 @@ def mars_pressure(height: float = 0.0, season: float | None = None) -> float:
     by 25 % and is lowest near 150, highest near 255 degrees.
 
     From the yearly curves of the two Viking landers (Tillman et al. 1993), as put together in arXiv:0903.3687, eq. 1 and Table II."""
+    _limits.between("the height in m", height, -10e3, 1e6)
+    _limits.between("the season in degrees", season, 0, 360)
     p = 5.477 * math.exp(-height / 10770.0)
     if season is None:
         return p
@@ -775,6 +811,8 @@ def mars_air(pressure_hpa: float = 6.1, temperature_k: float = 210.0, water_ppm:
     """The air of Mars as a :class:`~propagon.volumes.Medium`. ``.loss_db(fc)`` gives dB per
     metre; ``.parts[0].parts(fc)`` the share of each gas in dB/km. Oxygen 0.161 % and carbon monoxide 0.058 %
     (Trainer et al., JGR Planets 124, 2019). For a place and a season take :func:`mars_pressure`."""
+    _limits.between("the pressure in hPa", pressure_hpa, 0, 20)
+    _limits.between("the temperature in K", temperature_k, 50, 400)
     from .volumes import Medium
     return Medium("air of Mars", _ThinAir(pressure_hpa, temperature_k, water_ppm, oxygen_ppm, monoxide_ppm))
 
@@ -785,6 +823,9 @@ def mars_dust(optical_depth: float = 0.5, radius_um: float = 1.5, permittivity: 
     days, up to 8.5 in the storm of 2018 with grains of ``radius_um`` = 4.1 instead of 1.5
     (Chen-Chen et al., arXiv:2008.01968). The grains are solid basalt unless
     ``permittivity`` is given; some papers use 1.55 - 6.3j, which absorbs 50 times more."""
+    _limits.between("the optical depth", optical_depth, 0, 100)
+    _limits.above("the radius in um", radius_um)
+    _limits.above("the scale height in m", scale_height)
     from .volumes import Medium, _Equal
     r = radius_um * 1e-6
     share = 4 * r * optical_depth / scale_height / (3 * 2.7)                                   # 2.7: shadow of a grain over its size
@@ -797,6 +838,9 @@ def dust_cloud(mass_g_m3: float, permittivity: complex | None = None, density: f
     ``density`` g/cm3. For margins from older handbooks, which start from a mass: JPL Publication 02-5 takes 0.4 g/m3 over 10 km. It does not name the
     material; its 3 dB at 32 GHz need grains that absorb about 40 times more than basalt, and later papers use 1.55 - 6.3j.
     The whole storm of 2018 held about 50 g over every square metre, some 0.005 g/m3 near the ground."""
+    _limits.between("the mass in g/m3", mass_g_m3, 0)
+    _limits.above("the radius in um", radius_um)
+    _limits.above("the density in g/cm3", density)
     from .volumes import Medium, _Equal
     r = radius_um * 1e-6
     e = complex(_basalt(3.0, 19.0)) if permittivity is None else complex(permittivity)
@@ -811,6 +855,8 @@ def mars_zenith_loss_db(fc: float, elevation_deg: float = 90.0, optical_depth: f
 
     Below 50 GHz only water counts, in a line at 22.235 GHz that is some 10 MHz wide: about 0.1 dB straight up in its middle, and less than 0.0003 dB farther than 0.25 GHz from it.
     A curve over the frequency needs 22.23508 GHz among its points, or it misses the line."""
+    _limits.frequency(fc)
+    _limits.between("the elevation in degrees", elevation_deg, 1, 90)
     way = 1 / math.sin(math.radians(elevation_deg))
     p, gas = mars_pressure(height, season), 0.0
     for km in range(90):
@@ -830,6 +876,9 @@ def mars_clouds(fc: float, water_ice: float = 5.0, snow: float = 1.0, frost: flo
     antenna. This is the only weather besides dust that can matter: above 80 degrees of latitude 1.5 to 2 m pile up in winter (measured by the laser of Mars Global Surveyor). Solid
     dry ice has a permittivity of 2.26 and a loss tangent below 0.005, the limit of the measurement (2.2 to 12 GHz, Simpson et al. 1980, doi
     10.1029/JB085iB10p05481): snow and frost are upper limits. The Moon has no weather."""
+    _limits.frequency(fc)
+    _limits.between("the elevation in degrees", elevation_deg, 1, 90)
+    _limits.between("the amount of ice, snow or frost", (water_ice, snow, frost), 0)
     from .dielectrics import ice
     from .volumes import Medium, _Equal
     way, dry = 1 / math.sin(math.radians(elevation_deg)), 2.26 * (1 - 0.005j)
@@ -852,6 +901,7 @@ def lunar_temperature(latitude: float = 0.0, months: int = 8, scale: float = 0.0
 
     The ground below half a metre needs hundreds of lunar days to settle. After each of the first ``months / 2`` days the temperatures are therefore set to the
     profile in which the mean flow at every depth is the heat from inside the Moon: 8 days then agree with 700 within 0.05 K."""
+    _limits.place(latitude)
     P, S, sigma, steps, inside = 2.55024e6, 1361.0, 5.670374419e-8, 1800, 0.018
     c = np.array([-3.6125, 2.7431, 2.3616e-3, -1.2340e-5, 8.9093e-9])
     d = np.r_[0, np.cumsum(0.006 * 1.16 ** np.arange(24))]                                      # layers grow with depth, to 1.3 m
@@ -896,6 +946,9 @@ def ground_temperature(fc: float, world="moon", latitude: float = 0.0, hour: flo
     ``hour``: of the local day (12: noon). For Mars ``surface`` is the temperature of the ground.
     ``soil``: default :func:`martian_soil`, or :func:`lunar_soil` with the loss that Chang'E-2 saw (``model="radiometer"``).
     :func:`moon_brightness` gives the same for the Moon from a table, at once and for whole arrays."""
+    _limits.frequency(fc)
+    _limits.place(latitude)
+    _limits.between("the elevation in degrees", elevation, 0, 90)
     w = _world(world)
     soil = soil or (lunar_soil(model="radiometer") if w is MOON else martian_soil())
     te, tm = soil.reflection(fc, np.array([float(elevation)]))
@@ -928,6 +981,9 @@ def moon_brightness(fc: float, latitude=0.0, hour=12.0, elevation=90.0):
     ``hour``: local time there, 12 is noon; ``elevation``: degrees over the ground under which it is seen (90: from above, 0: at the limb).
     Its mean over the disc and the month is 2 to 6 K below what radio telescopes found from 1 to 100 GHz, 210 to 226 K (Krotikov and Pelyushenko
     1987, Table 2 of arXiv:1312.5956); a later study has 233 K at 1.4 GHz, 13 K more. Flat ground: craters and slopes near the poles are warmer or colder."""
+    _limits.frequency(fc)
+    _limits.place(latitude)
+    _limits.between("the elevation in degrees", elevation, 0, 90)
     t = _moon_table()
     x = float(np.interp(math.log(fc), np.log(1e9 * t["ghz"]), np.arange(len(t["ghz"]))))
     i = min(int(x), len(t["ghz"]) - 2)
@@ -955,6 +1011,7 @@ DISCS = {
 def disc_temperature(world, fc: float, sun_distance=None):
     """Brightness temperature in K of the whole disc of ``"mars"``, ``"earth"``, ``"venus"``, ``"jupiter"`` or ``"saturn"`` at ``fc``, as measured (:data:`DISCS`).
     Mars gets warmer near the Sun, by the square root of ``sun_distance`` (m): 170 K at its farthest and 187 K at its nearest. For the Moon see :func:`moon_brightness`."""
+    _limits.frequency(fc)
     name = str(getattr(world, "name", world)).lower()
     if name not in DISCS:
         raise ValueError(f"no measured temperature for {world!r}; one of {', '.join(DISCS)}")
@@ -970,6 +1027,7 @@ def sky_temperature(fc: float, percentile: float = 50.0) -> float:
     """Brightness temperature in K of the sky without air: the galaxy (25.2 K at 408 MHz
     for half of the sky, 17.1 K for its darkest tenth, 54.8 K for all but the brightest tenth;
     Braun et al., arXiv:1912.12699) and the 2.7 K from the beginning of the universe."""
+    _limits.frequency(fc)
     t = math.exp(np.interp(percentile, [10, 50, 90], np.log([17.1, 25.2, 54.8])))
     return t * (408e6 / fc) ** 2.75 + 2.725
 
@@ -977,4 +1035,5 @@ def sky_temperature(fc: float, percentile: float = 50.0) -> float:
 def antenna_temperature(fc: float, world="moon", ground_share: float = 0.5, latitude: float = 0.0, hour: float = 12.0) -> float:
     """Noise temperature in K that an antenna picks up when ``ground_share`` of its
     sensitivity falls on the ground and the rest on the sky (0.5: a whip or an antenna that looks to the horizon)."""
+    _limits.between("the share of the ground", ground_share, 0, 1)
     return ground_share * ground_temperature(fc, world, latitude, hour) + (1 - ground_share) * sky_temperature(fc)

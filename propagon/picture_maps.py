@@ -84,21 +84,8 @@ class PictureMap:
     noise: float = math.nan                                                #: in an average: rms difference to it, in m
 
 
-@dataclasses.dataclass(eq=False)
-class AverageMap:
-    """The mean of several height maps around a place (:func:`average_maps`), for ``source`` of the functions of :mod:`propagon.planets`."""
-
-    world: str
-    lat: float
-    lon: float
-    spacing: float                                                         #: of the heights, in m
-    x: np.ndarray                                                          #: m east of the place
-    y: np.ndarray                                                          #: m north of the place
-    z: np.ndarray                                                          #: heights in m above the level surface, one row for each ``y``, NaN where no map has any
-    count: np.ndarray                                                      #: number of maps at each place
-    maps: tuple                                                            #: :class:`PictureMap` of each map in the mean
-    noise: float                                                           #: uncertainty of the mean from the scatter of the maps, in m (NaN for one map)
-    credit: str
+class _Grid:
+    """Heights ``z`` at evenly spaced points ``x`` and ``y`` around a place."""
 
     def heights(self, lat, lon):
         """Heights at any places, by cubic interpolation, NaN outside of the area."""
@@ -111,6 +98,24 @@ class AverageMap:
         wr, wc = _cubic(r[on] - i - 1), _cubic(c[on] - j - 1)
         out[on] = sum(wr[m] * wc[n] * self.z[i + m, j + n] for m in range(4) for n in range(4))
         return out
+
+
+@dataclasses.dataclass(eq=False)
+class AverageMap(_Grid):
+    """The mean of several height maps around a place (:func:`average_maps`), for ``source`` of the functions of :mod:`propagon.planets`."""
+
+    ends = "the mean of the 20 m maps does not cover"                      # start of the warning of these functions
+    world: str
+    lat: float
+    lon: float
+    spacing: float                                                         #: of the heights, in m
+    x: np.ndarray                                                          #: m east of the place
+    y: np.ndarray                                                          #: m north of the place
+    z: np.ndarray                                                          #: heights in m above the level surface, one row for each ``y``, NaN where no map has any
+    count: np.ndarray                                                      #: number of maps at each place
+    maps: tuple                                                            #: :class:`PictureMap` of each map in the mean
+    noise: float                                                           #: uncertainty of the mean from the scatter of the maps, in m (NaN for one map)
+    credit: str
 
 
 def _from_middle(w, lat0, lon0, lat, lon):
@@ -126,7 +131,7 @@ def _get(url, first=None):
     """What a server answers, of a file only the ``first`` bytes. An HTTPError says that the file is not there, any other OSError that there was no answer."""
     for wait in (1, 3, None):
         try:
-            return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "propagon", **({"Range": f"bytes=0-{first - 1}"} if first else {})}), timeout=60).read()
+            return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "propagon", **({"Range": f"bytes=0-{first - 1}"} if first else {})}), timeout=20).read()
         except urllib.error.HTTPError as e:
             if e.code < 500:
                 raise
